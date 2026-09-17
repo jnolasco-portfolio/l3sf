@@ -26,6 +26,10 @@ import {
   validateVerificationAnalysis,
   type VerificationAnalysis,
 } from "./verify-analysis.ts";
+import {
+  validateMergeAnalysis,
+  type MergeAnalysis,
+} from "./merge-analysis.ts";
 
 export const AGENT_RESULT_STATUSES = [
   "succeeded",
@@ -106,6 +110,11 @@ export interface AgentResult {
   // the exact commit it validated, and the per-criterion status mix. All other
   // Sub-agents leave it null.
   verification_analysis: VerificationAnalysis | null;
+  // The Merge Sub-agent (`agent === "dsf-merge"`) populates this block on every
+  // T28/T29 proposal: it reports the merge outcome, the guard-validated
+  // branch/commit/strategy, and the full merge record when a merge happened.
+  // All other Sub-agents leave it null.
+  merge_analysis: MergeAnalysis | null;
 }
 
 export interface ValidationIssue {
@@ -358,6 +367,24 @@ export function validateAgentResult(input: unknown): ValidationResult {
     }
   }
 
+  // `merge_analysis` is optional in the wire format (only populated by the
+  // Merge Sub-agent) and defaults to `null` when absent.
+  const rawMergeAnalysis = input["merge_analysis"];
+  let mergeAnalysis: MergeAnalysis | null = null;
+  if (rawMergeAnalysis !== undefined && rawMergeAnalysis !== null) {
+    const validation = validateMergeAnalysis(rawMergeAnalysis);
+    if (!validation.ok) {
+      issues.push({
+        path: "merge_analysis",
+        message:
+          "when present must be a schema-valid MergeAnalysis: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      mergeAnalysis = validation.result;
+    }
+  }
+
   // `ci_analysis` is optional in the wire format (only populated by the
   // Orchestrator after it runs CI inline) and defaults to `null` when absent.
   const rawCiAnalysis = input["ci_analysis"];
@@ -401,6 +428,7 @@ export function validateAgentResult(input: unknown): ValidationResult {
       implement_analysis: implementAnalysis,
       review_analysis: reviewAnalysis,
       verification_analysis: verificationAnalysis,
+      merge_analysis: mergeAnalysis,
       ci_analysis: ciAnalysis,
     },
   };

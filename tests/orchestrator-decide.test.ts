@@ -110,6 +110,7 @@ function makeAgentResult(
     implement_analysis: null,
     review_analysis: null,
     verification_analysis: null,
+    merge_analysis: null,
     ci_analysis: null,
     ...overrides,
   };

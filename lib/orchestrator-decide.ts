@@ -32,6 +32,15 @@ import {
   sameCommit,
   unverifiedCriteria,
 } from "./verify-analysis.ts";
+import {
+  allGuardsPassed,
+  failedGuards,
+  formatFailedGuards,
+  formatGuardsSummary,
+  mergeApprovalFromAudit,
+  reviewApprovalFromAudit,
+  verificationPassFromAudit,
+} from "./merge-analysis.ts";
 
 export interface TransitionPolicy {
   requiresEvidence: boolean;
@@ -272,6 +281,34 @@ function transitionReason(
     return (
       `${base} [verification: blocked; commit ${verification.commit_sha}; ` +
       `unverified criteria: ${formatUnverifiedCriteria(verification.acceptance_criteria_results)}]`
+    );
+  }
+
+  // T28/T29: the audit record carries the full merge record (T28) or the
+  // reason the merge stopped plus the guard verdicts (T29), so `## Audit` is
+  // self-describing (spec ID #15, ticket 09 item 11).
+  if (
+    (transition.id === "T28" || transition.id === "T29") &&
+    ctx.agentResult.merge_analysis !== null
+  ) {
+    const merge = ctx.agentResult.merge_analysis;
+    if (transition.id === "T28" && merge.merge_record !== null) {
+      const record = merge.merge_record;
+      return (
+        `${base} [merge: succeeded; ticket ${record.ticket_id}; ` +
+        `source ${record.source_branch}; target ${record.target_branch}; ` +
+        `approved_commit ${record.approved_commit_sha}; ` +
+        `merge_commit ${record.merge_commit_sha}; strategy ${record.merge_strategy}; ` +
+        `merged_at ${record.merged_at}; verification ${record.verification_artifact_id}; ` +
+        `review ${record.review_artifact_id}; ` +
+        `human_approval ${record.human_approval_id}; guards: ${formatGuardsSummary(merge.guard_checks)}]`
+      );
+    }
+    const failed = formatFailedGuards(merge.guard_checks);
+    return (
+      `${base} [merge: human_decision_required; approved_commit ${merge.approved_commit_sha}; ` +
+      `strategy ${merge.merge_strategy}; conflict ${merge.conflict_detected}; ` +
+      `failed guards: ${failed || "none"}; guards: ${formatGuardsSummary(merge.guard_checks)}]`
     );
   }
   return base;
@@ -1145,6 +1182,230 @@ export function decideTransition(inputs: DecideInputs): Decision {
         const reason =
           "transition T23 requires agent_result.status to be 'human_decision_required' " +
           "(a verification blocked by the environment asks for a human decision)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    }
+  }
+
+  // Step 9i: merge gate (T28/T29, spec ID #15; ticket 09). Every merge
+  // transition must be grounded in a populated `merge_analysis` that names the
+  // branches, the strategy, and the approved commit — which MUST equal the
+  // implementation commit recorded in the ticket's `## Audit` (the last T11
+  // event): "the Merge Agent may not merge a commit that differs materially
+  // from the commit referenced by human approval" (spec ID #15). The gate
+  // enforces the split:
+  //   - T28 -> done: result 'merged', every merge guard passed, no conflict,
+  //     a full merge record whose merge commit is a real SHA and whose
+  //     review/verification/human-approval artifact references resolve to the
+  //     audit trail's last T18/T20/T26 events (the approval is current, spec
+  //     ID #18: a merge approval is invalid if evidence changes materially),
+  //     succeeded agent;
+  //   - T29 -> awaiting-human-decision: result 'human_decision_required' with
+  //     a failed guard or a recorded merge conflict, no merge record, a
+  //     non-empty reason, and a human_decision_required agent — "on merge
+  //     conflict or guard failure -> awaiting-human-decision with the reason
+  //     recorded" (the Phase 1 substitute for the deferred T30 `blocked` state,
+  //     ADR-0005).
+  if (transition.id === "T28" || transition.id === "T29") {
+    const merge = inputs.agentResult.merge_analysis;
+    if (merge === null) {
+      const reason =
+        `transition ${transition.id} requires a populated agent_result.merge_analysis ` +
+        "(Merge must describe the guards it validated and the merge outcome)";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (!isGitSha(merge.approved_commit_sha)) {
+      const reason =
+        `transition ${transition.id} requires merge_analysis.approved_commit_sha to ` +
+        "name the commit the human merge approval references so the merge is pinned to a real SHA";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    const auditedCommit = implementationCommitFromAudit(ctx.ticket.auditEvents);
+    if (
+      auditedCommit === null ||
+      !sameCommit(auditedCommit, merge.approved_commit_sha)
+    ) {
+      const reason =
+        `transition ${transition.id} requires merge_analysis.approved_commit_sha to equal ` +
+        `the implementation commit recorded in ## Audit (T11: '${auditedCommit ?? "(none)"}') ` +
+        `but was '${merge.approved_commit_sha}'; the Merge Agent may not merge a commit ` +
+        "that differs materially from the commit referenced by human approval";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (transition.id === "T28") {
+      if (merge.result !== "merged") {
+        const reason =
+          "transition T28 requires merge_analysis.result to be 'merged' " +
+          "(only a completed merge advances a ticket to done)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (merge.conflict_detected) {
+        const reason =
+          "transition T28 requires merge_analysis.conflict_detected to be false " +
+          "(a merge conflict stops the merge and asks for a human decision)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!allGuardsPassed(merge.guard_checks)) {
+        const reason =
+          "transition T28 requires every merge guard to be 'passed' " +
+          "(a merge may proceed only when all merge guards validate)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      const record = merge.merge_record;
+      if (record === null) {
+        const reason =
+          "transition T28 requires merge_analysis.merge_record to record the merge " +
+          "(a successful merge appends a merge_record to ## Audit)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!isGitSha(record.merge_commit_sha)) {
+        const reason =
+          "transition T28 requires merge_analysis.merge_record.merge_commit_sha to " +
+          "name the merge commit git created so the record pins a real SHA";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      // Review approval valid: the merge record's review artifact must resolve
+      // to the audit trail's last T18 (approved review) event.
+      const reviewArtifact = reviewApprovalFromAudit(ctx.ticket.auditEvents);
+      if (
+        reviewArtifact === null ||
+        reviewArtifact !== record.review_artifact_id
+      ) {
+        const reason =
+          "transition T28 requires merge_analysis.merge_record.review_artifact_id to " +
+          `resolve to the approved review in ## Audit (T18: '${reviewArtifact ?? "(none)"}') ` +
+          `but was '${record.review_artifact_id}'`;
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      // Verification evidence valid: the merge record's verification artifact
+      // must resolve to the audit trail's last T20 (passing verification) event.
+      const verificationArtifact = verificationPassFromAudit(ctx.ticket.auditEvents);
+      if (
+        verificationArtifact === null ||
+        verificationArtifact !== record.verification_artifact_id
+      ) {
+        const reason =
+          "transition T28 requires merge_analysis.merge_record.verification_artifact_id " +
+          `to resolve to the passing verification in ## Audit (T20: '${verificationArtifact ?? "(none)"}') ` +
+          `but was '${record.verification_artifact_id}'`;
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      // Human merge approval valid: the merge record's approval id must
+      // resolve to the audit trail's last T26 (human approves merge) event.
+      const approvalArtifact = mergeApprovalFromAudit(ctx.ticket.auditEvents);
+      if (
+        approvalArtifact === null ||
+        approvalArtifact !== record.human_approval_id
+      ) {
+        const reason =
+          "transition T28 requires merge_analysis.merge_record.human_approval_id to " +
+          `resolve to the recorded human merge approval in ## Audit (T26: '${approvalArtifact ?? "(none)"}') ` +
+          `but was '${record.human_approval_id}'`;
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "succeeded") {
+        const reason =
+          "transition T28 requires agent_result.status to be 'succeeded' " +
+          "(a completed merge reports success)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    } else {
+      if (merge.result !== "human_decision_required") {
+        const reason =
+          "transition T29 requires merge_analysis.result to be 'human_decision_required' " +
+          "(a merge that did not happen asks for a human decision)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!merge.conflict_detected && failedGuards(merge.guard_checks).length === 0) {
+        const reason =
+          "transition T29 requires a failed merge guard or a recorded merge conflict " +
+          "so the human decision is grounded in what stopped the merge";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (merge.merge_record !== null) {
+        const reason =
+          "transition T29 requires merge_analysis.merge_record to be null " +
+          "(a merge that did not happen must not record a merge)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (merge.reason.trim().length === 0) {
+        const reason =
+          "transition T29 requires a non-empty merge_analysis.reason so the " +
+          "guard failure or conflict is recorded in ## Audit";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "human_decision_required") {
+        const reason =
+          "transition T29 requires agent_result.status to be 'human_decision_required' " +
+          "(a merge stopped by a conflict or guard failure asks for a human decision)";
         return {
           kind: "rejection",
           reason,

@@ -19,6 +19,13 @@ import {
   buildVerificationAnalysis,
   buildVerificationEnvironment,
 } from "../lib/verify-analysis.ts";
+import {
+  MERGE_GUARDS,
+  buildMergeAnalysis,
+  buildMergeGuardCheck,
+  buildMergeRecord,
+  type MergeAnalysis,
+} from "../lib/merge-analysis.ts";
 
 function makeCiStep(overrides: Partial<CiStepResult> = {}): CiStepResult {
   return {
@@ -56,6 +63,7 @@ function makeAgentResult(
     implement_analysis: null,
     review_analysis: null,
     verification_analysis: null,
+    merge_analysis: null,
     ci_analysis: null,
     ...overrides,
   };
@@ -531,6 +539,87 @@ test("validateAgentResult: rejects verification_analysis with a passed result ov
     assert.ok(
       result.issues.some((i) => i.path === "verification_analysis"),
       "expected a verification_analysis-level issue",
+    );
+  }
+});
+
+function makeMergeBlock(overrides: Partial<MergeAnalysis> = {}): MergeAnalysis {
+  return buildMergeAnalysis({
+    result: "merged",
+    source_branch: "feat/09-merge",
+    target_branch: "main",
+    approved_commit_sha: "abc1234",
+    merge_strategy: "merge",
+    guard_checks: MERGE_GUARDS.map((guard) =>
+      buildMergeGuardCheck({ guard, status: "passed", notes: `observed ${guard}` }),
+    ),
+    conflict_detected: false,
+    merge_record: buildMergeRecord({
+      ticket_id: ".scratch/dsf-v0/issues/09-merge-sub-agent.md",
+      source_branch: "feat/09-merge",
+      target_branch: "main",
+      approved_commit_sha: "abc1234",
+      merge_commit_sha: "deadbeef",
+      merge_strategy: "merge",
+      merged_at: "2025-01-01T00:00:02Z",
+      verification_artifact_id: "verification-1",
+      review_artifact_id: "review-1",
+      human_approval_id: "approval-1",
+    }),
+    reason: "all merge guards validated; merged into main",
+    ...overrides,
+  });
+}
+
+test("validateAgentResult: accepts a well-formed merge_analysis block", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-merge",
+      status: "succeeded",
+      merge_analysis: makeMergeBlock(),
+    }),
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.result.merge_analysis, makeMergeBlock());
+  }
+});
+
+test("validateAgentResult: treats an absent merge_analysis as null", () => {
+  const wire = makeAgentResult({ merge_analysis: null });
+  const { merge_analysis: _dropped, ...without } = wire;
+  void _dropped;
+  const result = validateAgentResult(without);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.merge_analysis, null);
+  }
+});
+
+test("validateAgentResult: rejects merge_analysis that claims merged with a failed guard", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-merge",
+      merge_analysis: makeMergeBlock({
+        guard_checks: [
+          buildMergeGuardCheck({
+            guard: "target_branch_correct",
+            status: "failed",
+            notes: "target resolved to develop, not main",
+          }),
+          ...MERGE_GUARDS.filter((g) => g !== "target_branch_correct").map(
+            (guard) =>
+              buildMergeGuardCheck({ guard, status: "passed", notes: `observed ${guard}` }),
+          ),
+        ],
+      }) as Partial<never> & ReturnType<typeof buildMergeAnalysis>,
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(
+      result.issues.some((i) => i.path === "merge_analysis"),
+      "expected a merge_analysis-level issue",
     );
   }
 });
