@@ -1,0 +1,9 @@
+# opencode CLI auto-created plugin runtime artifacts under .opencode/.
+# Our project-level DSF bundle lives in `agents/` and `skills/` at the repo root;
+# `agents/`, `agents/*.md`, and `skills/.gitkeep` are tracked separately.
+# Anything opencode itself writes into `.opencode/` (its plugin manager's
+# scaffolding) is ignored here.
+/.opencode/bun.lock
+/.opencode/node_modules/
+/.opencode/package.json
+/.opencode/package-lock.json

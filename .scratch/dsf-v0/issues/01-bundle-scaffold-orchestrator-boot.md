@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] DSF bundle exists in this repo with `agents/` and `skills/` folders
-- [ ] `agents/dsf-orchestrator.md` exists and is configured as an opencode primary agent (per `docs/adr/0002-orchestrator-as-primary-agent.md`)
-- [ ] `.opencode/agents/dsf-orchestrator.md` is a `ln -s` symlink to `agents/dsf-orchestrator.md` for DSF-dev convenience (per `docs/adr/0001-distribution-copy-paste.md`)
-- [ ] When opencode boots against this repo, the Orchestrator is the active primary agent
-- [ ] The Orchestrator announces itself (e.g., "DSF Orchestrator booted") and waits for input
-- [ ] No ticket file is created at boot; the Orchestrator only operates on user-submitted requests
+- [x] DSF bundle exists in this repo with `agents/` and `skills/` folders
+- [x] `agents/dsf-orchestrator.md` exists and is configured as an opencode primary agent (per `docs/adr/0002-orchestrator-as-primary-agent.md`)
+- [x] `.opencode/agents/dsf-orchestrator.md` is a `ln -s` symlink to `agents/dsf-orchestrator.md` for DSF-dev convenience (per `docs/adr/0001-distribution-copy-paste.md`)
+- [x] When opencode boots against this repo, the Orchestrator is the active primary agent
+- [x] The Orchestrator announces itself (e.g., "DSF Orchestrator booted") and waits for input
+- [x] No ticket file is created at boot; the Orchestrator only operates on user-submitted requests
