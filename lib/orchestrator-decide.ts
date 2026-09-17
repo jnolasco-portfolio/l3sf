@@ -305,6 +305,50 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   The state-machine lookup in step 4 already enforces this; any attempt
   //   to skip a required state lands here as the rejection above.
 
+  // Step 9b: T03 (Triage closes a ticket as a duplicate) must record the
+  //   related ticket AND a rationale (spec ID #22: "may not close a ticket
+  //   as a duplicate without recording the related ticket and rationale").
+  //   T03 is emitted only by the Triage Sub-agent, which always fills
+  //   `triage_analysis`; an empty block means the envelope skipped Triage's
+  //   structured output and must not close the ticket.
+  if (transition.id === "T03") {
+    const dup = inputs.agentResult.triage_analysis?.duplicate_analysis;
+    if (dup === undefined) {
+      const reason =
+        "transition T03 requires a populated agent_result.triage_analysis " +
+        "(Triage closes tickets via its structured block); refusing to close " +
+        "as wontfix without recording the analysis";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (dup.is_duplicate === true) {
+      if (dup.candidate_ticket_ids.length === 0) {
+        const reason =
+          "transition T03 requires a duplicate_analysis.candidate_ticket_ids entry " +
+          "when duplicate_analysis.is_duplicate is true; refusing to close as a " +
+          "duplicate without recording the related ticket";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.reason.trim().length === 0) {
+        const reason =
+          "transition T03 requires a non-empty reason when closing as a duplicate " +
+          "so the rationale is recorded in ## Audit";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    }
+  }
+
   // Step 10: append the transition to the audit log.
   // Step 11: update the canonical state.
   const auditEvent = buildTransitionEvent(ctx, transition);

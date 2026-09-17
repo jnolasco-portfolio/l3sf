@@ -24,6 +24,7 @@ function makeAgentResult(
     warnings: [],
     errors: [],
     created_at: "2025-01-01T00:00:00Z",
+    triage_analysis: null,
     ...overrides,
   };
 }
@@ -188,5 +189,35 @@ test("validateAgentResult: rejects missing created_at", () => {
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.ok(result.issues.some((i) => i.path === "created_at"));
+  }
+});
+
+test("validateAgentResult: rejects triage_analysis with an out-of-union work_type", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-triage",
+      triage_analysis: {
+        classification: {
+          work_type: "banana" as never,
+          urgency: "medium",
+          impact: "medium",
+          dependencies: [],
+          risks: [],
+        },
+        duplicate_analysis: {
+          is_duplicate: false,
+          candidate_ticket_ids: [],
+          similarity_reason: "no similar tickets",
+          recommended_action: "continue_investigation",
+        },
+      },
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(
+      result.issues.some((i) => i.path === "triage_analysis"),
+      "expected a triage_analysis-level issue",
+    );
   }
 });

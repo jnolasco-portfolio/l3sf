@@ -1,3 +1,10 @@
+// Triage Sub-agent output block (`agent === "dsf-triage"`) re-uses the
+// TriageAnalysis schema and validator from lib/triage-analysis.ts so the
+// envelope boundary enforces the same union constraints (work_type, urgency,
+// impact, recommended_action) as the standalone validator. All other
+// Sub-agents leave `triage_analysis` null (the default).
+import { validateTriageAnalysis, type TriageAnalysis } from "./triage-analysis.ts";
+
 export const AGENT_RESULT_STATUSES = [
   "succeeded",
   "needs_info",
@@ -35,6 +42,7 @@ export interface ArtifactRef {
   artifact_id: string;
 }
 
+// All other Sub-agents leave `triage_analysis` null (the default).
 export interface AgentResult {
   operation_id: string;
   ticket_id: string;
@@ -48,6 +56,7 @@ export interface AgentResult {
   warnings: string[];
   errors: string[];
   created_at: string;
+  triage_analysis: TriageAnalysis | null;
 }
 
 export interface ValidationIssue {
@@ -192,6 +201,24 @@ export function validateAgentResult(input: unknown): ValidationResult {
     });
   }
 
+  // `triage_analysis` is optional in the wire format (it is only populated by
+  // the Triage Sub-agent) and defaults to `null` when absent.
+  const rawTriageAnalysis = input["triage_analysis"];
+  let triageAnalysis: TriageAnalysis | null = null;
+  if (rawTriageAnalysis !== undefined && rawTriageAnalysis !== null) {
+    const validation = validateTriageAnalysis(rawTriageAnalysis);
+    if (!validation.ok) {
+      issues.push({
+        path: "triage_analysis",
+        message:
+          "when present must be a schema-valid TriageAnalysis: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      triageAnalysis = validation.result;
+    }
+  }
+
   if (issues.length > 0) {
     return { ok: false, issues };
   }
@@ -211,6 +238,7 @@ export function validateAgentResult(input: unknown): ValidationResult {
       warnings: input["warnings"] as string[],
       errors: input["errors"] as string[],
       created_at: input["created_at"] as string,
+      triage_analysis: triageAnalysis,
     },
   };
 }

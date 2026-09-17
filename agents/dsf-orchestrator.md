@@ -31,8 +31,13 @@ When the user submits a request:
    - `Status: needs-triage` on the first line.
    - The request body.
    - `## Audit` heading at the bottom (no events yet).
-2. Dispatch to the **Triage Sub-agent** via the `triage` DSF-runtime skill, passing the request and the ticket path.
-3. Receive the Sub-agent's structured `agent_result` envelope.
+2. Dispatch to the **Triage Sub-agent** (`agents/dsf-triage.md`) via the `triage` DSF-runtime skill (`skills/triage/SKILL.md`). Pass the ticket path and the feature slug. The Triage Sub-agent:
+   - reads the ticket body;
+   - runs duplicate detection against every other ticket in `.scratch/<feature>/issues/`;
+   - fills `agent_result.triage_analysis` with `classification` and `duplicate_analysis` blocks;
+   - proposes exactly one of `ready-to-spec` (T02), `needs-info` (T01), or `wontfix` (T03).
+3. Receive the Sub-agent's structured `agent_result` envelope. Validate it through `lib/agent-result.ts`. If the envelope is malformed, append a `rejection` audit event and stop — do not invent a transition.
+4. Run the 13-step decision procedure below against the validated envelope. The T03 "may not close a duplicate without recording the related ticket and rationale" guard is checked at step 9b: a `wontfix` proposal is rejected unless it carries a populated `agent_result.triage_analysis`; and when `duplicate_analysis.is_duplicate` is `true`, `candidate_ticket_ids` must be non-empty AND `reason` must be non-empty. Do not record a T03 transition that fails any of these checks.
 
 ## Decision procedure (inlined per ADR; audit and guard-fail are NOT separate skills)
 
@@ -62,7 +67,7 @@ Phase 1 ships the twelve-state main path (`blocked` deferred). The transitions y
 
 ## Sub-agent contracts
 
-Each Sub-agent invocation produces a structured `agent_result` envelope (validated by `lib/agent-result.ts`) with these required fields: `operation_id`, `ticket_id`, `agent`, `status` (`succeeded | needs_info | blocked | failed | human_decision_required`), `proposed_state` (string or null), `current_state_observed`, `reason`, `output_artifacts[]`, `evidence_refs[]`, `warnings[]`, `errors[]`, `created_at`. Validate the envelope before applying the 13-step checklist; malformed envelopes are rejected without writing.
+Each Sub-agent invocation produces a structured `agent_result` envelope (validated by `lib/agent-result.ts`) with these required fields: `operation_id`, `ticket_id`, `agent`, `status` (`succeeded | needs_info | blocked | failed | human_decision_required`), `proposed_state` (string or null), `current_state_observed`, `reason`, `output_artifacts[]`, `evidence_refs[]`, `warnings[]`, `errors[]`, `created_at`, and `triage_analysis` (a `TriageAnalysis` block, populated only by the Triage Sub-agent and otherwise `null`). Validate the envelope before applying the 13-step checklist; malformed envelopes are rejected without writing.
 
 ## Loading depth on demand
 

@@ -50,6 +50,7 @@ function makeAgentResult(
     warnings: [],
     errors: [],
     created_at: "2025-01-01T00:00:00Z",
+    triage_analysis: null,
     ...overrides,
   };
 }
@@ -137,7 +138,18 @@ test("decideTransition: legal transition T03 (needs-triage -> wontfix) is accept
   resetCounter();
   const d = decideTransition(
     inputs({
-      agentResult: makeAgentResult({ proposed_state: "wontfix" }),
+      agentResult: makeAgentResult({
+        proposed_state: "wontfix",
+        reason: "Out of scope for Phase 1.",
+        triage_analysis: duplicateTriageAnalysis({
+          duplicate_analysis: {
+            is_duplicate: false,
+            candidate_ticket_ids: [],
+            similarity_reason: "no similar tickets found",
+            recommended_action: "continue_investigation",
+          },
+        }),
+      }),
     }),
   );
   assertTransitionKind(d);
@@ -466,4 +478,179 @@ test("TRANSITION_POLICY: every transition ID has a policy entry", () => {
 // Sanity-check the agent_result statuses used by status-enum validation.
 test("AGENT_RESULT_STATUSES exposes the five canonical statuses (decide procedure is consistent)", () => {
   assert.equal(AGENT_RESULT_STATUSES.length, 5);
+});
+
+// --- T03 (Triage -> wontfix) duplicate-rationale guard (spec ID #22) ---
+
+function duplicateTriageAnalysis(
+  overrides: Partial<NonNullable<AgentResult["triage_analysis"]>> = {},
+): NonNullable<AgentResult["triage_analysis"]> {
+  return {
+    classification: {
+      work_type: "feature",
+      urgency: "medium",
+      impact: "medium",
+      dependencies: [],
+      risks: [],
+    },
+    duplicate_analysis: {
+      is_duplicate: true,
+      candidate_ticket_ids: [".scratch/dsf-v0/issues/03-other.md"],
+      similarity_reason: "near-identical request",
+      recommended_action: "close_as_duplicate",
+    },
+    ...overrides,
+  };
+}
+
+test("decideTransition: T03 with triage_analysis null is rejected (T03 requires Triage's structured block)", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "wontfix",
+        triage_analysis: null,
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /triage_analysis/);
+});
+
+test("decideTransition: T03 with triage_analysis.is_duplicate=false is accepted", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "wontfix",
+        triage_analysis: duplicateTriageAnalysis({
+          duplicate_analysis: {
+            is_duplicate: false,
+            candidate_ticket_ids: [],
+            similarity_reason: "no similar tickets found",
+            recommended_action: "continue_investigation",
+          },
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T03");
+});
+
+test("decideTransition: T03 with is_duplicate='uncertain' is accepted (no candidate required)", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "wontfix",
+        triage_analysis: duplicateTriageAnalysis({
+          duplicate_analysis: {
+            is_duplicate: "uncertain",
+            candidate_ticket_ids: [],
+            similarity_reason: "weak overlap",
+            recommended_action: "continue_investigation",
+          },
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T03");
+});
+
+test("decideTransition: T03 with is_duplicate=true and a candidate_ticket_id is accepted", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "wontfix",
+        reason: "Closing as duplicate of 03-other.md; same root cause.",
+        triage_analysis: duplicateTriageAnalysis(),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T03");
+  assert.equal(d.auditEvent.reason, "Closing as duplicate of 03-other.md; same root cause.");
+});
+
+test("decideTransition: T03 with is_duplicate=true but no candidate_ticket_ids is rejected", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "wontfix",
+        reason: "Looks like a duplicate but I forgot to record which one.",
+        triage_analysis: duplicateTriageAnalysis({
+          duplicate_analysis: {
+            is_duplicate: true,
+            candidate_ticket_ids: [],
+            similarity_reason: "near-identical",
+            recommended_action: "close_as_duplicate",
+          },
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /candidate_ticket_ids/);
+});
+
+test("decideTransition: T03 with is_duplicate=true and empty reason is rejected", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "wontfix",
+        reason: "   ",
+        triage_analysis: duplicateTriageAnalysis(),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /rationale|reason/i);
+});
+
+test("decideTransition: T01 with is_duplicate=true and no candidates is still accepted (T01 is not T03)", () => {
+  resetCounter();
+  // T01 (needs-triage -> needs-info) does NOT require the duplicate guard.
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "needs-info",
+        triage_analysis: duplicateTriageAnalysis({
+          duplicate_analysis: {
+            is_duplicate: true,
+            candidate_ticket_ids: [],
+            similarity_reason: "near-identical",
+            recommended_action: "close_as_duplicate",
+          },
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T01");
+});
+
+test("decideTransition: T02 with is_duplicate=true and no candidates is still accepted (T02 is not T03)", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "ready-to-spec",
+        triage_analysis: duplicateTriageAnalysis({
+          duplicate_analysis: {
+            is_duplicate: true,
+            candidate_ticket_ids: [],
+            similarity_reason: "near-identical",
+            recommended_action: "close_as_duplicate",
+          },
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T02");
 });

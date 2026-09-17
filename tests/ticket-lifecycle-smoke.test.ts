@@ -58,6 +58,7 @@ function makeAgentResult(overrides: Partial<AgentResult>): AgentResult {
     warnings: [],
     errors: [],
     created_at: "2025-01-01T00:00:00Z",
+    triage_analysis: null,
     ...overrides,
   };
 }
