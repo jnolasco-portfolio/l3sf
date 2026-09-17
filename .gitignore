@@ -12,3 +12,9 @@
 /node_modules/
 /package-lock.json
 /tsconfig.tsbuildinfo
+
+# DSF ticket runtime artifacts (per ADR-0004).
+# The Orchestrator writes per-ticket transient files via lib/ticket-file.ts.
+# These files hold no durable design content and must not appear in git.
+/.scratch/**/*.lock
+/.scratch/**/*.tmp

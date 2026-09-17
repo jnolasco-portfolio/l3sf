@@ -1,0 +1,438 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  TicketParseError,
+  appendAuditEventToTicket,
+  parseTicketContent,
+  readTicket,
+  ticketLockPath,
+  withTicketLock,
+  writeTicketAtomically,
+  writeTicketContentAtomically,
+  type TicketDraft,
+} from "../lib/ticket-file.ts";
+import { serializeAuditEvent, type AuditEvent } from "../lib/audit-log.ts";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "dsf-ticket-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function cleanup(): void {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
+  return {
+    event_id: "evt-001",
+    ticket_id: ".scratch/dsf-v0/issues/01-x.md",
+    event_type: "transition",
+    transition_id: "T01",
+    from_state: "needs-triage",
+    to_state: "needs-info",
+    actor_type: "orchestrator",
+    actor_id: "dsf-orchestrator",
+    operation_id: "op-001",
+    reason: "Missing information",
+    evidence_refs: [],
+    timestamp: "2025-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+const MINIMAL_TICKET = `Status: needs-triage
+
+# Some ticket title
+
+Body content here.
+
+## Audit
+`;
+
+test("readTicket: reads a minimal ticket with no audit events", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(path, MINIMAL_TICKET, "utf8");
+    const parsed = await readTicket(path);
+    assert.equal(parsed.status, "needs-triage");
+    assert.equal(parsed.auditEvents.length, 0);
+    assert.match(parsed.body, /Some ticket title/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: rejects a file with no Status line", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(path, "# Just a title\n", "utf8");
+    await assert.rejects(
+      () => readTicket(path),
+      (err: unknown) => {
+        assert.ok(err instanceof TicketParseError);
+        assert.match(err.message, /Status/);
+        return true;
+      },
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: rejects an unknown status value", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(
+      path,
+      "Status: not-a-state\n\n# Title\n\n## Audit\n",
+      "utf8",
+    );
+    await assert.rejects(
+      () => readTicket(path),
+      (err: unknown) => {
+        assert.ok(err instanceof TicketParseError);
+        assert.match(err.message, /unknown status/);
+        return true;
+      },
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: rejects a malformed audit event line", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(
+      path,
+      `Status: needs-triage\n\n# Title\n\n## Audit\nnot-json\n`,
+      "utf8",
+    );
+    await assert.rejects(
+      () => readTicket(path),
+      (err: unknown) => {
+        assert.ok(err instanceof TicketParseError);
+        assert.match(err.message, /Audit/);
+        return true;
+      },
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: parses a ticket with one audit event", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const event = makeEvent();
+    writeFileSync(
+      path,
+      `Status: needs-info\n\n# Title\n\n## Audit\n${serializeAuditEvent(event)}\n`,
+      "utf8",
+    );
+    const parsed = await readTicket(path);
+    assert.equal(parsed.status, "needs-info");
+    assert.equal(parsed.auditEvents.length, 1);
+    assert.equal(parsed.auditEvents[0]?.event_id, "evt-001");
+  } finally {
+    cleanup();
+  }
+});
+
+test("writeTicketAtomically: round-trips through readTicket", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const draft: TicketDraft = {
+      status: "ready-to-spec",
+      body: "# Title\n\nBody content.\n",
+      auditEvents: [makeEvent({ to_state: "ready-to-spec" })],
+    };
+    await writeTicketAtomically(path, draft);
+    const parsed = await readTicket(path);
+    assert.equal(parsed.status, "ready-to-spec");
+    assert.equal(parsed.auditEvents.length, 1);
+    assert.match(parsed.body, /Body content/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("writeTicketAtomically: produces a consistent Status line and Audit section", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    await writeTicketAtomically(path, {
+      status: "needs-info",
+      body: "# Title\n",
+      auditEvents: [makeEvent()],
+    });
+    const raw = readFileSync(path, "utf8");
+    assert.match(raw, /^Status: needs-info/m);
+    assert.match(raw, /^## Audit/m);
+    // Audit heading should be followed by exactly one event line.
+    const afterHeading = raw.split(/^## Audit\s*\n/m)[1] ?? "";
+    const eventLines = afterHeading
+      .split("\n")
+      .filter((line) => line.trim().length > 0);
+    assert.equal(eventLines.length, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("writeTicketAtomically: leaves no .tmp file behind", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    await writeTicketAtomically(path, {
+      status: "needs-triage",
+      body: "# Title\n",
+      auditEvents: [],
+    });
+    assert.ok(!existsSync(`${path}.tmp`), ".tmp file should not remain");
+  } finally {
+    cleanup();
+  }
+});
+
+test("writeTicketContentAtomically: writes arbitrary content", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "sub", "01-x.md");
+    await writeTicketContentAtomically(path, "Status: needs-triage\n\n## Audit\n");
+    const content = readFileSync(path, "utf8");
+    assert.equal(content, "Status: needs-triage\n\n## Audit\n");
+  } finally {
+    cleanup();
+  }
+});
+
+test("appendAuditEventToTicket: appends to the audit section and keeps Status", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(path, MINIMAL_TICKET, "utf8");
+    await appendAuditEventToTicket(path, makeEvent({ event_id: "evt-002" }));
+    const parsed = await readTicket(path);
+    assert.equal(parsed.status, "needs-triage");
+    assert.equal(parsed.auditEvents.length, 1);
+    assert.equal(parsed.auditEvents[0]?.event_id, "evt-002");
+  } finally {
+    cleanup();
+  }
+});
+
+test("appendAuditEventToTicket: refuses an invalid audit event", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(path, MINIMAL_TICKET, "utf8");
+    await assert.rejects(
+      () => appendAuditEventToTicket(path, { foo: "bar" } as unknown as AuditEvent),
+      /invalid audit event/,
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("appendAuditEventToTicket: serializes concurrent writers via flock", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(path, MINIMAL_TICKET, "utf8");
+    const writes = Array.from({ length: 10 }, (_, i) =>
+      appendAuditEventToTicket(path, makeEvent({ event_id: `evt-${i}` })),
+    );
+    await Promise.all(writes);
+    const parsed = await readTicket(path);
+    assert.equal(parsed.auditEvents.length, 10);
+    const ids = parsed.auditEvents.map((e) => e.event_id).sort();
+    assert.deepEqual(
+      ids,
+      Array.from({ length: 10 }, (_, i) => `evt-${i}`).sort(),
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("withTicketLock: runs the function and cleans up the lock file", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    await withTicketLock(path, async () => {
+      assert.ok(existsSync(ticketLockPath(path)));
+    });
+    assert.ok(!existsSync(ticketLockPath(path)));
+  } finally {
+    cleanup();
+  }
+});
+
+test("withTicketLock: serializes concurrent critical sections", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const log: number[] = [];
+    const promises = [0, 1, 2, 3].map((i) =>
+      withTicketLock(path, async () => {
+        log.push(i);
+        await new Promise((r) => setTimeout(r, 5));
+        log.push(i + 100);
+      }),
+    );
+    await Promise.all(promises);
+    // Each pair (i, i+100) must be adjacent in the log because of the lock.
+    for (let i = 0; i < 4; i++) {
+      const enterIdx = log.indexOf(i);
+      const exitIdx = log.indexOf(i + 100);
+      assert.equal(exitIdx, enterIdx + 1, `pair ${i} not adjacent: ${log.join(",")}`);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("parseTicketContent: parses a ticket with body and audit", () => {
+  const event = makeEvent();
+  const content = `Status: needs-info
+
+# Title
+
+Some body text.
+
+## Audit
+${serializeAuditEvent(event)}
+`;
+  const parsed = parseTicketContent("01-x.md", content);
+  assert.equal(parsed.status, "needs-info");
+  assert.equal(parsed.auditEvents.length, 1);
+  assert.match(parsed.body, /Some body text/);
+});
+
+test("round-trip: Status line and body stay consistent across multiple writes (regression)", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const initial = `Status: needs-triage
+
+# Title
+
+Body content.
+
+## Audit
+`;
+    writeFileSync(path, initial, "utf8");
+    const parsed1 = await readTicket(path);
+    assert.equal(parsed1.status, "needs-triage");
+    assert.equal(parsed1.body, "# Title\n\nBody content.");
+
+    // First write.
+    await writeTicketAtomically(path, {
+      status: "needs-info",
+      body: parsed1.body,
+      auditEvents: [makeEvent({ to_state: "needs-info" })],
+    });
+    const raw1 = readFileSync(path, "utf8");
+    const statusCount1 = (raw1.match(/^Status:/gm) ?? []).length;
+    assert.equal(statusCount1, 1, "exactly one Status line after first write");
+
+    // Second write — must not duplicate the Status line.
+    const parsed2 = await readTicket(path);
+    await writeTicketAtomically(path, {
+      status: "needs-triage",
+      body: parsed2.body,
+      auditEvents: [...parsed2.auditEvents, makeEvent({ to_state: "needs-triage" })],
+    });
+    const raw2 = readFileSync(path, "utf8");
+    const statusCount2 = (raw2.match(/^Status:/gm) ?? []).length;
+    assert.equal(statusCount2, 1, "exactly one Status line after second write");
+    assert.ok(!raw2.includes("Status: needs-triage\n# Title"), "body must not contain a Status line");
+
+    // Third write — idempotency check.
+    const parsed3 = await readTicket(path);
+    await writeTicketAtomically(path, {
+      status: parsed3.status,
+      body: parsed3.body,
+      auditEvents: parsed3.auditEvents,
+    });
+    const raw3 = readFileSync(path, "utf8");
+    const statusCount3 = (raw3.match(/^Status:/gm) ?? []).length;
+    assert.equal(statusCount3, 1, "exactly one Status line after identity write");
+  } finally {
+    cleanup();
+  }
+});
+
+test("parseTicketContent: tolerates no trailing newline after audit heading", () => {
+  const event = makeEvent();
+  const content = `Status: needs-info\n# Title\n\n## Audit\n${serializeAuditEvent(event)}`;
+  const parsed = parseTicketContent("01-x.md", content);
+  assert.equal(parsed.auditEvents.length, 1);
+});
+
+test("parseTicketContent: parses ticket without an ## Audit section", () => {
+  const content = "Status: needs-triage\n\n# Title\n";
+  const parsed = parseTicketContent("01-x.md", content);
+  assert.equal(parsed.status, "needs-triage");
+  assert.equal(parsed.auditEvents.length, 0);
+});
+
+test("readTicket: rejects a missing file", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "missing.md");
+    await assert.rejects(() => readTicket(path));
+  } finally {
+    cleanup();
+  }
+});
+
+test("writeTicketAtomically: creates parent directories", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "deep", "nested", "01-x.md");
+    await writeTicketAtomically(path, {
+      status: "needs-triage",
+      body: "# Title\n",
+      auditEvents: [],
+    });
+    assert.ok(existsSync(path));
+  } finally {
+    cleanup();
+  }
+});
+
+// Sanity check: ensure mkdirSync behavior in case the test runner needs it.
+test("mkdirSync helper: produces a usable temp directory", () => {
+  const dir = makeTempDir();
+  try {
+    mkdirSync(dir, { recursive: true });
+    assert.ok(existsSync(dir));
+  } finally {
+    cleanup();
+  }
+});
