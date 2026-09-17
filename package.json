@@ -6,7 +6,8 @@
   "description": "Dark Software Factory — local-LLM agentic software factory bundle",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/state-machine.test.ts tests/audit-log.test.ts tests/agent-result.test.ts tests/ticket-file.test.ts tests/orchestrator-decide.test.ts tests/ticket-lifecycle-smoke.test.ts tests/triage-analysis.test.ts tests/triage-duplicate-detection.test.ts tests/triage-transitions.test.ts tests/refine-analysis.test.ts tests/refine-spec.test.ts tests/refine-transitions.test.ts tests/boot-check.test.ts tests/boot-check-io.test.ts tests/boot-check-cli.test.ts tests/ci-classification.test.ts tests/ci-runner.test.ts tests/implement-analysis.test.ts tests/implement-transitions.test.ts tests/review-analysis.test.ts tests/review-transitions.test.ts tests/verify-analysis.test.ts tests/verify-transitions.test.ts tests/merge-analysis.test.ts tests/merge-transitions.test.ts",
+    "test": "tsx --test tests/state-machine.test.ts tests/audit-log.test.ts tests/agent-result.test.ts tests/ticket-file.test.ts tests/orchestrator-decide.test.ts tests/ticket-lifecycle-smoke.test.ts tests/triage-analysis.test.ts tests/triage-duplicate-detection.test.ts tests/triage-transitions.test.ts tests/refine-analysis.test.ts tests/refine-spec.test.ts tests/refine-transitions.test.ts tests/boot-check.test.ts tests/boot-check-io.test.ts tests/boot-check-cli.test.ts tests/ci-classification.test.ts tests/ci-runner.test.ts tests/implement-analysis.test.ts tests/implement-transitions.test.ts tests/review-analysis.test.ts tests/review-transitions.test.ts tests/verify-analysis.test.ts tests/verify-transitions.test.ts tests/merge-analysis.test.ts tests/merge-transitions.test.ts tests/smoke/full-workflow-smoke.test.ts",
+    "smoke": "tsx --test tests/smoke/full-workflow-smoke.test.ts",
     "boot-check": "tsx lib/boot-check-cli.ts"
   },
   "devDependencies": {

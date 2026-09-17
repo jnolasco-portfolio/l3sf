@@ -45,3 +45,12 @@ _Avoid_: agent skill (overloaded).
 **DSF-dev skill**:
 A skill (the matt-pocock engineering set plus custom additions) used in this repo for developing the Factory itself; never copied to upstream projects.
 _Avoid_: meta skill.
+
+## v0 acceptance criterion
+
+The canonical "DSF works end-to-end" proof is the end-to-end smoke test at
+`tests/smoke/` (`npm run smoke`): on a fresh clone of an upstream project that
+copies in the DSF bundle, it drives one ticket from `needs-triage` to `done`
+through all six Sub-agents and both human gates using canned envelopes, and
+must produce a `done` ticket with a complete, valid `## Audit` history. See
+`tests/smoke/README.md`.
