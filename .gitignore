@@ -7,3 +7,8 @@
 /.opencode/node_modules/
 /.opencode/package.json
 /.opencode/package-lock.json
+
+# Node / TypeScript dev tooling
+/node_modules/
+/package-lock.json
+/tsconfig.tsbuildinfo

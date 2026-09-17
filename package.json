@@ -1,0 +1,17 @@
+{
+  "name": "dark-factory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dark Software Factory — local-LLM agentic software factory bundle",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/boot-check.test.ts tests/boot-check-io.test.ts tests/boot-check-cli.test.ts",
+    "boot-check": "tsx lib/boot-check-cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.3",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
