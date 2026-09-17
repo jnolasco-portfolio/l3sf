@@ -13,6 +13,10 @@ import {
 import { missingSpecElements } from "./refine-analysis.ts";
 import { isGitSha } from "./implement-analysis.ts";
 import {
+  formatBlockingFindings,
+  hasBlockingFindings,
+} from "./review-analysis.ts";
+import {
   CI_RETRY_CLASSIFICATIONS,
   classificationFitsTransition,
   isCiFailureClassification,
@@ -191,6 +195,36 @@ function transitionReason(
     const headline =
       transition.id === "T13" ? "ci_result: passed" : `ci_failure: ${ci.failure_classification}`;
     return `${base} [${headline}; ${ci.reason}]`;
+  }
+
+  // T17/T18/T19: the audit record pins the review verdict and the commit it was
+  // reached on. A change request (T17) lists each blocking finding in the
+  // reason so the ticket's ## Audit carries the findings themselves (ticket 07
+  // item 8), not just a pointer to them.
+  if (
+    (transition.id === "T17" ||
+      transition.id === "T18" ||
+      transition.id === "T19") &&
+    ctx.agentResult.review_analysis !== null
+  ) {
+    const review = ctx.agentResult.review_analysis;
+    if (transition.id === "T17") {
+      const listed = formatBlockingFindings(review.findings);
+      return (
+        `${base} [review: changes_requested; commit ${review.reviewed_commit_sha}; ` +
+        `blocking findings: ${listed || "none"}]`
+      );
+    }
+    if (transition.id === "T18") {
+      return (
+        `${base} [review: approved; commit ${review.reviewed_commit_sha}; ` +
+        `0 blocking findings out of ${review.findings.length}]`
+      );
+    }
+    return (
+      `${base} [review: human_decision_required; commit ${review.reviewed_commit_sha}; ` +
+      `${review.findings.length} finding(s) for human judgment]`
+    );
   }
   return base;
 }
@@ -717,6 +751,167 @@ export function decideTransition(inputs: DecideInputs): Decision {
           `transition ${transition.id} requires agent_result.status to be ` +
           `'${expectedStatus}' (a retryable failure fails the run; a policy ` +
           "failure asks for a human decision)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    }
+  }
+
+  // Step 9g: review gate (T17/T18/T19, spec ID #12/#23; ticket 07). Every
+  // review transition must be grounded in a populated `review_analysis` that
+  // names the commit under review and carries the verdict that matches the
+  // proposed transition: an approval (T18 -> ready-for-verify) reports no
+  // blocking findings and a succeeded agent; a change request (T17 ->
+  // ready-to-implement) reports at least one blocking finding (listed in the
+  // audit event's reason) and a failed agent; and a human-decision review
+  // (T19 -> awaiting-human-decision) reports findings that need human judgment
+  // but no blocking finding (those route via T17), with a human-decision agent.
+  if (
+    transition.id === "T17" ||
+    transition.id === "T18" ||
+    transition.id === "T19"
+  ) {
+    const review = inputs.agentResult.review_analysis;
+    if (review === null) {
+      const reason =
+        `transition ${transition.id} requires a populated agent_result.review_analysis ` +
+        "(Review must describe the verdict and findings that justify the transition)";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (!isGitSha(review.reviewed_commit_sha)) {
+      const reason =
+        `transition ${transition.id} requires review_analysis.reviewed_commit_sha to ` +
+        "name the implementation commit that was evaluated so the review is pinned to a real SHA";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (transition.id === "T18") {
+      if (review.result !== "approved") {
+        const reason =
+          "transition T18 requires review_analysis.result to be 'approved' " +
+          "(only an approved review advances to verification)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (hasBlockingFindings(review.findings)) {
+        const reason =
+          "transition T18 requires review_analysis.findings to contain no blocking " +
+          "findings (a review may approve only when no blocking findings remain)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "succeeded") {
+        const reason =
+          "transition T18 requires agent_result.status to be 'succeeded' " +
+          "(an approved review reports success)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    } else if (transition.id === "T17") {
+      if (review.result !== "changes_requested") {
+        const reason =
+          "transition T17 requires review_analysis.result to be 'changes_requested' " +
+          "(a blocking review returns the ticket to implementation)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!hasBlockingFindings(review.findings)) {
+        const reason =
+          "transition T17 requires review_analysis.findings to contain at least one " +
+          "blocking finding (a change request is grounded in blocking findings)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (review.reason.trim().length === 0) {
+        const reason =
+          "transition T17 requires a non-empty review_analysis.reason so the " +
+          "findings listed in ## Audit carry the review's rationale";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "failed") {
+        const reason =
+          "transition T17 requires agent_result.status to be 'failed' " +
+          "(a review that requests changes fails the review)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    } else {
+      if (review.result !== "human_decision_required") {
+        const reason =
+          "transition T19 requires review_analysis.result to be 'human_decision_required' " +
+          "(only a review that exposes a human-judgment matter pauses the ticket)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (hasBlockingFindings(review.findings)) {
+        const reason =
+          "transition T19 requires review_analysis.findings to contain no blocking " +
+          "findings (blocking findings return the ticket via T17, not to a human)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (review.findings.length === 0) {
+        const reason =
+          "transition T19 requires review_analysis.findings to be non-empty so the " +
+          "human decision is grounded in a named review finding";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (review.reason.trim().length === 0) {
+        const reason =
+          "transition T19 requires a non-empty review_analysis.reason so the " +
+          "human-decision matter is explained in ## Audit";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "human_decision_required") {
+        const reason =
+          "transition T19 requires agent_result.status to be 'human_decision_required' " +
+          "(a review that flags a human-judgment matter asks for a human decision)";
         return {
           kind: "rejection",
           reason,

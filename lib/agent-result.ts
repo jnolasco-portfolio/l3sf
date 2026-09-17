@@ -18,6 +18,10 @@ import {
   validateImplementAnalysis,
   type ImplementAnalysis,
 } from "./implement-analysis.ts";
+import {
+  validateReviewAnalysis,
+  type ReviewAnalysis,
+} from "./review-analysis.ts";
 
 export const AGENT_RESULT_STATUSES = [
   "succeeded",
@@ -84,6 +88,11 @@ export interface AgentResult {
   // on every T11/T12 attempt: it reports the implementation commit it made (or
   // the scope change that stopped it). All other Sub-agents leave it null.
   implement_analysis: ImplementAnalysis | null;
+  // The Review Sub-agent (`agent === "dsf-review"`) populates this block on
+  // every T17/T18/T19 proposal: it reports the review verdict, the commit it
+  // evaluated, and the review_finding records. All other Sub-agents leave it
+  // null.
+  review_analysis: ReviewAnalysis | null;
   // The Orchestrator, after running CI inline at the ready-for-ci gate (T13/T14/
   // T16), populates this block with the classified result. All other envelopes
   // leave it null.
@@ -304,6 +313,24 @@ export function validateAgentResult(input: unknown): ValidationResult {
     }
   }
 
+  // `review_analysis` is optional in the wire format (only populated by the
+  // Review Sub-agent) and defaults to `null` when absent.
+  const rawReviewAnalysis = input["review_analysis"];
+  let reviewAnalysis: ReviewAnalysis | null = null;
+  if (rawReviewAnalysis !== undefined && rawReviewAnalysis !== null) {
+    const validation = validateReviewAnalysis(rawReviewAnalysis);
+    if (!validation.ok) {
+      issues.push({
+        path: "review_analysis",
+        message:
+          "when present must be a schema-valid ReviewAnalysis: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      reviewAnalysis = validation.result;
+    }
+  }
+
   // `ci_analysis` is optional in the wire format (only populated by the
   // Orchestrator after it runs CI inline) and defaults to `null` when absent.
   const rawCiAnalysis = input["ci_analysis"];
@@ -345,6 +372,7 @@ export function validateAgentResult(input: unknown): ValidationResult {
       refine_analysis: refineAnalysis,
       refine_approval: refineApproval,
       implement_analysis: implementAnalysis,
+      review_analysis: reviewAnalysis,
       ci_analysis: ciAnalysis,
     },
   };
