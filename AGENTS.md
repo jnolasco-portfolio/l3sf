@@ -6,7 +6,7 @@ Issues live as markdown files under `.scratch/<feature>/`. See `docs/agents/issu
 
 ### Triage labels
 
-Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Default five-role vocabulary mapped onto DSF canonical ticket states: `needs-triage`, `needs-info`, `ready-to-implement`, `awaiting-human-decision`, `wontfix`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

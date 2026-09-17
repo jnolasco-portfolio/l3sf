@@ -46,6 +46,10 @@ _Avoid_: agent skill (overloaded).
 A skill (the matt-pocock engineering set plus custom additions) used in this repo for developing the Factory itself; never copied to upstream projects.
 _Avoid_: meta skill.
 
+**Triage role**:
+A five-role bridge from the DSF-dev skill set onto Canonical ticket states (`needs-triage`, `needs-info`, `ready-to-implement`, `awaiting-human-decision`, `wontfix`); a role is never itself a state. The mapping lives in `docs/agents/triage-labels.md`.
+_Avoid_: triage label (matt-pocock identity claim), status.
+
 ## v0 acceptance criterion
 
 The canonical "DSF works end-to-end" proof is the end-to-end smoke test at
