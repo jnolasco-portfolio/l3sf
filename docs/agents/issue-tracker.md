@@ -10,6 +10,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 - Rejected enhancements live in an out-of-scope knowledge base at `.scratch/out-of-scope/<concept>.md` — one file per concept, written only for rejected enhancements, never for already-implemented requests
+- Inspectable evidence (machine-readable snapshots referenced from a ticket — for example, the opencode skill-resolution log proving which copy of a vendored skill wins) lives at `.scratch/<feature-slug>/evidence/<ticket-id>-<descriptor>.{json,md}` and is the canonical artifact for that verification step
 
 ## When a skill says "publish to the issue tracker"
 
