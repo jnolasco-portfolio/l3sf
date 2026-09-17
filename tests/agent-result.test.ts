@@ -12,6 +12,22 @@ import {
   buildRefineApproval,
   buildRefineAnalysis,
 } from "../lib/refine-analysis.ts";
+import { buildImplementAnalysis } from "../lib/implement-analysis.ts";
+import { buildCiAnalysis, type CiStepResult } from "../lib/ci-classification.ts";
+
+function makeCiStep(overrides: Partial<CiStepResult> = {}): CiStepResult {
+  return {
+    name: "test",
+    command: "npm run test",
+    kind: "test",
+    ok: true,
+    exit_code: 0,
+    stdout: "",
+    stderr: "",
+    duration_ms: 5,
+    ...overrides,
+  };
+}
 
 function makeAgentResult(
   overrides: Partial<AgentResult> = {},
@@ -32,6 +48,8 @@ function makeAgentResult(
     triage_analysis: null,
     refine_analysis: null,
     refine_approval: null,
+    implement_analysis: null,
+    ci_analysis: null,
     ...overrides,
   };
 }
@@ -326,6 +344,114 @@ test("validateAgentResult: rejects refine_approval with an out-of-union decision
     assert.ok(
       result.issues.some((i) => i.path === "refine_approval"),
       "expected a refine_approval-level issue",
+    );
+  }
+});
+
+test("validateAgentResult: accepts a well-formed implement_analysis block", () => {
+  const implementAnalysis = buildImplementAnalysis({
+    commit_sha: "abc1234",
+    spec_version: "1.0.0",
+    acceptance_criteria_version: "1.1.0",
+    files_changed: ["src/a.ts"],
+  });
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-implement",
+      status: "succeeded",
+      implement_analysis: implementAnalysis,
+    }),
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.result.implement_analysis, implementAnalysis);
+  }
+});
+
+test("validateAgentResult: treats an absent implement_analysis as null", () => {
+  const wire = makeAgentResult({ implement_analysis: null });
+  const { implement_analysis: _dropped, ...without } = wire;
+  void _dropped;
+  const result = validateAgentResult(without);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.implement_analysis, null);
+  }
+});
+
+test("validateAgentResult: rejects implement_analysis with an inconsistent scope change", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-implement",
+      implement_analysis: {
+        commit_sha: "abc1234",
+        spec_version: "1.0.0",
+        acceptance_criteria_version: "1.1.0",
+        files_changed: [],
+        tests_added: [],
+        known_limitations: [],
+        scope_change: true,
+        scope_change_reason: "needs a new data migration",
+      },
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(
+      result.issues.some((i) => i.path === "implement_analysis"),
+      "expected an implement_analysis-level issue",
+    );
+  }
+});
+
+test("validateAgentResult: accepts a well-formed ci_analysis block", () => {
+  const ciAnalysis = buildCiAnalysis({
+    result: "passed",
+    failure_classification: null,
+    reason: "all 4 CI steps passed",
+    steps: [makeCiStep(), makeCiStep({ name: "typecheck", kind: "static-analysis" })],
+  });
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "human-approver",
+      status: "succeeded",
+      ci_analysis: ciAnalysis,
+    }),
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.ci_analysis?.result, "passed");
+    assert.equal(result.result.ci_analysis?.steps.length, 2);
+  }
+});
+
+test("validateAgentResult: treats an absent ci_analysis as null", () => {
+  const wire = makeAgentResult({ ci_analysis: null });
+  const { ci_analysis: _dropped, ...without } = wire;
+  void _dropped;
+  const result = validateAgentResult(without);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.ci_analysis, null);
+  }
+});
+
+test("validateAgentResult: rejects ci_analysis with a classification on a passed run", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      ci_analysis: {
+        result: "passed",
+        failure_classification: "test",
+        reason: "inconsistent",
+        steps: [makeCiStep()],
+      },
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(
+      result.issues.some((i) => i.path === "ci_analysis"),
+      "expected a ci_analysis-level issue",
     );
   }
 });

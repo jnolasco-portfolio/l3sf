@@ -18,6 +18,54 @@ import {
   type RefineAnalysis,
   type RefineApproval,
 } from "../lib/refine-analysis.ts";
+import {
+  buildCiAnalysis,
+  type CiFailureClassification,
+  type CiStepResult,
+} from "../lib/ci-classification.ts";
+import { buildImplementAnalysis } from "../lib/implement-analysis.ts";
+
+function makeCiStep(overrides: Partial<CiStepResult> = {}): CiStepResult {
+  return {
+    name: "test",
+    command: "npm run test",
+    kind: "test",
+    ok: true,
+    exit_code: 0,
+    stdout: "",
+    stderr: "",
+    duration_ms: 5,
+    ...overrides,
+  };
+}
+
+function makeCiAnalysisPassed(): ReturnType<typeof buildCiAnalysis> {
+  return buildCiAnalysis({
+    result: "passed",
+    failure_classification: null,
+    reason: "all 4 CI steps passed",
+    steps: [makeCiStep(), makeCiStep({ name: "typecheck", kind: "static-analysis" })],
+  });
+}
+
+function makeCiAnalysisFailed(
+  classification: CiFailureClassification,
+  reason = `step 'test' failed; classified ${classification}`,
+): ReturnType<typeof buildCiAnalysis> {
+  return buildCiAnalysis({
+    result: "failed",
+    failure_classification: classification,
+    reason,
+    steps: [
+      makeCiStep({
+        ok: false,
+        exit_code: 1,
+        stderr: "boom",
+        ...(classification === "test" ? {} : { kind: classification }),
+      }),
+    ],
+  });
+}
 
 let eventCounter = 0;
 
@@ -59,6 +107,8 @@ function makeAgentResult(
     triage_analysis: null,
     refine_analysis: null,
     refine_approval: null,
+    implement_analysis: null,
+    ci_analysis: null,
     ...overrides,
   };
 }
@@ -305,6 +355,7 @@ test("decideTransition: T13 requires a test-report or build-log artifact", () =>
         current_state_observed: "ready-for-ci",
         evidence_refs: [{ artifact_id: "ci-1" }],
         output_artifacts: [artifact],
+        ci_analysis: makeCiAnalysisPassed(),
       }),
     }),
   );
@@ -443,6 +494,7 @@ test("decideTransition: agent_result.status='failed' is allowed when target is r
         current_state_observed: "ready-for-ci",
         evidence_refs: [{ artifact_id: "ci-1" }],
         output_artifacts: [artifact],
+        ci_analysis: makeCiAnalysisFailed("test"),
       }),
     }),
   );
@@ -962,4 +1014,369 @@ test("decideTransition: T08's audit event records the exact spec/ac versions reg
   assert.match(d.auditEvent.reason, /acceptance criteria 1\.2\.0/);
   assert.match(d.auditEvent.reason, /approve_refinement/);
   assert.ok(d.auditEvent.reason.startsWith("approved"));
+});
+
+test("decideTransition: T11 (commit) is accepted with a populated implement_analysis and commit artifact", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: "abc1234",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          files_changed: ["src/a.ts"],
+          tests_added: ["tests/a.test.ts"],
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T11");
+  assert.equal(d.toState, "ready-for-ci");
+});
+
+test("decideTransition: T11's audit event records the commit SHA, spec, and acceptance-criteria versions", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        reason: "implemented AC-001",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: "abc1234",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.match(d.auditEvent.reason, /commit: abc1234/);
+  assert.match(d.auditEvent.reason, /spec 1\.0\.0/);
+  assert.match(d.auditEvent.reason, /acceptance criteria 1\.1\.0/);
+});
+
+test("decideTransition: T11 without implement_analysis is rejected", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /implement_analysis/);
+});
+
+test("decideTransition: T11 rejects an implement_analysis that reports a scope change", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: "abc1234",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: true,
+          scope_change_reason: "diverged from spec",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /scope_change/);
+});
+
+test("decideTransition: T11 rejects a missing commit SHA (CI must target a real commit)", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /commit_sha/);
+});
+
+test("decideTransition: T12 (scope change) is accepted with a human-decision envelope", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        reason: "AC-002 needs a new persistence layer outside the approved scope",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: true,
+          scope_change_reason: "AC-002 needs a new persistence layer outside the approved scope",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T12");
+  assert.equal(d.toState, "awaiting-human-decision");
+});
+
+test("decideTransition: T12's audit event records the scope-change rationale", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        reason: "stopped",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: true,
+          scope_change_reason: "spec requires PostgreSQL, not SQLite",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.match(d.auditEvent.reason, /scope_change: spec requires PostgreSQL/);
+});
+
+test("decideTransition: T12 rejects an envelope that claims a commit was made", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: "abc1234",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: true,
+          scope_change_reason: "diverged from spec",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /commit_sha to be null/);
+});
+
+test("decideTransition: T12 rejects a missing scope_change_reason", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: true,
+          scope_change_reason: "",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /scope_change_reason/);
+});
+
+test("decideTransition: T12 rejects an envelope whose status is not human_decision_required", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: true,
+          scope_change_reason: "needs a human decision",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /human_decision_required/);
+});
+
+test("decideTransition: T13 rejects a failed CI result even with the right artifact types", () => {
+  resetCounter();
+  const report = makeArtifact({ artifact_id: "report-1", type: "test-report" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-for-ci" }),
+      agentResult: makeAgentResult({
+        proposed_state: "ready-for-review",
+        current_state_observed: "ready-for-ci",
+        evidence_refs: [{ artifact_id: "report-1" }],
+        output_artifacts: [report],
+        ci_analysis: makeCiAnalysisFailed("test"),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /result.*passed/);
+});
+
+test("decideTransition: T14 requires a retryable classification (implementation/test/static-analysis)", () => {
+  resetCounter();
+  const report = makeArtifact({ artifact_id: "report-1", type: "test-report" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-for-ci" }),
+      agentResult: makeAgentResult({
+        status: "failed",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "ready-for-ci",
+        evidence_refs: [{ artifact_id: "report-1" }],
+        output_artifacts: [report],
+        ci_analysis: makeCiAnalysisFailed("infrastructure"),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /classification/);
+});
+
+test("decideTransition: T16 (policy failure) is accepted and routes to awaiting-human-decision", () => {
+  resetCounter();
+  const report = makeArtifact({ artifact_id: "report-1", type: "test-report" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-for-ci" }),
+      agentResult: makeAgentResult({
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-for-ci",
+        evidence_refs: [{ artifact_id: "report-1" }],
+        output_artifacts: [report],
+        ci_analysis: makeCiAnalysisFailed("infrastructure"),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T16");
+  assert.equal(d.toState, "awaiting-human-decision");
+});
+
+test("decideTransition: T16's audit event records the CI failure classification", () => {
+  resetCounter();
+  const report = makeArtifact({ artifact_id: "report-1", type: "test-report" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-for-ci" }),
+      agentResult: makeAgentResult({
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-for-ci",
+        reason: "ci flagged it",
+        evidence_refs: [{ artifact_id: "report-1" }],
+        output_artifacts: [report],
+        ci_analysis: makeCiAnalysisFailed("dependency"),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.match(d.auditEvent.reason, /ci_failure: dependency/);
+});
+
+test("decideTransition: T16 rejects a retryable classification (must be wired as T14, not T16)", () => {
+  resetCounter();
+  const report = makeArtifact({ artifact_id: "report-1", type: "test-report" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-for-ci" }),
+      agentResult: makeAgentResult({
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-for-ci",
+        evidence_refs: [{ artifact_id: "report-1" }],
+        output_artifacts: [report],
+        ci_analysis: makeCiAnalysisFailed("test"),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /cannot carry classification/);
+});
+
+test("decideTransition: T14 with no ci_analysis is rejected", () => {
+  resetCounter();
+  const report = makeArtifact({ artifact_id: "report-1", type: "test-report" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-for-ci" }),
+      agentResult: makeAgentResult({
+        status: "failed",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "ready-for-ci",
+        evidence_refs: [{ artifact_id: "report-1" }],
+        output_artifacts: [report],
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /ci_analysis/);
 });

@@ -10,6 +10,14 @@ import {
   type RefineAnalysis,
   type RefineApproval,
 } from "./refine-analysis.ts";
+import {
+  validateCiAnalysis,
+  type CiAnalysis,
+} from "./ci-classification.ts";
+import {
+  validateImplementAnalysis,
+  type ImplementAnalysis,
+} from "./implement-analysis.ts";
 
 export const AGENT_RESULT_STATUSES = [
   "succeeded",
@@ -72,6 +80,14 @@ export interface AgentResult {
   // and acceptance-criteria versions it refers to. All other envelopes leave
   // it null.
   refine_approval: RefineApproval | null;
+  // The Implement Sub-agent (`agent === "dsf-implement"`) populates this block
+  // on every T11/T12 attempt: it reports the implementation commit it made (or
+  // the scope change that stopped it). All other Sub-agents leave it null.
+  implement_analysis: ImplementAnalysis | null;
+  // The Orchestrator, after running CI inline at the ready-for-ci gate (T13/T14/
+  // T16), populates this block with the classified result. All other envelopes
+  // leave it null.
+  ci_analysis: CiAnalysis | null;
 }
 
 export interface ValidationIssue {
@@ -270,6 +286,42 @@ export function validateAgentResult(input: unknown): ValidationResult {
     }
   }
 
+  // `implement_analysis` is optional in the wire format (only populated by the
+  // Implement Sub-agent) and defaults to `null` when absent.
+  const rawImplementAnalysis = input["implement_analysis"];
+  let implementAnalysis: ImplementAnalysis | null = null;
+  if (rawImplementAnalysis !== undefined && rawImplementAnalysis !== null) {
+    const validation = validateImplementAnalysis(rawImplementAnalysis);
+    if (!validation.ok) {
+      issues.push({
+        path: "implement_analysis",
+        message:
+          "when present must be a schema-valid ImplementAnalysis: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      implementAnalysis = validation.result;
+    }
+  }
+
+  // `ci_analysis` is optional in the wire format (only populated by the
+  // Orchestrator after it runs CI inline) and defaults to `null` when absent.
+  const rawCiAnalysis = input["ci_analysis"];
+  let ciAnalysis: CiAnalysis | null = null;
+  if (rawCiAnalysis !== undefined && rawCiAnalysis !== null) {
+    const validation = validateCiAnalysis(rawCiAnalysis);
+    if (!validation.ok) {
+      issues.push({
+        path: "ci_analysis",
+        message:
+          "when present must be a schema-valid CiAnalysis: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      ciAnalysis = validation.result;
+    }
+  }
+
   if (issues.length > 0) {
     return { ok: false, issues };
   }
@@ -292,6 +344,8 @@ export function validateAgentResult(input: unknown): ValidationResult {
       triage_analysis: triageAnalysis,
       refine_analysis: refineAnalysis,
       refine_approval: refineApproval,
+      implement_analysis: implementAnalysis,
+      ci_analysis: ciAnalysis,
     },
   };
 }

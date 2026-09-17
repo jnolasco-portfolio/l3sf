@@ -11,6 +11,12 @@ import {
   type TransitionId,
 } from "./state-machine.ts";
 import { missingSpecElements } from "./refine-analysis.ts";
+import { isGitSha } from "./implement-analysis.ts";
+import {
+  CI_RETRY_CLASSIFICATIONS,
+  classificationFitsTransition,
+  isCiFailureClassification,
+} from "./ci-classification.ts";
 
 export interface TransitionPolicy {
   requiresEvidence: boolean;
@@ -148,6 +154,43 @@ function transitionReason(
       `spec ${approval.spec_version}; ` +
       `acceptance criteria ${approval.acceptance_criteria_version}]`
     );
+  }
+
+  // T11: the audit record pins the implementation commit and the exact spec
+  // and acceptance-criteria versions it was built against (spec ID #11, #21).
+  if (
+    transition.id === "T11" &&
+    ctx.agentResult.implement_analysis !== null
+  ) {
+    const impl = ctx.agentResult.implement_analysis;
+    return (
+      `${base} [commit: ${impl.commit_sha}; spec ${impl.spec_version}; ` +
+      `acceptance criteria ${impl.acceptance_criteria_version}]`
+    );
+  }
+
+  // T12: the audit record grounds the human decision in the reported scope
+  // change so the awaiting-human-decision state is actionable.
+  if (
+    transition.id === "T12" &&
+    ctx.agentResult.implement_analysis !== null
+  ) {
+    const impl = ctx.agentResult.implement_analysis;
+    return `${base} [scope_change: ${impl.scope_change_reason}]`;
+  }
+
+  // T13/T14/T16: the audit record pins the classified CI result so a reviewer
+  // can see exactly what was validated and how the failure was routed.
+  if (
+    (transition.id === "T13" ||
+      transition.id === "T14" ||
+      transition.id === "T16") &&
+    ctx.agentResult.ci_analysis !== null
+  ) {
+    const ci = ctx.agentResult.ci_analysis;
+    const headline =
+      transition.id === "T13" ? "ci_result: passed" : `ci_failure: ${ci.failure_classification}`;
+    return `${base} [${headline}; ${ci.reason}]`;
   }
   return base;
 }
@@ -484,6 +527,202 @@ export function decideTransition(inputs: DecideInputs): Decision {
         reason,
         auditEvent: buildRejectionEvent(ctx, reason),
       };
+    }
+  }
+
+  // Step 9e: implementation gate (T11/T12). A commit (T11) or a scope-change
+  //   stop (T12) must be grounded in a populated `implement_analysis` whose
+  //   cross-field split is consistent (commit vs scope-change), the proposal
+  //   must carry the agent status that matches the split (a completed
+  //   implementation `succeeds`; a stop-because-scope-change asks for a human),
+  //   and T11 must pin the commit SHA so the CI run targets a real commit.
+  if (transition.id === "T11" || transition.id === "T12") {
+    const impl = inputs.agentResult.implement_analysis;
+    if (impl === null) {
+      const reason =
+        `transition ${transition.id} requires a populated agent_result.implement_analysis ` +
+        "(Implement must describe the commit it made or the scope change that stopped it)";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (transition.id === "T11") {
+      if (impl.scope_change) {
+        const reason =
+          "transition T11 requires implement_analysis.scope_change to be false " +
+          "(a commit proposal cannot also report a scope change)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!isGitSha(impl.commit_sha)) {
+        const reason =
+          "transition T11 requires implement_analysis.commit_sha to name the " +
+          "implementation commit so CI runs against a real SHA";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "succeeded") {
+        const reason =
+          "transition T11 requires agent_result.status to be 'succeeded' " +
+          "(a completed implementation commits and reports success)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    } else {
+      if (!impl.scope_change) {
+        const reason =
+          "transition T12 requires implement_analysis.scope_change to be true " +
+          "(only a stopped-for-scope-change implementation proposes this state)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (impl.commit_sha !== null) {
+        const reason =
+          "transition T12 requires implement_analysis.commit_sha to be null " +
+          "(an implementation that stopped for a scope change made no commit)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (impl.scope_change_reason === null || impl.scope_change_reason.trim().length === 0) {
+        const reason =
+          "transition T12 requires a non-empty implement_analysis.scope_change_reason " +
+          "so the human decision is grounded in the divergence from the approved scope";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "human_decision_required") {
+        const reason =
+          "transition T12 requires agent_result.status to be 'human_decision_required' " +
+          "(a scope change is decided by a human, not silently merged)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    }
+  }
+
+  // Step 9f: CI gate (T13/T14/T16). The Orchestrator runs CI inline and only
+  //   this machine fills `ci_analysis`. A passed run advances (T13); a failed
+  //   run must carry a classification that routes consistently per the CI
+  //   taxonomy: reproducible failures (implementation/test/static-analysis)
+  //   return to the Implement Sub-agent (T14), while infrastructure/policy
+  //   failures need a human decision (T16 — the Phase 1 substitute for the
+  //   deferred `blocked` state, ticket 06 item 10).
+  if (
+    transition.id === "T13" ||
+    transition.id === "T14" ||
+    transition.id === "T16"
+  ) {
+    const ci = inputs.agentResult.ci_analysis;
+    if (ci === null) {
+      const reason =
+        `transition ${transition.id} requires a populated agent_result.ci_analysis ` +
+        "(the Orchestrator must record the classified inline-CI result)";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (transition.id === "T13") {
+      if (ci.result !== "passed") {
+        const reason =
+          "transition T13 requires ci_analysis.result to be 'passed' " +
+          "(a failed CI run must not advance the ticket)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "succeeded") {
+        const reason =
+          "transition T13 requires agent_result.status to be 'succeeded' " +
+          "(a passing CI run reports success)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    } else {
+      if (ci.result !== "failed") {
+        const reason =
+          `transition ${transition.id} requires ci_analysis.result to be 'failed' ` +
+          "(only a failed CI run routes back to Implement or to a human)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      const classification = ci.failure_classification;
+      if (!isCiFailureClassification(classification)) {
+        const reason =
+          `transition ${transition.id} requires ci_analysis.failure_classification ` +
+          "to name one of the CI failure classifications";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!classificationFitsTransition(classification, transition.id)) {
+        const reason =
+          `transition ${transition.id} cannot carry classification '${classification}': ` +
+          `reproducible failures (${CI_RETRY_CLASSIFICATIONS.join("/")}) return via T14, ` +
+          "everything else needs a human decision via T16";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (ci.reason.trim().length === 0) {
+        const reason =
+          `transition ${transition.id} requires a non-empty ci_analysis.reason ` +
+          "so the failure classification is auditable";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      const expectedStatus =
+        transition.id === "T14" ? "failed" : "human_decision_required";
+      if (inputs.agentResult.status !== expectedStatus) {
+        const reason =
+          `transition ${transition.id} requires agent_result.status to be ` +
+          `'${expectedStatus}' (a retryable failure fails the run; a policy ` +
+          "failure asks for a human decision)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
     }
   }
 

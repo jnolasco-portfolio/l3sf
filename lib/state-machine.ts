@@ -253,7 +253,11 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     to: "awaiting-human-decision",
     trigger: "Security or compliance issue detected",
     guard:
-      "A security, privacy, data-loss, migration, or compliance concern requires human judgment",
+      "A security, privacy, data-loss, migration, or compliance concern requires human judgment. " +
+      "Phase 1 also routes inline-CI infrastructure/policy failures here (dependency, " +
+      "flaky/indeterminate, and infrastructure classifications) as the substitute for the " +
+      "deferred `blocked` transitions (T15/T22/T30, ADR-0005): the failure cannot be fixed by " +
+      "an in-scope implementation pass, so a human decides.",
     owner: "CISystem",
     phase1: true,
   },
