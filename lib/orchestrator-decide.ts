@@ -10,6 +10,7 @@ import {
   type TransitionDefinition,
   type TransitionId,
 } from "./state-machine.ts";
+import { missingSpecElements } from "./refine-analysis.ts";
 
 export interface TransitionPolicy {
   requiresEvidence: boolean;
@@ -120,10 +121,35 @@ function buildTransitionEvent(
     actor_type: ctx.actor.actorType,
     actor_id: ctx.actor.actorId,
     operation_id: ctx.agentResult.operation_id,
-    reason: ctx.agentResult.reason,
+    reason: transitionReason(ctx, transition),
     evidence_refs: ctx.agentResult.evidence_refs,
     timestamp: ctx.timestamp,
   };
+}
+
+// A refinement-gate transition (T08/T09/T10) must record the exact spec and
+// acceptance-criteria versions it is deciding on (spec ID #21), regardless of
+// what the decision's `reason` prose says. Building them into the audit event
+// here makes the reference a property of the gate, not of the human's wording.
+function transitionReason(
+  ctx: RejectionContext,
+  transition: TransitionDefinition,
+): string {
+  const base = ctx.agentResult.reason;
+  if (
+    (transition.id === "T08" ||
+      transition.id === "T09" ||
+      transition.id === "T10") &&
+    ctx.agentResult.refine_approval !== null
+  ) {
+    const approval = ctx.agentResult.refine_approval;
+    return (
+      `${base} [refine_approval: ${approval.decision}; ` +
+      `spec ${approval.spec_version}; ` +
+      `acceptance criteria ${approval.acceptance_criteria_version}]`
+    );
+  }
+  return base;
 }
 
 function artifactTypeMatches(
@@ -346,6 +372,118 @@ export function decideTransition(inputs: DecideInputs): Decision {
           auditEvent: buildRejectionEvent(ctx, reason),
         };
       }
+    }
+  }
+
+  // Step 9c: T06 (Refine produces a spec -> spec-awaiting-human) must carry a
+  //   populated `refine_analysis` describing the spec file it wrote, with a
+  //   non-empty spec version and acceptance-criteria version, and with every
+  //   spec-template element present in the file (spec ID #9, #21: "the
+  //   specification must identify its version and the exact acceptance-criteria
+  //   version"). The Orchestrator separately reads the claimed file and checks
+  //   `specMetadataMatches` before dispatching this decision.
+  if (transition.id === "T06") {
+    const refine = inputs.agentResult.refine_analysis;
+    if (refine === null) {
+      const reason =
+        "transition T06 requires a populated agent_result.refine_analysis " +
+        "(Refine must describe the spec file it wrote); refusing to advance to " +
+        "spec-awaiting-human without a versioned spec";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (refine.spec_version.trim().length === 0) {
+      const reason =
+        "transition T06 requires a non-empty refine_analysis.spec_version " +
+        "so the human approval gate can reference the exact spec version";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (refine.acceptance_criteria_version.trim().length === 0) {
+      const reason =
+        "transition T06 requires a non-empty refine_analysis.acceptance_criteria_version " +
+        "so the human approval gate can reference the exact acceptance-criteria version";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    const missing = missingSpecElements(refine.elements);
+    if (missing.length > 0) {
+      const reason =
+        `transition T06 requires the spec to cover every template element; ` +
+        `missing from refine_analysis.elements: ${missing.join(", ")}`;
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+  }
+
+  // Step 9d: the human refinement gate (T08/T09/T10) must record an explicit
+  //   decision as `refine_approval` referencing the exact spec and
+  //   acceptance-criteria versions (spec ID #21). The approval artifact check
+  //   in step 8 already confirmed an explicit human decision exists; this guard
+  //   makes the decision's content auditable.
+  if (
+    transition.id === "T08" ||
+    transition.id === "T09" ||
+    transition.id === "T10"
+  ) {
+    const approval = inputs.agentResult.refine_approval;
+    if (approval === null) {
+      const reason =
+        `transition ${transition.id} requires a populated agent_result.refine_approval ` +
+        "recording the human refinement decision and the exact spec versions";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    const expectedDecision =
+      transition.id === "T08"
+        ? "approve_refinement"
+        : transition.id === "T09"
+          ? "request_changes"
+          : "reject";
+    if (approval.decision !== expectedDecision) {
+      const reason =
+        `transition ${transition.id} requires refine_approval.decision to be ` +
+        `'${expectedDecision}' but was '${approval.decision}'`;
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (approval.spec_version.trim().length === 0) {
+      const reason =
+        `transition ${transition.id} requires refine_approval.spec_version to ` +
+        "reference the exact spec version being decided on";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (approval.acceptance_criteria_version.trim().length === 0) {
+      const reason =
+        `transition ${transition.id} requires refine_approval.acceptance_criteria_version ` +
+        "to reference the exact acceptance-criteria version being decided on";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
     }
   }
 

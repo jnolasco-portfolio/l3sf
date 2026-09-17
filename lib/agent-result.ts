@@ -4,6 +4,12 @@
 // impact, recommended_action) as the standalone validator. All other
 // Sub-agents leave `triage_analysis` null (the default).
 import { validateTriageAnalysis, type TriageAnalysis } from "./triage-analysis.ts";
+import {
+  validateRefineAnalysis,
+  validateRefineApproval,
+  type RefineAnalysis,
+  type RefineApproval,
+} from "./refine-analysis.ts";
 
 export const AGENT_RESULT_STATUSES = [
   "succeeded",
@@ -57,6 +63,15 @@ export interface AgentResult {
   errors: string[];
   created_at: string;
   triage_analysis: TriageAnalysis | null;
+  // The Refine Sub-agent (`agent === "dsf-refine"`) populates this block on
+  // every T06 (ready-to-spec -> spec-awaiting-human) proposal to describe the
+  // spec file it wrote. All other Sub-agents leave it null.
+  refine_analysis: RefineAnalysis | null;
+  // The Orchestrator, recording a human decision at the refinement gate
+  // (T08/T09/T10), populates this block with the decision and the exact spec
+  // and acceptance-criteria versions it refers to. All other envelopes leave
+  // it null.
+  refine_approval: RefineApproval | null;
 }
 
 export interface ValidationIssue {
@@ -219,6 +234,42 @@ export function validateAgentResult(input: unknown): ValidationResult {
     }
   }
 
+  // `refine_analysis` is optional in the wire format (only populated by the
+  // Refine Sub-agent) and defaults to `null` when absent.
+  const rawRefineAnalysis = input["refine_analysis"];
+  let refineAnalysis: RefineAnalysis | null = null;
+  if (rawRefineAnalysis !== undefined && rawRefineAnalysis !== null) {
+    const validation = validateRefineAnalysis(rawRefineAnalysis);
+    if (!validation.ok) {
+      issues.push({
+        path: "refine_analysis",
+        message:
+          "when present must be a schema-valid RefineAnalysis: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      refineAnalysis = validation.result;
+    }
+  }
+
+  // `refine_approval` is optional in the wire format (only populated by the
+  // Orchestrator at the refinement gate) and defaults to `null` when absent.
+  const rawRefineApproval = input["refine_approval"];
+  let refineApproval: RefineApproval | null = null;
+  if (rawRefineApproval !== undefined && rawRefineApproval !== null) {
+    const validation = validateRefineApproval(rawRefineApproval);
+    if (!validation.ok) {
+      issues.push({
+        path: "refine_approval",
+        message:
+          "when present must be a schema-valid RefineApproval: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      refineApproval = validation.result;
+    }
+  }
+
   if (issues.length > 0) {
     return { ok: false, issues };
   }
@@ -239,6 +290,8 @@ export function validateAgentResult(input: unknown): ValidationResult {
       errors: input["errors"] as string[],
       created_at: input["created_at"] as string,
       triage_analysis: triageAnalysis,
+      refine_analysis: refineAnalysis,
+      refine_approval: refineApproval,
     },
   };
 }

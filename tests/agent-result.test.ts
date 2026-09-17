@@ -7,6 +7,11 @@ import {
   validateAgentResult,
   type AgentResult,
 } from "../lib/agent-result.ts";
+import {
+  SPEC_ELEMENTS,
+  buildRefineApproval,
+  buildRefineAnalysis,
+} from "../lib/refine-analysis.ts";
 
 function makeAgentResult(
   overrides: Partial<AgentResult> = {},
@@ -25,6 +30,8 @@ function makeAgentResult(
     errors: [],
     created_at: "2025-01-01T00:00:00Z",
     triage_analysis: null,
+    refine_analysis: null,
+    refine_approval: null,
     ...overrides,
   };
 }
@@ -218,6 +225,107 @@ test("validateAgentResult: rejects triage_analysis with an out-of-union work_typ
     assert.ok(
       result.issues.some((i) => i.path === "triage_analysis"),
       "expected a triage_analysis-level issue",
+    );
+  }
+});
+
+test("validateAgentResult: accepts a well-formed refine_analysis block", () => {
+  const refineAnalysis = buildRefineAnalysis({
+    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_version: "1.0.0",
+    acceptance_criteria_version: "1.0.0",
+  });
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-refine",
+      refine_analysis: refineAnalysis,
+    }),
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.result.refine_analysis, refineAnalysis);
+  }
+});
+
+test("validateAgentResult: treats an absent refine_analysis as null", () => {
+  const wire = makeAgentResult({ refine_analysis: null });
+  const { refine_analysis: _dropped, ...without } = wire;
+  void _dropped;
+  const result = validateAgentResult(without);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.refine_analysis, null);
+  }
+});
+
+test("validateAgentResult: rejects refine_analysis with an unknown element", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-refine",
+      refine_analysis: {
+        spec_path: ".scratch/dsf-v0/spec.md",
+        spec_version: "1.0.0",
+        acceptance_criteria_version: "1.0.0",
+        elements: ["banana", ...SPEC_ELEMENTS] as never[],
+      },
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(
+      result.issues.some((i) => i.path === "refine_analysis"),
+      "expected a refine_analysis-level issue",
+    );
+  }
+});
+
+test("validateAgentResult: accepts a well-formed refine_approval block", () => {
+  const refineApproval = buildRefineApproval({
+    decision: "approve_refinement",
+    spec_version: "1.0.0",
+    acceptance_criteria_version: "1.0.0",
+    rationale: "approved at spec 1.0.0 / ac 1.0.0",
+  });
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "human-approver",
+      refine_approval: refineApproval,
+    }),
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.result.refine_approval, refineApproval);
+  }
+});
+
+test("validateAgentResult: treats an absent refine_approval as null", () => {
+  const wire = makeAgentResult({ refine_approval: null });
+  const { refine_approval: _dropped, ...without } = wire;
+  void _dropped;
+  const result = validateAgentResult(without);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.refine_approval, null);
+  }
+});
+
+test("validateAgentResult: rejects refine_approval with an out-of-union decision", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "human-approver",
+      refine_approval: {
+        decision: "nope" as never,
+        spec_version: "1.0.0",
+        acceptance_criteria_version: "1.0.0",
+        rationale: "should be one of the refinement decisions",
+      },
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(
+      result.issues.some((i) => i.path === "refine_approval"),
+      "expected a refine_approval-level issue",
     );
   }
 });

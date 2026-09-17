@@ -12,6 +12,12 @@ import {
   type OutputArtifact,
 } from "../lib/agent-result.ts";
 import type { ParsedTicket } from "../lib/ticket-file.ts";
+import {
+  SPEC_ELEMENTS,
+  buildRefineAnalysis,
+  type RefineAnalysis,
+  type RefineApproval,
+} from "../lib/refine-analysis.ts";
 
 let eventCounter = 0;
 
@@ -51,6 +57,8 @@ function makeAgentResult(
     errors: [],
     created_at: "2025-01-01T00:00:00Z",
     triage_analysis: null,
+    refine_analysis: null,
+    refine_approval: null,
     ...overrides,
   };
 }
@@ -73,6 +81,29 @@ function inputs(overrides: Partial<DecideInputs> = {}): DecideInputs {
     actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
     timestamp: "2025-01-01T00:00:00Z",
     generateEventId: nextEventId,
+    ...overrides,
+  };
+}
+
+function makeRefineAnalysis(
+  overrides: Partial<RefineAnalysis> = {},
+): RefineAnalysis {
+  return buildRefineAnalysis({
+    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_version: "1.0.0",
+    acceptance_criteria_version: "1.0.0",
+    ...overrides,
+  });
+}
+
+function makeRefineApproval(
+  overrides: Partial<RefineApproval> = {},
+): RefineApproval {
+  return {
+    decision: "approve_refinement",
+    spec_version: "1.0.0",
+    acceptance_criteria_version: "1.0.0",
+    rationale: "spec 1.0.0 / ac 1.0.0 approved",
     ...overrides,
   };
 }
@@ -236,20 +267,23 @@ test("decideTransition: missing evidence is rejected for T06", () => {
   assert.match(d.reason, /requires evidence/);
 });
 
-test("decideTransition: T06 with a specification artifact is accepted", () => {
+test("decideTransition: T06 with a specification artifact and refine_analysis is accepted", () => {
   resetCounter();
   const artifact = makeArtifact({
     artifact_id: "spec-1",
     type: "specification",
   });
+  const refineAnalysis = makeRefineAnalysis();
   const d = decideTransition(
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
+        agent: "dsf-refine",
         proposed_state: "spec-awaiting-human",
         current_state_observed: "ready-to-spec",
         evidence_refs: [{ artifact_id: "spec-1" }],
         output_artifacts: [artifact],
+        refine_analysis: refineAnalysis,
       }),
     }),
   );
@@ -338,17 +372,19 @@ test("decideTransition: T08 (refinement approval gate) requires an approval arti
   assert.match(d.reason, /requires evidence|human approval/);
 });
 
-test("decideTransition: T08 with an approval artifact is accepted", () => {
+test("decideTransition: T08 with an approval artifact and refine_approval is accepted", () => {
   resetCounter();
   const artifact = makeArtifact({ artifact_id: "approval-1", type: "approval" });
   const d = decideTransition(
     inputs({
       ticket: makeTicket({ status: "spec-awaiting-human" }),
       agentResult: makeAgentResult({
+        agent: "human-approver",
         proposed_state: "ready-to-implement",
         current_state_observed: "spec-awaiting-human",
         evidence_refs: [{ artifact_id: "approval-1" }],
         output_artifacts: [artifact],
+        refine_approval: makeRefineApproval(),
       }),
     }),
   );
@@ -653,4 +689,277 @@ test("decideTransition: T02 with is_duplicate=true and no candidates is still ac
   );
   assertTransitionKind(d);
   assert.equal(d.transitionId, "T02");
+});
+
+// --- Refine gate guards (step 9c / step 9d; spec ID #9, #21) ---
+
+test("decideTransition: T06 without refine_analysis is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({
+    artifact_id: "spec-1",
+    type: "specification",
+  });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-refine",
+        proposed_state: "spec-awaiting-human",
+        current_state_observed: "ready-to-spec",
+        evidence_refs: [{ artifact_id: "spec-1" }],
+        output_artifacts: [artifact],
+        refine_analysis: null,
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /refine_analysis/);
+});
+
+test("decideTransition: T06 with a partial template (missing element) is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({
+    artifact_id: "spec-1",
+    type: "specification",
+  });
+  const incomplete = SPEC_ELEMENTS.filter((e) => e !== "rollback_considerations");
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-refine",
+        proposed_state: "spec-awaiting-human",
+        current_state_observed: "ready-to-spec",
+        evidence_refs: [{ artifact_id: "spec-1" }],
+        output_artifacts: [artifact],
+        refine_analysis: makeRefineAnalysis({ elements: incomplete }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /rollback_considerations/);
+});
+
+test("decideTransition: T06 with an empty spec_version is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({
+    artifact_id: "spec-1",
+    type: "specification",
+  });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-refine",
+        proposed_state: "spec-awaiting-human",
+        current_state_observed: "ready-to-spec",
+        evidence_refs: [{ artifact_id: "spec-1" }],
+        output_artifacts: [artifact],
+        refine_analysis: makeRefineAnalysis({ spec_version: "   " }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /spec_version/);
+});
+
+test("decideTransition: T06 with an empty acceptance_criteria_version is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({
+    artifact_id: "spec-1",
+    type: "specification",
+  });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-refine",
+        proposed_state: "spec-awaiting-human",
+        current_state_observed: "ready-to-spec",
+        evidence_refs: [{ artifact_id: "spec-1" }],
+        output_artifacts: [artifact],
+        refine_analysis: makeRefineAnalysis({ acceptance_criteria_version: "" }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /acceptance_criteria_version/);
+});
+
+test("decideTransition: T08 with an approval artifact but no refine_approval is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [artifact],
+        refine_approval: null,
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /refine_approval/);
+});
+
+test("decideTransition: T08 with refine_approval.decision=request_changes is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [artifact],
+        refine_approval: makeRefineApproval({ decision: "request_changes" }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /approve_refinement/);
+});
+
+test("decideTransition: T08 with refine_approval missing the acceptance-criteria version is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [artifact],
+        refine_approval: makeRefineApproval({ acceptance_criteria_version: "" }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /acceptance_criteria_version/);
+});
+
+test("decideTransition: T09 (request changes) with refine_approval.decision=request_changes is accepted", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "decision-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-spec",
+        current_state_observed: "spec-awaiting-human",
+        evidence_refs: [{ artifact_id: "decision-1" }],
+        output_artifacts: [artifact],
+        refine_approval: makeRefineApproval({
+          decision: "request_changes",
+          rationale: "acceptance criteria need measurable thresholds",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T09");
+  assert.equal(d.toState, "ready-to-spec");
+});
+
+test("decideTransition: T09 with refine_approval.decision=approve_refinement is rejected", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "decision-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-spec",
+        current_state_observed: "spec-awaiting-human",
+        evidence_refs: [{ artifact_id: "decision-1" }],
+        output_artifacts: [artifact],
+        refine_approval: makeRefineApproval(),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /request_changes/);
+});
+
+test("decideTransition: T10 (reject refinement) with refine_approval.decision=reject is accepted", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "decision-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "wontfix",
+        current_state_observed: "spec-awaiting-human",
+        evidence_refs: [{ artifact_id: "decision-1" }],
+        output_artifacts: [artifact],
+        refine_approval: makeRefineApproval({
+          decision: "reject",
+          rationale: "not worth building; recorded rejection",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T10");
+});
+
+test("decideTransition: T08 is accepted only with the exact approve_refinement decision and versions", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [artifact],
+        refine_approval: makeRefineApproval({
+          spec_version: "1.3.0",
+          acceptance_criteria_version: "1.2.0",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T08");
+  assert.equal(d.toState, "ready-to-implement");
+});
+
+test("decideTransition: T08's audit event records the exact spec/ac versions regardless of reason wording", () => {
+  resetCounter();
+  const artifact = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "spec-awaiting-human" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        reason: "approved",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [artifact],
+        refine_approval: makeRefineApproval({
+          spec_version: "1.3.0",
+          acceptance_criteria_version: "1.2.0",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.match(d.auditEvent.reason, /spec 1\.3\.0/);
+  assert.match(d.auditEvent.reason, /acceptance criteria 1\.2\.0/);
+  assert.match(d.auditEvent.reason, /approve_refinement/);
+  assert.ok(d.auditEvent.reason.startsWith("approved"));
 });
