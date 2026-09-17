@@ -63,6 +63,7 @@ function makeAgentResult(overrides: Partial<AgentResult>): AgentResult {
     refine_approval: null,
     implement_analysis: null,
     review_analysis: null,
+    verification_analysis: null,
     ci_analysis: null,
     ...overrides,
   };

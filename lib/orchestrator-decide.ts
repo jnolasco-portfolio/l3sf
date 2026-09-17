@@ -7,6 +7,7 @@ import type { ParsedTicket, TicketDraft } from "./ticket-file.ts";
 import {
   isTicketState,
   findLegalTransition,
+  findTransitionById,
   type TransitionDefinition,
   type TransitionId,
 } from "./state-machine.ts";
@@ -21,6 +22,16 @@ import {
   classificationFitsTransition,
   isCiFailureClassification,
 } from "./ci-classification.ts";
+import {
+  allCriteriaPassed,
+  formatAcceptanceCriteriaSummary,
+  formatFailingCriteria,
+  formatUnverifiedCriteria,
+  hasCriterionStatus,
+  implementationCommitFromAudit,
+  sameCommit,
+  unverifiedCriteria,
+} from "./verify-analysis.ts";
 
 export interface TransitionPolicy {
   requiresEvidence: boolean;
@@ -226,6 +237,43 @@ function transitionReason(
       `${review.findings.length} finding(s) for human judgment]`
     );
   }
+
+  // T20/T21/T23: the audit record pins the verification verdict and the exact
+  // commit that was validated. A verification failure (T21) lists the failing
+  // criteria and a blocked verification (T23) lists the unverified criteria so
+  // the ticket's ## Audit carries the per-criterion outcome itself (ticket 08
+  // item 10), not just a pointer to the artifact.
+  if (
+    (transition.id === "T20" ||
+      transition.id === "T21" ||
+      transition.id === "T23") &&
+    ctx.agentResult.verification_analysis !== null
+  ) {
+    const verification = ctx.agentResult.verification_analysis;
+    if (transition.id === "T20") {
+      const summary = formatAcceptanceCriteriaSummary(
+        verification.acceptance_criteria_results,
+      );
+      const commands = verification.commands_run.join(", ");
+      const lock = verification.environment.dependency_lock_hash ?? "none";
+      const os = verification.environment.operating_system;
+      return (
+        `${base} [verification: passed; commit ${verification.commit_sha}; ` +
+        `criteria: ${summary}; commands: ${commands}; ` +
+        `environment: ${os}/${lock}]`
+      );
+    }
+    if (transition.id === "T21") {
+      return (
+        `${base} [verification: failed; commit ${verification.commit_sha}; ` +
+        `failing criteria: ${formatFailingCriteria(verification.acceptance_criteria_results)}]`
+      );
+    }
+    return (
+      `${base} [verification: blocked; commit ${verification.commit_sha}; ` +
+      `unverified criteria: ${formatUnverifiedCriteria(verification.acceptance_criteria_results)}]`
+    );
+  }
   return base;
 }
 
@@ -305,7 +353,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   The state-machine lookup is the canonical guard check: the transition's
   //   `from` must equal the current state and its `to` must equal `proposed`.
   //   Phase 1 only includes main-path transitions (T01–T29 except T04/T15/T22/T30).
-  const transition = findLegalTransition(inputs.ticket.status, proposed, true);
+  let transition = findLegalTransition(inputs.ticket.status, proposed, true);
   if (transition === null) {
     const reason =
       `transition '${inputs.ticket.status}' -> '${proposed}' is not a legal Phase 1 transition`;
@@ -314,6 +362,28 @@ export function decideTransition(inputs: DecideInputs): Decision {
       reason,
       auditEvent: buildRejectionEvent(ctx, reason),
     };
+  }
+
+  // T20 and T23 both map `ready-for-verify -> awaiting-human-decision`, so the
+  // from-to lookup returns the first match (T20). The state machine's trigger
+  // column distinguishes them — T20 fires on "Behavioral verification passes",
+  // T23 on "Environment failure needs a human decision" — which the Verify
+  // Sub-agent's `verification_analysis.result` carries. Resolve the ID from
+  // the result symmetrically so routing does not silently depend on array
+  // order: a blocked verification (result `blocked`: an environment failure,
+  // the Phase 1 substitute for the deferred T22 `blocked` state) is T23; a
+  // passing verification is T20.
+  const verification = inputs.agentResult.verification_analysis;
+  if (
+    transition.to === "awaiting-human-decision" &&
+    verification !== null &&
+    (transition.id === "T20" || transition.id === "T23")
+  ) {
+    const desiredId = verification.result === "blocked" ? "T23" : "T20";
+    if (desiredId !== transition.id) {
+      const candidate = findTransitionById(desiredId);
+      if (candidate !== null) transition = candidate;
+    }
   }
 
   // Step 5: validate required artifacts and evidence.
@@ -912,6 +982,169 @@ export function decideTransition(inputs: DecideInputs): Decision {
         const reason =
           "transition T19 requires agent_result.status to be 'human_decision_required' " +
           "(a review that flags a human-judgment matter asks for a human decision)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    }
+  }
+
+  // Step 9h: verification gate (T20/T21/T23, spec ID #14/#23; ticket 08).
+  //   Every verification transition must be grounded in a populated
+  //   `verification_analysis` that validates the EXACT implementation commit
+  //   recorded in the ticket's audit trail — the last T11 event's binding
+  //   (`implementationCommitFromAudit`) — never a re-derived tree, and that
+  //   carries the verdict matching the proposed transition:
+  //     - T20 -> awaiting-human-decision: result 'passed' with every acceptance
+  //       criterion passed (a human still decides ship/merge), succeeded agent;
+  //     - T21 -> ready-to-implement: result 'failed' with at least one failed
+  //       criterion — a product failure grounded in a failed criterion, listed
+  //       in the audit event's reason — failed agent;
+  //     - T23 -> awaiting-human-decision: result 'blocked' with no failed
+  //       criterion and at least one not_run/blocked criterion — an environment
+  //       failure needs a human decision, not an implementation pass (the
+  //       Phase 1 substitute for the deferred T22 `blocked` state, ADR-0005 and
+  //       ticket 06 item 10's T16 pattern) — human_decision_required agent.
+  if (
+    transition.id === "T20" ||
+    transition.id === "T21" ||
+    transition.id === "T23"
+  ) {
+    const verification = inputs.agentResult.verification_analysis;
+    if (verification === null) {
+      const reason =
+        `transition ${transition.id} requires a populated agent_result.verification_analysis ` +
+        "(Verify must describe the verdict and per-criterion status that justify the transition)";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (!isGitSha(verification.commit_sha)) {
+      const reason =
+        `transition ${transition.id} requires verification_analysis.commit_sha to ` +
+        "name the implementation commit that was exercised so verification is pinned to a real SHA";
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    const auditedCommit = implementationCommitFromAudit(ctx.ticket.auditEvents);
+    if (
+      auditedCommit === null ||
+      !sameCommit(auditedCommit, verification.commit_sha)
+    ) {
+      const reason =
+        `transition ${transition.id} requires verification_analysis.commit_sha to equal ` +
+        `the implementation commit recorded in ## Audit (T11: '${auditedCommit ?? "(none)"}') ` +
+        `but was '${verification.commit_sha}'; verification must validate the exact reviewed commit`;
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    if (transition.id === "T20") {
+      if (verification.result !== "passed") {
+        const reason =
+          "transition T20 requires verification_analysis.result to be 'passed' " +
+          "(only a fully passing verification advances)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!allCriteriaPassed(verification.acceptance_criteria_results)) {
+        const reason =
+          "transition T20 requires every acceptance criterion to be 'passed' " +
+          "(verification cannot pass if any criterion is failed, unverified, or blocked)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "succeeded") {
+        const reason =
+          "transition T20 requires agent_result.status to be 'succeeded' " +
+          "(a fully verified implementation reports success)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    } else if (transition.id === "T21") {
+      if (verification.result !== "failed") {
+        const reason =
+          "transition T21 requires verification_analysis.result to be 'failed' " +
+          "(only a failed verification returns the ticket to implementation)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (!hasCriterionStatus(verification.acceptance_criteria_results, "failed")) {
+        const reason =
+          "transition T21 requires at least one 'failed' acceptance criterion " +
+          "(a product failure is grounded in a failed criterion)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "failed") {
+        const reason =
+          "transition T21 requires agent_result.status to be 'failed' " +
+          "(a verification that found a product failure fails the run)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    } else {
+      if (verification.result !== "blocked") {
+        const reason =
+          "transition T23 requires verification_analysis.result to be 'blocked' " +
+          "(an environment failure asks for a human decision rather than routing back to implementation)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (hasCriterionStatus(verification.acceptance_criteria_results, "failed")) {
+        const reason =
+          "transition T23 requires verification_analysis to contain no 'failed' criterion " +
+          "(product failures return the ticket via T21, not to a human)";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (unverifiedCriteria(verification.acceptance_criteria_results).length === 0) {
+        const reason =
+          "transition T23 requires at least one 'not_run' or 'blocked' acceptance criterion " +
+          "so the environment failure names the criterion the environment prevented";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (inputs.agentResult.status !== "human_decision_required") {
+        const reason =
+          "transition T23 requires agent_result.status to be 'human_decision_required' " +
+          "(a verification blocked by the environment asks for a human decision)";
         return {
           kind: "rejection",
           reason,

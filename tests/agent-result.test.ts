@@ -14,6 +14,11 @@ import {
 } from "../lib/refine-analysis.ts";
 import { buildImplementAnalysis } from "../lib/implement-analysis.ts";
 import { buildCiAnalysis, type CiStepResult } from "../lib/ci-classification.ts";
+import {
+  buildAcceptanceCriterionResult,
+  buildVerificationAnalysis,
+  buildVerificationEnvironment,
+} from "../lib/verify-analysis.ts";
 
 function makeCiStep(overrides: Partial<CiStepResult> = {}): CiStepResult {
   return {
@@ -50,6 +55,7 @@ function makeAgentResult(
     refine_approval: null,
     implement_analysis: null,
     review_analysis: null,
+    verification_analysis: null,
     ci_analysis: null,
     ...overrides,
   };
@@ -453,6 +459,78 @@ test("validateAgentResult: rejects ci_analysis with a classification on a passed
     assert.ok(
       result.issues.some((i) => i.path === "ci_analysis"),
       "expected a ci_analysis-level issue",
+    );
+  }
+});
+
+test("validateAgentResult: accepts a well-formed verification_analysis block", () => {
+  const verificationAnalysis = buildVerificationAnalysis({
+    commit_sha: "abc1234",
+    acceptance_criteria_results: [
+      buildAcceptanceCriterionResult({
+        criterion_id: "AC-001",
+        status: "passed",
+        evidence_refs: [{ artifact_id: "verification-1" }],
+        notes: "verified via npm run test",
+      }),
+    ],
+    commands_run: ["npm run test"],
+    environment: buildVerificationEnvironment({
+      operating_system: "linux",
+      runtime_versions: { node: "v22.20.3" },
+      dependency_lock_hash: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
+    }),
+    result: "passed",
+  });
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-verify",
+      status: "succeeded",
+      verification_analysis: verificationAnalysis,
+    }),
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.result.verification_analysis, verificationAnalysis);
+  }
+});
+
+test("validateAgentResult: treats an absent verification_analysis as null", () => {
+  const wire = makeAgentResult({ verification_analysis: null });
+  const { verification_analysis: _dropped, ...without } = wire;
+  void _dropped;
+  const result = validateAgentResult(without);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.verification_analysis, null);
+  }
+});
+
+test("validateAgentResult: rejects verification_analysis with a passed result over a failed criterion", () => {
+  const result = validateAgentResult(
+    makeAgentResult({
+      agent: "dsf-verify",
+      verification_analysis: buildVerificationAnalysis({
+        commit_sha: "abc1234",
+        acceptance_criteria_results: [
+          buildAcceptanceCriterionResult({
+            criterion_id: "AC-002",
+            status: "failed",
+            evidence_refs: [{ artifact_id: "verification-1" }],
+            notes: "assertion failed",
+          }),
+        ],
+        commands_run: ["npm run test"],
+        environment: buildVerificationEnvironment({ operating_system: "linux" }),
+        result: "passed",
+      }) as Partial<never> & ReturnType<typeof buildVerificationAnalysis>,
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(
+      result.issues.some((i) => i.path === "verification_analysis"),
+      "expected a verification_analysis-level issue",
     );
   }
 });

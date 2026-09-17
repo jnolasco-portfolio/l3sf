@@ -325,7 +325,10 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     to: "awaiting-human-decision",
     trigger: "Human decision required",
     guard:
-      "Verification reveals a security, privacy, compliance, migration, data-loss, scope, or product decision",
+      "Verification reveals a security, privacy, compliance, migration, data-loss, scope, or product decision. " +
+      "Phase 1 also routes verification environment failures here (a not_run/blocked criterion with no failed " +
+      "criterion) as the substitute for the deferred T22 `blocked` transition (ADR-0005): the failure cannot be " +
+      "fixed by an in-scope implementation pass, so a human decides.",
     owner: "VerificationAgent",
     phase1: true,
   },

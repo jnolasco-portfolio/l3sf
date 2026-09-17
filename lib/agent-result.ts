@@ -22,6 +22,10 @@ import {
   validateReviewAnalysis,
   type ReviewAnalysis,
 } from "./review-analysis.ts";
+import {
+  validateVerificationAnalysis,
+  type VerificationAnalysis,
+} from "./verify-analysis.ts";
 
 export const AGENT_RESULT_STATUSES = [
   "succeeded",
@@ -97,6 +101,11 @@ export interface AgentResult {
   // T16), populates this block with the classified result. All other envelopes
   // leave it null.
   ci_analysis: CiAnalysis | null;
+  // The Verify Sub-agent (`agent === "dsf-verify"`) populates this block on
+  // every T20/T21/T23 proposal: it reports the verdict (passed/failed/blocked),
+  // the exact commit it validated, and the per-criterion status mix. All other
+  // Sub-agents leave it null.
+  verification_analysis: VerificationAnalysis | null;
 }
 
 export interface ValidationIssue {
@@ -331,6 +340,24 @@ export function validateAgentResult(input: unknown): ValidationResult {
     }
   }
 
+  // `verification_analysis` is optional in the wire format (only populated by
+  // the Verify Sub-agent) and defaults to `null` when absent.
+  const rawVerificationAnalysis = input["verification_analysis"];
+  let verificationAnalysis: VerificationAnalysis | null = null;
+  if (rawVerificationAnalysis !== undefined && rawVerificationAnalysis !== null) {
+    const validation = validateVerificationAnalysis(rawVerificationAnalysis);
+    if (!validation.ok) {
+      issues.push({
+        path: "verification_analysis",
+        message:
+          "when present must be a schema-valid VerificationAnalysis: " +
+          validation.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+      });
+    } else {
+      verificationAnalysis = validation.result;
+    }
+  }
+
   // `ci_analysis` is optional in the wire format (only populated by the
   // Orchestrator after it runs CI inline) and defaults to `null` when absent.
   const rawCiAnalysis = input["ci_analysis"];
@@ -373,6 +400,7 @@ export function validateAgentResult(input: unknown): ValidationResult {
       refine_approval: refineApproval,
       implement_analysis: implementAnalysis,
       review_analysis: reviewAnalysis,
+      verification_analysis: verificationAnalysis,
       ci_analysis: ciAnalysis,
     },
   };
