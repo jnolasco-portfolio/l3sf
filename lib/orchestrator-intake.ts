@@ -18,21 +18,31 @@ export function parseTrackerKind(doc: string): TrackerKind {
 }
 
 export function isWayfinderTicket(body: string): boolean {
-  const lines = body.split("\n").map((l) => l.trim());
-  const hasType = lines.some((l) => /^Type:\s*\S/.test(l));
-  const hasClaimStatus = lines.some((l) =>
+  const HEAD = 5;
+  const allLines = body.split("\n");
+  const headLines = allLines.slice(0, HEAD);
+  const hasType = allLines.some((l) => /^Type:\s*\S/.test(l));
+  const hasClaimStatus = allLines.some((l) =>
     /^Status:\s*(claimed|resolved)\s*$/.test(l),
   );
-  const hasBlockedBy = lines.some((l) => /^Blocked by:\s*\S/.test(l));
-  return hasType && hasClaimStatus && hasBlockedBy;
+  const hasBlockedByNearTop = headLines.some((l) =>
+    /^Blocked by:\s*\S/.test(l),
+  );
+  return hasType && hasClaimStatus && hasBlockedByNearTop;
 }
 
 export function hasOrphanAuditEvents(body: string): boolean {
   const lines = body.split("\n");
   const hasAuditHeading = lines.some((l) => /^##\s+Audit\s*$/.test(l));
   if (hasAuditHeading) return false;
+  let inFence = false;
   for (const line of lines) {
     const trimmed = line.trim();
+    if (/^```/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
     if (!trimmed.startsWith("{")) continue;
     try {
       const obj = JSON.parse(trimmed) as Record<string, unknown>;

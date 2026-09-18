@@ -34,6 +34,30 @@ test("isWayfinderTicket returns true for a body carrying all three wayfinder sig
   assert.equal(isWayfinderTicket(body), true);
 });
 
+test("isWayfinderTicket returns false when Blocked by: is far from the top", () => {
+  const body = [
+    "Type: research",
+    "Status: claimed",
+    "",
+    "lots of prose padding",
+    "more prose padding",
+    "even more prose padding",
+    "yet more prose padding here",
+    "",
+    "Blocked by: 01",
+  ].join("\n");
+  assert.equal(isWayfinderTicket(body), false);
+});
+
+test("isWayfinderTicket returns false when Status: uses a non-wayfinder value like 'wontfix'", () => {
+  const body = [
+    "Type: research",
+    "Status: wontfix",
+    "Blocked by: 01, 02",
+  ].join("\n");
+  assert.equal(isWayfinderTicket(body), false);
+});
+
 test("hasOrphanAuditEvents returns true when a body has audit-event JSON but no ## Audit heading", () => {
   const body = [
     "Status: needs-triage",
@@ -44,6 +68,20 @@ test("hasOrphanAuditEvents returns true when a body has audit-event JSON but no 
     "",
   ].join("\n");
   assert.equal(hasOrphanAuditEvents(body), true);
+});
+
+test("hasOrphanAuditEvents returns false when JSON-shaped content is inside a fenced code block", () => {
+  const body = [
+    "Status: needs-triage",
+    "",
+    "Example audit event for reference:",
+    "",
+    "```json",
+    '{"event_id":"1","event_type":"transition","actor_type":"orchestrator","timestamp":"2026-09-17T00:00:00Z"}',
+    "```",
+    "",
+  ].join("\n");
+  assert.equal(hasOrphanAuditEvents(body), false);
 });
 
 test("classifyIntake refuses with intake.already_in_flight when ## Audit heading has at least one event line", () => {
