@@ -28,6 +28,11 @@ Some content.
 Real content here.
 `;
 
+const TRACKER_PRESENT = `# Issue tracker: Local Markdown
+
+Issues and specs for this repo live as markdown files in \`.scratch/\`.
+`;
+
 const SCAFFOLD_ABSENT_WRONG_HEADING = `# Top heading
 
 ## Some other section
@@ -44,6 +49,7 @@ function inputs(overrides: Partial<BootCheckInputs>): BootCheckInputs {
   return {
     agentsMdContent: SCAFFOLD_PRESENT,
     isSelfHosting: false,
+    issueTrackerMdContent: TRACKER_PRESENT,
     ...overrides,
   };
 }
@@ -57,7 +63,7 @@ function assertRefused(result: BootCheckResult): asserts result is Extract<
 
 function assertRefusalCode(
   result: BootCheckResult,
-  expected: "missing-scaffold" | "self-hosting",
+  expected: "missing-scaffold" | "self-hosting" | "tracker_unconfigured",
 ): void {
   assertRefused(result);
   assert.equal(result.refusalCode, expected);
@@ -133,4 +139,19 @@ test("evaluateBoot: missing-scaffold refusal takes priority over self-hosting re
     inputs({ agentsMdContent: null, isSelfHosting: true }),
   );
   assertRefusalCode(result, "missing-scaffold");
+});
+
+test("evaluateBoot: refused tracker_unconfigured when docs/agents/issue-tracker.md is missing", () => {
+  const result = evaluateBoot(inputs({ issueTrackerMdContent: null }));
+  assertRefusalCode(result, "tracker_unconfigured");
+});
+
+test("evaluateBoot: refused tracker_unconfigured when docs/agents/issue-tracker.md has no '# Issue tracker:' title", () => {
+  const result = evaluateBoot(
+    inputs({
+      issueTrackerMdContent:
+        "# Some other heading\n\nThis file has no tracker declaration.\n",
+    }),
+  );
+  assertRefusalCode(result, "tracker_unconfigured");
 });

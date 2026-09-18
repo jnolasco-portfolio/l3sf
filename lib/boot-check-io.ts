@@ -11,6 +11,19 @@ export async function readAgentsMdContent(
   }
 }
 
+export async function readIssueTrackerMdContent(
+  toplevel: string,
+): Promise<string | null> {
+  try {
+    return await readFile(
+      join(toplevel, "docs", "agents", "issue-tracker.md"),
+      "utf8",
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function expectedOrchestratorFilePath(toplevel: string): string {
   return resolve(join(toplevel, "agents", "dsf-orchestrator.md"));
 }

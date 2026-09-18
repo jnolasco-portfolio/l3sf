@@ -150,11 +150,55 @@ test("CLI: in a git repo with AGENTS.md containing the scaffold block → ready 
     initGitRepoWithFiles(repo, {
       "AGENTS.md": "## Agent skills\n\nstub\n",
       ".opencode/agents/dsf-orchestrator.md": "# stub\n",
+      "docs/agents/issue-tracker.md": "# Issue tracker: Local Markdown\n\nstub\n",
     });
     const result = runCli(repo);
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
     const parsed = parseStdoutJson(result.stdout) as { kind: string };
     assert.equal(parsed.kind, "ready");
+  } finally {
+    cleanup();
+  }
+});
+
+test("CLI: in a git repo with scaffold but no docs/agents/issue-tracker.md → refused tracker_unconfigured", () => {
+  const repo = makeTempDir();
+  try {
+    initGitRepoWithFiles(repo, {
+      "AGENTS.md": "## Agent skills\n\nstub\n",
+      ".opencode/agents/dsf-orchestrator.md": "# stub\n",
+    });
+    const result = runCli(repo);
+    assert.equal(result.status, 1, `stderr: ${result.stderr}`);
+    const parsed = parseStdoutJson(result.stdout) as {
+      kind: string;
+      refusalCode: string;
+    };
+    assert.equal(parsed.kind, "refused");
+    assert.equal(parsed.refusalCode, "tracker_unconfigured");
+    assert.match(result.stderr, /tracker_unconfigured/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("CLI: in a git repo with scaffold and a tracker file that has no '# Issue tracker:' title → refused tracker_unconfigured", () => {
+  const repo = makeTempDir();
+  try {
+    initGitRepoWithFiles(repo, {
+      "AGENTS.md": "## Agent skills\n\nstub\n",
+      ".opencode/agents/dsf-orchestrator.md": "# stub\n",
+      "docs/agents/issue-tracker.md":
+        "# Some other heading\n\nNo tracker here.\n",
+    });
+    const result = runCli(repo);
+    assert.equal(result.status, 1, `stderr: ${result.stderr}`);
+    const parsed = parseStdoutJson(result.stdout) as {
+      kind: string;
+      refusalCode: string;
+    };
+    assert.equal(parsed.kind, "refused");
+    assert.equal(parsed.refusalCode, "tracker_unconfigured");
   } finally {
     cleanup();
   }

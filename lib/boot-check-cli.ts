@@ -3,6 +3,7 @@ import { resolveGitToplevel } from "./git-toplevel.ts";
 import {
   isSelfHostingViaSymlink,
   readAgentsMdContent,
+  readIssueTrackerMdContent,
 } from "./boot-check-io.ts";
 import { evaluateBoot } from "./boot-check.ts";
 import type { BootCheckResult } from "./boot-check.ts";
@@ -27,10 +28,12 @@ async function main(): Promise<void> {
     };
   } else {
     const agentsMdContent = await readAgentsMdContent(toplevel);
+    const issueTrackerMdContent = await readIssueTrackerMdContent(toplevel);
     const isSelfHosting = await isSelfHostingViaSymlink(toplevel);
     result = evaluateBoot({
       agentsMdContent,
       isSelfHosting,
+      issueTrackerMdContent,
     });
   }
 

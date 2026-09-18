@@ -1,4 +1,7 @@
-export type BootCheckRefusalCode = "missing-scaffold" | "self-hosting";
+export type BootCheckRefusalCode =
+  | "missing-scaffold"
+  | "self-hosting"
+  | "tracker_unconfigured";
 
 export type BootCheckResult =
   | { kind: "ready" }
@@ -11,6 +14,7 @@ export type BootCheckResult =
 export interface BootCheckInputs {
   agentsMdContent: string | null;
   isSelfHosting: boolean;
+  issueTrackerMdContent: string | null;
 }
 
 const MISSING_SCAFFOLD_MESSAGE =
@@ -22,14 +26,26 @@ const SELF_HOSTING_MESSAGE =
   "Refusing to boot: this project IS the DSF source repo. " +
   "DSF dev should use matt's skills directly, not DSF.";
 
+const TRACKER_UNCONFIGURED_MESSAGE =
+  "Refusing to boot: this project lacks a tracker configuration. " +
+  "Expected a docs/agents/issue-tracker.md with a '# Issue tracker: <Kind>' title " +
+  "(Local Markdown, GitHub, GitLab, or other). " +
+  "Run the 'setup-matt-pocock-skills' skill to configure the issue tracker, then retry.";
+
 const SCAFFOLD_HEADING_PATTERN = /^##\s+agent\s+skills\s*$/im;
+
+const TRACKER_TITLE_PATTERN = /^#\s+Issue tracker:.*$/m;
 
 export function hasAgentSkillsBlock(content: string): boolean {
   return SCAFFOLD_HEADING_PATTERN.test(content);
 }
 
+export function hasValidTrackerTitle(content: string): boolean {
+  return TRACKER_TITLE_PATTERN.test(content);
+}
+
 export function evaluateBoot(inputs: BootCheckInputs): BootCheckResult {
-  const { agentsMdContent, isSelfHosting } = inputs;
+  const { agentsMdContent, isSelfHosting, issueTrackerMdContent } = inputs;
 
   if (agentsMdContent === null || !hasAgentSkillsBlock(agentsMdContent)) {
     return {
@@ -44,6 +60,17 @@ export function evaluateBoot(inputs: BootCheckInputs): BootCheckResult {
       kind: "refused",
       refusalCode: "self-hosting",
       message: SELF_HOSTING_MESSAGE,
+    };
+  }
+
+  if (
+    issueTrackerMdContent === null ||
+    !hasValidTrackerTitle(issueTrackerMdContent)
+  ) {
+    return {
+      kind: "refused",
+      refusalCode: "tracker_unconfigured",
+      message: TRACKER_UNCONFIGURED_MESSAGE,
     };
   }
 
