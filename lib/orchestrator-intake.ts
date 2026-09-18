@@ -17,6 +17,14 @@ export function parseTrackerKind(doc: string): TrackerKind {
   return firstLine === "# Issue tracker: Local Markdown" ? "local" : "other";
 }
 
+export function parsePRsFlag(doc: string): boolean | null {
+  const match = /\*\*\s*PRs as a request surface:\s*(yes|no)\s*\.\*\*/i.exec(
+    doc,
+  );
+  if (!match) return null;
+  return match[1]?.toLowerCase() === "yes";
+}
+
 export function isWayfinderTicket(body: string): boolean {
   const HEAD = 5;
   const allLines = body.split("\n");
