@@ -27,7 +27,7 @@ A Workflow starts only when the user submits a request — never on boot.
 
 When the user submits a request:
 
-1. **Intake and dispatch Triage.** Discover the configured tracker, prompt for what's missing, resolve to a mirror, fetch and write the mirror atomically, normalize it into the canonical DSF shape, append an intake audit event, and dispatch the Triage Sub-agent. Failure at any sub-step produces an `intake.*` reason in `## Audit` and stops the workflow without a transition. Sub-steps run in order:
+1. **Intake and dispatch Triage.** Discover the configured tracker, prompt for what's missing, resolve to a mirror, fetch and write the mirror atomically, normalize it into the canonical DSF shape, append an intake audit event, and dispatch the Triage Sub-agent. Failure at any sub-step produces an `intake.*` refusal reason, attempts to record it as a `rejection` audit event in `## Audit` (best-effort: silently skipped when the body lacks a parseable `## Audit` heading), and stops the workflow without a transition. Sub-steps run in order:
 
    1. **Parse the configured tracker.** Read the title line (`# Issue tracker: <Kind>`) of `docs/agents/issue-tracker.md` and discriminate kinds:
 

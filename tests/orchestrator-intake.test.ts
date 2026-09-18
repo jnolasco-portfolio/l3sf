@@ -7,50 +7,8 @@ import {
   intake,
   intakeAuditEvent,
   isWayfinderTicket,
-  parsePRsFlag,
-  parseTrackerKind,
   resolveMirrorPath,
 } from "../lib/orchestrator-intake.ts";
-
-test("parseTrackerKind returns 'local' for the repo's actual docs/agents/issue-tracker.md", () => {
-  const doc = [
-    "# Issue tracker: Local Markdown",
-    "",
-    "Issues and specs for this repo live as markdown files in `.scratch/`.",
-    "",
-  ].join("\n");
-  assert.equal(parseTrackerKind(doc), "local");
-});
-
-test("parsePRsFlag returns true when the doc contains 'PRs as a request surface: yes'", () => {
-  const doc = [
-    "# Issue tracker: Local Markdown",
-    "",
-    "**PRs as a request surface: yes.** Treat PRs as feature requests; `/triage` reads this flag.",
-    "",
-  ].join("\n");
-  assert.equal(parsePRsFlag(doc), true);
-});
-
-test("parsePRsFlag returns false when the doc contains 'PRs as a request surface: no'", () => {
-  const doc = [
-    "# Issue tracker: Local Markdown",
-    "",
-    "**PRs as a request surface: no.** External PRs do not enter the triage queue.",
-    "",
-  ].join("\n");
-  assert.equal(parsePRsFlag(doc), false);
-});
-
-test("parsePRsFlag returns null when the doc has no 'PRs as a request surface' flag", () => {
-  const doc = [
-    "# Issue tracker: Local Markdown",
-    "",
-    "Issues and specs for this repo live as markdown files in `.scratch/`.",
-    "",
-  ].join("\n");
-  assert.equal(parsePRsFlag(doc), null);
-});
 
 test("isWayfinderTicket returns true for a body carrying all three wayfinder signatures", () => {
   const body = [

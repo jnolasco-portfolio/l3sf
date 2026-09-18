@@ -103,3 +103,92 @@ test("runProductionIntake refuses with intake.not_a_dsf_ticket for a wayfinder b
     cleanup();
   }
 });
+
+test("runProductionIntake records a rejection audit event when refusing an in-flight ticket", async () => {
+  const dir = makeTempDir();
+  try {
+    mkdirSync(join(dir, "issues"), { recursive: true });
+    const ticketPath = join(dir, "issues", "03-flying.md");
+    writeFileSync(
+      ticketPath,
+      [
+        "Status: ready-to-spec",
+        "",
+        "An in-flight ticket that should not be re-intaken.",
+        "",
+        "## Audit",
+        `{"event_id":"e1","ticket_id":"03","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"dsf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}`,
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const result = await runProductionIntake({
+      featureSlug: "foo",
+      identity: ticketPath,
+      kind: "local",
+    });
+    assert.equal(result.kind, "refusal");
+    assert.equal(result.reason, "intake.already_in_flight");
+
+    const persisted = await readTicket(ticketPath);
+    assert.equal(persisted.status, "ready-to-spec");
+    assert.equal(persisted.auditEvents.length, 2);
+    const rejection = persisted.auditEvents[1];
+    assert.equal(rejection?.event_type, "rejection");
+    assert.equal(rejection?.actor_id, "dsf-orchestrator");
+    assert.equal(rejection?.actor_type, "orchestrator");
+    assert.match(
+      rejection?.reason ?? "",
+      /^intake refusal: intake\.already_in_flight/,
+    );
+    assert.equal(rejection?.transition_id, "");
+    assert.equal(rejection?.from_state, "");
+    assert.equal(rejection?.to_state, "");
+  } finally {
+    cleanup();
+  }
+});
+
+test("runProductionIntake records a rejection audit event for intake.audit_heading_missing by initialising ## Audit", async () => {
+  const dir = makeTempDir();
+  try {
+    mkdirSync(join(dir, "issues"), { recursive: true });
+    const ticketPath = join(dir, "issues", "04-orphan.md");
+    writeFileSync(
+      ticketPath,
+      [
+        "Status: needs-triage",
+        "",
+        "Some body with audit-shaped JSON but no ## Audit heading.",
+        "",
+        '{"event_id":"o1","ticket_id":"04","event_type":"note","transition_id":"","from_state":"","to_state":"","actor_type":"agent","actor_id":"some-agent","operation_id":"","reason":"stray","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const result = await runProductionIntake({
+      featureSlug: "foo",
+      identity: ticketPath,
+      kind: "local",
+    });
+    assert.equal(result.kind, "refusal");
+    assert.equal(result.reason, "intake.audit_heading_missing");
+
+    const persisted = await readTicket(ticketPath);
+    assert.equal(persisted.status, "needs-triage");
+    assert.equal(persisted.auditEvents.length, 1);
+    const rejection = persisted.auditEvents[0];
+    assert.equal(rejection?.event_type, "rejection");
+    assert.equal(rejection?.actor_id, "dsf-orchestrator");
+    assert.match(
+      rejection?.reason ?? "",
+      /^intake refusal: intake\.audit_heading_missing/,
+    );
+    assert.ok(
+      persisted.body.includes('"event_id":"o1"'),
+      "orphan JSON line is preserved as part of the body section",
+    );
+  } finally {
+    cleanup();
+  }
+});

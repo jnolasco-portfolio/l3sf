@@ -1,7 +1,6 @@
-export type TrackerKind = "local" | "github" | "gitlab" | "other";
-
 import { posix as pathPosix } from "node:path";
 import type { AuditEvent } from "./audit-log.ts";
+import type { TrackerKind } from "./tracker-config.ts";
 
 export type IntakeClassification =
   | { kind: "refusal"; reason: string }
@@ -12,23 +11,10 @@ export type MirrorPathResolution = {
   candidateDir: string;
 };
 
-export function parseTrackerKind(doc: string): TrackerKind {
-  const firstLine = (doc.split("\n", 1)[0] ?? "").trim();
-  return firstLine === "# Issue tracker: Local Markdown" ? "local" : "other";
-}
-
-export function parsePRsFlag(doc: string): boolean | null {
-  const match = /\*\*\s*PRs as a request surface:\s*(yes|no)\s*\.\*\*/i.exec(
-    doc,
-  );
-  if (!match) return null;
-  return match[1]?.toLowerCase() === "yes";
-}
-
 export function isWayfinderTicket(body: string): boolean {
-  const HEAD = 5;
+  const WAYFINDER_HEAD_LINES = 5;
   const allLines = body.split("\n");
-  const headLines = allLines.slice(0, HEAD);
+  const headLines = allLines.slice(0, WAYFINDER_HEAD_LINES);
   const hasType = allLines.some((l) => /^Type:\s*\S/.test(l));
   const hasClaimStatus = allLines.some((l) =>
     /^Status:\s*(claimed|resolved)\s*$/.test(l),
@@ -104,13 +90,7 @@ export function classifyIntake(body: string): IntakeClassification {
     const t = l.trim();
     if (!t.startsWith("{")) return false;
     try {
-      const obj = JSON.parse(t) as Record<string, unknown>;
-      return (
-        typeof obj.event_id === "string" &&
-        typeof obj.event_type === "string" &&
-        typeof obj.actor_type === "string" &&
-        typeof obj.timestamp === "string"
-      );
+      return isAuditEventShape(JSON.parse(t) as Record<string, unknown>);
     } catch {
       return false;
     }
@@ -137,6 +117,28 @@ export function intakeAuditEvent(opts: {
     actor_id: "dsf-orchestrator",
     operation_id: "",
     reason: `intake normalized: ${opts.kind} (${opts.sourceIdentity})`,
+    evidence_refs: [{ artifact_id: opts.sourceIdentity }],
+    timestamp: new Date().toISOString(),
+  };
+}
+
+export function intakeRefusalEvent(opts: {
+  kind: TrackerKind;
+  ticketId: string;
+  sourceIdentity: string;
+  reason: string;
+}): AuditEvent {
+  return {
+    event_id: crypto.randomUUID(),
+    ticket_id: opts.ticketId,
+    event_type: "rejection",
+    transition_id: "",
+    from_state: "",
+    to_state: "",
+    actor_type: "orchestrator",
+    actor_id: "dsf-orchestrator",
+    operation_id: "",
+    reason: `intake refusal: ${opts.reason} (${opts.kind}, ${opts.sourceIdentity})`,
     evidence_refs: [{ artifact_id: opts.sourceIdentity }],
     timestamp: new Date().toISOString(),
   };

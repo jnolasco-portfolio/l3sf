@@ -1,4 +1,4 @@
-import type { TrackerKind } from "./orchestrator-intake.ts";
+import type { TrackerKind } from "./tracker-config.ts";
 
 export type FetchDependencies = {
   readFile: (path: string) => Promise<string>;

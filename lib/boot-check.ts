@@ -1,3 +1,5 @@
+import { hasValidTrackerTitle } from "./tracker-config.ts";
+
 export type BootCheckRefusalCode =
   | "missing-scaffold"
   | "self-hosting"
@@ -34,14 +36,8 @@ const TRACKER_UNCONFIGURED_MESSAGE =
 
 const SCAFFOLD_HEADING_PATTERN = /^##\s+agent\s+skills\s*$/im;
 
-const TRACKER_TITLE_PATTERN = /^#\s+Issue tracker:.*$/m;
-
 export function hasAgentSkillsBlock(content: string): boolean {
   return SCAFFOLD_HEADING_PATTERN.test(content);
-}
-
-export function hasValidTrackerTitle(content: string): boolean {
-  return TRACKER_TITLE_PATTERN.test(content);
 }
 
 export function evaluateBoot(inputs: BootCheckInputs): BootCheckResult {
