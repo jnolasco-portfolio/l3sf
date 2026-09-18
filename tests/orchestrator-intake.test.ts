@@ -116,6 +116,21 @@ test("resolveMirrorPath returns the identity verbatim and the parent directory f
   assert.equal(result.candidateDir, ".scratch/foo/issues");
 });
 
+test("resolveMirrorPath for github renders the mirror path with a kebab-cased slug from the title", () => {
+  const result = resolveMirrorPath({
+    kind: "github",
+    identity: "owner/repo#42",
+    featureSlug: "foo",
+    nextNN: "01",
+    title: "Add dark mode toggle",
+  });
+  assert.equal(
+    result.mirrorPath,
+    ".scratch/foo/mirrors/01-add-dark-mode-toggle.md",
+  );
+  assert.equal(result.candidateDir, ".scratch/foo/mirrors");
+});
+
 test("intake normalizes a free-form Local Markdown body: rewrites Status to needs-triage, appends ## Audit, writes once, appends the intake audit event", async () => {
   const writes: Array<{ path: string; content: string }> = [];
   const audits: Array<{ path: string; event: unknown }> = [];
@@ -151,4 +166,75 @@ test("intake normalizes a free-form Local Markdown body: rewrites Status to need
   );
   assert.equal(audits.length, 1);
   assert.equal(audits[0]?.path, ".scratch/foo/issues/01-bar.md");
+});
+
+test("intake case B preserves the body and rewrites the first non-blank line to Status: needs-triage", async () => {
+  const writes: Array<{ path: string; content: string }> = [];
+  const result = await intake({
+    featureSlug: "foo",
+    identity: ".scratch/foo/issues/01-bar.md",
+    kind: "local",
+    fetch: async () => ({
+      body: [
+        "Some prior header",
+        "",
+        "Body text",
+        "",
+        "## Audit",
+        "",
+      ].join("\n"),
+      sourceIdentity: ".scratch/foo/issues/01-bar.md",
+    }),
+    writeMirror: async (path, content) => {
+      writes.push({ path, content });
+    },
+    appendAudit: async () => {},
+  });
+  assert.equal(result.kind, "ready");
+  if (result.kind !== "ready") return;
+  assert.equal(result.case, "B");
+  assert.equal(writes.length, 1);
+  const written = writes[0]?.content ?? "";
+  assert.ok(
+    written.includes("Status: needs-triage"),
+    "should rewrite the first non-blank line",
+  );
+  assert.ok(
+    !written.includes("Some prior header"),
+    "should overwrite the prior header text",
+  );
+  assert.ok(written.includes("Body text"), "should preserve the body");
+  assert.ok(written.includes("## Audit"), "should preserve the existing heading");
+});
+
+test("intake refuses with intake.not_a_dsf_ticket for a wayfinder body and never writes", async () => {
+  const writes: Array<{ path: string; content: string }> = [];
+  const audits: Array<{ path: string; event: unknown }> = [];
+  const result = await intake({
+    featureSlug: "foo",
+    identity: ".scratch/foo/issues/01-bar.md",
+    kind: "local",
+    fetch: async () => ({
+      body: [
+        "Type: research",
+        "Status: claimed",
+        "Blocked by: 01, 02",
+        "",
+        "# Question",
+        "What do we think about X?",
+        "",
+      ].join("\n"),
+      sourceIdentity: ".scratch/foo/issues/01-bar.md",
+    }),
+    writeMirror: async (path, content) => {
+      writes.push({ path, content });
+    },
+    appendAudit: async (path, event) => {
+      audits.push({ path, event });
+    },
+  });
+  assert.equal(result.kind, "refusal");
+  assert.equal(result.reason, "intake.not_a_dsf_ticket");
+  assert.equal(writes.length, 0, "refusal must not write the mirror");
+  assert.equal(audits.length, 0, "refusal must not append an audit event");
 });

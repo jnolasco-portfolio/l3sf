@@ -112,12 +112,28 @@ export function resolveMirrorPath(opts: {
   identity: string;
   featureSlug: string;
   nextNN: string;
+  title?: string;
 }): MirrorPathResolution {
   if (opts.kind === "local") {
     return {
       mirrorPath: opts.identity,
       candidateDir: pathPosix.dirname(opts.identity),
     };
+  }
+  if (opts.kind === "github" || opts.kind === "gitlab") {
+    if (!opts.title) {
+      throw new Error(
+        `resolveMirrorPath: kind '${opts.kind}' requires a title for slug derivation`,
+      );
+    }
+    const slug =
+      opts.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "untitled";
+    const mirrorDir = `.scratch/${opts.featureSlug}/mirrors`;
+    const mirrorPath = `${mirrorDir}/${opts.nextNN}-${slug}.md`;
+    return { mirrorPath, candidateDir: mirrorDir };
   }
   throw new Error(`resolveMirrorPath: kind '${opts.kind}' not yet supported`);
 }
