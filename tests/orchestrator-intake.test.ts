@@ -92,7 +92,7 @@ test("classifyIntake refuses with intake.already_in_flight when ## Audit heading
     "Body text",
     "",
     "## Audit",
-    '{"event_id":"1","event_type":"transition","actor_type":"orchestrator","timestamp":"2026-09-17T00:00:00Z"}',
+    '{"event_id":"1","ticket_id":"01","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"dsf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}',
     "",
   ].join("\n");
   const result = classifyIntake(body);
@@ -127,6 +127,70 @@ test("classifyIntake refuses with intake.audit_heading_missing when the body has
   const result = classifyIntake(body);
   assert.equal(result.kind, "refusal");
   assert.equal(result.reason, "intake.audit_heading_missing");
+});
+
+test("classifyIntake refuses with intake.not_a_dsf_ticket when the body is solely a multi-line audit-event JSON object", () => {
+  const body = [
+    "{",
+    '  "event_id": "1",',
+    '  "event_type": "transition",',
+    '  "actor_type": "orchestrator",',
+    '  "timestamp": "2026-09-17T00:00:00Z"',
+    "}",
+  ].join("\n");
+  const result = classifyIntake(body);
+  assert.equal(result.kind, "refusal");
+  assert.equal(result.reason, "intake.not_a_dsf_ticket");
+});
+
+test("classifyIntake refuses with intake.not_a_dsf_ticket when ## Audit has an event but Status: is a wayfinder value", () => {
+  const body = [
+    "Type: research",
+    "Status: claimed",
+    "Blocked by: 01, 02",
+    "",
+    "# Question",
+    "What do we think about X?",
+    "",
+    "## Audit",
+    '{"event_id":"1","ticket_id":"01","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"dsf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}',
+    "",
+  ].join("\n");
+  const result = classifyIntake(body);
+  assert.equal(result.kind, "refusal");
+  assert.equal(result.reason, "intake.not_a_dsf_ticket");
+});
+
+test("classifyIntake refuses with intake.not_a_dsf_ticket when a wayfinder body carries an orphan audit-event JSON line", () => {
+  const body = [
+    "Type: research",
+    "Status: claimed",
+    "Blocked by: 01, 02",
+    "",
+    "# Question",
+    "What do we think about X?",
+    "",
+    '{"event_id":"1","ticket_id":"01","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"dsf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}',
+    "",
+  ].join("\n");
+  const result = classifyIntake(body);
+  assert.equal(result.kind, "refusal");
+  assert.equal(result.reason, "intake.not_a_dsf_ticket");
+});
+
+test("classifyIntake refuses with intake.not_a_dsf_ticket when an audit event line is not a fully valid DSF event", () => {
+  const body = [
+    "Status: needs-triage",
+    "",
+    "Body text",
+    "",
+    "## Audit",
+    '{"event_id":"1","event_type":"transition","actor_type":"orchestrator","timestamp":"2026-09-17T00:00:00Z"}',
+    "",
+  ].join("\n");
+  const result = classifyIntake(body);
+  assert.equal(result.kind, "refusal");
+  assert.equal(result.reason, "intake.not_a_dsf_ticket");
 });
 
 test("intakeAuditEvent returns a note event with the orchestrator actor, formatted reason, and identity in evidence_refs", () => {

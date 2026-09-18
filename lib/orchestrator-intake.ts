@@ -1,4 +1,5 @@
 import { posix as pathPosix } from "node:path";
+import { parseTicketContent } from "./ticket-file.ts";
 import type { AuditEvent } from "./audit-log.ts";
 import type { TrackerKind } from "./tracker-config.ts";
 
@@ -73,19 +74,32 @@ function isAuditEventShape(obj: unknown): boolean {
 }
 
 export function classifyIntake(body: string): IntakeClassification {
-  if (hasOrphanAuditEvents(body)) {
-    return { kind: "refusal", reason: "intake.audit_heading_missing" };
-  }
+  // `intake.audit_heading_missing` and `intake.already_in_flight` are the two
+  // recorded refusals (the runtime appends a `rejection` event and therefore
+  // must be able to parse the body as a DSF ticket). The body is guaranteed
+  // parseable only when `parseTicketContent` succeeds; any audit-bearing body
+  // that fails that check (no `Status:` line, a non-DSF `Status:` value, or a
+  // malformed `## Audit` section) is not a DSF ticket and refuses with
+  // `intake.not_a_dsf_ticket` — the runtime's only silent-skip.
   const lines = body.split("\n");
   const auditHeadingIndex = lines.findIndex((l) =>
     /^##\s+Audit\s*$/.test(l.trim()),
   );
+  const parseableDsfTicket = isParseableDsfTicket(body);
+
   if (auditHeadingIndex < 0) {
     if (isWayfinderTicket(body)) {
       return { kind: "refusal", reason: "intake.not_a_dsf_ticket" };
     }
+    if (hasOrphanAuditEvents(body)) {
+      if (parseableDsfTicket) {
+        return { kind: "refusal", reason: "intake.audit_heading_missing" };
+      }
+      return { kind: "refusal", reason: "intake.not_a_dsf_ticket" };
+    }
     return { kind: "ready", case: "D" };
   }
+
   const hasEvent = lines.slice(auditHeadingIndex + 1).some((l) => {
     const t = l.trim();
     if (!t.startsWith("{")) return false;
@@ -96,9 +110,21 @@ export function classifyIntake(body: string): IntakeClassification {
     }
   });
   if (hasEvent) {
-    return { kind: "refusal", reason: "intake.already_in_flight" };
+    if (parseableDsfTicket) {
+      return { kind: "refusal", reason: "intake.already_in_flight" };
+    }
+    return { kind: "refusal", reason: "intake.not_a_dsf_ticket" };
   }
   return { kind: "ready", case: "B" };
+}
+
+function isParseableDsfTicket(content: string): boolean {
+  try {
+    parseTicketContent("<intake>", content);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function intakeAuditEvent(opts: {

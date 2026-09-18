@@ -25,11 +25,14 @@ export type ProductionIntakeOptions = Omit<
  * On the refusal path, the runtime carrier attempts to record a `rejection`
  * audit event in the ticket's `## Audit` section so the spec wording "Failure
  * at any sub-step produces an `intake.*` reason in `## Audit`" is satisfied.
- * The recording is best-effort: when the body lacks a parseable `## Audit`
- * heading (`intake.audit_heading_missing`, `intake.not_a_dsf_ticket`), the
- * write is silently skipped and the refusal is returned to the caller. See
+ * The recording is best-effort: `classifyIntake` emits the recorded reasons
+ * (`intake.audit_heading_missing`, `intake.already_in_flight`) only for bodies
+ * it has confirmed parse as a DSF ticket, so `appendAuditEventToTicket`
+ * succeeds for them. Only `intake.not_a_dsf_ticket` bodies (wayfinder
+ * signature, or any unparseable audit-bearing body) trip the parse and are
+ * silently skipped — the refusal is returned to the caller. See
  * `.scratch/dsf-dev-tooling/issues/11-record-intake-refusals.md` for the
- * design rationale and the known partial-deviation follow-up.
+ * design rationale and the documented partial deviation.
  *
  * The local-markdown case is the only one wired today. Remote trackers
  * (`github`/`gitlab`/`other`) require a CLI driver that injects shellOut
@@ -63,10 +66,12 @@ export async function runProductionIntake(
         }),
       );
     } catch {
-      // best-effort: body lacks parseable ## Audit (intake.audit_heading_missing
-      // or intake.not_a_dsf_ticket). The refusal is returned to the caller
-      // either way; this catch exists only to surface the partial deviation
-      // rather than crash the orchestrator.
+      // best-effort: this throws only for intake.not_a_dsf_ticket bodies —
+      // `classifyIntake` guarantees the recorded reasons (audit_heading_missing
+      // and already_in_flight) only for bodies that parse as a DSF ticket, so
+      // appendAuditEventToTicket succeeds for them. The refusal is returned to
+      // the caller either way; this catch exists only to surface the partial
+      // deviation rather than crash the orchestrator.
     }
   }
   return outcome;

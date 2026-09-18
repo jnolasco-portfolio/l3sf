@@ -24,6 +24,8 @@ The runtime's `appendAuditEventToTicket` initialises `## Audit` when the body is
 
 A future ticket could close this last gap by either (a) accepting the partial deviation as documented scope, or (b) introducing a `writeTicketContentAtomically`-style helper that materialises a DSF `Status:` line before appending the rejection (Path B's full materialisation, scoped to the runtime carrier).
 
+**Resolved 2026-09-17 by reclassification (not (a) or (b)).** The recorded/skipped boundary is now guaranteed by `classifyIntake` instead of by accident: `intake.audit_heading_missing` and `intake.already_in_flight` are emitted only for bodies `parseTicketContent` accepts, and every audit-bearing body that fails that check — a wayfinder `Status: claimed` body carrying `## Audit`, a bare multi-line audit-event JSON object, or an event line that is loose-shaped but not fully valid — refuses with `intake.not_a_dsf_ticket`. The runtime's catch is therefore provably skip-only-on-`not_a_dsf_ticket`, matching `docs/spec.md` §"Audit Log Requirements" and `CONTEXT.md`. The orphan-detection protection from `247db2c` is unchanged: those bodies are still refused, never re-intaken as fresh tickets.
+
 ## The gap
 
 `intake()` (lines 179–220 of `lib/orchestrator-intake.ts`):

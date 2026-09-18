@@ -27,7 +27,7 @@ A Workflow starts only when the user submits a request — never on boot.
 
 When the user submits a request:
 
-1. **Intake and dispatch Triage.** Discover the configured tracker, prompt for what's missing, resolve to a mirror, fetch and write the mirror atomically, normalize it into the canonical DSF shape, append an intake audit event, and dispatch the Triage Sub-agent. Failure at any sub-step produces an `intake.*` refusal reason, attempts to record it as a `rejection` audit event in `## Audit` (best-effort: silently skipped when the body lacks a parseable `## Audit` heading), and stops the workflow without a transition. Sub-steps run in order:
+1. **Intake and dispatch Triage.** Discover the configured tracker, prompt for what's missing, resolve to a mirror, fetch and write the mirror atomically, normalize it into the canonical DSF shape, append an intake audit event, and dispatch the Triage Sub-agent. Failure at any sub-step produces an `intake.*` refusal reason, attempts to record it as a `rejection` audit event in `## Audit` (best-effort: only `intake.not_a_dsf_ticket` — a wayfinder body the runtime cannot parse — is silently skipped; `intake.audit_heading_missing` is recorded by materialising the `## Audit` heading), and stops the workflow without a transition. Sub-steps run in order:
 
    1. **Parse the configured tracker.** Read the title line (`# Issue tracker: <Kind>`) of `docs/agents/issue-tracker.md` and discriminate kinds:
 
@@ -58,7 +58,7 @@ When the user submits a request:
 
    5. **Apply the four-case decision.** The mirror is canonical for state + audit; its contents are the only authoritative surface.
 
-      - **Guard (always runs first):** scan the mirror body for lines that parse as JSON AND contain every one of `event_id`, `event_type`, `actor_type`, `timestamp`. If any such line exists and the `## Audit` heading is absent, refuse with reason `intake.audit_heading_missing` — this catches an in-flight mirror whose heading was accidentally stripped.
+      - **Guard (always runs first):** scan the mirror body for lines that parse as JSON AND contain every one of `event_id`, `event_type`, `actor_type`, `timestamp`. If any such line exists and the `## Audit` heading is absent, refuse — with reason `intake.audit_heading_missing` when the body still parses as a DSF ticket (an in-flight mirror whose heading was accidentally stripped), or reason `intake.not_a_dsf_ticket` when the body is not parseable (e.g. a bare audit-event JSON object).
       - **Case A — `## Audit` heading present with ≥1 event line:** refuse with reason `intake.already_in_flight`. The ticket is mid-workflow; the user must finish or roll it back, not re-intake.
       - **Case B — `## Audit` heading present, empty:** DSF-ready. Atomically rewrite the first non-blank line to `Status: needs-triage` (overwriting whatever was there). Preserve the body. Leave `## Audit` empty. All writes via `withTicketLock`.
       - **Case C — no `## Audit` heading AND wayfinder metadata** (strict match on all three: a `Type:` line near the top, `Status: claimed` or `Status: resolved`, AND a `Blocked by:` line — per `docs/agents/issue-tracker.md:24-31`): refuse with reason `intake.not_a_dsf_ticket`.

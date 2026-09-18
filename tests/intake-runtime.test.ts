@@ -104,6 +104,68 @@ test("runProductionIntake refuses with intake.not_a_dsf_ticket for a wayfinder b
   }
 });
 
+test("runProductionIntake refuses a bare multi-line audit-event JSON body as intake.not_a_dsf_ticket and writes nothing", async () => {
+  const dir = makeTempDir();
+  try {
+    mkdirSync(join(dir, "issues"), { recursive: true });
+    const ticketPath = join(dir, "issues", "02-bare.json.md");
+    const source = [
+      "{",
+      '  "event_id": "1",',
+      '  "event_type": "transition",',
+      '  "actor_type": "orchestrator",',
+      '  "timestamp": "2026-09-17T00:00:00Z"',
+      "}",
+    ].join("\n");
+    writeFileSync(ticketPath, source, "utf8");
+    const result = await runProductionIntake({
+      featureSlug: "foo",
+      identity: ticketPath,
+      kind: "local",
+    });
+    assert.equal(result.kind, "refusal");
+    assert.equal(result.reason, "intake.not_a_dsf_ticket");
+
+    const raw = readFileSync(ticketPath, "utf8");
+    assert.equal(raw, source, "refusal must not rewrite the file");
+  } finally {
+    cleanup();
+  }
+});
+
+test("runProductionIntake refuses an already_in_flight-shaped wayfinder body as intake.not_a_dsf_ticket and writes nothing", async () => {
+  const dir = makeTempDir();
+  try {
+    mkdirSync(join(dir, "issues"), { recursive: true });
+    const ticketPath = join(dir, "issues", "02-claimed.md");
+    const source = [
+      "Type: research",
+      "Status: claimed",
+      "Blocked by: 01, 02",
+      "",
+      "# Question",
+      "What about X?",
+      "",
+      "## Audit",
+      '{"event_id":"1","ticket_id":"04","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"dsf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}',
+      "",
+    ].join("\n");
+    writeFileSync(ticketPath, source, "utf8");
+    const result = await runProductionIntake({
+      featureSlug: "foo",
+      identity: ticketPath,
+      kind: "local",
+    });
+    assert.equal(result.kind, "refusal");
+    assert.equal(result.reason, "intake.not_a_dsf_ticket");
+
+    const raw = readFileSync(ticketPath, "utf8");
+    assert.equal(raw, source, "refusal must not rewrite the file");
+  } finally {
+    cleanup();
+  }
+});
+
 test("runProductionIntake records a rejection audit event when refusing an in-flight ticket", async () => {
   const dir = makeTempDir();
   try {
