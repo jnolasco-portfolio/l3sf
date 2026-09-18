@@ -1,37 +1,21 @@
 # Triage Labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker. In DSF every mapping value is a Canonical ticket state from `lib/state-machine.ts` `TICKET_STATES`, so a role's string is always a state the state machine accepts exactly.
+The five canonical role names that matt pocock's `triage` skill uses to label a
+tracked issue. A role is the string written to a `**Status:**` line near the
+top of a file under `.scratch/<feature>/issues/`. The reference for this
+vocabulary in this repo lives at `docs/agents/triage-labels.md`; the upstream
+skill that ships these defaults is at
+`.opencode/skills/setup-matt-pocock-skills/`.
 
-| Label in mattpocock/skills | Label in our tracker      | Meaning                                  |
-| -------------------------- | ------------------------- | ---------------------------------------- |
-| `needs-triage`             | `needs-triage`            | Maintainer needs to evaluate this issue  |
-| `needs-info`               | `needs-info`              | Waiting on reporter for more information |
-| `ready-for-agent`          | `ready-to-implement`      | Fully specified, ready for an AFK agent  |
-| `ready-for-human`          | `awaiting-human-decision` | Requires human implementation            |
-| `wontfix`                  | `wontfix`                 | Will not be actioned                     |
+| Role              | Meaning                                  |
+| ----------------- | ---------------------------------------- |
+| `needs-triage`    | Maintainer needs to evaluate this issue  |
+| `needs-info`      | Waiting on reporter for more information |
+| `ready-for-agent` | Fully specified, ready for an AFK agent  |
+| `ready-for-human` | Requires human implementation            |
+| `wontfix`         | Will not be actioned                     |
 
-When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table. These are the one-string-per-role contract the `triage` dev skill applies to an issue; do not conflate them with the reference vocabulary below.
-
-## Full canonical vocabulary (reference, not role translations)
-
-The complete 13-state canonical ticket vocabulary, listed so no state is lost. These states are **not** role→label translations and are never applied as triage labels:
-
-- `needs-triage`
-- `needs-info`
-- `ready-to-spec`
-- `spec-awaiting-human`
-- `ready-to-implement`
-- `ready-for-ci`
-- `ready-for-review`
-- `ready-for-verify`
-- `awaiting-human-decision`
-- `ready-to-merge`
-- `done`
-- `blocked`
-- `wontfix`
-
-Notes:
-
-- DSF triage proposes `needs-info`, `ready-to-spec`, `wontfix`, and `blocked` (spec § Triage Agent). `blocked` (T04) is deferred to Phase 2 (ADR-0005), so Phase 1 triage emits only `needs-info`, `ready-to-spec`, and `wontfix`.
-- `spec-awaiting-human` is the refinement-gate subset of `ready-for-human`.
-- `blocked` has no role counterpart.
+This file is a config doc for the upstream matt pocock `triage` skill against
+this repo. It is **not** DSF code. DSF's canonical state machine
+(`lib/state-machine.ts` `TICKET_STATES`) is a separate vocabulary, owned by the
+Orchestrator, and shares no contract with these triage labels.

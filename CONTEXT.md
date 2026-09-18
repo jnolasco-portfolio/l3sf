@@ -59,8 +59,8 @@ A skill (the matt-pocock engineering set plus custom additions) used in this rep
 _Avoid_: meta skill.
 
 **Triage role**:
-A five-role bridge from the DSF-dev skill set onto Canonical ticket states (`needs-triage`, `needs-info`, `ready-to-implement`, `awaiting-human-decision`, `wontfix`); a role is never itself a state. The mapping lives in `docs/agents/triage-labels.md`.
-_Avoid_: triage label (matt-pocock identity claim), status.
+One of the five canonical role names from the upstream matt pocock `triage` skill (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). A role is the string written to a `**Status:**` line near the top of a tracked issue file under `.scratch/<feature>/issues/`. The role vocabulary is the upstream skill's; DSF's `TICKET_STATES` is a separate vocabulary for the Orchestrator's canonical state machine and shares no contract with these labels. The reference for this repo is `docs/agents/triage-labels.md`, a config doc for the upstream skill — not DSF code.
+_Avoid_: triage label (matt-pocock identity claim), status, canonical ticket state.
 
 ## v0 acceptance criterion
 

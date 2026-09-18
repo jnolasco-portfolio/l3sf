@@ -8,7 +8,7 @@ const CONSUMED = readFileSync(
   new URL("../docs/agents/triage-labels.md", import.meta.url),
   "utf8",
 );
-const TEMPLATE = readFileSync(
+const CUSTOMIZED = readFileSync(
   new URL("../.opencode/skills/setup-matt-pocock-skills/triage-labels.md", import.meta.url),
   "utf8",
 );
@@ -21,18 +21,12 @@ const EXPECTED_ROLES = [
   "wontfix",
 ];
 
-interface TriageRoleRow {
-  role: string;
-  state: string;
-  meaning: string;
-}
-
-// Parses the first markdown table in a triage-labels doc into role->state
-// rows. Rows are (role, state, meaning) cells with surrounding backticks
-// stripped. Only the first table is parsed; the 13-state reference block is
-// appended as a bulleted list, never another table, so it cannot leak in.
-function firstMappingTable(markdown: string): TriageRoleRow[] {
-  const rows: Array<[string, string, string]> = [];
+// Parses the first markdown table in a doc into raw rows of cells. Cells are
+// stripped of surrounding backticks. Only the first table is parsed; the
+// 13-state reference block in the customized doc is appended as a bulleted
+// list, so it cannot leak in here.
+function firstTable(markdown: string): string[][] {
+  const rows: string[][] = [];
   let headerSeen = false;
   for (const line of markdown.split("\n")) {
     const trimmed = line.trim();
@@ -49,11 +43,9 @@ function firstMappingTable(markdown: string): TriageRoleRow[] {
       headerSeen = true;
       continue;
     }
-    if (cells.length >= 3) {
-      rows.push([cells[0]!, cells[1]!, cells[2]!]);
-    }
+    rows.push(cells);
   }
-  return rows.map(([role, state, meaning]) => ({ role, state, meaning }));
+  return rows;
 }
 
 // Parses the 13-state reference block (the bulleted list under the
@@ -76,26 +68,53 @@ function referenceStates(markdown: string): string[] {
   return states;
 }
 
-test("triage-labels: consumed doc maps exactly the five matt-pocock roles, in order", () => {
+// --- Consumed doc: docs/agents/triage-labels.md ----------------------------
+// Tracks the upstream matt pocock `triage` skill vocabulary. Two-column
+// (role, meaning) reference; no mapping, no DSF references.
+
+test("triage-labels (consumed): first table is the five matt-pocock roles, in order", () => {
   assert.deepEqual(
-    firstMappingTable(CONSUMED).map((row) => row.role),
+    firstTable(CONSUMED).map((row) => row[0]),
     EXPECTED_ROLES,
   );
 });
 
-test("triage-labels: every mapping value is a canonical ticket state", () => {
+test("triage-labels (consumed): every role has a non-empty meaning", () => {
+  for (const row of firstTable(CONSUMED)) {
+    assert.ok(row.length >= 2, `role row has fewer than 2 cells: ${JSON.stringify(row)}`);
+    assert.ok((row[1] ?? "").length > 0, `role '${row[0]}' has no meaning`);
+  }
+});
+
+// --- Customized template: .opencode/skills/setup-matt-pocock-skills/triage-labels.md ---
+// DSF-specific fork that maps the five roles onto Canonical ticket states and
+// lists the full 13-state vocabulary.
+
+test("triage-labels (customized): first table maps the five matt-pocock roles, in order", () => {
+  assert.deepEqual(
+    firstTable(CUSTOMIZED).map((row) => row[0]),
+    EXPECTED_ROLES,
+  );
+});
+
+test("triage-labels (customized): every mapping value is a canonical ticket state", () => {
   const valid = new Set<string>(TICKET_STATES);
-  for (const row of firstMappingTable(CONSUMED)) {
+  for (const row of firstTable(CUSTOMIZED)) {
     assert.ok(
-      valid.has(row.state),
-      `'${row.state}' is not a canonical ticket state`,
+      row.length >= 3,
+      `mapping row has fewer than 3 cells: ${JSON.stringify(row)}`,
+    );
+    const state = row[1]!;
+    assert.ok(
+      valid.has(state),
+      `'${state}' is not a canonical ticket state`,
     );
   }
 });
 
-test("triage-labels: legacy AFK/human roles map to non-identity DSF states", () => {
+test("triage-labels (customized): legacy AFK/human roles map to non-identity DSF states", () => {
   const byRole = new Map(
-    firstMappingTable(CONSUMED).map((row) => [row.role, row.state]),
+    firstTable(CUSTOMIZED).map((row) => [row[0]!, row[1]!] as const),
   );
   assert.equal(byRole.get("ready-for-agent"), "ready-to-implement");
   assert.equal(byRole.get("ready-for-human"), "awaiting-human-decision");
@@ -103,10 +122,6 @@ test("triage-labels: legacy AFK/human roles map to non-identity DSF states", () 
   assert.notEqual(byRole.get("ready-for-human"), "ready-for-human");
 });
 
-test("triage-labels: reference block lists exactly the canonical TICKET_STATES", () => {
-  assert.deepEqual(referenceStates(CONSUMED), [...TICKET_STATES]);
-});
-
-test("triage-labels: vendored template is byte-identical to the consumed doc", () => {
-  assert.equal(TEMPLATE, CONSUMED);
+test("triage-labels (customized): reference block lists exactly the canonical TICKET_STATES", () => {
+  assert.deepEqual(referenceStates(CUSTOMIZED), [...TICKET_STATES]);
 });
