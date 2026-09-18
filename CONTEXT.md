@@ -16,6 +16,10 @@ _Avoid_: coordinator, dispatcher.
 An opencode subagent defined by the Factory (Triage, Refine, Implement, Review, Verify, Merge); receives delegated work only from the Orchestrator.
 _Avoid_: worker, helper.
 
+**Mirror**:
+For non-`local` trackers, the local markdown file in this repo that mirrors a remote issue. For the `Local Markdown` tracker the canonical ticket file IS the mirror (no separation). A mirror lives at `.scratch/<feature>/mirrors/<NN>-<slug>.md` and is the only authoritative surface for state and audit; the remote issue is read-only on intake.
+_Avoid_: copy, replica, shadow.
+
 ## Workflow concepts
 
 **Workflow**:
@@ -27,8 +31,16 @@ At most one ticket is in active execution across the Factory at any moment.
 _Avoid_: queued (different meaning), throttled.
 
 **Canonical ticket state**:
-The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the Orchestrator.
+The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the Orchestrator. Set on Intake to `needs-triage` (Case B rewrites the existing first non-blank line; Case D prepends the `Status:` line if absent and appends an empty `## Audit` heading), and updated only by the Orchestrator's 13-step decision procedure as the ticket advances through T01–T29.
 _Avoid_: current state, ticket status.
+
+**Intake**:
+The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Sub-agent. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. Implemented by `lib/orchestrator-intake.ts` (pure composition) and `lib/intake-runtime.ts` (disk wiring for `Local Markdown`).
+_Avoid_: ingestion, onboarding, sync.
+
+**Intake refusal**:
+A refusal emitted by `classifyIntake` when the canonical `## Audit` heading is absent but the body contains an audit-shaped JSON line (`intake.audit_heading_missing`), when `## Audit` is present and non-empty (`intake.already_in_flight` — the ticket is mid-workflow), or when the body is not a DSF ticket but matches the wayfinder signature (`intake.not_a_dsf_ticket`). Recorded as a `rejection` audit event with no transition; the canonical state is left unchanged.
+_Avoid_: intake error (overloaded), rejection (overloaded with state-machine rejections).
 
 ## Project quality
 
@@ -58,3 +70,16 @@ copies in the DSF bundle, it drives one ticket from `needs-triage` to `done`
 through all six Sub-agents and both human gates using canned envelopes, and
 must produce a `done` ticket with a complete, valid `## Audit` history. See
 `tests/smoke/README.md`.
+
+## Resolved Q1–Q8 decisions
+
+The grilling round-1 questions Q1–Q8 (parked in the handoff `/tmp/dsf-handoff-2026-09-17.md`) were resolved in one pass by ticket 09. Each question has a definite answer; this section cross-references ticket 09 for the full reasoning.
+
+- **Q1 (intake is pre-state-machine)** — see ADR-0006 and ticket 09 §"Q1". The ticket enters the state machine at `needs-triage` after intake completes; intake does not record a transition.
+- **Q2 (case B/D naming + triage-role reorg)** — keep the single-letter labels; the `triage` DSF-dev skill's five roles and the orchestrator's `classifyIntake` four-case decision are orthogonal surfaces. See ticket 09 §"Q2".
+- **Q3 (mirror vocabulary)** — partially resolved by the `Mirror` entry above; the `local`-as-its-own-mirror reading is intentional. See ticket 09 §"Q3".
+- **Q4 (`parsePRsFlag` return type)** — keep `boolean | null`; the three-state distinction is meaningful. See ticket 09 §"Q4".
+- **Q5 (drift tolerance)** — drift is permanent for Phase 1; ADR-0008 candidate held. See ticket 09 §"Q5".
+- **Q6 (parser consolidation)** — consolidate `parseTrackerKind`, `parsePRsFlag`, and `hasValidTrackerTitle` into `lib/tracker-config.ts`. See ticket 09 §"Q6" and ticket 10 (refactor ticket).
+- **Q7 (remote-kind wiring timing)** — defer until a real remote-kind workflow exercises the code. See ticket 09 §"Q7".
+- **Q8 (seam settled-ness)** — settled; the eight intake seams ship with 19 tests and need no re-cutting. See ticket 09 §"Q8".
