@@ -24,7 +24,7 @@ You are **read-only**. Tool allowlist — exactly three tools: `read`, `glob`, `
 
 ## Inputs you will receive
 
-- `ticket_path`: the file the Orchestrator just created at `.scratch/<feature>/issues/<NN>-<slug>.md`. Read it for the request body and the `Status:` line.
+- `ticket_path`: the mirror file the Orchestrator just normalized into `needs-triage` (for `Local Markdown` this is the canonical at `.scratch/<feature>/issues/<NN>-<slug>.md`; for `GitHub`/`GitLab` it is the mirror at `.scratch/<feature>/mirrors/<NN>-<slug>.md`). Read it for the request body and the `Status:` line.
 - `feature_slug`: the directory under `.scratch/` to scan for candidate duplicates.
 - The current canonical state (always `needs-triage` when you are called).
 

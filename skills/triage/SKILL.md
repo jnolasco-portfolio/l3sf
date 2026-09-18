@@ -1,131 +1,165 @@
 ---
 name: triage
-description: Classify an incoming request, run duplicate detection against .scratch/, and emit a TriageAnalysis with classification + duplicate_analysis blocks.
+display_name: Triage
+description: Move tickets in this repo through a small DSF-aligned triage flow: classify with work-type/urgency/impact, check duplication and prior rejections, and propose exactly one DSF Canonical ticket state — needs-info, ready-to-spec, or wontfix.
+disable-model-invocation: true
 ---
 
-# triage
+# Triage
 
-Classify an incoming ticket under `.scratch/<feature>/issues/`, run duplicate detection against every other ticket in `.scratch/`, and propose exactly one Phase 1 transition out of `needs-triage`: T01 (`needs-info`), T02 (`ready-to-spec`), or T03 (`wontfix`). The Orchestrator enforces the state machine; this skill is the procedural depth the Triage Sub-agent loads when it runs.
+Triage tickets on the local-markdown tracker at `.scratch/<feature>/issues/*.md` and propose exactly one DSF Canonical ticket state per request — `needs-info` (T01), `ready-to-spec` (T02), or `wontfix` (T03). The vocabulary here is the **canonical state vocabulary** (`lib/state-machine.ts` `TICKET_STATES`), never the legacy matt-pocock triage labels. The five-role table in `docs/agents/triage-labels.md` is a compat record for other dev skills; it is not this skill's vocabulary.
 
-A modified copy of matt-pocock's [triage](https://github.com/mattpocock/skills) skill, adapted to DSF's state-machine output contract and the read-only tool allowlist. See `docs/agents/issue-tracker.md` for the ticket layout and `docs/agents/triage-labels.md` for the role vocabulary.
+If a request needs fleshing out, route it to `ready-to-spec` and let the Refine flow produce the durable, versioned specification. **That specification is the DSF agent brief** — triage does not write briefs. If a request is missing essential context, route it to `needs-info` with a Triage Notes template (below). Refining is the Refine flow's job; it never happens here.
 
-## Reference docs
+A modified, one-way fork of matt-pocock's `triage` skill (upstream https://github.com/mattpocock/skills), customised for DSF's Canonical ticket states and the local-markdown tracker. Not kept in sync with upstream; treat local edits as the source of truth. See `docs/agents/issue-tracker.md` for the tracker layout and `docs/agents/triage-labels.md` for the role vocabulary.
 
-- `CONTEXT.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Workflow`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
-- `lib/triage-analysis.ts`: the `TriageAnalysis` schema and validator — the only output shape the Orchestrator accepts in `agent_result.triage_analysis`.
-- `lib/triage-duplicate-detection.ts`: the deterministic duplicate-detection heuristic — tokenize + Jaccard + stop-word filtering, with a `DEFAULT_SIMILARITY_THRESHOLD` of 0.5. Use it as a starting point; override with judgement when semantic duplicates evade the heuristic.
+## Roles (DSF Canonical ticket states only)
 
-## Output contract
+This skill proposes **exactly three** outcomes, each a canonical state in `TICKET_STATES`:
 
-You produce one `TriageAnalysis` per invocation:
+| Outcome | Transition | Meaning                                                                          |
+| ------- | ---------- | -------------------------------------------------------------------------------- |
+| `needs-info` (T01)    | `needs-triage` → `needs-info`     | Request is valid; missing essential context. Return specific, actionable questions. |
+| `ready-to-spec` (T02) | `needs-triage` → `ready-to-spec`  | Request is valid, in scope, and complete enough to specify. The Refine flow takes over. |
+| `wontfix` (T03)       | `needs-triage` → `wontfix`        | Duplicate, invalid, out of scope, or already implemented. Record the rationale.      |
 
-```json
-{
-  "classification": {
-    "work_type": "feature" | "bug" | "refactor" | "chore" | "docs" | "test",
-    "urgency": "low" | "medium" | "high" | "critical",
-    "impact": "low" | "medium" | "high",
-    "dependencies": ["<area>"],
-    "risks": ["<risk>"]
-  },
-  "duplicate_analysis": {
-    "is_duplicate": true | false | "uncertain",
-    "candidate_ticket_ids": ["<path/to/other.md>"],
-    "similarity_reason": "<one-line explanation>",
-    "recommended_action": "link" | "close_as_duplicate" | "continue_investigation"
-  }
-}
+The legacy matt-pocock labels `ready-for-agent` and `ready-for-human` **never appear as applied labels**. This skill must not propose either of them. The five-role → DSF-state bridge (`ready-for-agent` → `ready-to-implement`, `ready-for-human` → `awaiting-human-decision`) lives in `docs/agents/triage-labels.md` and is for the upstream triage dev skill; it does not affect this skill.
+
+Every triaged ticket carries a **classification** alongside its proposed state:
+
+- **Work type** (`feature` / `bug` / `refactor` / `chore` / `docs` / `test`) — shared with `lib/triage-analysis.ts` `WORK_TYPES`.
+- **Urgency** (`low` / `medium` / `high` / `critical`) — when this needs handling.
+- **Impact** (`low` / `medium` / `high`) — blast radius if the issue is real.
+- **Dependencies** (list of areas) and **risks** (list of risks) — honest, optional.
+
+Use the work-type vocabulary verbatim; the runtime Triage Sub-agent parses it. If you don't know `impact`, pick `low` and call out the uncertainty.
+
+## Grilling split — triage does not refine
+
+This skill **never invokes the grilling or domain-modeling skills**. Sharpening a request into shape is the Refine Sub-agent's responsibility inside the refinement gate (T06 — `ready-to-spec` → `spec-awaiting-human`). The durable, versioned specification produced after `ready-to-spec` is the DSF agent brief; triage does not write briefs and does not re-add a brief-writing step. The five-role upstream layout had a grilling step; this fork splits it out:
+
+- **Request needs fleshing out (a domain concept, a design question, or a behaviour gap)?** Propose `ready-to-spec`. The Refine flow sharpens it there.
+- **Missing essential context (no reproducer for a bug, no clear scope, no acceptance hint)?** Propose `needs-info` with the triage-notes template (below). Be specific — "please provide more info" is not actionable.
+- **Resolving terminology or codifying a domain decision?** Out of scope. Route to `ready-to-spec` (Refine flow) and never invoke the `domain-modeling` skill from triage.
+
+Never call the `grilling` or `domain-modeling` skills. Never edit `CONTEXT.md` or ADRs from triage. Those belong to the Refine flow.
+
+## Out-of-scope knowledge base (rejected enhancements)
+
+The out-of-scope KB at `.scratch/out-of-scope/<concept>.md` is the institutional memory of **rejected enhancement requests**. It serves two purposes:
+
+1. A future request that resembles a prior rejection surfaces the previous decision and reasoning instead of re-litigating it.
+2. A duplicate request is recorded against the same concept file, not the prior ticket, so the rejection history travels with the concept.
+
+**Rules:**
+
+- **One file per concept**, not per ticket. The filename is a domain concept (`audit-logging`, `typeorm-adapter`, …) that groups every prior request.
+- **Written only for rejected enhancements.** Bug fixes are not enhancement rejections; out-of-scope enhancements are.
+- **Never written for already-implemented requests.** Already-implemented requests close with a pointer to the code instead. The dedup checks must not see a built feature recorded as a rejection.
+- **Read during gather-context.** When triaging a new request, scan `.scratch/out-of-scope/*.md` for any concept it resembles. A match is surfaced to the maintainer with three choices:
+  - **Confirm** — the prior reasoning still holds; record the new request under the existing concept file and route to `wontfix`.
+  - **Reconsider** — context has changed; route to `ready-to-spec` and let the Refine flow start fresh.
+  - **Disagree** — the new request is different enough that it does not belong under that concept; proceed without recording.
+
+**Concept-file format (relaxed design note):**
+
+```markdown
+# <concept-name>
+
+**Decision:** rejected as out of scope on YYYY-MM-DD.
+
+**Reason:** substantive reasoning referencing project scope, technical constraints, or strategy.
+
+## Prior requests
+
+- `.scratch/<feature>/issues/<NN>-<slug>.md` — one-line summary; rejected because <why>.
+- `.scratch/<other-feature>/issues/<NN>-<slug>.md` — one-line summary; rejected because <why>.
 ```
 
-You then fill `agent_result.proposed_state`, `agent_result.reason`, and the rest of the envelope. The Orchestrator runs the 13-step decision procedure against your envelope and either records the transition or rejects it with a reason.
+A rejected enhancement that has **no related ticket** (purely a design note from the maintainer) is also allowed, but every entry under `## Prior requests` is sourced from a real ticket file.
 
-## Roles vocabulary (DSF)
+## Interactive operations
 
-The Triage Sub-agent uses DSF's role names, **not** matt-pocock's triage labels. The vocabulary:
+The skill is invoked by the maintainer with natural language. The maintainer runs `/triage` and describes what they want; interpret and act.
 
-| Triage outcome        | State machine transition | Meaning                                                                  |
-| --------------------- | ------------------------ | ------------------------------------------------------------------------ |
-| `ready-to-spec` (T02) | `needs-triage` -> `ready-to-spec` | Request is valid, in scope, and complete enough to specify.              |
-| `needs-info` (T01)    | `needs-triage` -> `needs-info`     | Request is valid; missing essential context. Return questions.          |
-| `wontfix` (T03)       | `needs-triage` -> `wontfix`        | Request is a duplicate, invalid, or out of scope. Record the rationale.  |
+### Show what needs attention
 
-These names are part of the canonical ticket state vocabulary — see `lib/state-machine.ts` `TICKET_STATES`. Do not invent synonyms; the Orchestrator will reject any proposed state outside this set.
+Present three buckets, oldest first, by scanning `.scratch/<feature>/issues/*.md`:
 
-## Procedure
+1. **Untriaged** — `Status: needs-triage` with no Triage Notes appended under `## Comments` yet.
+2. **`needs-triage` in progress** — `Status: needs-triage` with at least one Triage Notes entry but no proposed outcome recorded.
+3. **`needs-info` with reporter activity since the last triage notes** — `Status: needs-info` and a `## Comments` entry newer than the most recent Triage Notes.
 
-### 1. Read the request
+Show counts and a one-line summary per item. Let the maintainer pick. A ticket is "never-triaged" when its `Status:` is `needs-triage` and no Triage Notes section has been written.
 
-The Orchestrator hands you the ticket it just wrote. The `body` between the `Status:` line and `## Audit` is the user's submission — that is the only thing you need to triage.
+### Triage a specific ticket
 
-### 2. Enumerate candidate tickets
+The maintainer names a ticket (path or `NN` within a feature directory). Resolve the path, read the ticket file (status, body, comments), then:
 
-Glob `.scratch/<feature>/issues/*.md` (excluding the ticket you are triaging) and read each one. For each candidate capture its `id` (the path relative to the repo root, e.g. `.scratch/dsf-v0/issues/03-ticket-lifecycle-audit-decision.md`) and its body (the text between the `Status:` line and the `## Audit` heading).
+1. **Gather context.** Read the full ticket (body, comments, `Status:`, `## Audit`). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary (`CONTEXT.md`) and respect any ADRs in `docs/adr/` that touch the area. Run two checks against the codebase:
+   - **(a) Redundancy**: search for an existing implementation of the requested behavior by domain concept (not just the request's wording). Report where you looked. If found, it's an **already-implemented** `wontfix` (step 2 below) — no `.out-of-scope/` write.
+   - **(b) Prior rejection**: read `.scratch/out-of-scope/*.md` and surface any concept that resembles this request. Offer confirm / reconsider / disagree as above.
+2. **Recommend.** Tell the maintainer your classification (work type, urgency, impact, dependencies, risks) and your proposed state with reasoning, plus a brief codebase summary relevant to the request (including whether it's already implemented or resembles a prior rejection). Wait for direction.
+3. **Verify the claim.** Read-only static verification only — confirm the redundancy search hit by quoting the code path; confirm the prior-rejection match by quoting the concept file. Reproduction of bugs or running tests is **out of triage**: it is the Verify Sub-agent's job downstream.
+4. **Apply the outcome.** Once the maintainer directs:
+   - `ready-to-spec` — update the ticket's `Status:` to `ready-to-spec` and append a Triage Notes entry (disclaimer + state, classification, brief rationale).
+   - `needs-info` — update the ticket's `Status:` to `needs-info` and append a Triage Notes entry with the template below. When the reporter replies, a new triage round resumes the session (see "Resume a previous session") and routes the ticket onward.
+   - `wontfix` — depends on why:
+     - **Duplicate**: set `Status: wontfix` and reference the related ticket path in the Triage Notes entry. The Orchestrator refuses a duplicate `wontfix` without a named related ticket.
+     - **Already implemented**: set `Status: wontfix` and point to where the behavior lives. **Do not** write to `.scratch/out-of-scope/`.
+     - **Rejected enhancement**: write or update `.scratch/out-of-scope/<concept>.md` with the decision and reason; reference the new concept file in the Triage Notes entry; set `Status: wontfix`.
+     - **Out of scope (other)**: set `Status: wontfix` and explain; do not write to `.scratch/out-of-scope/` unless it falls under an existing concept.
+   - `needs-triage` — apply only as an explicit intermediate. Optional comment if there's partial progress.
 
-Skip tickets in `wontfix` or `done` only if you are confident the user is unaware of them — otherwise include them, since they may be the prior attempt the user is asking about.
+### Resume a previous session
 
-### 3. Compute `duplicate_analysis`
+If prior Triage Notes exist on the ticket, read them, check whether the reporter has answered any outstanding questions (new entries under `## Comments` newer than the most recent Triage Notes), and present an updated picture before continuing. Don't re-ask resolved questions.
 
-Use the heuristic from `lib/triage-duplicate-detection.ts`:
+## Quick state override
 
-- **Tokenize**: lowercase, drop punctuation, drop tokens shorter than 2 chars, drop stop words.
-- **Score** each candidate with Jaccard similarity against the new request's tokens.
-- **Keep** candidates with similarity >= `DEFAULT_SIMILARITY_THRESHOLD` (0.5).
-- **Sort** by similarity (best first), then by `id` for stability.
-- **Truncate** to `topK` (default 3).
+If the maintainer says "move `.scratch/dsf-v0/issues/03-foo.md` to `ready-to-spec`", trust them and apply it directly. Confirm what you're about to do (role change, comment, audit event), then act. Skip grilling. Two writes happen:
 
-Override the heuristic when:
+1. **Update `Status:`** at the top of the ticket file to the new state.
+2. **Append an audit `note` event** under `## Audit` with the actor, the override reason, and a timestamp. The audit log is append-only; an override must record its existence so the append-only invariant holds.
 
-- The heuristic misses an obvious rephrasing — set `is_duplicate: true` and name the candidate.
-- The heuristic flags a false positive — set `is_duplicate: false` and explain in `similarity_reason`.
+If the new state is `ready-to-spec` and the ticket has no refinement yet, ask whether they want a stub Triage Notes entry or whether they are handing off to the Refine flow cold.
 
-For borderline cases where you are not sure, set `is_duplicate: "uncertain"`. The Orchestrator does not require a candidate id for `"uncertain"` and `false` outcomes.
+## Comment format and the AI-generated disclaimer
 
-### 4. Classify the request
+Every comment posted to the tracker during triage — Triage Notes entries, audit `note` events, replies under `## Comments` — **must** start with this disclaimer:
 
-Fill `classification` honestly. If you do not know `impact`, do not guess; pick `low` and call out the uncertainty in `agent_result.warnings` or in `reason`. The Refine Sub-agent will sharpen the classification later if needed.
+```
+> *This was generated by AI during triage.*
+```
 
-### 5. Choose a proposed state
+A human-written maintainer comment does not need the disclaimer; if the maintainer is dictating the comment via this skill, the disclaimer is still required because the skill is posting it.
 
-Exactly one of `ready-to-spec`, `needs-info`, or `wontfix`. The decision matrix:
+## Needs-info template
 
-- `ready-to-spec` — request is in scope, complete, and non-duplicate. The Refine Sub-agent will produce a full specification.
-- `needs-info` — request is in scope and non-duplicate, but missing essential context. List the open questions in `agent_result.reason`; do not bury them in `warnings`.
-- `wontfix` — request is out of scope, invalid, or already implemented elsewhere. If duplicate, you **must** include the related ticket id in `candidate_ticket_ids[]` and reference it in `reason`. The Orchestrator refuses to record a duplicate-close without that link.
+When proposing `needs-info`, append under `## Comments` (or under a new `## Triage Notes` heading that becomes the durable record of this triage session):
 
-### 6. Emit the envelope
+```markdown
+## Triage Notes
 
-Build the `agent_result` envelope (see `agents/dsf-orchestrator.md` § "Sub-agent contracts") with:
+**What we've established so far:**
 
-- `agent`: `"dsf-triage"`.
-- `status`: `"succeeded"` for any normal outcome. Use `"failed"` only if you cannot classify at all (e.g. the request is in an unsupported language); in that case set `proposed_state: null` so the Orchestrator records a rejection.
-- `current_state_observed`: `"needs-triage"` (the only state you are called from).
-- `proposed_state`: one of `ready-to-spec`, `needs-info`, `wontfix`.
-- `reason`: short prose rationale. For `wontfix` because of a duplicate, name the related ticket here so it lands in the audit log.
-- `triage_analysis`: the structured payload from steps 3 and 4.
-- `output_artifacts`, `evidence_refs`: typically empty — Triage does not produce artifacts.
-- `warnings`, `errors`: optional. Use `errors` only for hard failures (e.g. unreadable ticket file).
-- `created_at`: ISO 8601 timestamp.
-- `operation_id`: unique per invocation.
+- point 1
+- point 2
 
-You do not write the ticket file. The Orchestrator writes the ticket based on your envelope. You do not commit, push, or open a PR.
+**What we still need from you (@reporter):**
 
-## Hard rules
+- question 1 (specific, actionable — "please provide more info" is not allowed)
+- question 2
+```
 
-- **Never propose a transition other than T01, T02, T03.** Anything else fails the state-machine guard.
-- **Never set `is_duplicate: true` with an empty `candidate_ticket_ids[]`.** The Orchestrator rejects.
-- **Never close as duplicate with an empty `reason`.** The Orchestrator rejects.
-- **Never set `is_duplicate: false` without scanning the candidate set.** At minimum enumerate `.scratch/<feature>/issues/*.md` and report what you scanned in `similarity_reason`.
-- **Never edit, write, or run bash.** Your tool allowlist is `read`, `glob`, `grep`. A misbehaving Triage agent must not mutate the repo.
+Capture everything resolved during prior triage rounds under "established so far" so the work isn't lost. Questions must be specific and actionable.
 
-## Quick reference: heuristic thresholds
+## Local-tracker adaptation
 
-The deterministic heuristic (`detectDuplicates` in `lib/triage-duplicate-detection.ts`) only ever emits `true` or `false`. `"uncertain"` is reserved for your own LLM override path — the machine will never produce it.
-
-| Scenario                                  | `is_duplicate` | `recommended_action`                                       |
-| ----------------------------------------- | --------------- | ---------------------------------------------------------- |
-| No candidates above threshold            | `false`         | `continue_investigation`                                   |
-| One candidate with similarity >= 0.5      | `true`          | `close_as_duplicate` (single ticket)                       |
-| Multiple candidates above threshold      | `true`          | `link` (record all in audit; let the maintainer disambiguate) |
-| Borderline, near threshold; you are unsure | `"uncertain"`   | `link` — only via your own override, never from the heuristic |
-| Override: false positive from heuristic   | `false`         | `continue_investigation` (explain in `similarity_reason`)  |
-| Override: obvious rephrasing not detected | `true`          | `link` or `close_as_duplicate` per your judgement          |
+- **State** lives in the `Status:` line near the top of the ticket file.
+- **Triage notes and conversation history** append under `## Comments` at the bottom of the file.
+- **Audit events** (the append-only invariant) append under `## Audit` after `## Comments`. An override's audit `note` event lives there.
+- **TICKET_STATES** is the single source of truth for what state strings the ticket may carry. Imported from `lib/state-machine.ts`. Any `Status:` value outside `TICKET_STATES` is a contract violation — refuse and ask the maintainer.
+- **Classification values** (work type, urgency, impact) are the `WORK_TYPES`, `URGENCY_LEVELS`, and `IMPACT_LEVELS` from `lib/triage-analysis.ts`. Use them verbatim.
+- **Duplicate reporting** must name the related ticket path. A duplicate `wontfix` without a named related ticket is refused — the same rule the runtime Triage Sub-agent enforces.
+- **External pull requests** are not a request surface here. The local-markdown tracker has no PR concept; "triage a PR" is out of scope.
