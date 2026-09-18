@@ -115,6 +115,18 @@ test("hasOrphanAuditEvents returns false when JSON-shaped content is inside a fe
   assert.equal(hasOrphanAuditEvents(body), false);
 });
 
+test("hasOrphanAuditEvents detects a body that is solely a multi-line audit-event JSON object", () => {
+  const body = [
+    "{",
+    '  "event_id": "1",',
+    '  "event_type": "transition",',
+    '  "actor_type": "orchestrator",',
+    '  "timestamp": "2026-09-17T00:00:00Z"',
+    "}",
+  ].join("\n");
+  assert.equal(hasOrphanAuditEvents(body), true);
+});
+
 test("classifyIntake refuses with intake.already_in_flight when ## Audit heading has at least one event line", () => {
   const body = [
     "Status: needs-triage",

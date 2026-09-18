@@ -43,6 +43,17 @@ export function hasOrphanAuditEvents(body: string): boolean {
   const lines = body.split("\n");
   const hasAuditHeading = lines.some((l) => /^##\s+Audit\s*$/.test(l));
   if (hasAuditHeading) return false;
+
+  const trimmedBody = body.trim();
+  if (trimmedBody.startsWith("{")) {
+    try {
+      const obj = JSON.parse(trimmedBody) as Record<string, unknown>;
+      if (isAuditEventShape(obj)) return true;
+    } catch {
+      // not a single-document JSON value; fall through to line scan
+    }
+  }
+
   let inFence = false;
   for (const line of lines) {
     const trimmed = line.trim();
@@ -54,19 +65,25 @@ export function hasOrphanAuditEvents(body: string): boolean {
     if (!trimmed.startsWith("{")) continue;
     try {
       const obj = JSON.parse(trimmed) as Record<string, unknown>;
-      if (
-        typeof obj.event_id === "string" &&
-        typeof obj.event_type === "string" &&
-        typeof obj.actor_type === "string" &&
-        typeof obj.timestamp === "string"
-      ) {
-        return true;
-      }
+      if (isAuditEventShape(obj)) return true;
     } catch {
       // not parseable as JSON, keep scanning
     }
   }
   return false;
+}
+
+function isAuditEventShape(obj: unknown): boolean {
+  if (typeof obj !== "object" || obj === null || Array.isArray(obj)) {
+    return false;
+  }
+  const r = obj as Record<string, unknown>;
+  return (
+    typeof r.event_id === "string" &&
+    typeof r.event_type === "string" &&
+    typeof r.actor_type === "string" &&
+    typeof r.timestamp === "string"
+  );
 }
 
 export function classifyIntake(body: string): IntakeClassification {
