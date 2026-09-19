@@ -6,7 +6,7 @@ import { hasValidTrackerTitle } from "./tracker-config.ts";
 // and the `self-hosting` refusal goes away because `--repo=<DSF_HOME>`
 // pins identity, so dogfooding the harness on its own source repo is
 // legal — the harness is the only thing that legitimately reads its own
-// `.scratch/`, `agents/`, `skills/`, and `docs/adr/`.
+// `.scratch/`, `agents/`, `.opencode/skills/`, and `docs/adr/`.
 export type BootCheckRefusalCode = "tracker_unconfigured";
 
 export type BootCheckResult =

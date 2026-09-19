@@ -5,11 +5,11 @@ The local-LLM agentic software factory this repo defines; a single-install Harne
 ## Core entities
 
 **Factory**:
-The Dark Software Factory itself; under the harness flow (ADR-0009) this is "the Harness pointed at a Target repo" — not a per-project copy-pasted bundle. The single-install Harness ships agents, skills, the engine CLI, and the opencode config; the Target repo only carries the per-target docs surface that `dsf scaffold` writes.
+The Dark Software Factory — under the harness flow (ADR-0009), the umbrella name for "the Harness pointed at a Target repo". The single-install Harness ships agents, skills, the engine CLI, and the opencode config; the Target repo only carries the per-target docs surface that `dsf scaffold` writes.
 _Avoid_: pipeline, CI system, copy-pasted bundle.
 
 **Harness**:
-The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `agents/dsf-<role>.md` + `.opencode/agents/` + `.opencode/skills/`. The Harness is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface that `dsf scaffold` writes (ticket 10). The Engine resolves the Harness from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
+The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `agents/dsf-<role>.md` + `.opencode/agents/` + `.opencode/skills/`. The Harness is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface that `dsf scaffold` writes. The Engine resolves the Harness from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
 _Avoid_: bundle, package, distribution.
 
 **Target repo**:
@@ -29,7 +29,7 @@ The identity under which the DSF Engine changes Canonical ticket state and recor
 _Avoid_: coordinator, dispatcher, primary agent.
 
 **Provider**:
-The adapter (behind `lib/engine/providers/`) through which the Engine runs a Worker; `opencode` is the only provider. The Dispatch Primitive asks the provider to spawn `opencode run --agent dsf-<role>` feeding the Dispatch Envelope as stdin and reads the Worker's envelope back.
+The adapter (behind `lib/engine/providers/`) through which the Engine runs a Worker; `opencode` is the only provider. The Dispatch Primitive asks the provider to spawn `opencode run --agent dsf-<role> --auto` (with the harness env carrying `OPENCODE_CONFIG_DIR`, `OPENCODE_PERMISSION`, and `OPENCODE_CONFIG_CONTENT`) feeding the Dispatch Envelope as the prompt, and reads the Worker's envelope back.
 _Avoid_: model, backend.
 
 **Worker (Sub-agent)**:
@@ -41,7 +41,7 @@ For non-`local` trackers, the local markdown file in this repo that mirrors a re
 _Avoid_: copy, replica, shadow.
 
 **Scaffold**:
-The per-target docs surface that `dsf scaffold` writes (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `skills/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
+The per-target docs surface that `dsf scaffold` writes (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `.opencode/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
 _Avoid_: bundle, copy, install.
 
 ## Workflow concepts
@@ -67,11 +67,11 @@ One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `aud
 _Avoid_: command (overloaded), action.
 
 **Canonical ticket state**:
-The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage` (Case B rewrites the existing first non-blank line; Case D prepends the `Status:` line if absent and appends an empty `## Audit` heading), and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T29.
+The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage`, and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T29.
 _Avoid_: current state, ticket status.
 
 **Intake**:
-The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Worker. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. Implemented by `lib/orchestrator-intake.ts` (pure composition) and `lib/intake-runtime.ts` (disk wiring for `Local Markdown`); the Triage dispatch funnels through the Dispatch Primitive. The `dsf run --prompt` verb (T12) drives intake through the same path on a Machinist-style one-shot.
+The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Worker. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. The Triage dispatch funnels through the Dispatch Primitive. The `dsf run --prompt` verb (T12) drives intake through the same path on a one-shot prompt.
 _Avoid_: ingestion, onboarding, sync.
 
 **Intake refusal**:
@@ -87,7 +87,7 @@ _Avoid_: silent, unmonitored.
 ## Skill taxonomy
 
 **DSF-runtime skill**:
-A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped by the Harness under `<DSF_HOME>/.opencode/skills/` and surfaced to every Worker via `OPENCODE_CONFIG_DIR` (E1). The Target never carries these skills; the Harness ships them once.
+A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped by the Harness under `<DSF_HOME>/.opencode/skills/<name>/SKILL.md` and surfaced to every Worker via `OPENCODE_CONFIG_DIR` (E1). The Target never carries these skills; the Harness ships them once.
 _Avoid_: agent skill (overloaded).
 
 **DSF-shipped skill fork**:
@@ -111,16 +111,3 @@ DSF installed once on the factory machine (`DSF_HOME`), `dsf run --prompt` drive
 one ticket from `needs-triage` to `done` through all six Workers and both human
 gates using canned envelopes, and must produce a `done` ticket with a complete,
 valid `## Audit` history. See `tests/smoke/README.md`.
-
-## Resolved Q1–Q8 decisions
-
-The grilling round-1 questions Q1–Q8 (parked in the handoff `/tmp/dsf-handoff-2026-09-17.md`) were resolved in one pass by ticket 09. Each question has a definite answer; this section cross-references ticket 09 for the full reasoning.
-
-- **Q1 (intake is pre-state-machine)** — see ADR-0006 and ticket 09 §"Q1". The ticket enters the state machine at `needs-triage` after intake completes; intake does not record a transition.
-- **Q2 (case B/D naming + triage-role reorg)** — keep the single-letter labels; the `triage` DSF-dev skill's five roles and the orchestrator's `classifyIntake` four-case decision are orthogonal surfaces. See ticket 09 §"Q2".
-- **Q3 (mirror vocabulary)** — partially resolved by the `Mirror` entry above; the `local`-as-its-own-mirror reading is intentional. See ticket 09 §"Q3".
-- **Q4 (`parsePRsFlag` return type)** — keep `boolean | null`; the three-state distinction is meaningful. See ticket 09 §"Q4".
-- **Q5 (drift tolerance)** — drift is permanent for Phase 1; ADR-0008 candidate held. See ticket 09 §"Q5".
-- **Q6 (parser consolidation)** — consolidate `parseTrackerKind`, `parsePRsFlag`, and `hasValidTrackerTitle` into `lib/tracker-config.ts`. See ticket 09 §"Q6" and ticket 10 (refactor ticket).
-- **Q7 (remote-kind wiring timing)** — defer until a real remote-kind workflow exercises the code. See ticket 09 §"Q7".
-- **Q8 (seam settled-ness)** — settled; the eight intake seams ship with 19 tests and need no re-cutting. See ticket 09 §"Q8".

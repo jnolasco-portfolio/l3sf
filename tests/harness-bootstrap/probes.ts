@@ -27,7 +27,7 @@ export const FALLBACK_MESSAGES = {
 } as const;
 
 // The six DSF runtime skill names the harness ships under
-// `<DSF_HOME>/skills/`. The opencode worker must surface these to its prompt
+// `<DSF_HOME>/.opencode/skills/`. The opencode worker must surface these to its prompt
 // when the harness env is set, so the worker can `/skill triage`, `/skill
 // implement`, etc. at runtime.
 export const DSF_RUNTIME_SKILL_NAMES = [

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const SKILL = readFileSync(
-  new URL("../skills/to-tickets/SKILL.md", import.meta.url),
+  new URL("../.opencode/skills/to-tickets/SKILL.md", import.meta.url),
   "utf8",
 );
 

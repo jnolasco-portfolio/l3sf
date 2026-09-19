@@ -148,7 +148,11 @@ const AUTO_FLAG = "--auto";
 // flag work when invoked from a per-ticket scratch directory — the role
 // prompt still resolves to the harness's bundled worker prompts even though
 // the ticket repo lives elsewhere. `DSF_HOME` is preferred over
-// `process.cwd()` so a symlinked install (E3) resolves correctly.
+// `process.cwd()` so a symlinked install (E3) resolves correctly. The dual
+// path (`agents/` + `.opencode/agents/`) keeps the dispatch primitive
+// compatible with both the pre-harness layout (agent prompts at
+// `<DSF_HOME>/agents/`) and the harness-canonical layout (`.opencode/agents/`).
+
 function findPackageRoot(dsfHome: string): string {
   let dir = resolvePath(dsfHome);
   for (let i = 0; i < 8; i += 1) {
