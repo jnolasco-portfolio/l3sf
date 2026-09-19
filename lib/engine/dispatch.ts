@@ -19,7 +19,8 @@
 //   - ENVELOPE_VALIDATION_FAILED — the JSON parsed but failed Zod validation
 //                                  (the issues stay available on `cause`)
 import { readFileSync } from "node:fs";
-import { resolve as resolvePath } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, resolve as resolvePath } from "node:path";
 
 import {
   ENVELOPE_INSTRUCTION,
@@ -110,10 +111,33 @@ export interface ProviderDispatch {
 const ROLE_PROMPT_FILENAME = (role: string): string => `dsf-${role}.md`;
 const ROLE_PROMPT_SEARCH_DIRS = ["agents", ".opencode/agents"] as const;
 
+// The role prompt lookup walks up from the current process directory
+// (`process.cwd()`, where the `dsf` CLI was invoked) looking for the first
+// directory that contains a `package.json` — the "package root" that ships
+// the bundled `agents/dsf-<role>.md` worker prompts. The search dirs
+// (`agents/`, `.opencode/agents/`) are then resolved relative to that root.
+// This makes the dispatch verb's `--cwd=<tempdir>` flag work when invoked
+// from a per-ticket scratch directory — the role prompt still resolves to
+// the package's bundled worker prompts even though the ticket repo lives
+// elsewhere.
+function findPackageRoot(startDir: string): string {
+  let dir = resolvePath(startDir);
+  for (let i = 0; i < 8; i += 1) {
+    if (existsSync(resolvePath(dir, "package.json"))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return resolvePath(startDir);
+}
+
 function readRolePrompt(role: string, cwd: string | undefined): string {
-  const searchRoots = cwd !== undefined
-    ? ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(cwd, d))
-    : ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(process.cwd(), d));
+  const workerCwd = cwd ?? process.cwd();
+  const packageRoot = findPackageRoot(process.cwd());
+  const searchRoots = [
+    ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(workerCwd, d)),
+    ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(packageRoot, d)),
+  ];
   for (const root of searchRoots) {
     const candidate = resolvePath(root, ROLE_PROMPT_FILENAME(role));
     try {
@@ -126,7 +150,8 @@ function readRolePrompt(role: string, cwd: string | undefined): string {
     "SPAWN_FAILED",
     role,
     `role prompt file not found: looked for ${ROLE_PROMPT_FILENAME(role)} under ` +
-      `${ROLE_PROMPT_SEARCH_DIRS.join(", ")} (cwd=${cwd ?? process.cwd()})`,
+      `${ROLE_PROMPT_SEARCH_DIRS.join(", ")} starting at '${workerCwd}' ` +
+      `(package root: '${packageRoot}')`,
   );
 }
 

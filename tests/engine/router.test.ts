@@ -47,11 +47,12 @@ test("parseArgv: --help and -h set help", () => {
   assert.equal(parseArgv(["foo"]).help, false);
 });
 
-test("listVerbs: returns the six read-only verbs", () => {
+test("listVerbs: returns every registered verb", () => {
   const names = listVerbs().map((v) => v.name);
   assert.deepEqual(names.sort(), [
     "audit",
     "boot-check",
+    "dispatch",
     "pending",
     "status",
     "ticket",

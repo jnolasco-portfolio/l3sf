@@ -1383,3 +1383,105 @@ test("decideTransition: T14 with no ci_analysis is rejected", () => {
   assertRejectionKind(d);
   assert.match(d.reason, /ci_analysis/);
 });
+// --- decide(envelope) — the envelope-shaped seam for ticket 03+ ---
+
+import {
+  decide,
+  envelopeToAgentResult,
+  type DecideEnvelopeInputs,
+} from "../lib/orchestrator-decide.ts";
+import type { Envelope } from "../lib/engine/envelope.ts";
+
+function makeTriageEnvelope(
+  overrides: Partial<Extract<Envelope, { kind: "triage" }>> = {},
+): Extract<Envelope, { kind: "triage" }> {
+  return {
+    operation_id: "op-decide",
+    ticket_id: ".scratch/test/issues/01.md",
+    agent: "dsf-triage",
+    status: "succeeded",
+    proposed_state: "ready-to-spec",
+    current_state_observed: "needs-triage",
+    reason: "valid request",
+    output_artifacts: [],
+    evidence_refs: [],
+    warnings: [],
+    errors: [],
+    created_at: "2025-01-01T00:00:00Z",
+    kind: "triage",
+    triage_analysis: {
+      classification: {
+        work_type: "feature",
+        urgency: "medium",
+        impact: "medium",
+        dependencies: [],
+        risks: [],
+      },
+      duplicate_analysis: {
+        is_duplicate: false,
+        candidate_ticket_ids: [],
+        similarity_reason: "no similar tickets",
+        recommended_action: "continue_investigation",
+      },
+    },
+    ...overrides,
+  };
+}
+
+function decideInputs(
+  overrides: Partial<DecideEnvelopeInputs> = {},
+): DecideEnvelopeInputs {
+  return {
+    envelope: makeTriageEnvelope(),
+    ticket: makeTicket(),
+    actor: { actorType: "agent", actorId: "dsf-triage" },
+    timestamp: "2025-01-01T00:00:00Z",
+    generateEventId: nextEventId,
+    ...overrides,
+  };
+}
+
+test("envelopeToAgentResult: copies the frame fields and routes triage_analysis by kind", () => {
+  const envelope = makeTriageEnvelope();
+  const result = envelopeToAgentResult(envelope);
+  assert.equal(result.operation_id, envelope.operation_id);
+  assert.equal(result.ticket_id, envelope.ticket_id);
+  assert.equal(result.agent, envelope.agent);
+  assert.equal(result.status, envelope.status);
+  assert.equal(result.proposed_state, envelope.proposed_state);
+  assert.equal(result.current_state_observed, envelope.current_state_observed);
+  assert.equal(result.reason, envelope.reason);
+  assert.deepEqual(result.output_artifacts, envelope.output_artifacts);
+  assert.deepEqual(result.evidence_refs, envelope.evidence_refs);
+  assert.equal(result.triage_analysis?.classification.work_type, "feature");
+  // Non-triage slots are null on a triage envelope.
+  assert.equal(result.refine_analysis, null);
+  assert.equal(result.implement_analysis, null);
+  assert.equal(result.review_analysis, null);
+  assert.equal(result.verification_analysis, null);
+  assert.equal(result.merge_analysis, null);
+  assert.equal(result.ci_analysis, null);
+});
+
+test("decide: returns the same Decision kind as decideTransition for a legal T02 triage envelope", () => {
+  resetCounter();
+  const decision = decide(decideInputs());
+  assertTransitionKind(decision);
+  assert.equal(decision.transitionId, "T02");
+  assert.equal(decision.fromState, "needs-triage");
+  assert.equal(decision.toState, "ready-to-spec");
+});
+
+test("decide: returns a rejection with the same reason as decideTransition for an illegal proposal", () => {
+  resetCounter();
+  const decision = decide(
+    decideInputs({
+      envelope: makeTriageEnvelope({
+        proposed_state: "done",
+        reason: "attempting to skip ahead",
+      }),
+    }),
+  );
+  assertRejectionKind(decision);
+  assert.match(decision.reason, /not a legal Phase 1 transition/);
+});

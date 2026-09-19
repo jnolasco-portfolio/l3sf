@@ -4,6 +4,7 @@ import {
   type AuditEvent,
 } from "./audit-log.ts";
 import type { ParsedTicket, TicketDraft } from "./ticket-file.ts";
+import type { Envelope } from "./engine/envelope.ts";
 import {
   isTicketState,
   findLegalTransition,
@@ -92,6 +93,148 @@ export interface DecideInputs {
   actor: DecisionActor;
   timestamp: string;
   generateEventId: () => string;
+}
+
+// The envelope-shaped view of `decideTransition`: takes a typed `Envelope`
+// (from `lib/engine/envelope.ts`) plus the rest of the decision inputs the
+// 13-step procedure needs, and returns the same `Decision` value. Internally
+// it converts the envelope to the legacy `AgentResult` shape and delegates to
+// `decideTransition`. This is the seam the write verbs (ticket 03+) call so
+// the dispatch primitive's typed envelope is the only thing verb handlers
+// touch; the underlying `decideTransition` (and the legacy `AgentResult`
+// type) are slated for removal in ticket 06 once every verb routes through
+// the dispatch primitive.
+export interface DecideEnvelopeInputs {
+  envelope: Envelope;
+  ticket: ParsedTicket;
+  actor: DecisionActor;
+  timestamp: string;
+  generateEventId: () => string;
+}
+
+export function decide(inputs: DecideEnvelopeInputs): Decision {
+  return decideTransition({
+    ticket: inputs.ticket,
+    agentResult: envelopeToAgentResult(inputs.envelope),
+    actor: inputs.actor,
+    timestamp: inputs.timestamp,
+    generateEventId: inputs.generateEventId,
+  });
+}
+
+// Adapts a `DispatchEnvelope` (the dispatch primitive's wire type) to the
+// legacy `AgentResult` shape `decideTransition` was written against. The
+// per-role analysis blocks live under a `kind`-discriminated slot in the
+// envelope; `AgentResult` exposes them as a flat set of nullable fields. The
+// `ci_analysis` slot stays null because inline CI runs through the engine
+// shell, not the dispatch primitive (the `ci_*` envelopes from the legacy
+// path are not part of the `DispatchEnvelope` union).
+export function envelopeToAgentResult(envelope: Envelope): AgentResult {
+  return {
+    operation_id: envelope.operation_id,
+    ticket_id: envelope.ticket_id,
+    agent: envelope.agent,
+    status: envelope.status,
+    proposed_state: envelope.proposed_state,
+    current_state_observed: envelope.current_state_observed,
+    reason: envelope.reason,
+    output_artifacts: envelope.output_artifacts,
+    evidence_refs: envelope.evidence_refs,
+    warnings: envelope.warnings,
+    errors: envelope.errors,
+    created_at: envelope.created_at,
+    ...analysisBlockForKind(envelope),
+    ci_analysis: null,
+  };
+}
+
+// Routes the envelope's per-role analysis block into the flat AgentResult
+// slots. Each envelope variant carries exactly one block; everything else
+// is `null`. Kept as a single helper so adding a new envelope variant
+// (ticket 06 adds inline CI as its own envelope shape, for example) lands
+// in one switch arm instead of a scattered `kind === ... ? ... : null` per
+// field.
+function analysisBlockForKind(envelope: Envelope): {
+  triage_analysis: AgentResult["triage_analysis"];
+  refine_analysis: AgentResult["refine_analysis"];
+  refine_approval: AgentResult["refine_approval"];
+  implement_analysis: AgentResult["implement_analysis"];
+  review_analysis: AgentResult["review_analysis"];
+  verification_analysis: AgentResult["verification_analysis"];
+  merge_analysis: AgentResult["merge_analysis"];
+} {
+  switch (envelope.kind) {
+    case "triage":
+      return {
+        triage_analysis: envelope.triage_analysis,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+      };
+    case "refine":
+      return {
+        triage_analysis: null,
+        refine_analysis: envelope.refine_analysis,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+      };
+    case "implement":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: envelope.implement_analysis,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+      };
+    case "review":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: envelope.review_analysis,
+        verification_analysis: null,
+        merge_analysis: null,
+      };
+    case "verify":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: envelope.verification_analysis,
+        merge_analysis: null,
+      };
+    case "merge":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: envelope.merge_analysis,
+      };
+    case "human_gate":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: envelope.refine_approval,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+      };
+  }
 }
 
 export type Decision =

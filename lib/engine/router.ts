@@ -3,6 +3,7 @@ import { handle as pendingHandle } from "./verbs/pending.ts";
 import { handle as ticketsHandle } from "./verbs/tickets.ts";
 import { handle as ticketHandle } from "./verbs/ticket.ts";
 import { handle as auditHandle } from "./verbs/audit.ts";
+import { handle as dispatchHandle } from "./verbs/dispatch.ts";
 import { handle as bootCheckHandle } from "./verbs/boot-check.ts";
 
 export type VerbHandler = (args: VerbArgs) => Promise<number>;
@@ -63,6 +64,14 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "audit",
       description: "Print the ## Audit history of a ticket as line-delimited JSON",
       handle: auditHandle,
+    },
+  ],
+  [
+    "dispatch",
+    {
+      name: "dispatch",
+      description: "Dispatch one Sub-agent (triage in this ticket) against a ticket under its flock; transitions are recorded in ## Audit",
+      handle: dispatchHandle,
     },
   ],
   [

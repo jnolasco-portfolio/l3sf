@@ -448,3 +448,16 @@ export function legalTransitionsFrom(
     (t) => t.from === state && (!phase1Only || t.phase1),
   );
 }
+
+// The role (Sub-agent or human gate) the dispatch verb resolves from a
+// ticket's current state. The mapping is canonical — every verb that needs
+// to decide which worker (or which human-gate answer) is pending reuses this
+// lookup, so adding a new dispatchable role ships in exactly one place.
+// Returns `null` when the state has no dispatchable role in the engine's
+// current scope (e.g. a human-gate state, a terminal state, or a Phase 1
+// role that a later ticket will add). Callers surface a `not dispatchable`
+// refusal when they see `null`.
+export function roleForState(state: TicketState): string | null {
+  if (state === "needs-triage") return "triage";
+  return null;
+}

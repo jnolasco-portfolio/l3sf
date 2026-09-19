@@ -238,3 +238,27 @@ export async function appendAuditEventToTicket(
     return { ...current, auditEvents: draft.auditEvents };
   });
 }
+
+// Same body as `appendAuditEventToTicket` minus the `withTicketLock`
+// acquisition. The dispatch verb holds the per-ticket `flock` for the
+// entire dispatch lifecycle (CLI ticket 03: "acquires the per-ticket flock
+// before reading and writing; releases on exit, success or failure"), so
+// the lock-acquiring variant would deadlock against itself. The `_Locked`
+// suffix is the same convention Node.js uses for "expects lock held"
+// primitives — callers must be inside a `withTicketLock` callback.
+export async function appendAuditEventToTicketLocked(
+  filePath: string,
+  event: AuditEvent,
+): Promise<ParsedTicket> {
+  if (!validateAuditEvent(event)) {
+    throw new Error("refusing to append an invalid audit event");
+  }
+  const current = await readTicket(filePath);
+  const draft: TicketDraft = {
+    status: current.status,
+    body: current.body,
+    auditEvents: [...current.auditEvents, event],
+  };
+  await writeTicketAtomically(filePath, draft);
+  return { ...current, auditEvents: draft.auditEvents };
+}
