@@ -67,7 +67,7 @@ export const ENVELOPE_INSTRUCTION =
 
 // --- Shared envelope frame ---
 
-const ARTIFACT_TYPES = [
+export const ARTIFACT_TYPES = [
   "specification",
   "acceptance-criteria",
   "diff",
@@ -80,13 +80,15 @@ const ARTIFACT_TYPES = [
   "merge-record",
 ] as const;
 
-const AGENT_RESULT_STATUSES = [
+export const AGENT_RESULT_STATUSES = [
   "succeeded",
   "needs_info",
   "blocked",
   "failed",
   "human_decision_required",
 ] as const;
+
+export type AgentResultStatus = (typeof AGENT_RESULT_STATUSES)[number];
 
 const ArtifactRefSchema = z.object({
   artifact_id: z.string().min(1),
@@ -99,6 +101,10 @@ const OutputArtifactSchema = z.object({
   content_sha256: z.string(),
   created_at: z.string().min(1),
 });
+
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
+export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
+export type OutputArtifact = z.infer<typeof OutputArtifactSchema>;
 
 // Fields every envelope carries regardless of role. The validator lets the
 // Sub-agent leave artifact-bearing envelopes empty (Triage rarely emits
@@ -433,6 +439,165 @@ export type Envelope =
   | VerifyEnvelope
   | MergeEnvelope
   | HumanGateEnvelope;
+
+// --- Flat view (the decision procedure's surface) ---
+//
+// `orchestrator-decide.ts`'s 13-step procedure reads the envelope through a
+// flat projection: the frame fields plus one per-role analysis block, with
+// every other block null. `FlattenedEnvelope` + `flattenEnvelope()` moved here
+// in the cut-over (ticket 06) so the retired `lib/agent-result.ts` hand-written
+// validator and its `AgentResult` shape could be deleted — every reference now
+// goes through this module. The `kind` discriminator and the per-role Zod
+// schemas stay the single source of truth for what each block may contain.
+
+export type TriageAnalysis = z.infer<typeof TriageAnalysisSchema>;
+export type RefineAnalysis = z.infer<typeof RefineAnalysisSchema>;
+export type HumanGateApproval = z.infer<typeof HumanGateApprovalSchema>;
+export type ImplementAnalysis = z.infer<typeof ImplementAnalysisSchema>;
+export type ReviewAnalysis = z.infer<typeof ReviewAnalysisSchema>;
+export type VerificationAnalysis = z.infer<typeof VerificationAnalysisSchema>;
+export type MergeAnalysis = z.infer<typeof MergeAnalysisSchema>;
+export type CiAnalysis = z.infer<typeof CiAnalysisSchema>;
+
+export type EnvelopeFrame = z.infer<typeof EnvelopeFrameSchema>;
+
+export type FlattenedEnvelope = EnvelopeFrame & {
+  triage_analysis: TriageAnalysis | null;
+  refine_analysis: RefineAnalysis | null;
+  refine_approval: HumanGateApproval | null;
+  implement_analysis: ImplementAnalysis | null;
+  review_analysis: ReviewAnalysis | null;
+  verification_analysis: VerificationAnalysis | null;
+  merge_analysis: MergeAnalysis | null;
+  ci_analysis: CiAnalysis | null;
+};
+
+export function flattenEnvelope(envelope: Envelope): FlattenedEnvelope {
+  return {
+    operation_id: envelope.operation_id,
+    ticket_id: envelope.ticket_id,
+    agent: envelope.agent,
+    status: envelope.status,
+    proposed_state: envelope.proposed_state,
+    current_state_observed: envelope.current_state_observed,
+    reason: envelope.reason,
+    output_artifacts: envelope.output_artifacts,
+    evidence_refs: envelope.evidence_refs,
+    warnings: envelope.warnings,
+    errors: envelope.errors,
+    created_at: envelope.created_at,
+    ...analysisBlockForKind(envelope),
+  };
+}
+
+// Routes the envelope's per-role analysis block into the flat `FlattenedEnvelope`
+// slots. Each envelope variant carries exactly one block; everything else is
+// `null`. Kept as a single helper so adding a new envelope variant lands in one
+// switch arm instead of a scattered `kind === ... ? ... : null` per field.
+function analysisBlockForKind(
+  envelope: Envelope,
+): Pick<
+  FlattenedEnvelope,
+  | "triage_analysis"
+  | "refine_analysis"
+  | "refine_approval"
+  | "implement_analysis"
+  | "review_analysis"
+  | "verification_analysis"
+  | "merge_analysis"
+  | "ci_analysis"
+> {
+  switch (envelope.kind) {
+    case "triage":
+      return {
+        triage_analysis: envelope.triage_analysis,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+        ci_analysis: null,
+      };
+    case "refine":
+      return {
+        triage_analysis: null,
+        refine_analysis: envelope.refine_analysis,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+        ci_analysis: null,
+      };
+    case "implement":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: envelope.implement_analysis,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+        ci_analysis: null,
+      };
+    case "ci":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+        ci_analysis: envelope.ci_analysis,
+      };
+    case "review":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: envelope.review_analysis,
+        verification_analysis: null,
+        merge_analysis: null,
+        ci_analysis: null,
+      };
+    case "verify":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: envelope.verification_analysis,
+        merge_analysis: null,
+        ci_analysis: null,
+      };
+    case "merge":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: envelope.merge_analysis,
+        ci_analysis: null,
+      };
+    case "human_gate":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: envelope.refine_approval,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+        ci_analysis: null,
+      };
+  }
+}
 
 // --- Extraction ---
 

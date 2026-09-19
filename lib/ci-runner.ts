@@ -12,7 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import type { CiFailureClassification, CiStepResult } from "./ci-classification.ts";
-import type { OutputArtifact } from "./agent-result.ts";
+import type { OutputArtifact } from "./engine/envelope.ts";
 
 export interface CiStepDefinition {
   name: string;

@@ -11,15 +11,18 @@ Two folders are easy to mix up because both hold opencode-related configuration:
   skills**. Not DSF code. Consumed by upstream skills like `triage` and
   `setup-matt-pocock-skills`. Holds `issue-tracker.md`, `triage-labels.md`,
   `domain.md`.
-- **`.opencode/skills/`** and **`.opencode/agents/`** — **DSF domain**.
-  Vendored/customized opencode configuration. `.opencode/skills/setup-matt-pocock-skills/`
+- **`.opencode/skills/`** — **DSF domain**. The vendored/customized opencode
+  configuration that survives in the source repo. `.opencode/skills/setup-matt-pocock-skills/`
   is the DSF fork of matt pocock's setup skill (5-role mapping + 13-state
-  reference); `.opencode/agents/dsf-orchestrator.md` is a symlink per
-  ADR-0001. Treat as DSF code.
+  reference). Treat as DSF code. (`.opencode/agents/` used to hold a symlink
+  to the primary Orchestrator prompt used by the pre-cut-over bundle; the
+  cut-over retired the primary agent to `agents/.retired/dsf-orchestrator.md`
+  per ADR-0007 and removed the symlink — DSF runtime no longer lives under
+  `.opencode/`.)
 
-**Rule of thumb:** if it's DSF-customized, it lives under `.opencode/`. If
-it configures an upstream skill this repo hasn't forked, it lives under
-`docs/agents/`.
+**Rule of thumb:** if it's DSF-customized, it lives under `.opencode/` (skills)
+or `agents/`/`lib/`/`bin/` (the runtime bundle). If it configures an upstream
+skill this repo hasn't forked, it lives under `docs/agents/`.
 
 Three vocabularies appear across these folders. They share names but no
 contract:
@@ -32,7 +35,7 @@ contract:
    The triage phase operates only on these. The DSF-customized fork maps
    the 5 upstream roles onto these 5 states.
 3. **DSF Canonical ticket states** — 13 names in `lib/state-machine.ts`
-   `TICKET_STATES`. Orchestrator-owned; full workflow vocabulary.
+   `TICKET_STATES`. Engine-owned; full workflow vocabulary.
 
 Conflations to avoid:
 
@@ -65,7 +68,7 @@ These are the strings written to `**Status:**` lines in
 
 Neither is DSF runtime code. DSF's Canonical ticket states (`TICKET_STATES`,
 13 names in `lib/state-machine.ts`) are a separate vocabulary, owned by the
-Orchestrator.
+DSF Engine.
 
 ### Domain docs
 

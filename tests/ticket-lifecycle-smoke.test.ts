@@ -17,7 +17,7 @@ import {
   writeTicketAtomically,
 } from "../lib/ticket-file.ts";
 import { decideTransition } from "../lib/orchestrator-decide.ts";
-import type { AgentResult } from "../lib/agent-result.ts";
+import type { FlattenedEnvelope } from "../lib/engine/envelope.ts";
 
 const tempDirs: string[] = [];
 
@@ -44,7 +44,7 @@ function resetCounter(): void {
   eventCounter = 0;
 }
 
-function makeAgentResult(overrides: Partial<AgentResult>): AgentResult {
+function makeAgentResult(overrides: Partial<FlattenedEnvelope>): FlattenedEnvelope {
   return {
     operation_id: "op-default",
     ticket_id: ".scratch/dsf-v0/issues/03-ticket-lifecycle-audit-decision.md",

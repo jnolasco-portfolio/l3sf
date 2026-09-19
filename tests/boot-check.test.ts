@@ -107,7 +107,7 @@ test("evaluateBoot: refused missing-scaffold when only an H1 'Agent skills' head
   assertRefusalCode(result, "missing-scaffold");
 });
 
-test("evaluateBoot: refused self-hosting when orchestrator file is a symlink to the DSF source repo", () => {
+test("evaluateBoot: refused self-hosting when isSelfHosting (retired-agent marker present)", () => {
   const result = evaluateBoot(inputs({ isSelfHosting: true }));
   assertRefusalCode(result, "self-hosting");
 });

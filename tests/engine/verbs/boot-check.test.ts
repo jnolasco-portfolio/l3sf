@@ -5,7 +5,6 @@ import {
   mkdirSync,
   writeFileSync,
   rmSync,
-  symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -117,7 +116,6 @@ test("boot-check: ready in a scaffolded project (exit 0, kind: ready)", () => {
   try {
     initGitRepoWithFiles(dir, {
       "AGENTS.md": "## Agent skills\n\nstub\n",
-      ".opencode/agents/dsf-orchestrator.md": "# stub\n",
       "docs/agents/issue-tracker.md": "# Issue tracker: Local Markdown\n\nstub\n",
     });
     const result = runDsf("boot-check", `--cwd=${dir}`);
@@ -144,18 +142,13 @@ test("boot-check: refused missing-scaffold when AGENTS.md is absent", () => {
   }
 });
 
-test("boot-check: refused self-hosting when orchestrator is a symlink to the source repo", () => {
+test("boot-check: refused self-hosting when the retired orchestrator marker is present", () => {
   const dir = makeTempDir();
   try {
     initGitRepoWithFiles(dir, {
       "AGENTS.md": "## Agent skills\n\nstub\n",
-      "agents/dsf-orchestrator.md": "# stub orchestrator source\n",
+      "agents/.retired/dsf-orchestrator.md": "# stub retired orchestrator\n",
     });
-    mkdirSync(join(dir, ".opencode", "agents"), { recursive: true });
-    symlinkSync(
-      join("..", "..", "agents", "dsf-orchestrator.md"),
-      join(dir, ".opencode", "agents", "dsf-orchestrator.md"),
-    );
     const result = runDsf("boot-check", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stdout.trim());

@@ -8,9 +8,9 @@ import {
 } from "../lib/orchestrator-decide.ts";
 import {
   AGENT_RESULT_STATUSES,
-  type AgentResult,
+  type FlattenedEnvelope,
   type OutputArtifact,
-} from "../lib/agent-result.ts";
+} from "../lib/engine/envelope.ts";
 import type { ParsedTicket } from "../lib/ticket-file.ts";
 import {
   SPEC_ELEMENTS,
@@ -89,8 +89,8 @@ function makeTicket(overrides: Partial<ParsedTicket> = {}): ParsedTicket {
 }
 
 function makeAgentResult(
-  overrides: Partial<AgentResult> = {},
-): AgentResult {
+  overrides: Partial<FlattenedEnvelope> = {},
+): FlattenedEnvelope {
   return {
     operation_id: "op-001",
     ticket_id: ".scratch/dsf-v0/issues/03-x.md",
@@ -574,8 +574,8 @@ test("AGENT_RESULT_STATUSES exposes the five canonical statuses (decide procedur
 // --- T03 (Triage -> wontfix) duplicate-rationale guard (spec ID #22) ---
 
 function duplicateTriageAnalysis(
-  overrides: Partial<NonNullable<AgentResult["triage_analysis"]>> = {},
-): NonNullable<AgentResult["triage_analysis"]> {
+  overrides: Partial<NonNullable<FlattenedEnvelope["triage_analysis"]>> = {},
+): NonNullable<FlattenedEnvelope["triage_analysis"]> {
   return {
     classification: {
       work_type: "feature",
@@ -1480,7 +1480,6 @@ test("decideTransition: T14 with no ci_analysis is rejected", () => {
 
 import {
   decide,
-  envelopeToAgentResult,
   type DecideEnvelopeInputs,
 } from "../lib/orchestrator-decide.ts";
 import type { Envelope } from "../lib/engine/envelope.ts";
@@ -1533,28 +1532,6 @@ function decideInputs(
     ...overrides,
   };
 }
-
-test("envelopeToAgentResult: copies the frame fields and routes triage_analysis by kind", () => {
-  const envelope = makeTriageEnvelope();
-  const result = envelopeToAgentResult(envelope);
-  assert.equal(result.operation_id, envelope.operation_id);
-  assert.equal(result.ticket_id, envelope.ticket_id);
-  assert.equal(result.agent, envelope.agent);
-  assert.equal(result.status, envelope.status);
-  assert.equal(result.proposed_state, envelope.proposed_state);
-  assert.equal(result.current_state_observed, envelope.current_state_observed);
-  assert.equal(result.reason, envelope.reason);
-  assert.deepEqual(result.output_artifacts, envelope.output_artifacts);
-  assert.deepEqual(result.evidence_refs, envelope.evidence_refs);
-  assert.equal(result.triage_analysis?.classification.work_type, "feature");
-  // Non-triage slots are null on a triage envelope.
-  assert.equal(result.refine_analysis, null);
-  assert.equal(result.implement_analysis, null);
-  assert.equal(result.review_analysis, null);
-  assert.equal(result.verification_analysis, null);
-  assert.equal(result.merge_analysis, null);
-  assert.equal(result.ci_analysis, null);
-});
 
 test("decide: returns the same Decision kind as decideTransition for a legal T02 triage envelope", () => {
   resetCounter();

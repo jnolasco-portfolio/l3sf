@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  AGENT_RESULT_STATUSES,
   ENVELOPE_KINDS,
   DispatchEnvelopeSchema,
   extractEnvelope,
+  flattenEnvelope,
   type Envelope,
 } from "../../lib/engine/envelope.ts";
 
@@ -743,6 +745,58 @@ test("envelope: each variant round-trips through JSON parse and validation", () 
     );
     if ("envelope" in result) {
       assert.equal(result.envelope.kind, (env as { kind: Envelope["kind"] }).kind);
+    }
+  }
+});
+
+// --- flattenEnvelope (the decision procedure's flat view, ticket 06) ---
+
+const ALL_BLOCK_KEYS = [
+  "triage_analysis",
+  "refine_analysis",
+  "refine_approval",
+  "implement_analysis",
+  "review_analysis",
+  "verification_analysis",
+  "merge_analysis",
+  "ci_analysis",
+] as const;
+
+test("AGENT_RESULT_STATUSES exposes the five canonical statuses", () => {
+  assert.deepEqual([...AGENT_RESULT_STATUSES], [
+    "succeeded",
+    "needs_info",
+    "blocked",
+    "failed",
+    "human_decision_required",
+  ]);
+});
+
+test("flattenEnvelope: copies the frame fields and routes exactly one analysis block by kind", () => {
+  const cases: ReadonlyArray<{
+    env: unknown;
+    kind: Envelope["kind"];
+    blockKey: (typeof ALL_BLOCK_KEYS)[number];
+  }> = [
+    { env: makeTriageEnvelope(), kind: "triage", blockKey: "triage_analysis" },
+    { env: makeRefineEnvelope(), kind: "refine", blockKey: "refine_analysis" },
+    { env: makeImplementEnvelope(), kind: "implement", blockKey: "implement_analysis" },
+    { env: makeCiEnvelope(), kind: "ci", blockKey: "ci_analysis" },
+    { env: makeReviewEnvelope(), kind: "review", blockKey: "review_analysis" },
+    { env: makeVerifyEnvelope(), kind: "verify", blockKey: "verification_analysis" },
+    { env: makeMergeEnvelope(), kind: "merge", blockKey: "merge_analysis" },
+    { env: makeHumanGateEnvelope(), kind: "human_gate", blockKey: "refine_approval" },
+  ];
+  for (const { env, kind, blockKey } of cases) {
+    const flat = flattenEnvelope(env as Envelope);
+    assert.equal(flat.operation_id, "op-001", `${kind}: frame passthrough of operation_id`);
+    assert.equal(flat.status, "succeeded", `${kind}: frame passthrough of status`);
+    assert.equal(flat.reason, "stub", `${kind}: frame passthrough of reason`);
+    assert.ok(flat[blockKey] !== null, `${kind}: expected ${blockKey} to be populated`);
+    for (const other of ALL_BLOCK_KEYS) {
+      if (other !== blockKey) {
+        assert.equal(flat[other], null, `${kind}: expected ${other} to be null`);
+      }
     }
   }
 });

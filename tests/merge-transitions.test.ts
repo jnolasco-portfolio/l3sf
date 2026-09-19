@@ -16,7 +16,7 @@ import {
   writeTicketAtomically,
 } from "../lib/ticket-file.ts";
 import { decideTransition, type DecideInputs } from "../lib/orchestrator-decide.ts";
-import type { AgentResult, OutputArtifact } from "../lib/agent-result.ts";
+import type { FlattenedEnvelope, OutputArtifact } from "../lib/engine/envelope.ts";
 import type { AuditEvent } from "../lib/audit-log.ts";
 import {
   MERGE_GUARDS,
@@ -55,7 +55,7 @@ function resetCounter(): void {
 
 const MERGE_TICKET_ID = ".scratch/dsf-v0/issues/09-merge-sub-agent.md";
 
-function makeAgentResult(overrides: Partial<AgentResult> = {}): AgentResult {
+function makeAgentResult(overrides: Partial<FlattenedEnvelope> = {}): FlattenedEnvelope {
   return {
     operation_id: "op-default",
     ticket_id: MERGE_TICKET_ID,

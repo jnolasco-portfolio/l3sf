@@ -1,10 +1,15 @@
-import type { AgentResult, ArtifactType, OutputArtifact } from "./agent-result.ts";
+import {
+  flattenEnvelope,
+  type ArtifactType,
+  type Envelope,
+  type FlattenedEnvelope,
+  type OutputArtifact,
+} from "./engine/envelope.ts";
 import {
   type ActorType,
   type AuditEvent,
 } from "./audit-log.ts";
 import type { ParsedTicket, TicketDraft } from "./ticket-file.ts";
-import type { Envelope } from "./engine/envelope.ts";
 import {
   isTicketState,
   findLegalTransition,
@@ -106,7 +111,7 @@ export interface DecisionActor {
 
 export interface DecideInputs {
   ticket: ParsedTicket;
-  agentResult: AgentResult;
+  agentResult: FlattenedEnvelope;
   actor: DecisionActor;
   timestamp: string;
   generateEventId: () => string;
@@ -115,12 +120,11 @@ export interface DecideInputs {
 // The envelope-shaped view of `decideTransition`: takes a typed `Envelope`
 // (from `lib/engine/envelope.ts`) plus the rest of the decision inputs the
 // 13-step procedure needs, and returns the same `Decision` value. Internally
-// it converts the envelope to the legacy `AgentResult` shape and delegates to
-// `decideTransition`. This is the seam the write verbs (ticket 03+) call so
+// it flattens the envelope into the procedure's flat view
+// (`FlattenedEnvelope`, via `lib/engine/envelope.ts:flattenEnvelope`) and
+// delegates to `decideTransition`. This is the seam the write verbs call, so
 // the dispatch primitive's typed envelope is the only thing verb handlers
-// touch; the underlying `decideTransition` (and the legacy `AgentResult`
-// type) are slated for removal in ticket 06 once every verb routes through
-// the dispatch primitive.
+// touch (ticket 06).
 export interface DecideEnvelopeInputs {
   envelope: Envelope;
   ticket: ParsedTicket;
@@ -132,144 +136,11 @@ export interface DecideEnvelopeInputs {
 export function decide(inputs: DecideEnvelopeInputs): Decision {
   return decideTransition({
     ticket: inputs.ticket,
-    agentResult: envelopeToAgentResult(inputs.envelope),
+    agentResult: flattenEnvelope(inputs.envelope),
     actor: inputs.actor,
     timestamp: inputs.timestamp,
     generateEventId: inputs.generateEventId,
   });
-}
-
-// Adapts a `DispatchEnvelope` (the dispatch primitive's wire type) to the
-// legacy `AgentResult` shape `decideTransition` was written against. The
-// per-role analysis blocks live under a `kind`-discriminated slot in the
-// envelope; `AgentResult` exposes them as a flat set of nullable fields. The
-// `ci_analysis` slot is filled by the `ci` envelope variant (ticket 05 added
-// inline CI as its own envelope shape so the phantom replay harness and the
-// dispatch-driven smoke can drive every transition, including T13, through the
-// same CLI seam instead of out-of-band engine-shell CI).
-export function envelopeToAgentResult(envelope: Envelope): AgentResult {
-  return {
-    operation_id: envelope.operation_id,
-    ticket_id: envelope.ticket_id,
-    agent: envelope.agent,
-    status: envelope.status,
-    proposed_state: envelope.proposed_state,
-    current_state_observed: envelope.current_state_observed,
-    reason: envelope.reason,
-    output_artifacts: envelope.output_artifacts,
-    evidence_refs: envelope.evidence_refs,
-    warnings: envelope.warnings,
-    errors: envelope.errors,
-    created_at: envelope.created_at,
-    ...analysisBlockForKind(envelope),
-  };
-}
-
-// Routes the envelope's per-role analysis block into the flat AgentResult
-// slots. Each envelope variant carries exactly one block; everything else
-// is `null`. Kept as a single helper so adding a new envelope variant lands
-// in one switch arm instead of a scattered `kind === ... ? ... : null` per
-// field.
-function analysisBlockForKind(envelope: Envelope): {
-  triage_analysis: AgentResult["triage_analysis"];
-  refine_analysis: AgentResult["refine_analysis"];
-  refine_approval: AgentResult["refine_approval"];
-  implement_analysis: AgentResult["implement_analysis"];
-  review_analysis: AgentResult["review_analysis"];
-  verification_analysis: AgentResult["verification_analysis"];
-  merge_analysis: AgentResult["merge_analysis"];
-  ci_analysis: AgentResult["ci_analysis"];
-} {
-  switch (envelope.kind) {
-    case "triage":
-      return {
-        triage_analysis: envelope.triage_analysis,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "refine":
-      return {
-        triage_analysis: null,
-        refine_analysis: envelope.refine_analysis,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "implement":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: envelope.implement_analysis,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "ci":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: envelope.ci_analysis,
-      };
-    case "review":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: envelope.review_analysis,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "verify":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: envelope.verification_analysis,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "merge":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: envelope.merge_analysis,
-        ci_analysis: null,
-      };
-    case "human_gate":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: envelope.refine_approval,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-  }
 }
 
 export type Decision =
@@ -289,7 +160,7 @@ export type Decision =
 
 interface RejectionContext {
   ticket: ParsedTicket;
-  agentResult: AgentResult;
+  agentResult: FlattenedEnvelope;
   actor: DecisionActor;
   timestamp: string;
   generateEventId: () => string;

@@ -1,5 +1,15 @@
 # Dark Software Factory Specification
 
+> **Superseded in part (engine-inverted cut-over, ticket 06).** The post-inversion
+> architecture is specified in `.scratch/engine-inversion/spec.md`, and ADR-0007
+> (TypeScript workflow engine) + ADR-0008 (dispatch envelope) codify the cut-over.
+> This document remains authoritative for the parts the Engine now enforces: the
+> Human-in-the-Loop Workflow, the Canonical State Machine + transition table, the
+> audit-log contract, and the artifact/evidence rules. The sections that described
+> the opencode Orchestrator prompt as the controller — "Role" and "Orchestrator
+> Decision Procedure" — are retained as history of the procedure the Engine
+> executes in TypeScript.
+
 This document is the **authoritative specification** for the Dark Software Factory (DSF). It supersedes the prior `spec-draft.md` at the repo root (reconciled per ticket 06; the prior draft is preserved at `.scratch/conversational/spec-draft.md` for historical reference). Per-ticket implementation details live in `agents/`, `lib/`, `skills/`, and `tests/`; per-decision rationale lives in `docs/adr/`. This document states what DSF is, not why each decision was made — for rationale, follow the cross-references.
 
 **Versioning:** changes to this document are themselves recorded as ADR candidates in `docs/adr/`. Phase 1 / Phase 2 boundaries are marked inline.
@@ -8,9 +18,19 @@ This document is the **authoritative specification** for the Dark Software Facto
 
 # Role
 
-You are the Orchestrator Agent for an agentic software factory.
+The DSF Engine — the `dsf` CLI (`bin/dsf.ts` + `lib/`) — is the component
+authorized to change the canonical ticket state, acting under the audit actor
+`dsf-orchestrator` (ADR-0007).
 
-The Orchestrator is the only component authorized to change the canonical ticket state. Agents perform work, produce evidence, and propose transitions. Humans make consequential decisions at defined control points.
+Until the engine-inverted cut-over (ticket 06), this Role was played by an
+opencode primary agent prompt (retired to `agents/.retired/dsf-orchestrator.md`).
+The Engine executes the same procedure in TypeScript (`lib/orchestrator-decide.ts`).
+The system-actor sections below name the conceptual roles; each role is shipped
+as a Worker (`agents/dsf-<role>.md`, run by the Engine through the Dispatch
+Primitive — `dsf dispatch <verb>`, which runs `opencode run --agent dsf-<role>`
+feeding it a validated Dispatch Envelope — ADR-0008). Workers perform work,
+produce evidence, and propose transitions; humans make consequential decisions
+at defined control points.
 
 ## Available agents and system actors
 
@@ -46,7 +66,7 @@ Provides explicit decisions at the refinement gate, merge gate, and other human-
 
 Builds the implementation and runs required static checks, automated tests, security checks, and other configured validation. The CI System may propose transitions but may not change the canonical ticket state.
 
-**Phase 1 note (reconciled per ticket 06 row 2):** DSF does not ship the CI System as a peer Sub-agent; per ADR-0005, the Orchestrator runs CI inline via `lib/ci-runner.ts` at the `ready-for-ci` gate and emits a `ci_analysis` envelope (the typed block on `agent_result`). External CI integration is Phase 2. The CI System described above is the conceptual actor; in Phase 1 the Orchestrator is its carrier.
+**Phase 1 note (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over):** DSF does not ship the CI System as a peer Worker entry above; per ADR-0005, CI runs inline through the Engine at the `ready-for-ci` gate. `dsf dispatch` routes the ticket to the `ci` role (`roleForState`), the Ci Worker (`agents/dsf-ci.md`) executes the inline recipe — whose steps `lib/ci-runner.ts` pins and `lib/ci-classification.ts` classifies — against the T11 implementation commit, and returns a `ci_analysis` envelope routing T13 (pass) / T14 (retry) / T16 (human decision). The `ci` role's audit actor is `dsf-orchestrator` (an engine-shell concern; ADR-0008). External CI integration is Phase 2. The CI System described above is the conceptual actor; in Phase 1 the Engine is its carrier.
 
 ---
 
@@ -301,11 +321,11 @@ agent_result:
   created_at: timestamp
 ```
 
-**Reconciled per ticket 06 row 11.** DSF extends this contract with nine typed analysis blocks, one per Sub-agent (plus the inline CI carrier). Each block is `null` on envelopes where it does not apply; the Sub-agent that produced the envelope populates exactly one block. The wire format is identical to the YAML above; the typed blocks live alongside it:
+**Reconciled per ticket 06 row 11.** DSF extends this contract with nine typed analysis blocks, one per Worker (plus the inline CI carrier). Each block is `null` on envelopes where it does not apply; the Worker that produced the envelope populates exactly one block. The wire format is identical to the YAML above; the typed blocks live alongside it:
 
 - `triage_analysis` — populated by `agent === "dsf-triage"` on every T01/T02/T03 proposal (`lib/triage-analysis.ts:TriageAnalysis`).
 - `refine_analysis` — populated by `agent === "dsf-refine"` on every T06 proposal; names the spec file the agent wrote, its version, the acceptance-criteria version, and the 15 template sections it covers (`lib/refine-analysis.ts:RefineAnalysis`).
-- `refine_approval` — populated by the Orchestrator at T08/T09/T10; carries the human decision and the exact spec and acceptance-criteria versions it refers to (`lib/refine-analysis.ts:RefineApproval`).
+- `refine_approval` — populated by the human approval gate (`dsf answer-gate`) at T08/T09/T10; carries the human decision and the exact spec and acceptance-criteria versions it refers to (`lib/refine-analysis.ts:RefineApproval`).
 - `implement_analysis` — populated by `agent === "dsf-implement"` on every T11/T12 attempt; reports the implementation commit or the scope-change rationale (`lib/implement-analysis.ts:ImplementAnalysis`).
 - `review_analysis` — populated by `agent === "dsf-review"` on every T17/T18/T19 proposal; carries the review verdict, the commit under review, and the `review_finding` records (`lib/review-analysis.ts:ReviewAnalysis`).
 - `verification_analysis` — populated by `agent === "dsf-verify"` on every T20/T21/T23 proposal; carries the verdict (`passed | failed | blocked`), the exact commit validated, and the per-criterion status mix (`lib/verify-analysis.ts:VerificationAnalysis`).
@@ -482,7 +502,7 @@ The CI System must:
 - Associate results with the exact implementation commit
 - Produce reproducible logs and reports
 
-**Phase 1 carrier (reconciled per ticket 06 row 2):** the Orchestrator runs CI inline via `lib/ci-runner.ts` (per ADR-0005), classifies the outcome with `recommendCiAnalysis`, and persists the output as `test-report` + `build-log` artifacts with `writeCiArtifacts`. The result is recorded as a `ci_analysis` envelope on the `agent_result`. External CI integration is Phase 2.
+**Phase 1 carrier (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over):** CI runs through the same dispatch seam as every other transition: `dsf dispatch` hands the `ready-for-ci` ticket to the `ci` role, and the Ci Worker executes the inline recipe (the `lib/ci-runner.ts` steps) against the exact T11 commit, recording `test-report` + `build-log` artifacts. The result is a `ci_analysis` block on a `ci` dispatch envelope (ADR-0008) routed to T13/T14/T16 under the audit actor `dsf-orchestrator`. External CI integration is Phase 2.
 
 CI failures must be classified as:
 
@@ -714,7 +734,14 @@ An item may transition to `done` only when all applicable conditions are satisfi
 
 # Orchestrator Decision Procedure
 
-For every proposed action, the Orchestrator must execute the following procedure:
+> **Superseded as a prompt, retained as a contract.** The 13-step procedure
+> below is now the pure function `decide()` in `lib/orchestrator-decide.ts`
+> (implementing `DecideTransition`), which the `dsf` write verbs invoke under
+> `lib/engine/dispatch.ts` and the per-ticket `flock` (ADR-0003, ADR-0007).
+> The Engine reads the current state, validates guards and artifacts, and
+> applies or rejects the transition exactly as enumerated here.
+
+For every proposed action, the procedure must execute the following steps:
 
 1. Load the current canonical ticket state.
 2. Load the proposed transition and transition ID.
@@ -736,5 +763,12 @@ The Orchestrator must prefer pausing in `awaiting-human-decision` (Phase 1) or `
 
 # Document history
 
+- **v0.3 (this file, 2026-09-18)** — cut-over supersession (ticket 06). Top banner
+  marks the post-inversion truth (`.scratch/engine-inversion/spec.md`, ADR-0007/0008).
+  Role section rewritten for the engine-inverted architecture; Phase 1 CI notes
+  updated to describe the dispatched `ci` role through the same dispatch seam;
+  "Orchestrator Decision Procedure" reframed as the contract the Engine's pure
+  `decide()` in `lib/orchestrator-decide.ts` implements. Workflow / state machine /
+  transition table / audit / artifact sections unchanged and still enforced.
 - **v0.2 (this file, 2026-09-17)** — promoted to authoritative. Reconciled against `lib/`, the orchestrator prompt, and CONTEXT.md per ticket 06. ADR-0006 codifies the audit_event empty-state exception for pre-state-machine intake events. T31/T32 and the `blocked`-state persistence contract documented as Phase 2 deferred. CI System marked as the Phase 1 inline recipe (Orchestrator + `lib/ci-runner.ts`) rather than a peer Sub-agent (ADR-0005).
 - **v0.1 (prior `spec-draft.md`)** — preserved at `.scratch/conversational/spec-draft.md` for historical reference.

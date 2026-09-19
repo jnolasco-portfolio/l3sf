@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, symlinkSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  expectedOrchestratorFilePath,
-  isSelfHostingViaSymlink,
+  expectedRetiredOrchestratorFilePath,
+  isSelfHostingViaRetiredAgent,
   readAgentsMdContent,
 } from "../lib/boot-check-io.ts";
 
@@ -49,76 +49,66 @@ test("readAgentsMdContent: returns file content when AGENTS.md exists", async ()
   }
 });
 
-test("isSelfHostingViaSymlink: false when .opencode/agents/dsf-orchestrator.md does not exist", async () => {
+test("isSelfHostingViaRetiredAgent: false when agents/.retired/dsf-orchestrator.md does not exist", async () => {
   const toplevel = makeTempDir();
   try {
-    const result = await isSelfHostingViaSymlink(toplevel);
+    const result = await isSelfHostingViaRetiredAgent(toplevel);
     assert.equal(result, false);
   } finally {
     cleanup();
   }
 });
 
-test("isSelfHostingViaSymlink: false when the orchestrator file is a regular file (copy-pasted)", async () => {
+test("isSelfHostingViaRetiredAgent: false when the orchestrator prompt is a live file (not retired)", async () => {
   const toplevel = makeTempDir();
   try {
-    mkdirSync(join(toplevel, ".opencode", "agents"), { recursive: true });
-    mkdirSync(join(toplevel, "agents"), { recursive: true });
-    writeFileSync(
-      join(toplevel, ".opencode", "agents", "dsf-orchestrator.md"),
-      "# DSF Orchestrator\n",
-      "utf8",
-    );
-    const result = await isSelfHostingViaSymlink(toplevel);
-    assert.equal(result, false);
-  } finally {
-    cleanup();
-  }
-});
-
-test("isSelfHostingViaSymlink: false when symlink resolves outside the toplevel", async () => {
-  const toplevel = makeTempDir();
-  const outside = makeTempDir();
-  try {
-    mkdirSync(join(toplevel, ".opencode", "agents"), { recursive: true });
-    writeFileSync(join(outside, "orchestrator.md"), "# DSF Orchestrator\n", "utf8");
-    symlinkSync(
-      join(outside, "orchestrator.md"),
-      join(toplevel, ".opencode", "agents", "dsf-orchestrator.md"),
-    );
-    const result = await isSelfHostingViaSymlink(toplevel);
-    assert.equal(result, false);
-  } finally {
-    cleanup();
-  }
-});
-
-test("isSelfHostingViaSymlink: true when .opencode/agents/dsf-orchestrator.md is a symlink resolving to <toplevel>/agents/dsf-orchestrator.md", async () => {
-  const toplevel = makeTempDir();
-  try {
-    mkdirSync(join(toplevel, ".opencode", "agents"), { recursive: true });
     mkdirSync(join(toplevel, "agents"), { recursive: true });
     writeFileSync(
       join(toplevel, "agents", "dsf-orchestrator.md"),
       "# DSF Orchestrator\n",
       "utf8",
     );
-    symlinkSync(
-      join("..", "..", "agents", "dsf-orchestrator.md"),
-      join(toplevel, ".opencode", "agents", "dsf-orchestrator.md"),
+    const result = await isSelfHostingViaRetiredAgent(toplevel);
+    assert.equal(result, false);
+  } finally {
+    cleanup();
+  }
+});
+
+test("isSelfHostingViaRetiredAgent: false when the retired path is a directory", async () => {
+  const toplevel = makeTempDir();
+  try {
+    mkdirSync(join(toplevel, "agents", ".retired", "dsf-orchestrator.md"), {
+      recursive: true,
+    });
+    const result = await isSelfHostingViaRetiredAgent(toplevel);
+    assert.equal(result, false);
+  } finally {
+    cleanup();
+  }
+});
+
+test("isSelfHostingViaRetiredAgent: true when agents/.retired/dsf-orchestrator.md is a regular file", async () => {
+  const toplevel = makeTempDir();
+  try {
+    mkdirSync(join(toplevel, "agents", ".retired"), { recursive: true });
+    writeFileSync(
+      join(toplevel, "agents", ".retired", "dsf-orchestrator.md"),
+      "# DSF Orchestrator\n",
+      "utf8",
     );
-    const result = await isSelfHostingViaSymlink(toplevel);
+    const result = await isSelfHostingViaRetiredAgent(toplevel);
     assert.equal(result, true);
   } finally {
     cleanup();
   }
 });
 
-test("expectedOrchestratorFilePath: returns <toplevel>/agents/dsf-orchestrator.md", () => {
+test("expectedRetiredOrchestratorFilePath: returns <toplevel>/agents/.retired/dsf-orchestrator.md", () => {
   const toplevel = makeTempDir();
   try {
-    const expected = expectedOrchestratorFilePath(toplevel);
-    assert.equal(expected, join(toplevel, "agents", "dsf-orchestrator.md"));
+    const expected = expectedRetiredOrchestratorFilePath(toplevel);
+    assert.equal(expected, join(toplevel, "agents", ".retired", "dsf-orchestrator.md"));
   } finally {
     cleanup();
   }

@@ -1,6 +1,6 @@
 # Dark Software Factory
 
-The local-LLM agentic software factory this repo defines; a bundle of one Orchestrator agent, six Sub-agents, and six DSF-runtime skills that drive tickets through a canonical state machine from `needs-triage` to `done`.
+The local-LLM agentic software factory this repo defines; a copy-pasted bundle of one TypeScript workflow Engine (the `dsf` CLI: `bin/dsf.ts` + `lib/`), six Worker prompts (`agents/dsf-<role>.md`), and six DSF-runtime skills. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
 
 ## Core entities
 
@@ -8,13 +8,21 @@ The local-LLM agentic software factory this repo defines; a bundle of one Orches
 The Dark Software Factory itself; the per-project copy-pasted bundle of agents and skills this repo ships.
 _Avoid_: pipeline, CI system.
 
-**Orchestrator**:
-The opencode primary agent authorized to change Canonical ticket state; delegates all work to Sub-agents.
-_Avoid_: coordinator, dispatcher.
+**DSF Engine**:
+The TypeScript runtime this repo ships (`bin/dsf.ts` + `lib/`) that owns the Canonical state machine, the ticket model, envelope validation, and the audit log. The Engine acts under the actor identity `dsf-orchestrator`; it is not an AI agent.
+_Avoid_: runtime, CLI, orchestrator-as-prompt.
 
-**Sub-agent**:
-An opencode subagent defined by the Factory (Triage, Refine, Implement, Review, Verify, Merge); receives delegated work only from the Orchestrator.
-_Avoid_: worker, helper.
+**Orchestrator**:
+The identity under which the DSF Engine changes Canonical ticket state and records audit events. The pre-cut-over opencode primary agent that used to play this role is retired and archived at `agents/.retired/dsf-orchestrator.md` (ADR-0007).
+_Avoid_: coordinator, dispatcher, primary agent.
+
+**Provider**:
+The adapter (behind `lib/engine/providers/`) through which the Engine runs a Worker; `opencode` is the only provider. The Dispatch Primitive asks the provider to spawn `opencode run --agent dsf-<role>` feeding the Dispatch Envelope as stdin and reads the Worker's envelope back.
+_Avoid_: model, backend.
+
+**Worker (Sub-agent)**:
+An opencode subagent defined by the Factory (Triage, Refine, Implement, Review, Verify, Merge), each shipped as `agents/dsf-<role>.md` backed by its DSF-runtime skill. A Worker is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
+_Avoid_: helper, agent (overloaded).
 
 **Mirror**:
 For non-`local` trackers, the local markdown file in this repo that mirrors a remote issue. For the `Local Markdown` tracker the canonical ticket file IS the mirror (no separation). A mirror lives at `.scratch/<feature>/mirrors/<NN>-<slug>.md` and is the only authoritative surface for state and audit; the remote issue is read-only on intake.
@@ -30,12 +38,24 @@ _Avoid_: pipeline, lifecycle.
 At most one ticket is in active execution across the Factory at any moment.
 _Avoid_: queued (different meaning), throttled.
 
+**Dispatch Envelope**:
+The typed, validated JSON document (`lib/engine/envelope.ts`) exchanged with a Worker: a frame (`operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `reason`, artifacts, evidence, `created_at`) plus exactly one kind-discriminated per-role analysis block. The Engine validates what a Worker emits and feeds the flattened projection to the decision procedure.
+_Avoid_: agent result (retired name), message.
+
+**Dispatch Primitive**:
+The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): `dsf dispatch <verb>` hands a Dispatch Envelope to the `opencode` Provider, which runs `opencode run --agent dsf-<role>`, captures the Worker's `<agent_result>` output, extracts and validates the envelope, and returns it to the verb. Every transition a Worker proposes flows through this seam.
+_Avoid_: spawn, driver (overloaded with the test replay driver).
+
+**Verb**:
+One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `dispatch`, `answer-gate`, `resume`, `intake`, `boot-check`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning.
+_Avoid_: command (overloaded), action.
+
 **Canonical ticket state**:
-The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the Orchestrator. Set on Intake to `needs-triage` (Case B rewrites the existing first non-blank line; Case D prepends the `Status:` line if absent and appends an empty `## Audit` heading), and updated only by the Orchestrator's 13-step decision procedure as the ticket advances through T01–T29.
+The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage` (Case B rewrites the existing first non-blank line; Case D prepends the `Status:` line if absent and appends an empty `## Audit` heading), and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T29.
 _Avoid_: current state, ticket status.
 
 **Intake**:
-The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Sub-agent. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. Implemented by `lib/orchestrator-intake.ts` (pure composition) and `lib/intake-runtime.ts` (disk wiring for `Local Markdown`).
+The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Worker. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. Implemented by `lib/orchestrator-intake.ts` (pure composition) and `lib/intake-runtime.ts` (disk wiring for `Local Markdown`); the Triage dispatch funnels through the Dispatch Primitive.
 _Avoid_: ingestion, onboarding, sync.
 
 **Intake refusal**:
@@ -45,7 +65,7 @@ _Avoid_: intake error (overloaded), rejection (overloaded with state-machine rej
 ## Project quality
 
 **Dark**:
-AFK between defined human gates, and opaque (Sub-agents do not communicate directly; all delegation flows through the Orchestrator).
+AFK between defined human gates, and opaque (Workers do not communicate directly; all delegation flows through the DSF Engine).
 _Avoid_: silent, unmonitored.
 
 ## Skill taxonomy
@@ -67,7 +87,7 @@ _Avoid_: triage label (matt-pocock identity claim), status, canonical ticket sta
 The canonical "DSF works end-to-end" proof is the end-to-end smoke test at
 `tests/smoke/` (`npm run smoke`): on a fresh clone of an upstream project that
 copies in the DSF bundle, it drives one ticket from `needs-triage` to `done`
-through all six Sub-agents and both human gates using canned envelopes, and
+through all six Workers and both human gates using canned envelopes, and
 must produce a `done` ticket with a complete, valid `## Audit` history. See
 `tests/smoke/README.md`.
 

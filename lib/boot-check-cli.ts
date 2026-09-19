@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { resolveGitToplevel } from "./git-toplevel.ts";
 import {
-  isSelfHostingViaSymlink,
+  isSelfHostingViaRetiredAgent,
   readAgentsMdContent,
   readIssueTrackerMdContent,
 } from "./boot-check-io.ts";
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   } else {
     const agentsMdContent = await readAgentsMdContent(toplevel);
     const issueTrackerMdContent = await readIssueTrackerMdContent(toplevel);
-    const isSelfHosting = await isSelfHostingViaSymlink(toplevel);
+    const isSelfHosting = await isSelfHostingViaRetiredAgent(toplevel);
     result = evaluateBoot({
       agentsMdContent,
       isSelfHosting,

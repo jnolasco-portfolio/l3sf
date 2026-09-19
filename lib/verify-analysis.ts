@@ -54,10 +54,10 @@ export const ACCEPTANCE_CRITERION_STATUSES = [
 
 export type AcceptanceCriterionStatus = (typeof ACCEPTANCE_CRITERION_STATUSES)[number];
 
-// A per-criterion evidence reference. Structurally identical to the
-// `ArtifactRef` in the agent_result envelope but defined locally to keep this
-// module free of a dependency cycle (agent-result.ts imports this module's
-// validator).
+// A per-criterion evidence reference. Structurally identical to `ArtifactRef`
+// in lib/engine/envelope.ts but defined locally so the analysis modules stay
+// free of engine-layer imports (the cut-over deleted lib/agent-result.ts, which
+// used to be this module's only consumer of that envelope vocabulary).
 export interface EvidenceRef {
   artifact_id: string;
 }

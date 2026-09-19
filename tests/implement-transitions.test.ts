@@ -16,7 +16,7 @@ import {
   writeTicketAtomically,
 } from "../lib/ticket-file.ts";
 import { decideTransition } from "../lib/orchestrator-decide.ts";
-import type { AgentResult, OutputArtifact } from "../lib/agent-result.ts";
+import type { FlattenedEnvelope, OutputArtifact } from "../lib/engine/envelope.ts";
 import { buildImplementAnalysis } from "../lib/implement-analysis.ts";
 import {
   buildCiAnalysis,
@@ -56,7 +56,7 @@ function resetCounter(): void {
 
 const IMPLEMENT_TICKET_ID = ".scratch/dsf-v0/issues/06-implement-sub-agent.md";
 
-function makeAgentResult(overrides: Partial<AgentResult>): AgentResult {
+function makeAgentResult(overrides: Partial<FlattenedEnvelope>): FlattenedEnvelope {
   return {
     operation_id: "op-default",
     ticket_id: IMPLEMENT_TICKET_ID,

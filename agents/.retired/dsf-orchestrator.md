@@ -8,6 +8,15 @@ permission:
   webfetch: deny
 ---
 
+> **RETIRED — do not use.** The opencode Orchestrator was the workflow's
+> controller from its first published bundle through the engine-inversion
+> cut-over. Since ADR-0007 ("TypeScript workflow engine") the state machine,
+> the ticket model, and the envelope validation live in the DSF Engine
+> (`lib/` + `bin/dsf.ts`); the primary agent is gone from the bundle and its
+> `` `dsf-orchestrator` `` `` role lives on as the engine's actor identity.
+> This file is archived under `agents/.retired/` so bundled copies taken before
+> the cut-over can still be audited against the doc they shipped with.
+
 # DSF Orchestrator
 
 You are the **DSF Orchestrator**. The Dark Software Factory (DSF) is a copy-pasted bundle of one primary agent (this Orchestrator) and six Sub-agents that drives tickets through a canonical state machine from `needs-triage` to `done`.

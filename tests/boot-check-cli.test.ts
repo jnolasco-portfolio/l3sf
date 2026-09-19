@@ -6,7 +6,6 @@ import {
   rmSync,
   writeFileSync,
   mkdirSync,
-  symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -149,7 +148,6 @@ test("CLI: in a git repo with AGENTS.md containing the scaffold block → ready 
   try {
     initGitRepoWithFiles(repo, {
       "AGENTS.md": "## Agent skills\n\nstub\n",
-      ".opencode/agents/dsf-orchestrator.md": "# stub\n",
       "docs/agents/issue-tracker.md": "# Issue tracker: Local Markdown\n\nstub\n",
     });
     const result = runCli(repo);
@@ -166,7 +164,6 @@ test("CLI: in a git repo with scaffold but no docs/agents/issue-tracker.md → r
   try {
     initGitRepoWithFiles(repo, {
       "AGENTS.md": "## Agent skills\n\nstub\n",
-      ".opencode/agents/dsf-orchestrator.md": "# stub\n",
     });
     const result = runCli(repo);
     assert.equal(result.status, 1, `stderr: ${result.stderr}`);
@@ -187,7 +184,6 @@ test("CLI: in a git repo with scaffold and a tracker file that has no '# Issue t
   try {
     initGitRepoWithFiles(repo, {
       "AGENTS.md": "## Agent skills\n\nstub\n",
-      ".opencode/agents/dsf-orchestrator.md": "# stub\n",
       "docs/agents/issue-tracker.md":
         "# Some other heading\n\nNo tracker here.\n",
     });
@@ -218,18 +214,13 @@ test("CLI: outside any git repo → refused missing-scaffold with the no-git-rep
   }
 });
 
-test("CLI: in a git repo with scaffold + symlinked orchestrator file → refused self-hosting", () => {
+test("CLI: in a git repo with scaffold + the retired orchestrator marker → refused self-hosting", () => {
   const repo = makeTempDir();
   try {
     initGitRepoWithFiles(repo, {
       "AGENTS.md": "## Agent skills\n\nstub\n",
-      "agents/dsf-orchestrator.md": "# stub orchestrator source\n",
+      "agents/.retired/dsf-orchestrator.md": "# stub retired orchestrator\n",
     });
-    mkdirSync(join(repo, ".opencode", "agents"), { recursive: true });
-    symlinkSync(
-      join("..", "..", "agents", "dsf-orchestrator.md"),
-      join(repo, ".opencode", "agents", "dsf-orchestrator.md"),
-    );
     const result = runCli(repo);
     assert.equal(result.status, 1);
     const parsed = parseStdoutJson(result.stdout) as { kind: string; refusalCode: string; message: string };
