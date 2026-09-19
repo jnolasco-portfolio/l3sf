@@ -9,7 +9,7 @@ const CONSUMED = readFileSync(
   "utf8",
 );
 const CUSTOMIZED = readFileSync(
-  new URL("../.opencode/skills/setup-matt-pocock-skills/triage-labels.md", import.meta.url),
+  new URL("../skills/setup-matt-pocock-skills/triage-labels.md", import.meta.url),
   "utf8",
 );
 
@@ -86,7 +86,7 @@ test("triage-labels (consumed): every role has a non-empty meaning", () => {
   }
 });
 
-// --- Customized template: .opencode/skills/setup-matt-pocock-skills/triage-labels.md ---
+// --- Customized template: skills/setup-matt-pocock-skills/triage-labels.md ---
 // DSF-specific fork that maps the five roles onto Canonical ticket states and
 // lists the full 13-state vocabulary.
 
@@ -112,12 +112,12 @@ test("triage-labels (customized): every mapping value is a canonical ticket stat
   }
 });
 
-test("triage-labels (customized): legacy AFK/human roles map to non-identity DSF states", () => {
+test("triage-labels (customized): legacy AFK/human roles map to the triage-faithful DSF states", () => {
   const byRole = new Map(
     firstTable(CUSTOMIZED).map((row) => [row[0]!, row[1]!] as const),
   );
-  assert.equal(byRole.get("ready-for-agent"), "ready-to-implement");
-  assert.equal(byRole.get("ready-for-human"), "awaiting-human-decision");
+  assert.equal(byRole.get("ready-for-agent"), "ready-to-spec");
+  assert.equal(byRole.get("ready-for-human"), "spec-awaiting-human");
   assert.notEqual(byRole.get("ready-for-agent"), "ready-for-agent");
   assert.notEqual(byRole.get("ready-for-human"), "ready-for-human");
 });

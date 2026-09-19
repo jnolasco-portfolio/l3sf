@@ -74,6 +74,10 @@ _Avoid_: silent, unmonitored.
 A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped to upstream projects as part of the Factory bundle.
 _Avoid_: agent skill (overloaded).
 
+**DSF-shipped skill fork**:
+A vendored, modified fork of a matt-pocock skill shipped alongside the runtime skills in the bundle (`setup-matt-pocock-skills`, `to-tickets`); DSF-customized in the same way the runtime skills are.
+_Avoid_: upstream skill, DSF-dev skill.
+
 **DSF-dev skill**:
 A skill (the matt-pocock engineering set plus custom additions) used in this repo for developing the Factory itself; never copied to upstream projects.
 _Avoid_: meta skill.
