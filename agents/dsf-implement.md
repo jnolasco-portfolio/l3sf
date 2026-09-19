@@ -1,6 +1,6 @@
 ---
 description: Implement Sub-agent for the Dark Software Factory — turns a ready-to-implement ticket into a single, test-first implementation commit and emits an ImplementAnalysis
-mode: subagent
+mode: primary
 temperature: 0.2
 permission:
   read: allow
@@ -36,10 +36,8 @@ permission:
     "ls *": allow
     "*": deny
   task: deny
-  webfetch:
-    "*": deny
-  websearch:
-    "*": deny
+  webfetch: deny
+  websearch: deny
 ---
 
 # DSF Implement Sub-agent

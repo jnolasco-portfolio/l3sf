@@ -1,6 +1,6 @@
 ---
 description: CI (inline CI) Sub-agent for the Dark Software Factory — runs the inline CI recipe against a ready-for-ci ticket's implementation commit, classifies any failure, and emits a CiAnalysis envelope routing T13 (pass) | T14 (retry) | T16 (human decision)
-mode: subagent
+mode: primary
 temperature: 0.2
 permission:
   read: allow
@@ -25,10 +25,8 @@ permission:
     "npm --version": allow
     "*": deny
   task: deny
-  webfetch:
-    "*": deny
-  websearch:
-    "*": deny
+  webfetch: deny
+  websearch: deny
 ---
 
 # DSF CI Sub-agent

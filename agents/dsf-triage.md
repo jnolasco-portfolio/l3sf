@@ -1,6 +1,6 @@
 ---
 description: Triage Sub-agent for the Dark Software Factory — classifies an incoming request, runs duplicate detection against .scratch/, and emits a TriageAnalysis
-mode: subagent
+mode: primary
 temperature: 0.2
 permission:
   read: allow
@@ -13,10 +13,8 @@ permission:
   bash:
     "*": deny
   task: deny
-  webfetch:
-    "*": deny
-  websearch:
-    "*": deny
+  webfetch: deny
+  websearch: deny
 ---
 
 # DSF Triage Sub-agent

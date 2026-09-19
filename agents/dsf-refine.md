@@ -1,6 +1,6 @@
 ---
 description: Refine Sub-agent for the Dark Software Factory — writes a durable versioned specification for a ready-to-spec ticket and emits a RefineAnalysis
-mode: subagent
+mode: primary
 temperature: 0.2
 permission:
   read: allow
@@ -14,10 +14,8 @@ permission:
   bash:
     "*": deny
   task: deny
-  webfetch:
-    "*": deny
-  websearch:
-    "*": deny
+  webfetch: deny
+  websearch: deny
 ---
 
 # DSF Refine Sub-agent

@@ -79,18 +79,20 @@ test("opencodeProvider: resolveBinary prefers OPENCODE_BIN over the PATH lookup"
   }
 });
 
-test("opencodeProvider: spawn returns the opencode CLI shape (run --agent dsf-<role> --prompt ...)", () => {
+test("opencodeProvider: spawn returns the opencode CLI shape (run --agent dsf-<role> <prompt-positional>)", () => {
   const result = opencodeProvider.spawn({
     role: "triage",
     prompt: "# ROLE PROMPT\n\ndo triage",
   });
   assert.equal(typeof result.command, "string");
   assert.ok(result.command.length > 0, "expected a non-empty command");
-  // The shape the dispatch primitive expects, in order.
+  // The shape the dispatch primitive expects, in order. The prompt is the
+  // positional `message..` argument (`opencode run --agent <role> <message>`),
+  // NOT `--prompt <value>`: opencode 1.18.31 (and later) does not accept
+  // `--prompt` as a flag.
   assert.equal(result.args[0], "run");
   assert.equal(result.args[1], "--agent");
   assert.equal(result.args[2], "dsf-triage");
-  assert.equal(result.args[3], "--prompt");
-  assert.equal(result.args[4], "# ROLE PROMPT\n\ndo triage");
-  assert.equal(result.args.length, 5);
+  assert.equal(result.args[3], "# ROLE PROMPT\n\ndo triage");
+  assert.equal(result.args.length, 4);
 });

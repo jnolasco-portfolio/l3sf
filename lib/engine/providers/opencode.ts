@@ -1,8 +1,12 @@
 // OpenCode provider — the only AgentProvider in v1 (spec ID #11, #17, #18;
-// ticket 02). Invokes `opencode run --agent dsf-<role> --prompt <rendered>` per
+// ticket 02). Invokes `opencode run --agent dsf-<role> <rendered>` per
 // dispatch. Resolution order for the binary: `OPENCODE_BIN` env var →
 // `package.json` `dsf.opencodeBin` field → `which opencode` → throws a
 // `DispatchError("OPENCODE_BIN_NOT_FOUND")`.
+//
+// The prompt is passed as a positional argument (`[message..]`), not via
+// `--prompt <value>`: opencode 1.18.31 (and later) does not accept `--prompt`
+// as a flag. The dispatch primitive appends `--auto` to the returned argv.
 //
 // The provider never resolves the prompt (the dispatch primitive owns prompt
 // rendering) and never runs the subprocess (the dispatch primitive owns
@@ -21,7 +25,6 @@ import {
 
 const PROVIDER_NAME = "opencode";
 const AGENT_FLAG = "--agent";
-const PROMPT_FLAG = "--prompt";
 const RUN_SUBCOMMAND = "run";
 
 // Refusal the dispatch primitive translates into DispatchError. Raised here so
@@ -117,7 +120,6 @@ export const opencodeProvider: AgentProvider = {
         RUN_SUBCOMMAND,
         AGENT_FLAG,
         `dsf-${args.role}`,
-        PROMPT_FLAG,
         args.prompt,
       ],
     };

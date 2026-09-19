@@ -191,7 +191,11 @@ test("agent frontmatter: every DSF agent denies task, webfetch, websearch", () =
     const content = readAgent(name);
     const { permissionText } = extractPermissionBlock(content);
     assert.match(permissionText, /task:\s+deny/, `${name} does not deny 'task'`);
-    assert.match(permissionText, /webfetch:\s*\n\s+"\*":\s+deny/, `${name} does not deny webfetch by default`);
-    assert.match(permissionText, /websearch:\s*\n\s+"\*":\s+deny/, `${name} does not deny websearch by default`);
+    // webfetch / websearch use string form ('deny') because opencode 1.18.31's
+    // `PermissionActionConfig` schema rejects the object form `{ "*": deny }`
+    // for these two tools (it accepts the object form for `bash` / `edit` /
+    // `write` only).
+    assert.match(permissionText, /webfetch:\s+deny/, `${name} does not deny webfetch by default`);
+    assert.match(permissionText, /websearch:\s+deny/, `${name} does not deny websearch by default`);
   }
 });

@@ -1,6 +1,6 @@
 ---
 description: Review Sub-agent for the Dark Software Factory — evaluates a ready-for-review ticket's diff against the 12-dimension rubric and emits review findings with severity
-mode: subagent
+mode: primary
 temperature: 0.2
 permission:
   read: allow
@@ -13,10 +13,8 @@ permission:
   bash:
     "*": deny
   task: deny
-  webfetch:
-    "*": deny
-  websearch:
-    "*": deny
+  webfetch: deny
+  websearch: deny
 ---
 
 # DSF Review Sub-agent
