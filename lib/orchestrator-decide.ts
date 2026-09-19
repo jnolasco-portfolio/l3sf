@@ -143,9 +143,10 @@ export function decide(inputs: DecideEnvelopeInputs): Decision {
 // legacy `AgentResult` shape `decideTransition` was written against. The
 // per-role analysis blocks live under a `kind`-discriminated slot in the
 // envelope; `AgentResult` exposes them as a flat set of nullable fields. The
-// `ci_analysis` slot stays null because inline CI runs through the engine
-// shell, not the dispatch primitive (the `ci_*` envelopes from the legacy
-// path are not part of the `DispatchEnvelope` union).
+// `ci_analysis` slot is filled by the `ci` envelope variant (ticket 05 added
+// inline CI as its own envelope shape so the phantom replay harness and the
+// dispatch-driven smoke can drive every transition, including T13, through the
+// same CLI seam instead of out-of-band engine-shell CI).
 export function envelopeToAgentResult(envelope: Envelope): AgentResult {
   return {
     operation_id: envelope.operation_id,
@@ -161,14 +162,12 @@ export function envelopeToAgentResult(envelope: Envelope): AgentResult {
     errors: envelope.errors,
     created_at: envelope.created_at,
     ...analysisBlockForKind(envelope),
-    ci_analysis: null,
   };
 }
 
 // Routes the envelope's per-role analysis block into the flat AgentResult
 // slots. Each envelope variant carries exactly one block; everything else
-// is `null`. Kept as a single helper so adding a new envelope variant
-// (ticket 06 adds inline CI as its own envelope shape, for example) lands
+// is `null`. Kept as a single helper so adding a new envelope variant lands
 // in one switch arm instead of a scattered `kind === ... ? ... : null` per
 // field.
 function analysisBlockForKind(envelope: Envelope): {
@@ -179,6 +178,7 @@ function analysisBlockForKind(envelope: Envelope): {
   review_analysis: AgentResult["review_analysis"];
   verification_analysis: AgentResult["verification_analysis"];
   merge_analysis: AgentResult["merge_analysis"];
+  ci_analysis: AgentResult["ci_analysis"];
 } {
   switch (envelope.kind) {
     case "triage":
@@ -190,6 +190,7 @@ function analysisBlockForKind(envelope: Envelope): {
         review_analysis: null,
         verification_analysis: null,
         merge_analysis: null,
+        ci_analysis: null,
       };
     case "refine":
       return {
@@ -200,6 +201,7 @@ function analysisBlockForKind(envelope: Envelope): {
         review_analysis: null,
         verification_analysis: null,
         merge_analysis: null,
+        ci_analysis: null,
       };
     case "implement":
       return {
@@ -210,6 +212,18 @@ function analysisBlockForKind(envelope: Envelope): {
         review_analysis: null,
         verification_analysis: null,
         merge_analysis: null,
+        ci_analysis: null,
+      };
+    case "ci":
+      return {
+        triage_analysis: null,
+        refine_analysis: null,
+        refine_approval: null,
+        implement_analysis: null,
+        review_analysis: null,
+        verification_analysis: null,
+        merge_analysis: null,
+        ci_analysis: envelope.ci_analysis,
       };
     case "review":
       return {
@@ -220,6 +234,7 @@ function analysisBlockForKind(envelope: Envelope): {
         review_analysis: envelope.review_analysis,
         verification_analysis: null,
         merge_analysis: null,
+        ci_analysis: null,
       };
     case "verify":
       return {
@@ -230,6 +245,7 @@ function analysisBlockForKind(envelope: Envelope): {
         review_analysis: null,
         verification_analysis: envelope.verification_analysis,
         merge_analysis: null,
+        ci_analysis: null,
       };
     case "merge":
       return {
@@ -240,6 +256,7 @@ function analysisBlockForKind(envelope: Envelope): {
         review_analysis: null,
         verification_analysis: null,
         merge_analysis: envelope.merge_analysis,
+        ci_analysis: null,
       };
     case "human_gate":
       return {
@@ -250,6 +267,7 @@ function analysisBlockForKind(envelope: Envelope): {
         review_analysis: null,
         verification_analysis: null,
         merge_analysis: null,
+        ci_analysis: null,
       };
   }
 }

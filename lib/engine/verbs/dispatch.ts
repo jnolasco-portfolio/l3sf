@@ -1,8 +1,9 @@
 // `dsf dispatch <NN>` — run one Sub-agent dispatch through the dispatch
 // primitive and apply the result via the 13-step decision procedure. After
-// ticket 03 this verb is **Triage only** — the first end-to-end LLM-in-the-
-// loop slice (CLI → Verb → Engine → State-machine). The other roles land as
-// their tickets ship (refine + the human gates in ticket 04, etc.).
+// ticket 05 the verb dispatches every Sub-agent role the engine knows —
+// triage, refine, implement, ci, review, verify, merge (the human gates and
+// `needs-info`/`wontfix` are handled by other verbs) — resolving the role
+// from the ticket's current state via `roleForState`.
 //
 // Failure modes (mirrored from `lib/engine/dispatch.ts:DispatchError`):
 //   - DISPATCH_FAILED         — the dispatch primitive raised a `DispatchError`
@@ -16,8 +17,8 @@
 //                               appended under the per-ticket `flock` and the
 //                               verb exits 1.
 //   - TICKET_NOT_DISPATCHABLE — the ticket is in a state with no dispatchable
-//                               role in this ticket (only `needs-triage`
-//                               dispatches in ticket 03).
+//                               role (a human-gate state, a terminal state, or
+//                               `needs-info`/`wontfix`).
 //   - TRANSITION_APPLIED — the 13-step procedure accepted the proposed
 //                               transition; the ticket file is rewritten with
 //                               the new status and the appended transition
@@ -37,16 +38,35 @@ import {
 import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError } from "../dispatch.ts";
 import type { Envelope } from "../envelope.ts";
+import type { Role } from "../providers/types.ts";
 import {
   findTicketByNN,
   writeRefusal,
 } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
-const ACTOR: DecisionActor = {
-  actorType: "agent",
-  actorId: "dsf-triage",
+// The audit actor for a dispatch is the worker that ran, keyed by role. CI in
+// this phase is an engine-shell concern, so the `ci` role records the run
+// under the Orchestrator's identity; every other role maps to its dedicated
+// Sub-agent identity. The map is exhaustive over the provider `Role` union so
+// a role added to `ROLES` but missing here is a compile error — never a silent
+// audit mis-attribution.
+const ROLE_ACTOR_IDS: Record<Role, string> = {
+  triage: "dsf-triage",
+  refine: "dsf-refine",
+  implement: "dsf-implement",
+  ci: "dsf-orchestrator",
+  review: "dsf-review",
+  verify: "dsf-verify",
+  merge: "dsf-merge",
 };
+
+function actorForRole(role: string): DecisionActor {
+  if (!(role in ROLE_ACTOR_IDS)) {
+    throw new Error(`no audit actor mapped for dispatch role '${role}'`);
+  }
+  return { actorType: "agent", actorId: ROLE_ACTOR_IDS[role as Role] };
+}
 
 type DecisionOutcome =
   | {
@@ -140,14 +160,15 @@ export async function dispatchUnderLock(args: {
         exitCode: 1,
         refusalCode: "TICKET_NOT_DISPATCHABLE",
         message:
-          `dispatch is not implemented for state '${ticket.status}' in this ticket; ` +
-          "ticket 03 covers triage only — the next-role lookup will land as later " +
-          "tickets ship",
+          `dispatch is not available for state '${ticket.status}'; ` +
+          "this state has no dispatchable role (human gates run via " +
+          "`dsf answer-gate`; needs-info and wontfix are resolved by other verbs)",
       };
     }
 
     const promptArgs = renderPromptArgs({ ticket, feature: args.feature });
     const timestamp = new Date().toISOString();
+    const actor = actorForRole(role);
 
     let envelope: Envelope;
     try {
@@ -167,8 +188,8 @@ export async function dispatchUnderLock(args: {
         transition_id: "",
         from_state: ticket.status,
         to_state: ticket.status,
-        actor_type: ACTOR.actorType,
-        actor_id: ACTOR.actorId,
+        actor_type: actor.actorType,
+        actor_id: actor.actorId,
         operation_id: "dispatch-failed",
         reason: `dispatch(${role}): ${dispatchCode} — ${reason}`,
         evidence_refs: [],
@@ -186,7 +207,7 @@ export async function dispatchUnderLock(args: {
     const decision = decide({
       envelope,
       ticket,
-      actor: ACTOR,
+      actor,
       timestamp,
       generateEventId: args.generateEventId,
     });

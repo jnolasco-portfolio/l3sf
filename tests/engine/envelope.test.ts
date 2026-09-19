@@ -222,6 +222,48 @@ function makeMergeEnvelope(overrides: Record<string, unknown> = {}): unknown {
   };
 }
 
+const CI_STEPS = [
+  {
+    name: "typecheck and tests",
+    command: "npm run typecheck && npm test",
+    kind: "static-analysis",
+    ok: true,
+    exit_code: 0,
+    stdout: "all checks passed",
+    stderr: "",
+    duration_ms: 1250,
+  },
+];
+
+// Mirrors the cross-field split the schema enforces: a passed run never names
+// a failure classification; a failed run always does.
+const CI_ANALYSIS_PASSED = {
+  result: "passed",
+  failure_classification: null,
+  reason: "all CI steps passed",
+  steps: CI_STEPS,
+};
+
+const CI_ANALYSIS_FAILED = {
+  result: "failed",
+  failure_classification: "test",
+  reason: "CI failed",
+  steps: CI_STEPS,
+};
+
+function makeCiEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    agent: "dsf-orchestrator",
+    status: "succeeded",
+    proposed_state: "ready-for-review",
+    current_state_observed: "ready-for-ci",
+    kind: "ci",
+    ci_analysis: CI_ANALYSIS_PASSED,
+    ...overrides,
+  };
+}
+
 const REFINE_APPROVAL = {
   decision: "approve_refinement",
   spec_version: "1.0.0",
@@ -242,10 +284,11 @@ function makeHumanGateEnvelope(overrides: Record<string, unknown> = {}): unknown
   };
 }
 
-test("ENVELOPE_KINDS contains the seven canonical envelope kinds", () => {
+test("ENVELOPE_KINDS contains the canonical envelope kinds", () => {
   assert.deepEqual(
     [...ENVELOPE_KINDS].sort(),
     [
+      "ci",
       "human_gate",
       "implement",
       "merge",
@@ -478,6 +521,60 @@ test("envelope: merge rejects a guard_checks entry with an unknown guard", () =>
   assert.equal(result.success, false);
 });
 
+// --- ci variant ---
+
+test("envelope: ci accepts a passed run with a null failure_classification", () => {
+  const result = DispatchEnvelopeSchema.safeParse(makeCiEnvelope());
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.kind, "ci");
+  }
+});
+
+test("envelope: ci accepts a failed run that names its failure_classification", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeCiEnvelope({ ci_analysis: CI_ANALYSIS_FAILED }),
+  );
+  assert.equal(result.success, true);
+});
+
+test("envelope: ci rejects a passed run that names a failure_classification", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeCiEnvelope({
+      ci_analysis: { ...CI_ANALYSIS_PASSED, failure_classification: "dependency" },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: ci rejects a failed run with a null failure_classification", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeCiEnvelope({
+      ci_analysis: { ...CI_ANALYSIS_FAILED, failure_classification: null },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: ci rejects a missing ci_analysis", () => {
+  const env = makeCiEnvelope();
+  const { ci_analysis: _dropped, ...without } = env as Record<string, unknown>;
+  const result = DispatchEnvelopeSchema.safeParse(without);
+  assert.equal(result.success, false);
+});
+
+test("envelope: ci rejects an out-of-union step kind", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeCiEnvelope({
+      ci_analysis: {
+        ...CI_ANALYSIS_PASSED,
+        steps: [{ ...CI_STEPS[0]!, kind: "banana" }],
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
 // --- human_gate variant ---
 
 test("envelope: human_gate accepts a well-formed envelope", () => {
@@ -631,6 +728,7 @@ test("envelope: each variant round-trips through JSON parse and validation", () 
     makeTriageEnvelope(),
     makeRefineEnvelope(),
     makeImplementEnvelope(),
+    makeCiEnvelope(),
     makeReviewEnvelope(),
     makeVerifyEnvelope(),
     makeMergeEnvelope(),

@@ -9,10 +9,27 @@
 //   - review     -> review_analysis (T17/T18/T19 verdict)
 //   - verify     -> verification_analysis (T20/T21/T23)
 //   - merge      -> merge_analysis (T28/T29)
+//   - ci         -> ci_analysis (T13 pass / T14 retry / T16 human decision —
+//                  the outcome of the inline CI gate, carried by an envelope
+//                  whose agent is the Orchestrator, the engine shell's role in
+//                  this phase; set when the dispatch primitive runs the CI
+//                  worker rather than the engine shell running CI out-of-band)
 //   - human_gate -> refine_approval (T08/T09/T10/T24/T25/T26/T27 — a human
 //                  decision answering one of the four human gates; the kind is
 //                  uniform; the underlying decision vocabulary is in
 //                  refine-analysis.ts and the ticket-specific audit binds it)
+//
+// DEVIATION — spec decision 9 names seven variants (triage, refine, implement,
+// review, verify, merge, human_gate) and leaves the `ci_analysis` slot null
+// because inline CI runs through the engine shell (`ci-runner.ts`). The `ci`
+// variant here is an eighth kind that lets the CI outcome arrive as a normal
+// dispatch envelope. It is required by decision 23 (the smoke/replay harness
+// drives canned envelopes end-to-end deterministically, without an LLM, a
+// network, or a real opencode): the engine-shell CI would re-execute the
+// project's real test commands inside the harness, which is neither
+// deterministic nor hermetic. T13/T14/T16 still resolve the same transitions.
+// The deviation was introduced in ticket 05 and is recorded here; ADR-0008
+// (ticket 07) should state it, not the seven-variant list verbatim.
 //
 // All variants share the envelope frame: the Sub-agent's identity, the observed
 // state, the reason it gave, and any artifacts/evidence it produced. The role
@@ -29,11 +46,13 @@ import {
   SPEC_ELEMENTS,
 } from "../refine-analysis.ts";
 import { isGitSha } from "../implement-analysis.ts";
+import { CI_FAILURE_CLASSIFICATIONS } from "../ci-classification.ts";
 
 export const ENVELOPE_KINDS = [
   "triage",
   "refine",
   "implement",
+  "ci",
   "review",
   "verify",
   "merge",
@@ -299,7 +318,41 @@ const MergeAnalysisSchema = z.object({
   reason: z.string().min(1),
 });
 
-// --- The seven envelope variants ---
+// The inline-CI analysis block. Mirrors `CiAnalysis` in ci-classification.ts;
+// the cross-field split is the same: a passed run never names a failure
+// classification, and a failed run always does (that classification routes
+// T13 -> T14 retry or -> T16 human decision).
+const CiStepResultSchema = z.object({
+  name: z.string().min(1),
+  command: z.string().min(1),
+  kind: z.enum(CI_FAILURE_CLASSIFICATIONS),
+  ok: z.boolean(),
+  exit_code: z.number().nullable(),
+  stdout: z.string(),
+  stderr: z.string(),
+  duration_ms: z.number(),
+});
+
+const CiAnalysisSchema = z
+  .object({
+    result: z.enum(["passed", "failed"]),
+    failure_classification: z.enum(CI_FAILURE_CLASSIFICATIONS).nullable(),
+    reason: z.string().min(1),
+    steps: z.array(CiStepResultSchema),
+  })
+  .refine(
+    (v) => {
+      if (v.result === "passed") return v.failure_classification === null;
+      return v.failure_classification !== null;
+    },
+    {
+      message:
+        "ci_analysis must be mutually consistent: " +
+        "a passed run never names a classification; a failed run always does",
+    },
+  );
+
+// --- The eight envelope variants ---
 
 const TriageEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("triage"),
@@ -331,6 +384,11 @@ const MergeEnvelopeSchema = EnvelopeFrameSchema.extend({
   merge_analysis: MergeAnalysisSchema,
 });
 
+const CiEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("ci"),
+  ci_analysis: CiAnalysisSchema,
+});
+
 const HumanGateEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("human_gate"),
   // A human-gate envelope carries the explicit `refine_approval` block (a
@@ -349,6 +407,7 @@ export const DispatchEnvelopeSchema = z.discriminatedUnion("kind", [
   TriageEnvelopeSchema,
   RefineEnvelopeSchema,
   ImplementEnvelopeSchema,
+  CiEnvelopeSchema,
   ReviewEnvelopeSchema,
   VerifyEnvelopeSchema,
   MergeEnvelopeSchema,
@@ -359,6 +418,7 @@ export type DispatchEnvelope = z.infer<typeof DispatchEnvelopeSchema>;
 export type TriageEnvelope = z.infer<typeof TriageEnvelopeSchema>;
 export type RefineEnvelope = z.infer<typeof RefineEnvelopeSchema>;
 export type ImplementEnvelope = z.infer<typeof ImplementEnvelopeSchema>;
+export type CiEnvelope = z.infer<typeof CiEnvelopeSchema>;
 export type ReviewEnvelope = z.infer<typeof ReviewEnvelopeSchema>;
 export type VerifyEnvelope = z.infer<typeof VerifyEnvelopeSchema>;
 export type MergeEnvelope = z.infer<typeof MergeEnvelopeSchema>;
@@ -368,6 +428,7 @@ export type Envelope =
   | TriageEnvelope
   | RefineEnvelope
   | ImplementEnvelope
+  | CiEnvelope
   | ReviewEnvelope
   | VerifyEnvelope
   | MergeEnvelope

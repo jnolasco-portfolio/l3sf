@@ -64,7 +64,10 @@ export function listRegisteredProviders(): readonly string[] {
 }
 
 // Internal — used by `providers/opencode.ts` at module load to register the
-// six role→provider bindings. Other providers can do the same.
+// seven role→provider bindings. Other providers can do the same. `ci` is a
+// first-class role here even though the CI envelope's agent is the
+// Orchestrator: the dispatch verb drives it through the normal worker seam
+// (role prompt + envelope), so it needs a provider binding like any worker.
 export function _registerDefaultRoles(provider: AgentProvider): void {
   for (const role of ROLES) {
     REGISTRY.set(role, provider);
@@ -75,6 +78,7 @@ export const ROLES = [
   "triage",
   "refine",
   "implement",
+  "ci",
   "review",
   "verify",
   "merge",

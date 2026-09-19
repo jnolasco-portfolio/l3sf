@@ -1,0 +1,332 @@
+[
+  {
+    "operation_id": "op-1-triage",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "dsf-triage",
+    "status": "succeeded",
+    "proposed_state": "ready-to-spec",
+    "current_state_observed": "needs-triage",
+    "reason": "request is valid, understood, and in scope",
+    "output_artifacts": [],
+    "evidence_refs": [],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:01Z",
+    "kind": "triage",
+    "triage_analysis": {
+      "classification": {
+        "work_type": "feature",
+        "urgency": "medium",
+        "impact": "medium",
+        "dependencies": [],
+        "risks": []
+      },
+      "duplicate_analysis": {
+        "is_duplicate": false,
+        "candidate_ticket_ids": [],
+        "similarity_reason": "no existing ticket covers a greeting endpoint",
+        "recommended_action": "continue_investigation"
+      }
+    }
+  },
+  {
+    "operation_id": "op-2-refine",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "dsf-refine",
+    "status": "succeeded",
+    "proposed_state": "spec-awaiting-human",
+    "current_state_observed": "ready-to-spec",
+    "reason": "specification written and covers every template element",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-spec-1",
+        "type": "specification",
+        "uri": "file:///artifact-spec-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-spec-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:02Z",
+    "kind": "refine",
+    "refine_analysis": {
+      "spec_path": ".scratch/dsf-v0/spec.md",
+      "spec_version": "1.0.0",
+      "acceptance_criteria_version": "1.1.0",
+      "elements": [
+        "problem_statement",
+        "goals_and_non_goals",
+        "user_or_system_behavior",
+        "functional_requirements",
+        "non_functional_requirements",
+        "testable_acceptance_criteria",
+        "edge_cases",
+        "error_handling_requirements",
+        "dependencies",
+        "data_and_migration_considerations",
+        "security_and_privacy_considerations",
+        "observability_requirements",
+        "rollback_considerations",
+        "applicable_adrs",
+        "open_questions"
+      ]
+    }
+  },
+  {
+    "operation_id": "op-3-refinement-approval",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "human-approver",
+    "status": "succeeded",
+    "proposed_state": "ready-to-implement",
+    "current_state_observed": "spec-awaiting-human",
+    "reason": "human approves the refined specification",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-approval-refine-1",
+        "type": "approval",
+        "uri": "file:///artifact-approval-refine-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-approval-refine-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:03Z",
+    "kind": "human_gate",
+    "refine_approval": {
+      "decision": "approve_refinement",
+      "spec_version": "1.0.0",
+      "acceptance_criteria_version": "1.1.0",
+      "rationale": "the spec is complete and testable; proceed to implementation"
+    }
+  },
+  {
+    "operation_id": "op-4-implement",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "dsf-implement",
+    "status": "succeeded",
+    "proposed_state": "ready-for-ci",
+    "current_state_observed": "ready-to-implement",
+    "reason": "implementation committed test-first against the approved spec",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-commit-1",
+        "type": "commit",
+        "uri": "file:///artifact-commit-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-commit-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:04Z",
+    "kind": "implement",
+    "implement_analysis": {
+      "commit_sha": "abc1234",
+      "spec_version": "1.0.0",
+      "acceptance_criteria_version": "1.1.0",
+      "files_changed": ["src/greeting.ts"],
+      "tests_added": ["tests/greeting.test.ts"],
+      "known_limitations": [],
+      "scope_change": false,
+      "scope_change_reason": null
+    }
+  },
+  {
+    "operation_id": "op-5-ci",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "dsf-orchestrator",
+    "status": "succeeded",
+    "proposed_state": "ready-for-review",
+    "current_state_observed": "ready-for-ci",
+    "reason": "inline CI passed on the implementation commit",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-ci-test-report-1",
+        "type": "test-report",
+        "uri": "file:///artifact-ci-test-report-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-ci-test-report-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:05Z",
+    "kind": "ci",
+    "ci_analysis": {
+      "result": "passed",
+      "failure_classification": null,
+      "reason": "all 1 CI step(s) passed",
+      "steps": [
+        {
+          "name": "typecheck and tests",
+          "command": "npm run typecheck && npm test",
+          "kind": "static-analysis",
+          "ok": true,
+          "exit_code": 0,
+          "stdout": "all checks passed",
+          "stderr": "",
+          "duration_ms": 1250
+        }
+      ]
+    }
+  },
+  {
+    "operation_id": "op-6-review",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "dsf-review",
+    "status": "succeeded",
+    "proposed_state": "ready-for-verify",
+    "current_state_observed": "ready-for-review",
+    "reason": "review approved the implementation commit",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-review-1",
+        "type": "review",
+        "uri": "file:///artifact-review-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-review-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:06Z",
+    "kind": "review",
+    "review_analysis": {
+      "result": "approved",
+      "reviewed_commit_sha": "abc1234",
+      "findings": [],
+      "reason": "all twelve review rubric dimensions satisfied with no blocking findings"
+    }
+  },
+  {
+    "operation_id": "op-7-verify",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "dsf-verify",
+    "status": "succeeded",
+    "proposed_state": "awaiting-human-decision",
+    "current_state_observed": "ready-for-verify",
+    "reason": "all acceptance criteria passed at the implementation commit",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-verification-1",
+        "type": "verification",
+        "uri": "file:///artifact-verification-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-verification-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:07Z",
+    "kind": "verify",
+    "verification_analysis": {
+      "commit_sha": "abc1234",
+      "acceptance_criteria_results": [
+        {
+          "criterion_id": "AC-001",
+          "status": "passed",
+          "evidence_refs": [],
+          "notes": "GET /greeting returns 200 with the greeting payload"
+        }
+      ],
+      "commands_run": ["npm run build", "npm test"],
+      "environment": {
+        "operating_system": "linux",
+        "runtime_versions": { "node": "22.x" },
+        "dependency_lock_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "result": "passed"
+    }
+  },
+  {
+    "operation_id": "op-8-merge-approval",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "human-approver",
+    "status": "succeeded",
+    "proposed_state": "ready-to-merge",
+    "current_state_observed": "awaiting-human-decision",
+    "reason": "human approves shipping the verified implementation",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-approval-merge-1",
+        "type": "approval",
+        "uri": "file:///artifact-approval-merge-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-approval-merge-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:08Z",
+    "kind": "human_gate",
+    "refine_approval": {
+      "decision": "ship",
+      "spec_version": "",
+      "acceptance_criteria_version": "",
+      "rationale": "human approves shipping the verified implementation"
+    }
+  },
+  {
+    "operation_id": "op-9-merge",
+    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "agent": "dsf-merge",
+    "status": "succeeded",
+    "proposed_state": "done",
+    "current_state_observed": "ready-to-merge",
+    "reason": "merge executed with every guard passing",
+    "output_artifacts": [
+      {
+        "artifact_id": "artifact-merge-record-1",
+        "type": "merge-record",
+        "uri": "file:///artifact-merge-record-1",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": "2026-09-16T00:00:00Z"
+      }
+    ],
+    "evidence_refs": [{ "artifact_id": "artifact-merge-record-1" }],
+    "warnings": [],
+    "errors": [],
+    "created_at": "2026-09-16T00:00:09Z",
+    "kind": "merge",
+    "merge_analysis": {
+      "result": "merged",
+      "source_branch": "feat/01-hello-world",
+      "target_branch": "main",
+      "approved_commit_sha": "abc1234",
+      "merge_strategy": "merge",
+      "guard_checks": [
+        { "guard": "target_branch_correct", "status": "passed", "notes": "observed target_branch_correct" },
+        { "guard": "approved_commit_current", "status": "passed", "notes": "observed approved_commit_current" },
+        { "guard": "human_merge_approval_valid", "status": "passed", "notes": "observed human_merge_approval_valid" },
+        { "guard": "review_approval_valid", "status": "passed", "notes": "observed review_approval_valid" },
+        { "guard": "verification_evidence_valid", "status": "passed", "notes": "observed verification_evidence_valid" },
+        { "guard": "no_unresolved_blocking_findings", "status": "passed", "notes": "observed no_unresolved_blocking_findings" },
+        { "guard": "merge_strategy_authorized", "status": "passed", "notes": "observed merge_strategy_authorized" },
+        { "guard": "branch_protection_satisfied", "status": "passed", "notes": "observed branch_protection_satisfied" }
+      ],
+      "conflict_detected": false,
+      "merge_record": {
+        "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+        "source_branch": "feat/01-hello-world",
+        "target_branch": "main",
+        "approved_commit_sha": "abc1234",
+        "merge_commit_sha": "deadbeef",
+        "merge_strategy": "merge",
+        "merged_at": "2026-09-16T00:00:09Z",
+        "verification_artifact_id": "artifact-verification-1",
+        "review_artifact_id": "artifact-review-1",
+        "human_approval_id": "artifact-approval-merge-1"
+      },
+      "reason": "all merge guards validated; merged into main"
+    }
+  }
+]

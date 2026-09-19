@@ -1,94 +1,42 @@
-// Replay-driven dispatch test (ticket 03 item 11). Drives `dsf dispatch <NN>`
-// end-to-end against a fixture ticket at `needs-triage`, with a mock
-// opencode binary that emits a canned triage envelope on stdout. Asserts:
-//   1. the verb exits 0
-//   2. the ticket's `Status:` line transitions from `needs-triage` to
-//      `ready-to-spec`
-//   3. the ticket's `## Audit` section gains exactly one `transition` event
-//      (T02 — needs-triage -> ready-to-spec)
-//   4. no `.tmp` or `.lock` residue is left on disk
+// Replay harness tests (ticket 05 items 1–2, 5). Drives `dsf dispatch <NN>`
+// and `dsf answer-gate <NN>` end-to-end against a fixture ticket, with a mock
+// opencode binary (`tests/engine/replay-driver.mjs`) that emits canned
+// envelopes from a JSON replay script (`tests/smoke/canned-envelopes/happy-path.json`)
+// — one per dispatch, in workflow order. Asserts:
+//   1. the full happy path lands the ticket in `done` via T02 → T06 → T08 →
+//      T11 → T13 → T18 → T20 → T26 → T28, with both human gates answered by a
+//      `human` actor and every audit event schema-valid;
+//   2. the failure modes: TICKET_NOT_FOUND, TICKET_NOT_DISPATCHABLE, and a
+//      rejected envelope (DISPATCH_REJECTED + rejection audit event);
+//   3. the single-shot envelope mode (`DSF_REPLAY_ENVELOPE`) still drives a
+//      one-step dispatch (the legacy seam intake/resume verb tests depend on).
 //
-// This is the single CLI-seam acceptance test for the dispatch verb in
-// ticket 03. The full replay harness (multi-step envelopes, rejection
-// cases, etc.) lands in ticket 05.
+// The replay harness runs in CI without an LLM, without a network, and without
+// a real opencode binary: OPENCODE_BIN points at the replay driver, so the
+// provider short-circuits before any `which opencode`/package.json lookup.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
-const PROJECT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
-const DRIVER_PATH = join(PROJECT_ROOT, "tests", "engine", "replay-driver.mjs");
-const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
+import { validateAuditEvent } from "../../lib/audit-log.ts";
+import {
+  DRIVER_PATH,
+  assertNoWorkflowResidue,
+  cleanupTempWorktrees,
+  copyReplayScript,
+  makeTempWorktree,
+  readTicketIn,
+  runHappyPath,
+  runDsf,
+  seedFreshTicket,
+} from "../smoke/dsf-workflow.ts";
 
-const tempDirs: string[] = [];
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-replay-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function cleanup(): void {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function writeTicket(
-  dir: string,
-  feature: string,
-  nn: string,
-  slug: string,
-  content: string,
-): string {
-  const issuesDir = join(dir, ".scratch", feature, "issues");
-  mkdirSync(issuesDir, { recursive: true });
-  const path = join(issuesDir, `${nn}-${slug}.md`);
-  writeFileSync(path, content);
-  return path;
-}
-
-function writeCannedEnvelope(
-  dir: string,
-  envelope: object,
-): string {
+function writeCannedEnvelope(dir: string, envelope: object): string {
   const path = join(dir, "canned-envelope.json");
   writeFileSync(path, JSON.stringify(envelope));
   return path;
-}
-
-interface CliResult {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function runDsf(
-  env: Record<string, string>,
-  ...args: string[]
-): CliResult {
-  const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
-    encoding: "utf8",
-    cwd: PROJECT_ROOT,
-    env: { ...process.env, ...env },
-  });
-  return {
-    status: result.status,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  };
 }
 
 // The canned Triage envelope the mock binary emits. Mirrors the schema
@@ -128,6 +76,11 @@ function triageAcceptEnvelope(): object {
   };
 }
 
+// The fixture ticket's feature and slug for the single-shot tests (they keep
+// the ticket-03 naming so the old seeds read unchanged).
+const SINGLE_FEATURE = "engine-inversion";
+const SINGLE_TICKET_SLUG = "dispatch-verb-triage-only";
+
 const FRESH_TICKET_CONTENT = `Status: needs-triage
 
 # 03: dispatch-verb-triage-only
@@ -137,20 +90,88 @@ Implement the first end-to-end mutating verb: \`dsf dispatch <NN>\` for triage.
 ## Audit
 `;
 
-test("replay: dsf dispatch <NN> transitions a fixture ticket at needs-triage to ready-to-spec", () => {
-  const dir = makeTempDir();
+function writeTicket(
+  dir: string,
+  content: string,
+  feature: string = SINGLE_FEATURE,
+  nn: string = "03",
+  slug: string = SINGLE_TICKET_SLUG,
+): string {
+  const issuesDir = join(dir, ".scratch", feature, "issues");
+  mkdirSync(issuesDir, { recursive: true });
+  const path = join(issuesDir, `${nn}-${slug}.md`);
+  writeFileSync(path, content);
+  return path;
+}
+
+function readAuditEvents(ticketPath: string): unknown[] {
+  const content = readFileSync(ticketPath, "utf8");
+  const auditSection = content.split(/^##\s+Audit\s*$/m)[1] ?? "";
+  return auditSection
+    .split(/\r?\n/)
+    .map((l: string) => l.trim())
+    .filter((l: string) => l.length > 0)
+    .map((l: string) => JSON.parse(l));
+}
+
+test("replay: one ticket needs-triage -> done through all six Sub-agents and both human gates via the CLI", () => {
+  const dir = makeTempWorktree();
   try {
-    const ticketPath = writeTicket(
-      dir,
-      "engine-inversion",
-      "03",
-      "dispatch-verb-triage-only",
-      FRESH_TICKET_CONTENT,
+    seedFreshTicket(dir);
+    const script = copyReplayScript(dir);
+
+    // The nine-step walk itself lives in dsf-workflow.ts (shared with the
+    // smoke) so the two suites cannot drift; this test asserts the audit
+    // the walk produced.
+    const done = runHappyPath(dir, script);
+
+    // --- The v0 acceptance: a done ticket with a complete, valid audit ---
+    assert.equal(done.status, "done");
+    assert.equal(done.auditEvents.length, 9);
+    assert.deepEqual(
+      done.auditEvents.map((e) => e.transition_id),
+      ["T02", "T06", "T08", "T11", "T13", "T18", "T20", "T26", "T28"],
+      "the audit history must cover every transition in order",
     );
-    const envelopePath = writeCannedEnvelope(
-      dir,
-      triageAcceptEnvelope(),
-    );
+
+    // Every audit event schema-valid (readTicket rejects malformed sections;
+    // this guards against well-formed-but-invalid lines).
+    for (const event of done.auditEvents) {
+      assert.ok(
+        validateAuditEvent(event),
+        `audit event '${event.event_id}' failed schema validation`,
+      );
+    }
+
+    // The two human gates were answered by a human; the six Sub-agent steps
+    // were recorded under each worker's own identity (CI is the Orchestrator's).
+    assert.equal(done.auditEvents[0]?.actor_id, "dsf-triage");
+    assert.equal(done.auditEvents[1]?.actor_id, "dsf-refine");
+    assert.equal(done.auditEvents[2]?.actor_type, "human");
+    assert.equal(done.auditEvents[2]?.actor_id, "human-answer-gate");
+    assert.equal(done.auditEvents[3]?.actor_id, "dsf-implement");
+    assert.equal(done.auditEvents[4]?.actor_id, "dsf-orchestrator");
+    assert.equal(done.auditEvents[5]?.actor_id, "dsf-review");
+    assert.equal(done.auditEvents[6]?.actor_id, "dsf-verify");
+    assert.equal(done.auditEvents[7]?.actor_type, "human");
+    assert.equal(done.auditEvents[7]?.actor_id, "human-answer-gate");
+    assert.equal(done.auditEvents[8]?.actor_id, "dsf-merge");
+
+    // Both gates recorded an approval artifact in their evidence.
+    assert.equal(done.auditEvents[2]?.evidence_refs.length, 1);
+    assert.equal(done.auditEvents[7]?.evidence_refs.length, 1);
+
+    assertNoWorkflowResidue(dir);
+  } finally {
+    cleanupTempWorktrees();
+  }
+});
+
+test("replay: dsf dispatch <NN> transitions a fixture ticket at needs-triage to ready-to-spec (single-shot mode)", () => {
+  const dir = makeTempWorktree();
+  try {
+    const ticketPath = writeTicket(dir, FRESH_TICKET_CONTENT);
+    const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
 
     const result = runDsf(
       {
@@ -159,7 +180,7 @@ test("replay: dsf dispatch <NN> transitions a fixture ticket at needs-triage to 
       },
       "dispatch",
       "03",
-      "--feature=engine-inversion",
+      "--feature=" + SINGLE_FEATURE,
       `--cwd=${dir}`,
     );
 
@@ -182,35 +203,28 @@ test("replay: dsf dispatch <NN> transitions a fixture ticket at needs-triage to 
     // one `transition` event under `## Audit`.
     const after = readFileSync(ticketPath, "utf8");
     assert.match(after, /^Status: ready-to-spec/m);
-    const auditSection = after.split(/^##\s+Audit\s*$/m)[1] ?? "";
-    const events = auditSection
-      .split(/\r?\n/)
-      .map((l: string) => l.trim())
-      .filter((l: string) => l.length > 0)
-      .map((l: string) => JSON.parse(l));
+    const events = readAuditEvents(ticketPath);
     assert.equal(events.length, 1, `expected 1 audit event; got ${events.length}`);
-    assert.equal(events[0].event_type, "transition");
-    assert.equal(events[0].transition_id, "T02");
-    assert.equal(events[0].from_state, "needs-triage");
-    assert.equal(events[0].to_state, "ready-to-spec");
-    assert.equal(events[0].actor_type, "agent");
-    assert.equal(events[0].actor_id, "dsf-triage");
+    const event = events[0] as Record<string, unknown>;
+    assert.equal(event.event_type, "transition");
+    assert.equal(event.transition_id, "T02");
+    assert.equal(event.from_state, "needs-triage");
+    assert.equal(event.to_state, "ready-to-spec");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-triage");
 
     // No residue from the atomic-write path or the per-ticket flock.
     assert.ok(!existsSync(`${ticketPath}.tmp`), ".tmp must be cleaned up");
     assert.ok(!existsSync(`${ticketPath}.lock`), ".lock must be cleaned up");
   } finally {
-    cleanup();
+    cleanupTempWorktrees();
   }
 });
 
 test("replay: dispatch against a missing ticket exits 1 with TICKET_NOT_FOUND", () => {
-  const dir = makeTempDir();
+  const dir = makeTempWorktree();
   try {
-    const envelopePath = writeCannedEnvelope(
-      dir,
-      triageAcceptEnvelope(),
-    );
+    const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
     const result = runDsf(
       {
         OPENCODE_BIN: DRIVER_PATH,
@@ -218,31 +232,25 @@ test("replay: dispatch against a missing ticket exits 1 with TICKET_NOT_FOUND", 
       },
       "dispatch",
       "99",
-      "--feature=engine-inversion",
+      "--feature=" + SINGLE_FEATURE,
       `--cwd=${dir}`,
     );
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_FOUND");
   } finally {
-    cleanup();
+    cleanupTempWorktrees();
   }
 });
 
-test("replay: dispatch against a ticket not in needs-triage exits 1 with TICKET_NOT_DISPATCHABLE", () => {
-  const dir = makeTempDir();
+test("replay: dispatch against a ticket at a human-gate state exits 1 with TICKET_NOT_DISPATCHABLE", () => {
+  const dir = makeTempWorktree();
   try {
     writeTicket(
       dir,
-      "engine-inversion",
-      "03",
-      "dispatch-verb-triage-only",
-      `Status: ready-to-spec\n\n# 03\n\n## Audit\n`,
+      `Status: spec-awaiting-human\n\n# 03\n\n## Audit\n`,
     );
-    const envelopePath = writeCannedEnvelope(
-      dir,
-      triageAcceptEnvelope(),
-    );
+    const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
     const result = runDsf(
       {
         OPENCODE_BIN: DRIVER_PATH,
@@ -250,28 +258,22 @@ test("replay: dispatch against a ticket not in needs-triage exits 1 with TICKET_
       },
       "dispatch",
       "03",
-      "--feature=engine-inversion",
+      "--feature=" + SINGLE_FEATURE,
       `--cwd=${dir}`,
     );
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_DISPATCHABLE");
-    assert.match(parsed.message, /ready-to-spec/);
+    assert.match(parsed.message, /spec-awaiting-human/);
   } finally {
-    cleanup();
+    cleanupTempWorktrees();
   }
 });
 
 test("replay: dispatch with a rejected envelope appends a rejection event and exits 1", () => {
-  const dir = makeTempDir();
+  const dir = makeTempWorktree();
   try {
-    const ticketPath = writeTicket(
-      dir,
-      "engine-inversion",
-      "03",
-      "dispatch-verb-triage-only",
-      FRESH_TICKET_CONTENT,
-    );
+    const ticketPath = writeTicket(dir, FRESH_TICKET_CONTENT);
     // The 13-step procedure refuses this envelope: it proposes
     // `done` from `needs-triage`, which is not a legal Phase 1 transition.
     const rejectingEnvelope = {
@@ -287,7 +289,7 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
       },
       "dispatch",
       "03",
-      "--feature=engine-inversion",
+      "--feature=" + SINGLE_FEATURE,
       `--cwd=${dir}`,
     );
 
@@ -300,22 +302,18 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
     // ## Audit section has one rejection event whose reason matches stderr.
     const after = readFileSync(ticketPath, "utf8");
     assert.match(after, /^Status: needs-triage/m);
-    const auditSection = after.split(/^##\s+Audit\s*$/m)[1] ?? "";
-    const events = auditSection
-      .split(/\r?\n/)
-      .map((l: string) => l.trim())
-      .filter((l: string) => l.length > 0)
-      .map((l: string) => JSON.parse(l));
+    const events = readAuditEvents(ticketPath);
     assert.equal(events.length, 1);
-    assert.equal(events[0].event_type, "rejection");
-    assert.equal(events[0].from_state, "needs-triage");
-    assert.equal(events[0].to_state, "needs-triage");
-    assert.equal(events[0].actor_type, "agent");
-    assert.equal(events[0].actor_id, "dsf-triage");
+    const event = events[0] as Record<string, unknown>;
+    assert.equal(event.event_type, "rejection");
+    assert.equal(event.from_state, "needs-triage");
+    assert.equal(event.to_state, "needs-triage");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-triage");
 
     assert.ok(!existsSync(`${ticketPath}.tmp`), ".tmp must be cleaned up");
     assert.ok(!existsSync(`${ticketPath}.lock`), ".lock must be cleaned up");
   } finally {
-    cleanup();
+    cleanupTempWorktrees();
   }
 });

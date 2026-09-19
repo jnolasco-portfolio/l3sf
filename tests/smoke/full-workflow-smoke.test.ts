@@ -1,367 +1,50 @@
-// End-to-end happy path smoke test (issue 10) — the v0 acceptance criterion:
-// drives ONE ticket from `needs-triage` to `done` through `decideTransition`
-// using canned envelopes so all six Sub-agents and both human gates are
-// exercised deterministically. See tests/smoke/README.md.
+// End-to-end happy path smoke test (ticket 05 item 6) — the v0 acceptance
+// criterion. Drives ONE ticket from `needs-triage` to `done` through the real
+// CLI seam (`tsx bin/dsf.ts`): `dsf dispatch <NN>` for the six Sub-agent steps
+// and `dsf answer-gate <NN>` for both human gates. Every dispatch resolves to a
+// canned envelope emitted by the mock opencode replay harness
+// (`tests/engine/replay-driver.mjs` reading
+// `tests/smoke/canned-envelopes/happy-path.json`), so the whole run needs no
+// LLM, no network, and no real opencode binary. See tests/smoke/README.md.
+//
+// The library-level gate-bypass coverage (orchestrator envelopes that claim a
+// crossing transition without approval evidence) lives in the decision
+// procedure's own tests (`tests/orchestrator-decide.test.ts`). The smoke keeps
+// the CLI-level guarantee instead: `dsf dispatch` refuses to advance a gated
+// ticket at either human-gate state, so a gate cannot be crossed through the
+// only quiet automatable seam.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
+import { validateAuditEvent } from "../../lib/audit-log.ts";
 import {
-  readTicket,
-  withTicketLock,
-  writeTicketAtomically,
-  appendAuditEventToTicket,
-  type ParsedTicket,
-} from "../../lib/ticket-file.ts";
-import {
-  decideTransition,
-  type DecisionActor,
-  type Decision,
-} from "../../lib/orchestrator-decide.ts";
-import { validateAgentResult, type AgentResult } from "../../lib/agent-result.ts";
-import { validateAuditEvent, type AuditEvent } from "../../lib/audit-log.ts";
-import { parseRefineSpec, specMetadataMatches } from "../../lib/refine-spec.ts";
-import type { TicketState } from "../../lib/state-machine.ts";
-import {
-  TICKET_ID,
-  TICKET_SLUG,
-  IMPLEMENT_COMMIT,
-  buildSpecFileContent,
-  triageEnvelope,
-  refineEnvelope,
-  refinementApprovalEnvelope,
-  implementEnvelope,
-  ciPassEnvelope,
-  reviewEnvelope,
-  verifyEnvelope,
-  mergeApprovalEnvelope,
-  mergeEnvelope,
-} from "./canned-envelopes.ts";
+  assertNoWorkflowResidue,
+  cleanupTempWorktrees,
+  copyReplayScript,
+  makeTempWorktree,
+  readTicketIn,
+  runDsf,
+  runHappyPath,
+  replayEnv,
+  seedFreshTicket,
+  seedTicketAt,
+} from "./dsf-workflow.ts";
 
-const tempDirs: string[] = [];
+const T26_GATE_STATE = "awaiting-human-decision";
+const T08_GATE_STATE = "spec-awaiting-human";
 
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-e2e-smoke-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function cleanup(): void {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-let eventCounter = 0;
-
-function nextEventId(): string {
-  eventCounter += 1;
-  return `evt-${eventCounter.toString().padStart(4, "0")}`;
-}
-
-function resetCounter(): void {
-  eventCounter = 0;
-}
-
-const ORCHESTRATOR: DecisionActor = {
-  actorType: "orchestrator",
-  actorId: "dsf-orchestrator",
-};
-
-const HUMAN_APPROVER: DecisionActor = {
-  actorType: "human",
-  actorId: "human-smoke-fixture",
-};
-
-// The ticket exactly as the Orchestrator creates one on a user request: a
-// `Status: needs-triage` line, the request body, and an empty `## Audit`.
-const FRESH_TICKET_CONTENT = (`Status: needs-triage
-
-# ${TICKET_SLUG}: Add a greeting endpoint
-
-Return a canned greeting from GET /greeting so users have a hello-world
-endpoint to call.
-
-## Audit
-`);
-
-function ticketPathIn(dir: string): string {
-  return join(dir, ...TICKET_ID.split("/"));
-}
-
-function seedFreshTicket(dir: string): string {
-  const ticketPath = ticketPathIn(dir);
-  mkdirSync(join(dir, ...TICKET_ID.split("/").slice(0, -1)), { recursive: true });
-  writeFileSync(ticketPath, FRESH_TICKET_CONTENT, "utf8");
-  return ticketPath;
-}
-
-function assertTicketConsistent(ticket: ParsedTicket): void {
-  // Every audit event must be schema-valid; `readTicket` already rejects a
-  // malformed `## Audit`, so this guards against a well-formed-but-invalid line.
-  for (const event of ticket.auditEvents) {
-    assert.ok(
-      validateAuditEvent(event),
-      `audit event '${event.event_id}' failed schema validation`,
-    );
-  }
-}
-
-interface StepOutcome {
-  transitionId: string;
-  fromState: TicketState;
-  toState: TicketState;
-  event: AuditEvent;
-}
-
-// Feed one canned envelope to the decision procedure and, if accepted, persist
-// the new draft under the per-ticket lock. Mirrors the Orchestrator's step 3
-// (validate) -> 13-step procedure -> step 11 (atomic write) flow.
-async function applyTransition(
-  ticketPath: string,
-  envelope: AgentResult,
-  expectedFrom: TicketState,
-  actor: DecisionActor,
-  timestamp: string,
-): Promise<StepOutcome> {
-  const validation = validateAgentResult(envelope);
-  assert.ok(
-    validation.ok,
-    `agent_result failed envelope validation: ${
-      validation.ok ? "" : validation.issues.map((i) => `${i.path}: ${i.message}`).join("; ")
-    }`,
-  );
-  if (!validation.ok) throw new Error("unreachable");
-
-  const ticket = await readTicket(ticketPath);
-  assert.equal(
-    ticket.status,
-    expectedFrom,
-    `expected the ticket in '${expectedFrom}' before this step`,
-  );
-
-  const decision: Decision = decideTransition({
-    ticket,
-    agentResult: envelope,
-    actor,
-    timestamp,
-    generateEventId: nextEventId,
-  });
-
-  assert.equal(
-    decision.kind,
-    "transition",
-    `expected transition from '${expectedFrom}', got rejection: ${
-      decision.kind === "rejection" ? decision.reason : ""
-    }`,
-  );
-  if (decision.kind !== "transition") throw new Error("unreachable");
-
-  assert.equal(
-    envelope.status,
-    "succeeded",
-    "the canned happy-path envelopes must all report success",
-  );
-
-  await withTicketLock(ticketPath, async () => {
-    await writeTicketAtomically(ticketPath, decision.newDraft);
-  });
-
-  const after = await readTicket(ticketPath);
-  assertTicketConsistent(after);
-
-  return {
-    transitionId: decision.transitionId,
-    fromState: decision.fromState as TicketState,
-    toState: decision.toState as TicketState,
-    event: decision.auditEvent,
-  };
-}
-
-async function assertNoWorkflowResidue(ticketPath: string): Promise<void> {
-  assert.ok(!existsSync(`${ticketPath}.tmp`), ".tmp must be cleaned up");
-  assert.ok(!existsSync(`${ticketPath}.lock`), ".lock must be cleaned up");
-}
-
-// Fire a gate-skip attempt (an orchestrator envelope that claims the crossing
-// transition but carries no approval evidence and nulls the agent block) and
-// assert the decision procedure refuses it, records a rejection audit event,
-// and leaves the ticket parked at the gate.
-async function assertGateBypassRejected(
-  ticketPath: string,
-  baseEnvelope: AgentResult,
-  nullBlock: Record<string, null>,
-  parkAt: TicketState,
-  proposed: TicketState,
-  timestamp: string,
-): Promise<void> {
-  const ticket = await readTicket(ticketPath);
-  const decision = decideTransition({
-    ticket,
-    agentResult: {
-      ...baseEnvelope,
-      agent: "dsf-orchestrator",
-      status: "succeeded",
-      proposed_state: proposed,
-      current_state_observed: parkAt,
-      reason: `attempt to skip the human gate at '${parkAt}'`,
-      output_artifacts: [],
-      evidence_refs: [],
-      ...nullBlock,
-    },
-    actor: ORCHESTRATOR,
-    timestamp,
-    generateEventId: nextEventId,
-  });
-  assert.equal(decision.kind, "rejection");
-  if (decision.kind !== "rejection") return;
-  assert.match(
-    decision.reason,
-    /(approval|evidence_refs is empty)/,
-    `the gate at '${parkAt}' must refuse the skip`,
-  );
-
-  await appendAuditEventToTicket(ticketPath, decision.auditEvent);
-  const after = await readTicket(ticketPath);
-  assert.equal(after.status, parkAt, "a bypass attempt must not advance the ticket");
-  assert.equal(after.auditEvents.length, 1);
-  assert.equal(after.auditEvents[0]?.event_type, "rejection");
-  assertTicketConsistent(after);
-}
-
-test("smoke: one ticket driven needs-triage -> done through all six Sub-agents and both human gates", async () => {
-  resetCounter();
-  const dir = makeTempDir();
+test("smoke: one ticket driven needs-triage -> done through the CLI, all six Sub-agents and both human gates", () => {
+  const dir = makeTempWorktree();
   try {
-    const ticketPath = seedFreshTicket(dir);
+    seedFreshTicket(dir);
+    const script = copyReplayScript(dir);
 
-    // The fresh state: `needs-triage`, no audit history.
-    const initial = await readTicket(ticketPath);
-    assert.equal(initial.status, "needs-triage");
-    assert.equal(initial.auditEvents.length, 0);
+    // The nine-step walk lives in dsf-workflow.ts (shared with the engine
+    // replay test); the smoke asserts the CLI-level end state it produces.
+    const done = runHappyPath(dir, script);
 
-    // --- Sub-agent 1: Triage (T02: needs-triage -> ready-to-spec) ---
-    const triage = await applyTransition(
-      ticketPath,
-      triageEnvelope("2026-09-16T00:00:01Z"),
-      "needs-triage",
-      ORCHESTRATOR,
-      "2026-09-16T00:00:01Z",
-    );
-    assert.equal(triage.transitionId, "T02");
-    assert.equal(triage.fromState, "needs-triage");
-    assert.equal(triage.toState, "ready-to-spec");
-
-    // --- Sub-agent 2: Refine (T06: ready-to-spec -> spec-awaiting-human) ---
-    // The Refine Sub-agent writes the spec file; the Orchestrator validates the
-    // claim against the file before accepting the T06 envelope.
-    const refineEnvelopeResult = refineEnvelope("2026-09-16T00:00:02Z");
-    const refineAnalysis = refineEnvelopeResult.refine_analysis;
-    assert.ok(refineAnalysis !== null, "refine envelope must carry refine_analysis");
-    writeFileSync(join(dir, refineAnalysis.spec_path), buildSpecFileContent(), "utf8");
-    const parsedSpec = parseRefineSpec(buildSpecFileContent());
-    assert.equal(parsedSpec.ok, true, "the stub spec file must parse");
-    if (parsedSpec.ok) {
-      assert.ok(
-        specMetadataMatches(refineAnalysis, parsedSpec.spec),
-        "the claimed refine_analysis must match the spec file on disk",
-      );
-    }
-    const refine = await applyTransition(
-      ticketPath,
-      refineEnvelopeResult,
-      "ready-to-spec",
-      ORCHESTRATOR,
-      "2026-09-16T00:00:02Z",
-    );
-    assert.equal(refine.transitionId, "T06");
-    assert.equal(refine.toState, "spec-awaiting-human");
-
-    // --- Human gate 1: refinement approval (T08: spec-awaiting-human -> ready-to-implement) ---
-    const refineApproval = await applyTransition(
-      ticketPath,
-      refinementApprovalEnvelope("2026-09-16T00:00:03Z"),
-      "spec-awaiting-human",
-      HUMAN_APPROVER,
-      "2026-09-16T00:00:03Z",
-    );
-    assert.equal(refineApproval.transitionId, "T08");
-    assert.equal(refineApproval.toState, "ready-to-implement");
-    assert.equal(refineApproval.event.actor_type, "human");
-
-    // --- Sub-agent 3: Implement (T11: ready-to-implement -> ready-for-ci) ---
-    const implement = await applyTransition(
-      ticketPath,
-      implementEnvelope("2026-09-16T00:00:04Z"),
-      "ready-to-implement",
-      ORCHESTRATOR,
-      "2026-09-16T00:00:04Z",
-    );
-    assert.equal(implement.transitionId, "T11");
-    assert.equal(implement.toState, "ready-for-ci");
-    assert.match(implement.event.reason, new RegExp(`commit: ${IMPLEMENT_COMMIT}`));
-
-    // --- Inline CI (T13: ready-for-ci -> ready-for-review) ---
-    const ci = await applyTransition(
-      ticketPath,
-      ciPassEnvelope("2026-09-16T00:00:05Z"),
-      "ready-for-ci",
-      ORCHESTRATOR,
-      "2026-09-16T00:00:05Z",
-    );
-    assert.equal(ci.transitionId, "T13");
-    assert.equal(ci.toState, "ready-for-review");
-
-    // --- Sub-agent 4: Review (T18: ready-for-review -> ready-for-verify) ---
-    const review = await applyTransition(
-      ticketPath,
-      reviewEnvelope("2026-09-16T00:00:06Z"),
-      "ready-for-review",
-      ORCHESTRATOR,
-      "2026-09-16T00:00:06Z",
-    );
-    assert.equal(review.transitionId, "T18");
-    assert.equal(review.toState, "ready-for-verify");
-
-    // --- Sub-agent 5: Verify (T20: ready-for-verify -> awaiting-human-decision) ---
-    const verify = await applyTransition(
-      ticketPath,
-      verifyEnvelope("2026-09-16T00:00:07Z"),
-      "ready-for-verify",
-      ORCHESTRATOR,
-      "2026-09-16T00:00:07Z",
-    );
-    assert.equal(verify.transitionId, "T20");
-    assert.equal(verify.toState, "awaiting-human-decision");
-
-    // --- Human gate 2: merge approval (T26: awaiting-human-decision -> ready-to-merge) ---
-    const mergeApproval = await applyTransition(
-      ticketPath,
-      mergeApprovalEnvelope("2026-09-16T00:00:08Z"),
-      "awaiting-human-decision",
-      HUMAN_APPROVER,
-      "2026-09-16T00:00:08Z",
-    );
-    assert.equal(mergeApproval.transitionId, "T26");
-    assert.equal(mergeApproval.toState, "ready-to-merge");
-    assert.equal(mergeApproval.event.actor_type, "human");
-
-    // --- Sub-agent 6: Merge (T28: ready-to-merge -> done) ---
-    const merge = await applyTransition(
-      ticketPath,
-      mergeEnvelope("2026-09-16T00:00:09Z"),
-      "ready-to-merge",
-      ORCHESTRATOR,
-      "2026-09-16T00:00:09Z",
-    );
-    assert.equal(merge.transitionId, "T28");
-    assert.equal(merge.toState, "done");
-
-    // --- The v0 acceptance: a done ticket with a complete, valid audit history ---
-    const done = await readTicket(ticketPath);
+    // --- The v0 acceptance: a done ticket with a complete, valid audit ---
     assert.equal(done.status, "done");
     assert.equal(done.auditEvents.length, 9);
     assert.deepEqual(
@@ -374,12 +57,12 @@ test("smoke: one ticket driven needs-triage -> done through all six Sub-agents a
       [
         "needs-triage",
         "ready-to-spec",
-        "spec-awaiting-human",
+        T08_GATE_STATE,
         "ready-to-implement",
         "ready-for-ci",
         "ready-for-review",
         "ready-for-verify",
-        "awaiting-human-decision",
+        T26_GATE_STATE,
         "ready-to-merge",
       ],
     );
@@ -387,82 +70,114 @@ test("smoke: one ticket driven needs-triage -> done through all six Sub-agents a
       done.auditEvents.map((e) => e.to_state),
       [
         "ready-to-spec",
-        "spec-awaiting-human",
+        T08_GATE_STATE,
         "ready-to-implement",
         "ready-for-ci",
         "ready-for-review",
         "ready-for-verify",
-        "awaiting-human-decision",
+        T26_GATE_STATE,
         "ready-to-merge",
         "done",
       ],
     );
-    assertTicketConsistent(done);
+    for (const event of done.auditEvents) {
+      assert.ok(
+        validateAuditEvent(event),
+        `audit event '${event.event_id}' failed schema validation`,
+      );
+    }
 
-    // Both human gates are real: the refinement and merge approvals were
-    // recorded by a human actor, and their evidence references the approval
-    // artifacts the gate machinery required.
+    // Both human gates are real: crossed by a human actor, and their evidence
+    // references the approval artifacts the gate machinery recorded (the merge
+    // approval id was generated at answer-gate runtime, so it must be present
+    // rather than a fixed fixture value).
     assert.equal(done.auditEvents[2]?.actor_type, "human");
     assert.equal(done.auditEvents[7]?.actor_type, "human");
-    assert.equal(done.auditEvents[2]?.evidence_refs[0]?.artifact_id, "artifact-approval-refine-1");
-    assert.equal(done.auditEvents[7]?.evidence_refs[0]?.artifact_id, "artifact-approval-merge-1");
+    assert.equal(done.auditEvents[2]?.evidence_refs.length, 1);
+    assert.ok(
+      typeof done.auditEvents[2]?.evidence_refs[0]?.artifact_id === "string" &&
+        (done.auditEvents[2]?.evidence_refs[0]?.artifact_id as string).length > 0,
+    );
+    assert.ok(
+      typeof done.auditEvents[7]?.evidence_refs[0]?.artifact_id === "string" &&
+        (done.auditEvents[7]?.evidence_refs[0]?.artifact_id as string).length > 0,
+    );
 
-    await assertNoWorkflowResidue(ticketPath);
+    // The ticket file itself carries the final Status, and the run leaves no
+    // atomic-write residue or stray replay cursor in the worktree.
+    assert.equal(
+      readTicketIn(dir).status,
+      "done",
+      "the ticket file must read Status: done after the run",
+    );
+    assertNoWorkflowResidue(dir);
   } finally {
-    cleanup();
+    cleanupTempWorktrees();
   }
 });
 
-test("smoke: the refinement approval gate cannot be bypassed", async () => {
-  resetCounter();
-  const dir = makeTempDir();
+test("smoke: the refinement approval gate cannot be crossed via dsf dispatch", () => {
+  const dir = makeTempWorktree();
   try {
-    // A ticket parked at the refinement gate with no history.
-    const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
-    writeFileSync(
-      ticketPath,
-      "Status: spec-awaiting-human\n\n# bypass\n\n## Audit\n",
-      "utf8",
+    seedTicketAt(dir, T08_GATE_STATE);
+    const script = copyReplayScript(dir);
+
+    const result = runDsf(
+      replayEnv(script),
+      "dispatch",
+      "01",
+      "--feature=dsf-v0",
+      `--cwd=${dir}`,
     );
 
-    // Same from->to as T08, but the human decision is missing: no `approval`
-    // artifact and no `refine_approval` block.
-    await assertGateBypassRejected(
-      ticketPath,
-      implementEnvelope("2026-09-16T00:00:05Z"),
-      { refine_approval: null, implement_analysis: null },
-      "spec-awaiting-human",
-      "ready-to-implement",
-      "2026-09-16T00:00:05Z",
+    assert.equal(
+      result.status,
+      1,
+      `dispatch at the refinement gate must exit 1; got ${result.status}\n` +
+        `stderr: ${result.stderr}\nstdout: ${result.stdout}`,
     );
+    const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
+    assert.equal(parsed.refusalCode, "TICKET_NOT_DISPATCHABLE");
+    assert.match(parsed.message, new RegExp(T08_GATE_STATE.replace(/-/g, "\\-")));
+    assert.match(parsed.message, /dsf answer-gate/);
+
+    const ticket = readTicketIn(dir);
+    assert.equal(ticket.status, T08_GATE_STATE, "a bypass attempt must not advance the ticket");
+    assert.equal(ticket.auditEvents.length, 0, "no event may be recorded for a refusal");
   } finally {
-    cleanup();
+    cleanupTempWorktrees();
   }
 });
 
-test("smoke: the merge approval gate cannot be bypassed", async () => {
-  resetCounter();
-  const dir = makeTempDir();
+test("smoke: the merge approval gate cannot be crossed via dsf dispatch", () => {
+  const dir = makeTempWorktree();
   try {
-    const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
-    writeFileSync(
-      ticketPath,
-      "Status: awaiting-human-decision\n\n# bypass\n\n## Audit\n",
-      "utf8",
+    seedTicketAt(dir, T26_GATE_STATE);
+    const script = copyReplayScript(dir);
+
+    const result = runDsf(
+      replayEnv(script),
+      "dispatch",
+      "01",
+      "--feature=dsf-v0",
+      `--cwd=${dir}`,
     );
 
-    // Same from->to as T26, but no approval evidence and no merge approval.
-    await assertGateBypassRejected(
-      ticketPath,
-      mergeEnvelope("2026-09-16T00:00:09Z"),
-      { merge_analysis: null },
-      "awaiting-human-decision",
-      "ready-to-merge",
-      "2026-09-16T00:00:09Z",
+    assert.equal(
+      result.status,
+      1,
+      `dispatch at the merge gate must exit 1; got ${result.status}\n` +
+        `stderr: ${result.stderr}\nstdout: ${result.stdout}`,
     );
+    const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
+    assert.equal(parsed.refusalCode, "TICKET_NOT_DISPATCHABLE");
+    assert.match(parsed.message, new RegExp(T26_GATE_STATE.replace(/-/g, "\\-")));
+    assert.match(parsed.message, /dsf answer-gate/);
+
+    const ticket = readTicketIn(dir);
+    assert.equal(ticket.status, T26_GATE_STATE);
+    assert.equal(ticket.auditEvents.length, 0);
   } finally {
-    cleanup();
+    cleanupTempWorktrees();
   }
 });

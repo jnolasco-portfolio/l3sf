@@ -4,14 +4,17 @@
 //
 //   1. Reads the ticket via `findTicketByNN`.
 //   2. Maps the ticket's current state to the verb / Sub-agent that is pending:
-//        - `needs-triage`             → dispatch (Triage Sub-agent)
+//        - dispatchable states (needs-triage, ready-to-spec,
+//          ready-to-implement, ready-for-ci, ready-for-review,
+//          ready-for-verify, ready-to-merge) → delegated to the dispatch verb,
+//          which resolves the role for the current state (triage, refine,
+//          implement, ci, review, verify, merge) and runs the Sub-agent.
 //        - human-gate states         → the human must answer via
 //                                       `dsf answer-gate <NN> --decision=<d>`;
 //                                       resume prints the actionable error.
 //        - terminal states (done, wontfix) → refused: nothing to resume.
-//        - everything else           → refused: Sub-agent dispatch for that
-//                                       state lands in a later ticket (the
-//                                       Phase 1 stubs only cover Triage).
+//        - needs-info / wontfix (non-terminal) → refused: no Phase 1 Sub-agent
+//          runs from those states.
 //   3. Idempotency: when the next verb is `dispatch`, resume calls the dispatch
 //      verb handler under the same arguments; the dispatch verb holds the
 //      per-ticket `flock` for its full lifecycle, so re-running `dsf resume`
@@ -141,8 +144,10 @@ export const handle: VerbHandler = async (
     }
 
     // Sub-agent dispatchable states: delegate to the dispatch verb with the
-    // same arguments. Phase 1 only covers `needs-triage` → `triage`; a later
-    // ticket adds refine / implement / review / verify / merge dispatch.
+    // same arguments. Since ticket 05 the dispatch verb resolves the role from
+    // the ticket's state (`roleForState`) and runs every Phase 1 Sub-agent —
+    // triage, refine, implement, ci, review, verify, merge — so a resumeable
+    // ticket is simply handed to `dsf dispatch`.
     const role = roleForState(state);
     if (role !== null) {
       // `dispatch` reads its own positional/flags from VerbArgs, so we hand
@@ -153,17 +158,16 @@ export const handle: VerbHandler = async (
       });
     }
 
-    // States with no dispatchable role in Phase 1 (e.g. needs-info,
-    // ready-for-ci via the inline CI runner, etc.). Fail with a clear hint
-    // so a user running `dsf resume` against such a ticket knows what to do.
+    // States with no dispatchable role (needs-info, wontfix; the gates and
+    // terminal states are handled above). Fail with a clear hint so a user
+    // running `dsf resume` against such a ticket knows what to do.
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "TICKET_NOT_RESUMABLE",
       message:
         `ticket is in state '${state}'; no Sub-agent dispatch lands from this ` +
-        "state in Phase 1 (only Triage is wired for dispatch in ticket 03; " +
-        "refine / implement / review / verify / merge dispatch land in later " +
-        "tickets). For human-gate states, pass the human decision via " +
+        "state (needs-info and wontfix have no Phase 1 Sub-agent to run). " +
+        "For human-gate states, pass the human decision via " +
         "`dsf answer-gate <NN> --decision=<decision>`.",
     });
     return 1;
