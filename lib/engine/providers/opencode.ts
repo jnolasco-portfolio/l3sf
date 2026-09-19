@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { resolveDsfHome } from "../dsf-home.ts";
 import {
   type AgentProvider,
   type ProviderSpawnArgs,
@@ -39,14 +40,16 @@ function resolveFromEnv(env: NodeJS.ProcessEnv | undefined): string | null {
   return value.trim();
 }
 
-// The package.json lookup walks up from `process.cwd()` until it finds a
-// `package.json` declaring `dsf.opencodeBin`. v1's bundle is the project root
-// (the test fixtures copy it in), so the lookup is shallow; the implementation
-// is defensive against nested package.json files so a future monorepo layout
-// still resolves.
+// The package.json lookup walks up from `DSF_HOME` (the resolved install
+// root; T07) until it finds a `package.json` declaring `dsf.opencodeBin`. The
+// walk is shallow (8 hops) and defensive against nested package.json files so
+// a future monorepo layout still resolves. `DSF_HOME` is preferred over
+// `process.cwd()` so the binary-resolution fallback doesn't depend on the
+// engine's invocation directory.
 function resolveFromPackageJson(): string | null {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i += 1) {
+  const dsfHome = resolveDsfHome().resolved;
+  let dir = dsfHome;
+  for (let i = 0; i < 8; i += 1) {
     const candidate = resolve(dir, "package.json");
     let content: string;
     try {

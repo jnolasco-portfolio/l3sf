@@ -1,11 +1,13 @@
 import { resolveGitToplevel } from "../../git-toplevel.ts";
-import {
-  isSelfHostingViaRetiredAgent,
-  readAgentsMdContent,
-  readIssueTrackerMdContent,
-} from "../../boot-check-io.ts";
+import { readIssueTrackerMdContent } from "../../boot-check-io.ts";
 import { evaluateBoot, type BootCheckResult } from "../../boot-check.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
+
+const NOT_IN_GIT_REPO_MESSAGE =
+  "Refusing to boot: this directory is not inside a git repository. " +
+  "DSF requires a git-managed target so the workflow can be reviewed " +
+  "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
+  "commit the target, and retry.";
 
 export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   const cwd = args.cwd;
@@ -17,7 +19,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     args.stdout.write(
       JSON.stringify({
         kind: "refused",
-        refusalCode: "missing-scaffold",
+        refusalCode: "tracker_unconfigured",
         message: err instanceof Error ? err.message : String(err),
       }) + "\n",
     );
@@ -28,21 +30,12 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   if (toplevel === null) {
     result = {
       kind: "refused",
-      refusalCode: "missing-scaffold",
-      message:
-        "Refusing to boot: this directory is not inside a git repository. " +
-        "DSF requires a git-managed project so the Workflow can be reviewed through normal git tooling. " +
-        "Initialize a git repo (e.g. 'git init'), add an AGENTS.md with an '## Agent skills' block, and retry.",
+      refusalCode: "tracker_unconfigured",
+      message: NOT_IN_GIT_REPO_MESSAGE,
     };
   } else {
-    const agentsMdContent = await readAgentsMdContent(toplevel);
     const issueTrackerMdContent = await readIssueTrackerMdContent(toplevel);
-    const isSelfHosting = await isSelfHostingViaRetiredAgent(toplevel);
-    result = evaluateBoot({
-      agentsMdContent,
-      isSelfHosting,
-      issueTrackerMdContent,
-    });
+    result = evaluateBoot({ issueTrackerMdContent });
   }
 
   args.stdout.write(JSON.stringify(result) + "\n");

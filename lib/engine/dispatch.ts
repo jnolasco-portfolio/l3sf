@@ -8,6 +8,19 @@
 //   + ENVELOPE_INSTRUCTION (one-line; tells the worker to emit the envelope)
 //   + <promptArgs: the rendered context block>
 //
+// Per-spawn surface (ticket 06 / ADR-0009):
+//   - `--auto` is appended to every provider's argv so opencode auto-approves
+//     actions not explicitly denied by the per-role permission frontmatter.
+//   - `OPENCODE_CONFIG_DIR` points at `<DSF_HOME>/.opencode` so workers see
+//     the harness's agents and skills (E1).
+//   - `OPENCODE_PERMISSION` carries an inline override flipping
+//     `external_directory` and `doom_loop` from `ask` to `allow`, so the
+//     harness can run non-interactively without prompt-stalling on common
+//     Sub-agent friction.
+//   - `OPENCODE_CONFIG_CONTENT` carries the dispatched role's per-role
+//     permission block so the harness's contract wins over any planted
+//     project-side `.opencode/agents/dsf-*.md` (E2).
+//
 // Failure modes (raised as `DispatchError` with one of the documented codes):
 //   - OPENCODE_BIN_NOT_FOUND    — provider cannot find its binary
 //   - SPAWN_FAILED              — spawn() did not produce a child (ENOENT etc.)
@@ -30,6 +43,11 @@ import {
 } from "./envelope.ts";
 import { run as spawnRun, type SpawnOptions } from "./spawn.ts";
 import { resolveProvider } from "./providers/types.ts";
+import {
+  buildHarnessSpawnEnv,
+  getRolePermissionBlock,
+} from "./harness-permissions.ts";
+import { resolveDsfHome } from "./dsf-home.ts";
 import "./providers/opencode.ts"; // side-effect: registers the six role→opencode bindings
 
 export type DispatchErrorCode =
@@ -86,6 +104,16 @@ export interface RunAgentInput {
   spawner?: (options: SpawnOptions) => Promise<SpawnResultLike>;
   // Working directory for the worker subprocess.
   cwd?: string;
+  // Per-call override for `DSF_HOME`. Production callers leave this undefined;
+  // the dispatch primitive resolves DSF_HOME from `bin/dsf.ts`'s
+  // `import.meta.url` at startup (T07). Tests pass a fixed path so the harness
+  // env is deterministic.
+  dsfHomeOverride?: string;
+  // Per-call override for the spawn argv. Production callers leave this
+  // undefined; the dispatch primitive appends `--auto`. Tests pass a
+  // custom argv array to assert the `--auto` injection (or to opt out
+  // when the fixture does not expect it).
+  argsOverride?: readonly string[];
 }
 
 export interface SpawnResultLike {
@@ -110,31 +138,33 @@ export interface ProviderDispatch {
 
 const ROLE_PROMPT_FILENAME = (role: string): string => `dsf-${role}.md`;
 const ROLE_PROMPT_SEARCH_DIRS = ["agents", ".opencode/agents"] as const;
+const AUTO_FLAG = "--auto";
 
-// The role prompt lookup walks up from the current process directory
-// (`process.cwd()`, where the `dsf` CLI was invoked) looking for the first
-// directory that contains a `package.json` — the "package root" that ships
-// the bundled `agents/dsf-<role>.md` worker prompts. The search dirs
-// (`agents/`, `.opencode/agents/`) are then resolved relative to that root.
-// This makes the dispatch verb's `--cwd=<tempdir>` flag work when invoked
-// from a per-ticket scratch directory — the role prompt still resolves to
-// the package's bundled worker prompts even though the ticket repo lives
-// elsewhere.
-function findPackageRoot(startDir: string): string {
-  let dir = resolvePath(startDir);
+// The role prompt lookup walks up from `DSF_HOME` (the resolved install root;
+// T07) looking for the first directory that contains a `package.json` — the
+// "package root" that ships the bundled `agents/dsf-<role>.md` worker
+// prompts. The search dirs (`agents/`, `.opencode/agents/`) are then resolved
+// relative to that root. This makes the dispatch verb's `--cwd=<tempdir>`
+// flag work when invoked from a per-ticket scratch directory — the role
+// prompt still resolves to the harness's bundled worker prompts even though
+// the ticket repo lives elsewhere. `DSF_HOME` is preferred over
+// `process.cwd()` so a symlinked install (E3) resolves correctly.
+function findPackageRoot(dsfHome: string): string {
+  let dir = resolvePath(dsfHome);
   for (let i = 0; i < 8; i += 1) {
     if (existsSync(resolvePath(dir, "package.json"))) return dir;
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  return resolvePath(startDir);
+  return resolvePath(dsfHome);
 }
 
-function readRolePrompt(role: string, cwd: string | undefined): string {
+function readRolePrompt(role: string, cwd: string | undefined, dsfHome: string): string {
   const workerCwd = cwd ?? process.cwd();
-  const packageRoot = findPackageRoot(process.cwd());
+  const packageRoot = findPackageRoot(dsfHome);
   const searchRoots = [
+    ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(dsfHome, d)),
     ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(workerCwd, d)),
     ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(packageRoot, d)),
   ];
@@ -151,23 +181,62 @@ function readRolePrompt(role: string, cwd: string | undefined): string {
     role,
     `role prompt file not found: looked for ${ROLE_PROMPT_FILENAME(role)} under ` +
       `${ROLE_PROMPT_SEARCH_DIRS.join(", ")} starting at '${workerCwd}' ` +
-      `(package root: '${packageRoot}')`,
+      `(DSF_HOME: '${dsfHome}', package root: '${packageRoot}')`,
   );
 }
 
 function renderPrompt(
   input: RunAgentInput,
   cwd: string | undefined,
+  dsfHome: string,
 ): string {
   const rolePrompt =
-    input.prompt !== undefined ? input.prompt : readRolePrompt(input.role, cwd);
+    input.prompt !== undefined ? input.prompt : readRolePrompt(input.role, cwd, dsfHome);
   const context = input.promptArgs ?? "";
   const trimmedContext = context.trim().length === 0 ? "" : `\n\n${context}`;
   return `${rolePrompt}\n\n${ENVELOPE_INSTRUCTION}${trimmedContext}`;
 }
 
+// Layers the harness env (`OPENCODE_CONFIG_DIR`, `OPENCODE_PERMISSION`,
+// `OPENCODE_CONFIG_CONTENT`) onto the parent process's env. The harness env
+// wins over parent keys when both are set; the parent env wins for everything
+// else (PATH, HOME, etc.) so the opencode subprocess can still find its
+// node binary on the host. Provider-supplied env keys are layered in
+// between: they win over the parent but lose to the harness (the harness's
+// contract is the only source of truth for these three keys). The resulting
+// env is what `spawn.run()` sees.
+function mergeSpawnEnv(
+  parentEnv: NodeJS.ProcessEnv,
+  providerEnv: Record<string, string> | undefined,
+  harnessEnv: Record<string, string>,
+): Record<string, string> {
+  const merged: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parentEnv)) {
+    if (typeof value === "string") merged[key] = value;
+  }
+  if (providerEnv !== undefined) {
+    for (const [key, value] of Object.entries(providerEnv)) {
+      merged[key] = value;
+    }
+  }
+  for (const [key, value] of Object.entries(harnessEnv)) {
+    merged[key] = value;
+  }
+  return merged;
+}
+
+// The dispatch primitive appends `--auto` to every provider's argv. The
+// harness's per-role permission block (shipped in `OPENCODE_CONFIG_CONTENT`)
+// is the only `allow` source under `--auto`; the per-call argv override lets
+// tests opt out when the fixture does not expect the flag.
+function appendAutoFlag(args: readonly string[]): readonly string[] {
+  if (args.includes(AUTO_FLAG)) return args;
+  return [...args, AUTO_FLAG];
+}
+
 export async function runAgent(input: RunAgentInput): Promise<Envelope> {
   const cwd = input.cwd;
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
 
   let provider: ProviderDispatch;
   try {
@@ -184,7 +253,7 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
-  const prompt = renderPrompt(input, cwd);
+  const prompt = renderPrompt(input, cwd, dsfHome);
 
   let providerSpawn: { command: string; args: string[]; env?: Record<string, string> };
   try {
@@ -205,10 +274,19 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
+  // Pin the per-role permission block for the audit log + spawn env. The
+  // engine records the resolved block on every dispatch so a human can
+  // inspect which role's contract the spawn ran under.
+  const roleBlock = getRolePermissionBlock(input.role);
+  const harnessEnv = buildHarnessSpawnEnv({ dsfHome, role: input.role });
+  const baseArgs = input.argsOverride ?? providerSpawn.args;
+  const finalArgs = appendAutoFlag(baseArgs);
+  const finalEnv = mergeSpawnEnv(process.env, providerSpawn.env, harnessEnv);
+
   const spawnOptions: SpawnOptions = {
     command: providerSpawn.command,
-    args: providerSpawn.args,
-    env: providerSpawn.env,
+    args: finalArgs,
+    env: finalEnv,
     ...(input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {}),
     ...(cwd !== undefined ? { cwd } : {}),
   };
@@ -256,4 +334,11 @@ function isBinaryMissingError(err: unknown): boolean {
   // `OpencodeBinaryNotFound` (code = "OPENCODE_BIN_NOT_FOUND"). Any future
   // provider can mark its own binary-missing failure with the same `code`.
   return false;
+}
+
+// The role block is exported for diagnostics and for the per-spawn audit log
+// line (`dsf dispatch` prints the role + block on `--format=json` runs).
+export { roleBlockForDispatch as _roleBlockForDispatch };
+function roleBlockForDispatch(role: string): unknown {
+  return getRolePermissionBlock(role);
 }

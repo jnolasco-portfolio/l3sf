@@ -6,12 +6,27 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  bash: allow
-  edit: deny
-  write: deny
+  edit:
+    "*": deny
+  write:
+    "*": deny
+  bash:
+    "git *": allow
+    "node --version": allow
+    "npm --version": allow
+    "sha256sum *": allow
+    "uname *": allow
+    "tsc *": allow
+    "npm test *": allow
+    "npm run *": allow
+    "npx *": allow
+    "tsx *": allow
+    "*": deny
   task: deny
-  webfetch: deny
-  websearch: deny
+  webfetch:
+    "*": deny
+  websearch:
+    "*": deny
 ---
 
 # DSF Verify Sub-agent

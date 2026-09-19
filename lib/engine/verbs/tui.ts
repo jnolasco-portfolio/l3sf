@@ -1,0 +1,71 @@
+// `dsf tui` — wrap opencode's interactive TUI in the target repo with the
+// harness env exported (ADR-0009, ticket 11). `dsf tui` never writes
+// `.scratch/` or the audit log; the canonical state remains engine-only.
+// When `process.cwd()` is not in a git worktree (and `--repo` is omitted),
+// the verb refuses with `not_in_git_repo` before spawning. The verb's exit
+// code matches opencode's.
+//
+// Optional `--scaffold` chains the scaffold verb before the TUI starts
+// (clean first-time-on-target flow). The chain is idempotent: re-running
+// `dsf tui --scaffold` against an already-scaffolded target is a no-op
+// before the TUI launches.
+import { spawn } from "node:child_process";
+
+import { resolveDsfHome } from "../dsf-home.ts";
+import { resolveOpencodeBinary } from "../tui-runtime.ts";
+import { writeRefusal } from "../ticket-index.ts";
+import type { VerbArgs, VerbHandler } from "../router.ts";
+
+export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
+  const repoPath = args.cwd;
+  const scaffoldFlag = args.flags["scaffold"];
+
+  // `--scaffold` is a clean first-time-on-target flow. We invoke the
+  // scaffold verb by re-importing its handler; the chain is idempotent.
+  if (scaffoldFlag === true || scaffoldFlag === "true") {
+    const scaffoldModule = await import("./scaffold.ts");
+    const scaffoldCode = await scaffoldModule.handle({
+      positional: [],
+      flags: {},
+      cwd: repoPath,
+      stdout: args.stdout,
+      stderr: args.stderr,
+    });
+    if (scaffoldCode !== 0) return scaffoldCode;
+  }
+
+  // Resolve the opencode binary + DSF_HOME; both are required for the TUI
+  // spawn. The TUI env carries `OPENCODE_CONFIG_DIR` so the worker sees
+  // the harness's agents and skills (E1).
+  let opencodeBin: string;
+  try {
+    opencodeBin = resolveOpencodeBinary();
+  } catch (err) {
+    writeRefusal(args.stderr, {
+      kind: "refused",
+      refusalCode: "OPENCODE_BIN_NOT_FOUND",
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return 1;
+  }
+  const dsfHome = resolveDsfHome().resolved;
+
+  const child = spawn(opencodeBin, ["tui"], {
+    cwd: repoPath,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      OPENCODE_CONFIG_DIR: `${dsfHome}/.opencode`,
+      OPENCODE_PERMISSION: JSON.stringify({ external_directory: "allow", doom_loop: "allow" }),
+    },
+  });
+  return await new Promise<number>((resolve) => {
+    child.on("close", (code) => {
+      resolve(code ?? 0);
+    });
+    child.on("error", (err) => {
+      args.stderr.write(`dsf tui: opencode spawn failed: ${err.message}\n`);
+      resolve(1);
+    });
+  });
+};

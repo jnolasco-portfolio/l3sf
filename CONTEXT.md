@@ -1,15 +1,27 @@
 # Dark Software Factory
 
-The local-LLM agentic software factory this repo defines; a copy-pasted bundle of one TypeScript workflow Engine (the `dsf` CLI: `bin/dsf.ts` + `lib/`), six Worker prompts (`agents/dsf-<role>.md`), and six DSF-runtime skills. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
+The local-LLM agentic software factory this repo defines; a single-install Harness (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `agents/dsf-<role>.md` + `.opencode/agents/` + `.opencode/skills/`) that drives one or more Target repos through `dsf scaffold` and `dsf run --prompt`. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
 
 ## Core entities
 
 **Factory**:
-The Dark Software Factory itself; the per-project copy-pasted bundle of agents and skills this repo ships.
-_Avoid_: pipeline, CI system.
+The Dark Software Factory itself; under the harness flow (ADR-0009) this is "the Harness pointed at a Target repo" — not a per-project copy-pasted bundle. The single-install Harness ships agents, skills, the engine CLI, and the opencode config; the Target repo only carries the per-target docs surface that `dsf scaffold` writes.
+_Avoid_: pipeline, CI system, copy-pasted bundle.
+
+**Harness**:
+The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `agents/dsf-<role>.md` + `.opencode/agents/` + `.opencode/skills/`. The Harness is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface that `dsf scaffold` writes (ticket 10). The Engine resolves the Harness from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
+_Avoid_: bundle, package, distribution.
+
+**Target repo**:
+The repository the Harness works against; the `--repo=<path>` argument. The Harness spawns Workers into the Target's working tree but writes no implementation files there (E4). Subdirectory invocation within a Target's git worktree resolves to the worktree toplevel so `.scratch/` lives at the toplevel (T08).
+_Avoid_: project (overloaded), consumer, downstream.
+
+**DSF_HOME**:
+The resolved install root of the Harness, derived from `bin/dsf.ts`'s `import.meta.url` after `realpathSync` (T07). `DSF_HOME` is the single anchor the Engine uses for every path that depends on the Harness's own layout (role-prompt lookup, opencode config dir, skills directory). `process.cwd()` retains no role in Engine internals; it survives only as the default value of `--repo` for verbs that accept it. Symlinked installs (E3) and a symlinked `DSF_HOME` (e.g. `~/.dsf`) produce the same resolved path as a canonical install.
+_Avoid_: project root (overloaded), CWD, install location.
 
 **DSF Engine**:
-The TypeScript runtime this repo ships (`bin/dsf.ts` + `lib/`) that owns the Canonical state machine, the ticket model, envelope validation, and the audit log. The Engine acts under the actor identity `dsf-orchestrator`; it is not an AI agent.
+The TypeScript runtime this repo ships (`bin/dsf.ts` + `lib/`) that owns the Canonical state machine, the ticket model, envelope validation, and the audit log. The Engine acts under the actor identity `dsf-orchestrator`; it is not an AI agent. The Engine reads `DSF_HOME` once at startup and threads it through every path lookup; `process.cwd()` is only the default value of `--repo` (T07, T08).
 _Avoid_: runtime, CLI, orchestrator-as-prompt.
 
 **Orchestrator**:
@@ -21,12 +33,16 @@ The adapter (behind `lib/engine/providers/`) through which the Engine runs a Wor
 _Avoid_: model, backend.
 
 **Worker (Sub-agent)**:
-An opencode subagent defined by the Factory (Triage, Refine, Implement, Review, Verify, Merge), each shipped as `agents/dsf-<role>.md` backed by its DSF-runtime skill. A Worker is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
+An opencode subagent defined by the Harness (Triage, Refine, Implement, Review, Verify, Merge), each shipped as `agents/dsf-<role>.md` backed by its DSF-runtime skill. A Worker is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
 _Avoid_: helper, agent (overloaded).
 
 **Mirror**:
 For non-`local` trackers, the local markdown file in this repo that mirrors a remote issue. For the `Local Markdown` tracker the canonical ticket file IS the mirror (no separation). A mirror lives at `.scratch/<feature>/mirrors/<NN>-<slug>.md` and is the only authoritative surface for state and audit; the remote issue is read-only on intake.
 _Avoid_: copy, replica, shadow.
+
+**Scaffold**:
+The per-target docs surface that `dsf scaffold` writes (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `skills/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
+_Avoid_: bundle, copy, install.
 
 ## Workflow concepts
 
@@ -43,11 +59,11 @@ The typed, validated JSON document (`lib/engine/envelope.ts`) exchanged with a W
 _Avoid_: agent result (retired name), message.
 
 **Dispatch Primitive**:
-The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): `dsf dispatch <verb>` hands a Dispatch Envelope to the `opencode` Provider, which runs `opencode run --agent dsf-<role>`, captures the Worker's `<agent_result>` output, extracts and validates the envelope, and returns it to the verb. Every transition a Worker proposes flows through this seam.
+The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): `dsf dispatch <verb>` hands a Dispatch Envelope to the `opencode` Provider, which runs `opencode run --agent dsf-<role>`, captures the Worker's `<agent_result>` output, extracts and validates the envelope, and returns it to the verb. Every transition a Worker proposes flows through this seam. Under the harness flow (T06) the spawn argv carries `--auto` and the spawn env carries `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`, `OPENCODE_PERMISSION` (inline override flipping `external_directory` and `doom_loop` to `allow`), and `OPENCODE_CONFIG_CONTENT` (carrying the dispatched role's per-role permission block, E2).
 _Avoid_: spawn, driver (overloaded with the test replay driver).
 
 **Verb**:
-One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `dispatch`, `answer-gate`, `resume`, `intake`, `boot-check`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning.
+One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `dispatch`, `answer-gate`, `resume`, `intake`, `boot-check`, `scaffold`, `tui`, `run`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite.
 _Avoid_: command (overloaded), action.
 
 **Canonical ticket state**:
@@ -55,7 +71,7 @@ The durable record of a ticket's current state, held in the ticket's `Status:` l
 _Avoid_: current state, ticket status.
 
 **Intake**:
-The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Worker. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. Implemented by `lib/orchestrator-intake.ts` (pure composition) and `lib/intake-runtime.ts` (disk wiring for `Local Markdown`); the Triage dispatch funnels through the Dispatch Primitive.
+The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Worker. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. Implemented by `lib/orchestrator-intake.ts` (pure composition) and `lib/intake-runtime.ts` (disk wiring for `Local Markdown`); the Triage dispatch funnels through the Dispatch Primitive. The `dsf run --prompt` verb (T12) drives intake through the same path on a Machinist-style one-shot.
 _Avoid_: ingestion, onboarding, sync.
 
 **Intake refusal**:
@@ -71,15 +87,15 @@ _Avoid_: silent, unmonitored.
 ## Skill taxonomy
 
 **DSF-runtime skill**:
-A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped to upstream projects as part of the Factory bundle.
+A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped by the Harness under `<DSF_HOME>/.opencode/skills/` and surfaced to every Worker via `OPENCODE_CONFIG_DIR` (E1). The Target never carries these skills; the Harness ships them once.
 _Avoid_: agent skill (overloaded).
 
 **DSF-shipped skill fork**:
-A vendored, modified fork of a matt-pocock skill shipped alongside the runtime skills in the bundle (`setup-matt-pocock-skills`, `to-tickets`); DSF-customized in the same way the runtime skills are.
+A vendored, modified fork of a matt-pocock skill shipped alongside the runtime skills (`setup-matt-pocock-skills`, `to-tickets`); DSF-customized in the same way the runtime skills are. The `setup-matt-pocock-skills` fork is the programmatic carrier the Scaffold verb mirrors.
 _Avoid_: upstream skill, DSF-dev skill.
 
 **DSF-dev skill**:
-A skill (the matt-pocock engineering set plus custom additions) used in this repo for developing the Factory itself; never copied to upstream projects.
+A skill (the matt-pocock engineering set plus custom additions) used in this repo for developing the Harness itself; never copied to Targets.
 _Avoid_: meta skill.
 
 **Triage role**:
@@ -89,11 +105,12 @@ _Avoid_: triage label (matt-pocock identity claim), status, canonical ticket sta
 ## v0 acceptance criterion
 
 The canonical "DSF works end-to-end" proof is the end-to-end smoke test at
-`tests/smoke/` (`npm run smoke`): on a fresh clone of an upstream project that
-copies in the DSF bundle, it drives one ticket from `needs-triage` to `done`
-through all six Workers and both human gates using canned envelopes, and
-must produce a `done` ticket with a complete, valid `## Audit` history. See
-`tests/smoke/README.md`.
+`tests/smoke/` (`npm run smoke`): on a fresh `git clone` of an upstream project
+that has just been scaffolded (`dsf tui --scaffold` against a bare target), with
+DSF installed once on the factory machine (`DSF_HOME`), `dsf run --prompt` drives
+one ticket from `needs-triage` to `done` through all six Workers and both human
+gates using canned envelopes, and must produce a `done` ticket with a complete,
+valid `## Audit` history. See `tests/smoke/README.md`.
 
 ## Resolved Q1–Q8 decisions
 

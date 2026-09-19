@@ -112,7 +112,11 @@ function parseStdoutJson(stdout: string): unknown {
   return JSON.parse(stdout.trim());
 }
 
-test("CLI: in a fresh git repo with no AGENTS.md → refused missing-scaffold", () => {
+test("CLI: in a fresh git repo with no docs/agents/issue-tracker.md → refused tracker_unconfigured", () => {
+  // Under the harness flow (ADR-0009, ticket 09), only `tracker_unconfigured`
+  // is a load-bearing boot-check refusal. The previous `missing-scaffold`
+  // refusal code is gone: `dsf scaffold` writes the docs surface on demand,
+  // so the absence of `AGENTS.md` is no longer engine-blocking.
   const repo = makeTempDir();
   try {
     initGitRepo(repo);
@@ -120,34 +124,19 @@ test("CLI: in a fresh git repo with no AGENTS.md → refused missing-scaffold", 
     assert.equal(result.status, 1);
     const parsed = parseStdoutJson(result.stdout) as { kind: string; refusalCode: string };
     assert.equal(parsed.kind, "refused");
-    assert.equal(parsed.refusalCode, "missing-scaffold");
-    assert.match(result.stderr, /missing-scaffold/);
+    assert.equal(parsed.refusalCode, "tracker_unconfigured");
   } finally {
     cleanup();
   }
 });
 
-test("CLI: in a git repo with AGENTS.md lacking the scaffold block → refused missing-scaffold", () => {
+test("CLI: in a git repo with docs/agents/issue-tracker.md declaring Local Markdown → ready (exit 0)", () => {
+  // The boot-check now succeeds when the tracker file declares a valid
+  // `# Issue tracker:` title. The presence of `AGENTS.md` (or any other
+  // scaffold file) is no longer load-bearing; `dsf scaffold` writes them.
   const repo = makeTempDir();
   try {
     initGitRepoWithFiles(repo, {
-      "AGENTS.md": "# Project\n\n## Some other section\n",
-    });
-    const result = runCli(repo);
-    assert.equal(result.status, 1);
-    const parsed = parseStdoutJson(result.stdout) as { kind: string; refusalCode: string };
-    assert.equal(parsed.kind, "refused");
-    assert.equal(parsed.refusalCode, "missing-scaffold");
-  } finally {
-    cleanup();
-  }
-});
-
-test("CLI: in a git repo with AGENTS.md containing the scaffold block → ready (exit 0)", () => {
-  const repo = makeTempDir();
-  try {
-    initGitRepoWithFiles(repo, {
-      "AGENTS.md": "## Agent skills\n\nstub\n",
       "docs/agents/issue-tracker.md": "# Issue tracker: Local Markdown\n\nstub\n",
     });
     const result = runCli(repo);
@@ -160,6 +149,9 @@ test("CLI: in a git repo with AGENTS.md containing the scaffold block → ready 
 });
 
 test("CLI: in a git repo with scaffold but no docs/agents/issue-tracker.md → refused tracker_unconfigured", () => {
+  // Even when the target carries an `AGENTS.md` (the v0 surface), the
+  // boot-check now refuses on the tracker doc alone — the scaffold is
+  // documentation under the harness flow, the tracker is engine input.
   const repo = makeTempDir();
   try {
     initGitRepoWithFiles(repo, {
@@ -173,17 +165,15 @@ test("CLI: in a git repo with scaffold but no docs/agents/issue-tracker.md → r
     };
     assert.equal(parsed.kind, "refused");
     assert.equal(parsed.refusalCode, "tracker_unconfigured");
-    assert.match(result.stderr, /tracker_unconfigured/);
   } finally {
     cleanup();
   }
 });
 
-test("CLI: in a git repo with scaffold and a tracker file that has no '# Issue tracker:' title → refused tracker_unconfigured", () => {
+test("CLI: in a git repo with a tracker file that has no '# Issue tracker:' title → refused tracker_unconfigured", () => {
   const repo = makeTempDir();
   try {
     initGitRepoWithFiles(repo, {
-      "AGENTS.md": "## Agent skills\n\nstub\n",
       "docs/agents/issue-tracker.md":
         "# Some other heading\n\nNo tracker here.\n",
     });
@@ -200,35 +190,30 @@ test("CLI: in a git repo with scaffold and a tracker file that has no '# Issue t
   }
 });
 
-test("CLI: outside any git repo → refused missing-scaffold with the no-git-repository message", () => {
+test("CLI: outside any git repo → refused with the no-git-repository message", () => {
+  // The no-git path now refuses with `tracker_unconfigured` (the only
+  // remaining refusal code) and the existing no-git-repository message.
+  // The previous `missing-scaffold` code is retired; the engine no longer
+  // distinguishes "no scaffold" from "no git repo" at the CLI seam.
   const dir = makeTempDir();
   try {
     const result = runCli(dir);
     assert.equal(result.status, 1);
     const parsed = parseStdoutJson(result.stdout) as { kind: string; refusalCode: string; message: string };
     assert.equal(parsed.kind, "refused");
-    assert.equal(parsed.refusalCode, "missing-scaffold");
+    assert.equal(parsed.refusalCode, "tracker_unconfigured");
     assert.match(parsed.message, /not inside a git repository/i);
   } finally {
     cleanup();
   }
 });
 
-test("CLI: in a git repo with scaffold + the retired orchestrator marker → refused self-hosting", () => {
-  const repo = makeTempDir();
-  try {
-    initGitRepoWithFiles(repo, {
-      "AGENTS.md": "## Agent skills\n\nstub\n",
-      "agents/.retired/dsf-orchestrator.md": "# stub retired orchestrator\n",
-    });
-    const result = runCli(repo);
-    assert.equal(result.status, 1);
-    const parsed = parseStdoutJson(result.stdout) as { kind: string; refusalCode: string; message: string };
-    assert.equal(parsed.kind, "refused");
-    assert.equal(parsed.refusalCode, "self-hosting");
-    assert.match(parsed.message, /DSF source repo/i);
-    assert.match(parsed.message, /matt/i);
-  } finally {
-    cleanup();
-  }
+test("CLI: in the harness source repo (--repo=<DSF_HOME>) → ready (dogfooding)", () => {
+  // The DSF source repo carries `docs/agents/issue-tracker.md` and lives in
+  // a git worktree. The previous `self-hosting` refusal code is gone; the
+  // harness is allowed to dogfood against its own source repo.
+  const result = runCli(PROJECT_ROOT);
+  assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+  const parsed = parseStdoutJson(result.stdout) as { kind: string };
+  assert.equal(parsed.kind, "ready");
 });

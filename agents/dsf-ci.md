@@ -6,12 +6,29 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  bash: allow
-  edit: deny
-  write: deny
+  edit:
+    "*": deny
+  write:
+    "*": deny
+  bash:
+    "git status": allow
+    "git diff *": allow
+    "git log *": allow
+    "git rev-parse *": allow
+    "git show *": allow
+    "npm test *": allow
+    "npm run *": allow
+    "npx *": allow
+    "tsx *": allow
+    "tsc *": allow
+    "node --version": allow
+    "npm --version": allow
+    "*": deny
   task: deny
-  webfetch: deny
-  websearch: deny
+  webfetch:
+    "*": deny
+  websearch:
+    "*": deny
 ---
 
 # DSF CI Sub-agent

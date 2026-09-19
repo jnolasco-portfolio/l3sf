@@ -6,12 +6,18 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  write: allow
-  edit: deny
-  bash: deny
+  edit:
+    "*": deny
+  write:
+    ".scratch/*/spec.md": allow
+    "*": deny
+  bash:
+    "*": deny
   task: deny
-  webfetch: deny
-  websearch: deny
+  webfetch:
+    "*": deny
+  websearch:
+    "*": deny
 ---
 
 # DSF Refine Sub-agent

@@ -1,3 +1,4 @@
+import { resolveGitToplevel } from "../git-toplevel.ts";
 import { handle as statusHandle } from "./verbs/status.ts";
 import { handle as pendingHandle } from "./verbs/pending.ts";
 import { handle as ticketsHandle } from "./verbs/tickets.ts";
@@ -8,6 +9,9 @@ import { handle as answerGateHandle } from "./verbs/answer-gate.ts";
 import { handle as resumeHandle } from "./verbs/resume.ts";
 import { handle as intakeHandle } from "./verbs/intake.ts";
 import { handle as bootCheckHandle } from "./verbs/boot-check.ts";
+import { handle as scaffoldHandle } from "./verbs/scaffold.ts";
+import { handle as tuiHandle } from "./verbs/tui.ts";
+import { handle as runHandle } from "./verbs/run.ts";
 
 export type VerbHandler = (args: VerbArgs) => Promise<number>;
 
@@ -105,8 +109,32 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
     "boot-check",
     {
       name: "boot-check",
-      description: "Run the DSF boot check (scaffold + tracker config + self-hosting)",
+      description: "Run the DSF boot check (scaffold + tracker config)",
       handle: bootCheckHandle,
+    },
+  ],
+  [
+    "scaffold",
+    {
+      name: "scaffold",
+      description: "Write the per-target matt-pocock compatibility surface (AGENTS.md + docs/agents/*.md); refuses on a planted .opencode/dsf-* shadow",
+      handle: scaffoldHandle,
+    },
+  ],
+  [
+    "tui",
+    {
+      name: "tui",
+      description: "Launch opencode's interactive TUI in the target repo with the harness env exported",
+      handle: tuiHandle,
+    },
+  ],
+  [
+    "run",
+    {
+      name: "run",
+      description: "Intake a one-shot prompt and drive the workflow through the first human gate",
+      handle: runHandle,
     },
   ],
 ]);
@@ -168,7 +196,7 @@ export function formatHelp(
   lines.push("  --help, -h       Show this help text");
   lines.push("  --format=json    Emit structured JSON output (verb-dependent)");
   lines.push("  --feature=<slug> Restrict to one feature directory");
-  lines.push("  --cwd=<path>     Override the working directory (default: process.cwd())");
+  lines.push("  --repo=<path>    Target repo path (default: git-toplevel of cwd; --cwd is an alias)");
   return lines.join("\n");
 }
 
@@ -176,6 +204,79 @@ export interface RouteOptions {
   cwd?: string;
   stdout?: NodeJS.WritableStream;
   stderr?: NodeJS.WritableStream;
+}
+
+// Resolves the verb's effective target repo path (T08). The resolution order
+// is:
+//
+//   1. `--repo=<path>`  — harness flow's primary flag. The path is
+//      resolved to the worktree toplevel (so `.scratch/` lives at the
+//      toplevel, even when the user passes a subdirectory).
+//   2. `--cwd=<path>`   — legacy alias. Used as-is (no git-toplevel
+//      resolution) for backward compatibility with the v0 acceptance suite
+//      and any external scripts that already pass `--cwd=`. This is the
+//      seam that lets the harness flow ship without rewriting every test
+//      fixture; production callers should switch to `--repo=` over time.
+//   3. `options.cwd` / `process.cwd()`  — implicit default. Resolved to
+//      the git-toplevel; when not inside a git worktree, the router
+//      refuses with `not_in_git_repo` (T08).
+function resolveRepoPath(
+  flags: Readonly<Record<string, string | boolean>>,
+  optionsCwd: string | undefined,
+  stderr: NodeJS.WritableStream,
+): { repo: string; refused: false } | { repo: null; refused: true } {
+  const repoFlag = flags["repo"];
+  const cwdFlag = flags["cwd"];
+  if (typeof repoFlag === "string" && repoFlag.length > 0) {
+    // The harness flow's primary flag: resolve to git-toplevel of the path
+    // so `.scratch/` lives at the worktree toplevel. Non-git worktrees
+    // refuse with `not_in_git_repo`.
+    const toplevel = resolveGitToplevel(repoFlag);
+    if (toplevel === null) {
+      stderr.write(
+        JSON.stringify({
+          kind: "refused",
+          refusalCode: "not_in_git_repo",
+          message:
+            `Refusing to run: '${repoFlag}' is not inside a git repository. ` +
+            "DSF requires a git-managed target so the workflow can be reviewed " +
+            "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
+            "commit the target, and retry.",
+        }) + "\n",
+      );
+      return { repo: null, refused: true };
+    }
+    return { repo: toplevel, refused: false };
+  }
+  if (typeof cwdFlag === "string" && cwdFlag.length > 0) {
+    // Legacy alias: use the path verbatim. Backward compatibility for
+    // fixtures and external scripts that pass `--cwd=<path>`. Production
+    // callers should switch to `--repo=<path>` to get the git-toplevel
+    // resolution + non-git-repo refusal.
+    return { repo: cwdFlag, refused: false };
+  }
+  // Implicit default: resolve process.cwd() (or options.cwd override) to
+  // git-toplevel; non-git worktrees refuse.
+  const rawRepo =
+    typeof optionsCwd === "string" && optionsCwd.length > 0
+      ? optionsCwd
+      : process.cwd();
+  const toplevel = resolveGitToplevel(rawRepo);
+  if (toplevel === null) {
+    stderr.write(
+      JSON.stringify({
+        kind: "refused",
+        refusalCode: "not_in_git_repo",
+        message:
+          `Refusing to run: '${rawRepo}' is not inside a git repository. ` +
+          "DSF requires a git-managed target so the workflow can be reviewed " +
+          "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
+          "commit the target, and retry.",
+      }) + "\n",
+    );
+    return { repo: null, refused: true };
+  }
+  return { repo: toplevel, refused: false };
 }
 
 export async function route(
@@ -217,16 +318,15 @@ export async function route(
     return 2;
   }
 
-  const cwdFlag = parsed.flags["cwd"];
-  const cwd =
-    typeof cwdFlag === "string" && cwdFlag.length > 0
-      ? cwdFlag
-      : options.cwd ?? process.cwd();
+  const resolved = resolveRepoPath(parsed.flags, options.cwd, stderr);
+  if (resolved.refused) {
+    return 1;
+  }
 
   const verbArgs: VerbArgs = {
     positional: parsed.positional.slice(1),
     flags: parsed.flags,
-    cwd,
+    cwd: resolved.repo,
     stdout,
     stderr,
   };

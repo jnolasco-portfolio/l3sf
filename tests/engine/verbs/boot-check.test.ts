@@ -111,11 +111,13 @@ function runDsf(...args: string[]): CliResult {
   };
 }
 
-test("boot-check: ready in a scaffolded project (exit 0, kind: ready)", () => {
+test("boot-check: ready in a project with a tracker doc (exit 0, kind: ready)", () => {
+  // Under the harness flow, only the tracker doc is load-bearing. The
+  // scaffold (`AGENTS.md`) is documentation; `dsf scaffold` writes it on
+  // demand, so the absence of `AGENTS.md` no longer refuses boot.
   const dir = makeTempDir();
   try {
     initGitRepoWithFiles(dir, {
-      "AGENTS.md": "## Agent skills\n\nstub\n",
       "docs/agents/issue-tracker.md": "# Issue tracker: Local Markdown\n\nstub\n",
     });
     const result = runDsf("boot-check", `--cwd=${dir}`);
@@ -127,7 +129,8 @@ test("boot-check: ready in a scaffolded project (exit 0, kind: ready)", () => {
   }
 });
 
-test("boot-check: refused missing-scaffold when AGENTS.md is absent", () => {
+test("boot-check: refused tracker_unconfigured when docs/agents/issue-tracker.md is missing", () => {
+  // The harness flow's only boot-check refusal code: missing tracker doc.
   const dir = makeTempDir();
   try {
     initGitRepo(dir);
@@ -135,24 +138,35 @@ test("boot-check: refused missing-scaffold when AGENTS.md is absent", () => {
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stdout.trim());
     assert.equal(parsed.kind, "refused");
-    assert.equal(parsed.refusalCode, "missing-scaffold");
-    assert.match(result.stderr, /missing-scaffold/);
+    assert.equal(parsed.refusalCode, "tracker_unconfigured");
+    assert.match(result.stderr, /tracker_unconfigured/);
   } finally {
     cleanup();
   }
 });
 
-test("boot-check: refused self-hosting when the retired orchestrator marker is present", () => {
+test("boot-check: succeeds (dogfooding) when --repo points at the DSF source repo", () => {
+  // The harness source repo carries `docs/agents/issue-tracker.md`. The
+  // previous `self-hosting` refusal code is gone; `--repo=<DSF_HOME>` is
+  // legal (dogfooding). The verb-level `--repo=<path>` plumbing is the
+  // router's responsibility (T08); this test pins the boot-check outcome.
+  const result = runDsf("boot-check", `--repo=${PROJECT_ROOT}`);
+  assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+  const parsed = JSON.parse(result.stdout.trim());
+  assert.equal(parsed.kind, "ready");
+});
+
+test("boot-check: refused tracker_unconfigured when --repo points at a bare tmp (no scaffold)", () => {
+  // A bare (non-scaffolded) target refuses with `tracker_unconfigured`.
+  // The previous `missing-scaffold` code is retired; only the tracker
+  // doc's absence refuses under the harness flow.
   const dir = makeTempDir();
+  initGitRepo(dir);
   try {
-    initGitRepoWithFiles(dir, {
-      "AGENTS.md": "## Agent skills\n\nstub\n",
-      "agents/.retired/dsf-orchestrator.md": "# stub retired orchestrator\n",
-    });
-    const result = runDsf("boot-check", `--cwd=${dir}`);
+    const result = runDsf("boot-check", `--repo=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stdout.trim());
-    assert.equal(parsed.refusalCode, "self-hosting");
+    assert.equal(parsed.refusalCode, "tracker_unconfigured");
   } finally {
     cleanup();
   }

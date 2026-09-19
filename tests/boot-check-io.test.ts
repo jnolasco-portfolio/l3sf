@@ -4,11 +4,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  expectedRetiredOrchestratorFilePath,
-  isSelfHostingViaRetiredAgent,
-  readAgentsMdContent,
-} from "../lib/boot-check-io.ts";
+import { readIssueTrackerMdContent } from "../lib/boot-check-io.ts";
 
 const tempDirs: string[] = [];
 
@@ -24,91 +20,27 @@ function cleanup(): void {
   }
 }
 
-test("readAgentsMdContent: returns null when AGENTS.md does not exist", async () => {
+test("readIssueTrackerMdContent: returns null when docs/agents/issue-tracker.md does not exist", async () => {
   const toplevel = makeTempDir();
   try {
-    const result = await readAgentsMdContent(toplevel);
+    const result = await readIssueTrackerMdContent(toplevel);
     assert.equal(result, null);
   } finally {
     cleanup();
   }
 });
 
-test("readAgentsMdContent: returns file content when AGENTS.md exists", async () => {
+test("readIssueTrackerMdContent: returns file content when docs/agents/issue-tracker.md exists", async () => {
   const toplevel = makeTempDir();
   try {
+    mkdirSync(join(toplevel, "docs", "agents"), { recursive: true });
     writeFileSync(
-      join(toplevel, "AGENTS.md"),
-      "## Agent skills\n\nstuff\n",
+      join(toplevel, "docs", "agents", "issue-tracker.md"),
+      "# Issue tracker: Local Markdown\n\n",
       "utf8",
     );
-    const result = await readAgentsMdContent(toplevel);
-    assert.equal(result, "## Agent skills\n\nstuff\n");
-  } finally {
-    cleanup();
-  }
-});
-
-test("isSelfHostingViaRetiredAgent: false when agents/.retired/dsf-orchestrator.md does not exist", async () => {
-  const toplevel = makeTempDir();
-  try {
-    const result = await isSelfHostingViaRetiredAgent(toplevel);
-    assert.equal(result, false);
-  } finally {
-    cleanup();
-  }
-});
-
-test("isSelfHostingViaRetiredAgent: false when the orchestrator prompt is a live file (not retired)", async () => {
-  const toplevel = makeTempDir();
-  try {
-    mkdirSync(join(toplevel, "agents"), { recursive: true });
-    writeFileSync(
-      join(toplevel, "agents", "dsf-orchestrator.md"),
-      "# DSF Orchestrator\n",
-      "utf8",
-    );
-    const result = await isSelfHostingViaRetiredAgent(toplevel);
-    assert.equal(result, false);
-  } finally {
-    cleanup();
-  }
-});
-
-test("isSelfHostingViaRetiredAgent: false when the retired path is a directory", async () => {
-  const toplevel = makeTempDir();
-  try {
-    mkdirSync(join(toplevel, "agents", ".retired", "dsf-orchestrator.md"), {
-      recursive: true,
-    });
-    const result = await isSelfHostingViaRetiredAgent(toplevel);
-    assert.equal(result, false);
-  } finally {
-    cleanup();
-  }
-});
-
-test("isSelfHostingViaRetiredAgent: true when agents/.retired/dsf-orchestrator.md is a regular file", async () => {
-  const toplevel = makeTempDir();
-  try {
-    mkdirSync(join(toplevel, "agents", ".retired"), { recursive: true });
-    writeFileSync(
-      join(toplevel, "agents", ".retired", "dsf-orchestrator.md"),
-      "# DSF Orchestrator\n",
-      "utf8",
-    );
-    const result = await isSelfHostingViaRetiredAgent(toplevel);
-    assert.equal(result, true);
-  } finally {
-    cleanup();
-  }
-});
-
-test("expectedRetiredOrchestratorFilePath: returns <toplevel>/agents/.retired/dsf-orchestrator.md", () => {
-  const toplevel = makeTempDir();
-  try {
-    const expected = expectedRetiredOrchestratorFilePath(toplevel);
-    assert.equal(expected, join(toplevel, "agents", ".retired", "dsf-orchestrator.md"));
+    const result = await readIssueTrackerMdContent(toplevel);
+    assert.equal(result, "# Issue tracker: Local Markdown\n\n");
   } finally {
     cleanup();
   }

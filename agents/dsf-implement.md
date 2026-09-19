@@ -6,12 +6,40 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  write: allow
-  edit: allow
-  bash: allow
+  write:
+    "*": allow
+  edit:
+    "*": allow
+  bash:
+    "git status": allow
+    "git diff *": allow
+    "git log *": allow
+    "git rev-parse *": allow
+    "git add *": allow
+    "git commit *": allow
+    "git show *": allow
+    "git reset *": deny
+    "git push *": deny
+    "git checkout *": deny
+    "git switch *": deny
+    "git branch -D *": deny
+    "git branch -d *": deny
+    "npm test *": allow
+    "npm run *": allow
+    "npx *": allow
+    "tsx *": allow
+    "tsc *": allow
+    "node --version": allow
+    "npm --version": allow
+    "git --version": allow
+    "pwd": allow
+    "ls *": allow
+    "*": deny
   task: deny
-  webfetch: deny
-  websearch: deny
+  webfetch:
+    "*": deny
+  websearch:
+    "*": deny
 ---
 
 # DSF Implement Sub-agent

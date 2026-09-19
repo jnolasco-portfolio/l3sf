@@ -6,9 +6,15 @@ The smoke test (`tests/smoke/full-workflow-smoke.test.ts`) drives **one ticket
 from `needs-triage` to `done`** through the real CLI seam (`tsx bin/dsf.ts`) with
 a mock `opencode`. It is the v0 acceptance criterion:
 
-> On a fresh `git clone` of an upstream project that copies in the DSF bundle,
-> running this smoke test must produce a `done` ticket with a complete, valid
-> `## Audit` history covering every transition.
+> On a fresh `git clone` of an upstream project that has just been scaffolded
+> (`dsf tui --scaffold` against a bare target), with DSF installed once on the
+> factory machine (`DSF_HOME`), running this smoke test must produce a `done`
+> ticket with a complete, valid `## Audit` history covering every transition.
+
+The harness flow (ADR-0009) replaces the previous copy-paste acceptance
+criterion: the target carries only the per-target docs surface (`AGENTS.md`,
+`docs/agents/*.md`); DSF's `bin/`, `lib/`, `agents/`, `skills/`, and
+`package.json` edits are NOT preloaded into the target.
 
 ## How it works
 
@@ -33,6 +39,7 @@ a mock `opencode`. It is the v0 acceptance criterion:
 
 Because Sub-agent responses are stubbed, the run is deterministic and
 LLM-independent, and it needs neither a network nor a real `opencode` install.
+The harness-driven smoke is CI-stable.
 
 ## Failing loudly
 
@@ -81,3 +88,14 @@ the Merge step resolving T18/T20/T26 artifacts — are exercised end to end.
 > (`mergeApprovalFromAudit`). The merge envelope in `happy-path.json` therefore
 > carries a placeholder; `dsf-workflow.ts` patches it from the ticket's audit
 > before the final dispatch — exactly as a real Merge Sub-agent would observe it.
+
+## Harness flow vs. copy-paste flow
+
+Under ADR-0001 (the previous acceptance criterion) the test preloaded
+`.opencode/{agents,skills}/dsf-*` into the target. Under ADR-0009 the test
+does NOT preload those files; the harness flow is the only path. A
+target that carries `.opencode/agents/dsf-triage.md` would shadow the
+Harness's agent prompts, and `dsf scaffold` refuses to scaffold such a
+target (`SHADOWED_BY_PROJECT_OPENCODE`). The Harness ships the agents and
+skills under `<DSF_HOME>/.opencode/`; the target carries only the docs
+surface.
