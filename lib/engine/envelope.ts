@@ -617,17 +617,50 @@ export type ExtractResult =
 const ENVELOPE_OPEN = "<agent_result>";
 const ENVELOPE_CLOSE = "</agent_result>";
 
+// Opencode 1.18.31+ wraps agent output in JSON-lines with `text` events.
+// When the stdout does not contain direct `<agent_result>` tags, this
+// function parses the JSON-lines, extracts the `text` field from every
+// `text` event, concatenates them, and retries the `<agent_result>` search
+// on the reconstructed text.
+function tryExtractFromOpencodeJsonLines(stdout: string): ExtractResult {
+  const lines = stdout.split("\n");
+  const textParts: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "type" in parsed &&
+      (parsed as Record<string, unknown>)["type"] === "text" &&
+      "part" in parsed &&
+      typeof (parsed as Record<string, unknown>)["part"] === "object" &&
+      (parsed as Record<string, unknown>)["part"] !== null
+    ) {
+      const part = (parsed as Record<string, unknown>)["part"] as Record<string, unknown>;
+      if (part["type"] === "text" && typeof part["text"] === "string") {
+        textParts.push(part["text"]);
+      }
+    }
+  }
+  if (textParts.length === 0) return { error: { code: "ENVELOPE_NOT_FOUND", reason: "no opencode text events found" } };
+  const reconstructed = textParts.join("\n");
+  return extractEnvelope(reconstructed);
+}
+
 export function extractEnvelope(stdout: string): ExtractResult {
   const closeIdx = stdout.lastIndexOf(ENVELOPE_CLOSE);
   if (closeIdx < 0) {
-    return {
-      error: {
-        code: "ENVELOPE_NOT_FOUND",
-        reason:
-          `no '</agent_result>' tag found on stdout; ` +
-          `expected a single <agent_result>...</agent_result> JSON block`,
-      },
-    };
+    // Opencode 1.18.31+ wraps agent output in JSON-lines. Try parsing the
+    // JSON-lines to extract text events, then look for <agent_result> tags
+    // in the reconstructed text.
+    return tryExtractFromOpencodeJsonLines(stdout);
   }
   // Walk backwards from the closing tag to find the matching opening tag. The
   // LAST opening tag before the closing tag wins, so retries resolve to the

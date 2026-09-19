@@ -31,6 +31,13 @@ The smoke test (`tests/smoke/full-workflow-smoke.test.ts`) never trips this beca
 
 **Status:** ready-for-agent
 
+**Update 2026-09-19:** Three further opencode 1.18.31 incompatibilities surfaced while implementing this ticket in-branch:
+
+- `mode: subagent` agents fall back to "build" when invoked via `opencode run --agent dsf-<role>` (subagents are spawned by primary agents, not invoked directly). Bumped all six to `mode: primary`.
+- `webfetch` / `websearch` permissions in object form `{"*": "deny"}` are rejected by opencode's `PermissionActionConfig` schema; the string form `"deny"` is accepted. Object form is still valid for `bash` / `edit` / `write`.
+
+Committed together as `a2f58de fix(provider+agents): opencode 1.18.31 compat`. Re-running the E2E driver against the fixed harness.
+
 - [ ] `lib/engine/providers/opencode.ts` emits `--prompt`-free argv; the rendered prompt is the last positional argument.
 - [ ] `<DSF_HOME>/.opencode/agents/dsf-<role>.md` symlinks exist for all six roles, point at `<DSF_HOME>/agents/dsf-<role>.md`, and survive `git clean` and a fresh `git clone`.
 - [ ] `opencode agent list` with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` enumerates `dsf-triage`, `dsf-refine`, `dsf-implement`, `dsf-review`, `dsf-verify`, `dsf-merge`.

@@ -800,3 +800,64 @@ test("flattenEnvelope: copies the frame fields and routes exactly one analysis b
     }
   }
 });
+
+test("extractEnvelope: opencode JSON-lines — wraps <agent_result> in text events", () => {
+  const env = {
+    kind: "triage",
+    operation_id: "op-1",
+    ticket_id: "T01",
+    agent: "dsf-triage",
+    status: "succeeded",
+    proposed_state: "ready-to-spec",
+    current_state_observed: "needs-triage",
+    reason: "triage complete",
+    output_artifacts: [],
+    evidence_refs: [],
+    warnings: [],
+    errors: [],
+    created_at: "2026-01-01T00:00:00.000Z",
+    triage_analysis: {
+      classification: {
+        work_type: "feature",
+        urgency: "medium",
+        impact: "medium",
+        dependencies: [],
+        risks: [],
+      },
+      duplicate_analysis: {
+        is_duplicate: false,
+        candidate_ticket_ids: [],
+        similarity_reason: "no match found",
+        recommended_action: "continue_investigation",
+      },
+    },
+  };
+  const jsonLines = [
+    '{"type":"step_start","timestamp":1700000000000}',
+    '{"type":"text","timestamp":1700000001000,"part":{"type":"text","text":"Thinking...\\n<agent_result>' + JSON.stringify(env) + '</agent_result>"}}',
+    '{"type":"step_finish","timestamp":1700000002000}',
+  ].join("\n");
+  const result = extractEnvelope(jsonLines);
+  assert.ok("envelope" in result, "expected envelope from opencode JSON-lines");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.proposed_state, "ready-to-spec");
+  }
+});
+
+test("extractEnvelope: opencode JSON-lines — no text events returns ENVELOPE_NOT_FOUND", () => {
+  const jsonLines = '{"type":"step_start","timestamp":1700000000000}\n{"type":"step_finish","timestamp":1700000002000}';
+  const result = extractEnvelope(jsonLines);
+  assert.ok("error" in result, "expected error when no text events");
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_NOT_FOUND");
+  }
+});
+
+test("extractEnvelope: opencode JSON-lines — empty stdout returns ENVELOPE_NOT_FOUND", () => {
+  const result = extractEnvelope("");
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_NOT_FOUND");
+  }
+});
