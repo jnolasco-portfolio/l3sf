@@ -1,0 +1,650 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  ENVELOPE_KINDS,
+  DispatchEnvelopeSchema,
+  extractEnvelope,
+  type Envelope,
+} from "../../lib/engine/envelope.ts";
+
+const BASE_FRAME = {
+  operation_id: "op-001",
+  ticket_id: ".scratch/dsf-v0/issues/01-triage.md",
+  agent: "dsf-triage",
+  status: "succeeded",
+  proposed_state: null,
+  current_state_observed: "needs-triage",
+  reason: "stub",
+  output_artifacts: [],
+  evidence_refs: [],
+  warnings: [],
+  errors: [],
+  created_at: "2025-01-01T00:00:00Z",
+};
+
+const TRIAGE_ANALYSIS = {
+  classification: {
+    work_type: "feature",
+    urgency: "medium",
+    impact: "medium",
+    dependencies: [],
+    risks: [],
+  },
+  duplicate_analysis: {
+    is_duplicate: false,
+    candidate_ticket_ids: [],
+    similarity_reason: "no similar tickets",
+    recommended_action: "continue_investigation",
+  },
+};
+
+function makeTriageEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    kind: "triage",
+    triage_analysis: TRIAGE_ANALYSIS,
+    ...overrides,
+  };
+}
+
+const REFINE_ANALYSIS = {
+  spec_path: ".scratch/dsf-v0/spec.md",
+  spec_version: "1.0.0",
+  acceptance_criteria_version: "1.0.0",
+  elements: [
+    "problem_statement",
+    "goals_and_non_goals",
+    "user_or_system_behavior",
+    "functional_requirements",
+    "non_functional_requirements",
+    "testable_acceptance_criteria",
+    "edge_cases",
+    "error_handling_requirements",
+    "dependencies",
+    "data_and_migration_considerations",
+    "security_and_privacy_considerations",
+    "observability_requirements",
+    "rollback_considerations",
+    "applicable_adrs",
+    "open_questions",
+  ],
+};
+
+function makeRefineEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    agent: "dsf-refine",
+    status: "succeeded",
+    proposed_state: "spec-awaiting-human",
+    current_state_observed: "ready-to-spec",
+    kind: "refine",
+    refine_analysis: REFINE_ANALYSIS,
+    ...overrides,
+  };
+}
+
+const IMPLEMENT_ANALYSIS_COMMIT = {
+  commit_sha: "abc1234567",
+  spec_version: "1.0.0",
+  acceptance_criteria_version: "1.0.0",
+  files_changed: ["src/a.ts"],
+  tests_added: ["tests/a.test.ts"],
+  known_limitations: [],
+  scope_change: false,
+  scope_change_reason: null,
+};
+
+const IMPLEMENT_ANALYSIS_SCOPE = {
+  commit_sha: null,
+  spec_version: "1.0.0",
+  acceptance_criteria_version: "1.0.0",
+  files_changed: [],
+  tests_added: [],
+  known_limitations: [],
+  scope_change: true,
+  scope_change_reason: "needs an extra dependency",
+};
+
+function makeImplementEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    agent: "dsf-implement",
+    status: "succeeded",
+    proposed_state: "ready-for-ci",
+    current_state_observed: "ready-to-implement",
+    kind: "implement",
+    implement_analysis: IMPLEMENT_ANALYSIS_COMMIT,
+    ...overrides,
+  };
+}
+
+const REVIEW_ANALYSIS = {
+  result: "approved",
+  reviewed_commit_sha: "abc1234567",
+  findings: [],
+  reason: "no blocking findings",
+};
+
+function makeReviewEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    agent: "dsf-review",
+    status: "succeeded",
+    proposed_state: "ready-for-verify",
+    current_state_observed: "ready-for-review",
+    kind: "review",
+    review_analysis: REVIEW_ANALYSIS,
+    ...overrides,
+  };
+}
+
+const VERIFICATION_ANALYSIS = {
+  commit_sha: "abc1234567",
+  acceptance_criteria_results: [
+    {
+      criterion_id: "AC-001",
+      status: "passed",
+      evidence_refs: [],
+      notes: "ok",
+    },
+  ],
+  commands_run: ["npm test"],
+  environment: {
+    operating_system: "linux",
+    runtime_versions: { node: "v22" },
+    dependency_lock_hash: null,
+  },
+  result: "passed",
+};
+
+function makeVerifyEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    agent: "dsf-verify",
+    status: "succeeded",
+    proposed_state: "awaiting-human-decision",
+    current_state_observed: "ready-for-verify",
+    kind: "verify",
+    verification_analysis: VERIFICATION_ANALYSIS,
+    ...overrides,
+  };
+}
+
+const MERGE_GUARDS = [
+  "target_branch_correct",
+  "approved_commit_current",
+  "human_merge_approval_valid",
+  "review_approval_valid",
+  "verification_evidence_valid",
+  "no_unresolved_blocking_findings",
+  "merge_strategy_authorized",
+  "branch_protection_satisfied",
+];
+
+const MERGE_ANALYSIS = {
+  result: "merged",
+  source_branch: "feat/02-merge",
+  target_branch: "main",
+  approved_commit_sha: "abc1234567",
+  merge_strategy: "merge",
+  guard_checks: MERGE_GUARDS.map((guard) => ({
+    guard,
+    status: "passed",
+    notes: `observed ${guard}`,
+  })),
+  conflict_detected: false,
+  merge_record: {
+    ticket_id: ".scratch/dsf-v0/issues/02-merge.md",
+    source_branch: "feat/02-merge",
+    target_branch: "main",
+    approved_commit_sha: "abc1234567",
+    merge_commit_sha: "deadbeef123",
+    merge_strategy: "merge",
+    merged_at: "2025-01-01T00:00:02Z",
+    verification_artifact_id: "verification-1",
+    review_artifact_id: "review-1",
+    human_approval_id: "approval-1",
+  },
+  reason: "merged into main",
+};
+
+function makeMergeEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    agent: "dsf-merge",
+    status: "succeeded",
+    proposed_state: "done",
+    current_state_observed: "ready-to-merge",
+    kind: "merge",
+    merge_analysis: MERGE_ANALYSIS,
+    ...overrides,
+  };
+}
+
+const REFINE_APPROVAL = {
+  decision: "approve_refinement",
+  spec_version: "1.0.0",
+  acceptance_criteria_version: "1.0.0",
+  rationale: "approved at spec 1.0.0",
+};
+
+function makeHumanGateEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    ...BASE_FRAME,
+    agent: "human-approver",
+    status: "succeeded",
+    proposed_state: "ready-to-implement",
+    current_state_observed: "spec-awaiting-human",
+    kind: "human_gate",
+    refine_approval: REFINE_APPROVAL,
+    ...overrides,
+  };
+}
+
+test("ENVELOPE_KINDS contains the seven canonical envelope kinds", () => {
+  assert.deepEqual(
+    [...ENVELOPE_KINDS].sort(),
+    [
+      "human_gate",
+      "implement",
+      "merge",
+      "refine",
+      "review",
+      "triage",
+      "verify",
+    ],
+  );
+});
+
+// --- triage variant ---
+
+test("envelope: triage accepts a well-formed envelope", () => {
+  const env = makeTriageEnvelope();
+  const result = DispatchEnvelopeSchema.safeParse(env);
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.kind, "triage");
+  }
+});
+
+test("envelope: triage rejects an out-of-union work_type", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeTriageEnvelope({
+      triage_analysis: {
+        ...TRIAGE_ANALYSIS,
+        classification: {
+          ...TRIAGE_ANALYSIS.classification,
+          work_type: "banana",
+        },
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: triage rejects a missing triage_analysis", () => {
+  const env = makeTriageEnvelope();
+  const { triage_analysis: _dropped, ...without } = env as Record<string, unknown>;
+  void _dropped;
+  const result = DispatchEnvelopeSchema.safeParse(without);
+  assert.equal(result.success, false);
+});
+
+// --- refine variant ---
+
+test("envelope: refine accepts a well-formed envelope", () => {
+  const result = DispatchEnvelopeSchema.safeParse(makeRefineEnvelope());
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.kind, "refine");
+  }
+});
+
+test("envelope: refine rejects an out-of-union element", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeRefineEnvelope({
+      refine_analysis: {
+        ...REFINE_ANALYSIS,
+        elements: [...REFINE_ANALYSIS.elements, "banana"],
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: refine rejects an empty spec_version", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeRefineEnvelope({
+      refine_analysis: { ...REFINE_ANALYSIS, spec_version: "" },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+// --- implement variant ---
+
+test("envelope: implement accepts a commit proposal (T11)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(makeImplementEnvelope());
+  assert.equal(result.success, true);
+});
+
+test("envelope: implement accepts a scope-change stop (T12)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      status: "human_decision_required",
+      proposed_state: "awaiting-human-decision",
+      implement_analysis: IMPLEMENT_ANALYSIS_SCOPE,
+    }),
+  );
+  assert.equal(result.success, true);
+});
+
+test("envelope: implement rejects scope_change=true with a non-null commit_sha", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      implement_analysis: {
+        ...IMPLEMENT_ANALYSIS_SCOPE,
+        commit_sha: "abc1234567",
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: implement rejects scope_change=false with a null commit_sha", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      implement_analysis: {
+        ...IMPLEMENT_ANALYSIS_COMMIT,
+        commit_sha: null,
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: implement rejects an invalid commit_sha shape", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      implement_analysis: {
+        ...IMPLEMENT_ANALYSIS_COMMIT,
+        commit_sha: "not-a-sha",
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+// --- review variant ---
+
+test("envelope: review accepts a well-formed envelope (approved)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(makeReviewEnvelope());
+  assert.equal(result.success, true);
+});
+
+test("envelope: review rejects an out-of-union dimension", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeReviewEnvelope({
+      review_analysis: {
+        ...REVIEW_ANALYSIS,
+        findings: [
+          {
+            finding_id: "f-1",
+            dimension: "banana",
+            severity: "blocking",
+            file: "x",
+            location: "1",
+            description: "d",
+            impact: "i",
+            recommendation: "r",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: review rejects an out-of-union result", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeReviewEnvelope({
+      review_analysis: { ...REVIEW_ANALYSIS, result: "approvedish" },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+// --- verify variant ---
+
+test("envelope: verify accepts a well-formed envelope (passed)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(makeVerifyEnvelope());
+  assert.equal(result.success, true);
+});
+
+test("envelope: verify rejects an out-of-union criterion status", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeVerifyEnvelope({
+      verification_analysis: {
+        ...VERIFICATION_ANALYSIS,
+        acceptance_criteria_results: [
+          {
+            ...VERIFICATION_ANALYSIS.acceptance_criteria_results[0],
+            status: "unknown",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: verify rejects a non-SHA commit_sha", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeVerifyEnvelope({
+      verification_analysis: { ...VERIFICATION_ANALYSIS, commit_sha: "xyz" },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+// --- merge variant ---
+
+test("envelope: merge accepts a well-formed envelope (merged)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(makeMergeEnvelope());
+  assert.equal(result.success, true);
+});
+
+test("envelope: merge rejects an out-of-union strategy", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeMergeEnvelope({
+      merge_analysis: { ...MERGE_ANALYSIS, merge_strategy: "fast-forward" },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: merge rejects a guard_checks entry with an unknown guard", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeMergeEnvelope({
+      merge_analysis: {
+        ...MERGE_ANALYSIS,
+        guard_checks: [
+          { guard: "banana", status: "passed", notes: "n" },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+// --- human_gate variant ---
+
+test("envelope: human_gate accepts a well-formed envelope", () => {
+  const result = DispatchEnvelopeSchema.safeParse(makeHumanGateEnvelope());
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.kind, "human_gate");
+  }
+});
+
+test("envelope: human_gate rejects an out-of-union decision", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeHumanGateEnvelope({
+      refine_approval: { ...REFINE_APPROVAL, decision: "maybe" },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: human_gate rejects a missing refine_approval", () => {
+  const env = makeHumanGateEnvelope();
+  const { refine_approval: _dropped, ...without } = env as Record<string, unknown>;
+  void _dropped;
+  const result = DispatchEnvelopeSchema.safeParse(without);
+  assert.equal(result.success, false);
+});
+
+// --- shared frame checks ---
+
+test("envelope: rejects a missing operation_id", () => {
+  const env = makeTriageEnvelope({ operation_id: "" });
+  const result = DispatchEnvelopeSchema.safeParse(env);
+  assert.equal(result.success, false);
+});
+
+test("envelope: rejects an out-of-union status", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeTriageEnvelope({ status: "approvedish" }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: rejects an out-of-union kind", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeTriageEnvelope({ kind: "sidekick" }),
+  );
+  assert.equal(result.success, false);
+});
+
+// --- extractEnvelope ---
+
+test("extractEnvelope: parses a single well-formed <agent_result> block", () => {
+  const env = makeTriageEnvelope();
+  const stdout = `preamble prose\n<agent_result>${JSON.stringify(env)}</agent_result>\nepilogue\n`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "expected envelope");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.raw, JSON.stringify(env));
+  }
+});
+
+test("extractEnvelope: returns the LAST block when there are multiple", () => {
+  const first = makeTriageEnvelope({
+    operation_id: "op-first",
+    triage_analysis: {
+      ...TRIAGE_ANALYSIS,
+      classification: { ...TRIAGE_ANALYSIS.classification, urgency: "low" },
+    },
+  });
+  const last = makeTriageEnvelope({
+    operation_id: "op-last",
+    triage_analysis: {
+      ...TRIAGE_ANALYSIS,
+      classification: { ...TRIAGE_ANALYSIS.classification, urgency: "high" },
+    },
+  });
+  const stdout =
+    `<agent_result>${JSON.stringify(first)}</agent_result>\n` +
+    `some narration in between\n` +
+    `<agent_result>${JSON.stringify(last)}</agent_result>\n`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "expected envelope");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.operation_id, "op-last");
+    if (result.envelope.kind === "triage") {
+      assert.equal(
+        result.envelope.triage_analysis.classification.urgency,
+        "high",
+      );
+    }
+  }
+});
+
+test("extractEnvelope: ENVELOPE_NOT_FOUND when there is no closing tag", () => {
+  const result = extractEnvelope("<agent_result>not closed");
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_NOT_FOUND");
+  }
+});
+
+test("extractEnvelope: ENVELOPE_NOT_FOUND when there is a closing tag with no matching opening tag", () => {
+  const result = extractEnvelope("only a closing tag </agent_result>");
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_NOT_FOUND");
+  }
+});
+
+test("extractEnvelope: ENVELOPE_MALFORMED_JSON when the inner body is not JSON", () => {
+  const result = extractEnvelope("<agent_result>not json</agent_result>");
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_MALFORMED_JSON");
+  }
+});
+
+test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when the JSON does not match any variant", () => {
+  const result = extractEnvelope(
+    `<agent_result>${JSON.stringify({ kind: "banana" })}</agent_result>`,
+  );
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_VALIDATION_FAILED");
+  }
+});
+
+test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when required fields are missing", () => {
+  const result = extractEnvelope(
+    `<agent_result>${JSON.stringify({ kind: "triage" })}</agent_result>`,
+  );
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_VALIDATION_FAILED");
+  }
+});
+
+test("extractEnvelope: tolerates leading/trailing whitespace inside the tags", () => {
+  const env = makeTriageEnvelope();
+  const stdout = `<agent_result>\n  ${JSON.stringify(env)}\n  </agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result);
+});
+
+// --- discriminated-union exhaustive check ---
+
+test("envelope: each variant round-trips through JSON parse and validation", () => {
+  const variants = [
+    makeTriageEnvelope(),
+    makeRefineEnvelope(),
+    makeImplementEnvelope(),
+    makeReviewEnvelope(),
+    makeVerifyEnvelope(),
+    makeMergeEnvelope(),
+    makeHumanGateEnvelope(),
+  ];
+  for (const env of variants) {
+    const stdout = `<agent_result>${JSON.stringify(env)}</agent_result>`;
+    const result = extractEnvelope(stdout);
+    assert.ok(
+      "envelope" in result,
+      `variant ${(env as { kind?: string }).kind} should parse`,
+    );
+    if ("envelope" in result) {
+      assert.equal(result.envelope.kind, (env as { kind: Envelope["kind"] }).kind);
+    }
+  }
+});

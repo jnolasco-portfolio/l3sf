@@ -1,3 +1,10 @@
+// DEPRECATED — superseded by lib/engine/envelope.ts:DispatchEnvelopeSchema
+// (Zod discriminated union keyed by `kind`). The hand-written validator below
+// remains in place during the Phase 1 cut-over (ticket 02) so existing call
+// sites in `lib/orchestrator-decide.ts` and the role-by-role analysis tests
+// keep compiling; the file is removed in ticket 06 once the write verbs route
+// through the dispatch primitive.
+//
 // Triage Sub-agent output block (`agent === "dsf-triage"`) re-uses the
 // TriageAnalysis schema and validator from lib/triage-analysis.ts so the
 // envelope boundary enforces the same union constraints (work_type, urgency,

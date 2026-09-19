@@ -1,0 +1,477 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { DispatchError, runAgent } from "../../lib/engine/dispatch.ts";
+import { ENVELOPE_INSTRUCTION } from "../../lib/engine/envelope.ts";
+import type {
+  ProviderDispatch,
+  SpawnResultLike,
+} from "../../lib/engine/dispatch.ts";
+import type { SpawnOptions } from "../../lib/engine/spawn.ts";
+
+const TRIAGE_ENVELOPE_JSON = JSON.stringify({
+  operation_id: "op-001",
+  ticket_id: ".scratch/dsf-v0/issues/01-triage.md",
+  agent: "dsf-triage",
+  status: "succeeded",
+  proposed_state: "ready-to-spec",
+  current_state_observed: "needs-triage",
+  reason: "valid request",
+  output_artifacts: [],
+  evidence_refs: [],
+  warnings: [],
+  errors: [],
+  created_at: "2025-01-01T00:00:00Z",
+  kind: "triage",
+  triage_analysis: {
+    classification: {
+      work_type: "feature",
+      urgency: "medium",
+      impact: "medium",
+      dependencies: [],
+      risks: [],
+    },
+    duplicate_analysis: {
+      is_duplicate: false,
+      candidate_ticket_ids: [],
+      similarity_reason: "no similar tickets",
+      recommended_action: "continue_investigation",
+    },
+  },
+});
+
+function makeStubProvider(overrides: Partial<ProviderDispatch> = {}): ProviderDispatch {
+  return {
+    name: "stub",
+    spawn: () => ({ command: "/bin/true", args: [] }),
+    ...overrides,
+  };
+}
+
+function makeFakeSpawner(
+  result: Partial<SpawnResultLike>,
+): (options: SpawnOptions) => Promise<SpawnResultLike> {
+  return async () => ({
+    stdout: "",
+    stderr: "",
+    exitCode: 0,
+    durationMs: 0,
+    killedByTimeout: false,
+    ...result,
+  });
+}
+
+// --- Prompt rendering ---
+
+test("dispatch.runAgent: renders prompt as override + envelope instruction + context", async () => {
+  let capturedPrompt: string | undefined;
+  const provider = makeStubProvider({
+    spawn: ({ prompt }) => {
+      capturedPrompt = prompt;
+      return { command: "/bin/true", args: [] };
+    },
+  });
+  await runAgent({
+    role: "triage",
+    prompt: "# ROLE PROMPT\n\ndo triage",
+    promptArgs: "ticket body: hello",
+    provider,
+    spawner: makeFakeSpawner({ stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>` }),
+  });
+  assert.ok(capturedPrompt !== undefined, "provider.spawn was not called");
+  assert.match(capturedPrompt ?? "", /# ROLE PROMPT/);
+  assert.match(capturedPrompt ?? "", /do triage/);
+  assert.match(capturedPrompt ?? "", new RegExp(ENVELOPE_INSTRUCTION));
+  assert.match(capturedPrompt ?? "", /ticket body: hello/);
+  // Strict shape: role prompt + blank line + instruction + blank line + context.
+  assert.match(
+    capturedPrompt ?? "",
+    new RegExp(`do triage\\n\\n${ENVELOPE_INSTRUCTION}\\n\\nticket body: hello`),
+  );
+});
+
+test("dispatch.runAgent: omits the trailing context when promptArgs is empty", async () => {
+  let capturedPrompt: string | undefined;
+  const provider = makeStubProvider({
+    spawn: ({ prompt }) => {
+      capturedPrompt = prompt;
+      return { command: "/bin/true", args: [] };
+    },
+  });
+  await runAgent({
+    role: "triage",
+    prompt: "# ROLE PROMPT",
+    promptArgs: "",
+    provider,
+    spawner: makeFakeSpawner({ stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>` }),
+  });
+  assert.ok(capturedPrompt !== undefined);
+  assert.ok(!(capturedPrompt ?? "").includes("ticket body"));
+  // The instruction is the very last line when there is no context.
+  assert.ok((capturedPrompt ?? "").endsWith(ENVELOPE_INSTRUCTION));
+});
+
+test("dispatch.runAgent: reads agents/dsf-<role>.md when no prompt override is provided", async () => {
+  // The repo ships `agents/dsf-triage.md` so this assertion verifies the
+  // dispatch primitive's file lookup landed on it. Without an override, the
+  // rendered prompt must contain a recognizable chunk of that file.
+  let capturedPrompt: string | undefined;
+  const provider = makeStubProvider({
+    spawn: ({ prompt }) => {
+      capturedPrompt = prompt;
+      return { command: "/bin/true", args: [] };
+    },
+  });
+  await runAgent({
+    role: "triage",
+    provider,
+    spawner: makeFakeSpawner({ stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>` }),
+  });
+  assert.ok(capturedPrompt !== undefined);
+  assert.match(capturedPrompt ?? "", /DSF Triage Sub-agent/);
+  assert.match(capturedPrompt ?? "", new RegExp(ENVELOPE_INSTRUCTION));
+});
+
+test("dispatch.runAgent: SPAWN_FAILED when the role prompt file is missing and no override is given", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "nonexistent-role",
+      provider,
+      spawner: makeFakeSpawner({}),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "SPAWN_FAILED");
+      assert.match((err as DispatchError).message, /role prompt file not found/);
+      return true;
+    },
+  );
+});
+
+// --- Provider resolution ---
+
+test("dispatch.runAgent: passes role + prompt through to provider.spawn", async () => {
+  let capturedRole: string | undefined;
+  let capturedPrompt: string | undefined;
+  const provider = makeStubProvider({
+    spawn: ({ role, prompt }) => {
+      capturedRole = role;
+      capturedPrompt = prompt;
+      return { command: "/bin/true", args: [] };
+    },
+  });
+  await runAgent({
+    role: "implement",
+    prompt: "# IMPL PROMPT",
+    provider,
+    spawner: makeFakeSpawner({ stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>` }),
+  });
+  assert.equal(capturedRole, "implement");
+  assert.match(capturedPrompt ?? "", /# IMPL PROMPT/);
+});
+
+test("dispatch.runAgent: hands provider args straight through to the spawner", async () => {
+  let capturedCommand: string | undefined;
+  let capturedArgs: readonly string[] | undefined;
+  const provider: ProviderDispatch = {
+    name: "stub",
+    spawn: () => ({
+      command: process.execPath,
+      args: ["-e", `process.stdout.write('<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>'); process.exit(0);`],
+    }),
+  };
+  const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
+    capturedCommand = opts.command;
+    capturedArgs = opts.args;
+    return makeFakeSpawner({
+      stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+    })({ command: "", args: [] });
+  };
+  await runAgent({ role: "triage", prompt: "stub", provider, spawner });
+  assert.equal(capturedCommand, process.execPath);
+  // Just check the first arg — the script is the full envelope-stringified
+  // JSON and a content-equality check would be noisy.
+  assert.equal(capturedArgs?.[0], "-e");
+});
+
+// --- Successful dispatch ---
+
+test("dispatch.runAgent: returns the typed envelope on success", async () => {
+  const provider = makeStubProvider();
+  const envelope = await runAgent({
+    role: "triage",
+    prompt: "# ROLE",
+    provider,
+    spawner: makeFakeSpawner({ stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>` }),
+  });
+  assert.equal(envelope.kind, "triage");
+  assert.equal(envelope.operation_id, "op-001");
+  assert.equal(envelope.proposed_state, "ready-to-spec");
+});
+
+// --- Error paths ---
+
+test("dispatch.runAgent: OPENCODE_BIN_NOT_FOUND when provider.spawn throws a binary-missing error", async () => {
+  // Mirrors the opencode provider's `OpencodeBinaryNotFound` shape: the
+  // provider tags its own binary-resolution failures with
+  // `code: "OPENCODE_BIN_NOT_FOUND"` so the dispatch primitive can classify
+  // them without blanket-catching arbitrary provider errors.
+  class BinaryMissing extends Error {
+    readonly code = "OPENCODE_BIN_NOT_FOUND";
+    constructor(reason: string) {
+      super(reason);
+      this.name = "BinaryMissing";
+    }
+  }
+  const provider = makeStubProvider({
+    spawn: () => {
+      throw new BinaryMissing("binary missing");
+    },
+  });
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({}),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "OPENCODE_BIN_NOT_FOUND");
+      assert.match((err as DispatchError).message, /binary missing/);
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: SPAWN_FAILED when provider.spawn throws an unrelated error", async () => {
+  // A future non-opencode provider may throw errors that are not about
+  // binary resolution (e.g. a missing API key). They must surface as
+  // SPAWN_FAILED, not as OPENCODE_BIN_NOT_FOUND.
+  class MissingApiKey extends Error {
+    readonly code = "MISSING_API_KEY";
+    constructor(reason: string) {
+      super(reason);
+      this.name = "MissingApiKey";
+    }
+  }
+  const provider = makeStubProvider({
+    spawn: () => {
+      throw new MissingApiKey("set DSF_CODEX_KEY to dispatch codex");
+    },
+  });
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({}),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "SPAWN_FAILED");
+      assert.match((err as DispatchError).message, /DSF_CODEX_KEY/);
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: SPAWN_FAILED when no provider is registered for the role", async () => {
+  // The dispatch primitive wraps a missing-provider registry lookup in a
+  // typed DispatchError so verb handlers always see the same shape.
+  await assert.rejects(
+    runAgent({
+      role: "nonexistent-role",
+      prompt: "# ROLE",
+      spawner: makeFakeSpawner({}),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "SPAWN_FAILED");
+      assert.match((err as DispatchError).message, /no AgentProvider registered/);
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: SPAWN_FAILED when exitCode=null and not killedByTimeout", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({
+        exitCode: null,
+        killedByTimeout: false,
+        stderr: "spawn ENOENT",
+      }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "SPAWN_FAILED");
+      assert.match((err as DispatchError).message, /spawn ENOENT/);
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: TIMEOUT when the spawner reports killedByTimeout", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      idleTimeoutMs: 100,
+      spawner: makeFakeSpawner({ killedByTimeout: true, exitCode: 137 }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "TIMEOUT");
+      assert.match((err as DispatchError).message, /killed/);
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when stdout has no <agent_result> tags", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({
+        stdout: "the worker wrote prose but forgot the envelope",
+      }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
+      assert.ok((err as DispatchError).cause !== undefined);
+      const cause = (err as DispatchError).cause as { code: string };
+      assert.equal(cause.code, "ENVELOPE_NOT_FOUND");
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when the inner JSON is malformed", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({
+        stdout: "<agent_result>{ not json }</agent_result>",
+      }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
+      const cause = (err as DispatchError).cause as { code: string };
+      assert.equal(cause.code, "ENVELOPE_MALFORMED_JSON");
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: ENVELOPE_VALIDATION_FAILED when the JSON does not match any variant", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({
+        stdout: `<agent_result>${JSON.stringify({ kind: "banana" })}</agent_result>`,
+      }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_VALIDATION_FAILED");
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: passes exitCode=0 success through to the envelope", async () => {
+  const provider = makeStubProvider();
+  // Use a real subprocess that emits the envelope and exits 0.
+  const envelope = await runAgent({
+    role: "triage",
+    prompt: "# ROLE",
+    provider,
+    spawner: async (_opts: SpawnOptions): Promise<SpawnResultLike> => {
+      const { spawn } = await import("node:child_process");
+      return await new Promise<SpawnResultLike>((resolve) => {
+        const start = Date.now();
+        const child = spawn(
+          process.execPath,
+          [
+            "-e",
+            `process.stdout.write('<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>'); process.exit(0);`,
+          ],
+          { stdio: ["ignore", "pipe", "pipe"] },
+        );
+        let stdout = "";
+        let stderr = "";
+        child.stdout?.on("data", (d: Buffer) => {
+          stdout += d.toString("utf8");
+        });
+        child.stderr?.on("data", (d: Buffer) => {
+          stderr += d.toString("utf8");
+        });
+        child.on("close", (code) => {
+          resolve({
+            stdout,
+            stderr,
+            exitCode: code,
+            durationMs: Date.now() - start,
+            killedByTimeout: false,
+          });
+        });
+      });
+    },
+  });
+  assert.equal(envelope.kind, "triage");
+});
+
+test("dispatch.runAgent: works through the real opencode provider when OPENCODE_BIN is set to node", async () => {
+  // E2E sanity: install the opencode provider (default registration already
+  // happens on import), set OPENCODE_BIN to node, and confirm runAgent
+  // resolves the binary through the real provider path. We stub the spawner
+  // so we don't actually shell out to node with the opencode-shaped argv
+  // (which would just print "run: not found" and exit non-zero).
+  const original = process.env["OPENCODE_BIN"];
+  process.env["OPENCODE_BIN"] = process.execPath;
+  try {
+    const { resolveProvider } = await import(
+      "../../lib/engine/providers/types.ts"
+    );
+    const { opencodeProvider } = await import(
+      "../../lib/engine/providers/opencode.ts"
+    );
+    // Sanity-check the registry has the opencode provider for "triage".
+    const provider = resolveProvider("triage");
+    assert.equal(provider.name, opencodeProvider.name);
+    const envelope = await runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      promptArgs: "ticket body",
+      // Provider override isn't even needed — but we still keep it for
+      // determinism in case the default registry changes later.
+      provider,
+      spawner: makeFakeSpawner({
+        stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+      }),
+    });
+    assert.equal(envelope.kind, "triage");
+  } finally {
+    if (original === undefined) delete process.env["OPENCODE_BIN"];
+    else process.env["OPENCODE_BIN"] = original;
+  }
+});
