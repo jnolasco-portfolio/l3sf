@@ -50,10 +50,13 @@ test("parseArgv: --help and -h set help", () => {
 test("listVerbs: returns every registered verb", () => {
   const names = listVerbs().map((v) => v.name);
   assert.deepEqual(names.sort(), [
+    "answer-gate",
     "audit",
     "boot-check",
     "dispatch",
+    "intake",
     "pending",
+    "resume",
     "status",
     "ticket",
     "tickets",

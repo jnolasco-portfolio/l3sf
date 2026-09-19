@@ -7,9 +7,20 @@
 // template element.
 //
 // The human refinement gate (T08/T09/T10) is recorded via a `RefineApproval`
-// block carrying `decision` (`approve_refinement` | `request_changes` |
-// `reject`) plus the exact spec and acceptance-criteria versions the decision
-// refers to (spec ID #21: approval must reference the exact versions).
+// block carrying `decision` (one of REFINEMENT_DECISIONS — `approve_refinement`
+// | `request_changes` | `reject`) plus the exact spec and acceptance-criteria
+// versions the decision refers to (spec ID #21: approval must reference the
+// exact versions).
+//
+// `dsf answer-gate` (ticket 04) records the four human gates via a
+// `human_gate` envelope. The decision vocabulary there is the union of
+// REFINEMENT_DECISIONS and the awaiting-human-decision gates
+// (approve_scope_change, roll_back, ship, iterate, kill); the envelope's
+// Zod schema (lib/engine/envelope.ts) accepts `HumanGateDecision`. The
+// orchestrator's 13-step procedure maps each decision to one of the seven
+// Phase 1 human-gate transitions (T08–T10, T24–T27) via the step 9d
+// decision-by-transition table (routing itself is step 4, keyed on
+// proposed_state + current_state_observed).
 export const SPEC_ELEMENTS = [
   "problem_statement",
   "goals_and_non_goals",
@@ -70,8 +81,48 @@ export const REFINEMENT_DECISIONS = [
 
 export type RefinementDecision = (typeof REFINEMENT_DECISIONS)[number];
 
+// The full vocabulary of human-gate decisions the `human_gate` envelope
+// accepts. It is the union of REFINEMENT_DECISIONS (the spec gate) and the
+// awaiting-human-decision gates (scope-change / ship / iterate / kill).
+// `decideTransition` (`lib/orchestrator-decide.ts`, step 9d) maps each
+// decision to one of the seven Phase 1 human-gate transitions (T08–T10,
+// T24–T27) based on the routed transition (used by the step 4 routing of
+// proposed_state; the state machine has a single route per (from, to) pair,
+// so the gate origin is not distinguished).
+export const HUMAN_GATE_DECISIONS = [
+  // Spec gate (state: spec-awaiting-human).
+  "approve_refinement",
+  "request_changes",
+  "reject",
+  // Awaiting-human-decision from T12 (scope-change stop during implement).
+  "approve_scope_change",
+  "roll_back",
+  // Awaiting-human-decision from T20 (verification passes; human decides ship).
+  "ship",
+  "iterate",
+  "kill",
+  // Awaiting-human-decision from T23/T29 (env-blocked / merge-blocked):
+  // recorded as a free-form rationale; the decision label stays in the
+  // union so the Zod schema accepts the same shape across all gates.
+  "free_form_decision",
+] as const;
+
+export type HumanGateDecision = (typeof HUMAN_GATE_DECISIONS)[number];
+
+export function isHumanGateDecision(v: unknown): v is HumanGateDecision {
+  return (HUMAN_GATE_DECISIONS as readonly unknown[]).includes(v);
+}
+
 export interface RefineApproval {
-  decision: RefinementDecision;
+  // `decision` is widened to `HumanGateDecision` (was `RefinementDecision`)
+  // because the same `refine_approval` block is shared by the `refine`
+  // envelope (which still only emits REFINEMENT_DECISIONS) AND the
+  // `human_gate` envelope (which can carry any HUMAN_GATE_DECISIONS value
+  // for the four Phase 1 human gates). The dispatch primitive is opaque
+  // to the decision string; the orchestrator's 13-step procedure maps
+  // each decision to the matching transition (T08–T10, T24–T27) via the
+  // step 9d decision-by-transition table.
+  decision: HumanGateDecision;
   spec_version: string;
   acceptance_criteria_version: string;
   rationale: string;
@@ -92,6 +143,10 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 function isNonEmptyString(v: unknown): v is string {
   return typeof v === "string" && v.trim().length > 0;
+}
+
+function isString(v: unknown): v is string {
+  return typeof v === "string";
 }
 
 export function isSpecElement(v: unknown): v is SpecElement {
@@ -173,22 +228,34 @@ export function validateRefineApproval(
     };
   }
 
-  if (!isRefinementDecision(input["decision"])) {
+  // The full HUMAN_GATE_DECISIONS vocabulary (RefinementDecision is a subset).
+  // Existing refine envelopes still validate because REFINEMENT_DECISIONS is
+  // a subset of HUMAN_GATE_DECISIONS; the human_gate envelope may carry any
+  // of the nine values.
+  if (!isHumanGateDecision(input["decision"])) {
     issues.push({
       path: "decision",
-      message: `must be one of: ${REFINEMENT_DECISIONS.join(", ")}`,
+      message: `must be one of: ${HUMAN_GATE_DECISIONS.join(", ")}`,
     });
   }
-  if (!isNonEmptyString(input["spec_version"])) {
+  // spec_version is required for the spec gate (T08–T10) but optional for the
+  // awaiting-human-decision gates (T24–T27), where the human answers a
+  // ship / iterate / scope-change decision that doesn't reference a spec
+  // version. The orchestrator's step 9d enforces non-empty spec_version only
+  // for T08–T10.
+  if (!isString(input["spec_version"])) {
     issues.push({
       path: "spec_version",
-      message: "must be a non-empty string (the exact spec version decided on)",
+      message: "must be a string (the exact spec version decided on; empty allowed for non-spec gates)",
     });
   }
-  if (!isNonEmptyString(input["acceptance_criteria_version"])) {
+  // acceptance_criteria_version is required for the spec gate (T08–T10) and
+  // optional for the awaiting-human-decision gates (T24–T27); see the
+  // spec_version comment above.
+  if (!isString(input["acceptance_criteria_version"])) {
     issues.push({
       path: "acceptance_criteria_version",
-      message: "must be a non-empty string (the exact acceptance-criteria version decided on)",
+      message: "must be a string (the exact acceptance-criteria version decided on; empty allowed for non-spec gates)",
     });
   }
   if (!isNonEmptyString(input["rationale"])) {
@@ -205,7 +272,7 @@ export function validateRefineApproval(
   return {
     ok: true,
     result: {
-      decision: input["decision"] as RefinementDecision,
+      decision: input["decision"] as HumanGateDecision,
       spec_version: input["spec_version"] as string,
       acceptance_criteria_version: input["acceptance_criteria_version"] as string,
       rationale: input["rationale"] as string,
@@ -232,7 +299,7 @@ export function buildRefineAnalysis(
 }
 
 export interface BuildRefineApprovalInput {
-  decision: RefinementDecision;
+  decision: HumanGateDecision;
   spec_version: string;
   acceptance_criteria_version: string;
   rationale: string;

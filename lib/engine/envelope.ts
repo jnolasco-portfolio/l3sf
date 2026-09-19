@@ -24,6 +24,7 @@
 import { z } from "zod";
 
 import {
+  HUMAN_GATE_DECISIONS,
   REFINEMENT_DECISIONS,
   SPEC_ELEMENTS,
 } from "../refine-analysis.ts";
@@ -145,6 +146,22 @@ const RefineApprovalSchema = z.object({
   decision: z.enum(REFINEMENT_DECISIONS),
   spec_version: z.string().min(1),
   acceptance_criteria_version: z.string().min(1),
+  rationale: z.string().min(1),
+});
+
+// The human-gate envelope accepts the full HUMAN_GATE_DECISIONS vocabulary
+// (the Refine Sub-agent only emits REFINEMENT_DECISIONS, but `dsf answer-gate`
+// can also record awaiting-human-decision decisions: ship, iterate, kill,
+// approve_scope_change, roll_back, free_form_decision). The decision is
+// required even for free-form rationale; the orchestrator's 13-step procedure
+// maps the decision onto T08–T10 / T24–T27 via its step 9d decision-by-
+// transition table (routing itself is step 4, on proposed_state +
+// current_state_observed, not on the ticket's last transition_id — the same
+// state can be reached via different gate origins and the route is shared).
+const HumanGateApprovalSchema = z.object({
+  decision: z.enum(HUMAN_GATE_DECISIONS),
+  spec_version: z.string(),
+  acceptance_criteria_version: z.string(),
   rationale: z.string().min(1),
 });
 
@@ -316,11 +333,16 @@ const MergeEnvelopeSchema = EnvelopeFrameSchema.extend({
 
 const HumanGateEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("human_gate"),
-  // A human-gate envelope carries the explicit `refine_approval` block (the
-  // same vocabulary used by the Refine Sub-agent's gate answers; the dispatch
+  // A human-gate envelope carries the explicit `refine_approval` block (a
+  // broader vocabulary than the Refine Sub-agent's gate answers; the dispatch
   // primitive is provider-agnostic so the same wire format works whether the
-  // human answered via `dsf answer-gate` or via a future UI).
-  refine_approval: RefineApprovalSchema,
+  // human answered via `dsf answer-gate` or via a future UI). The spec-version
+  // fields are required on this variant but may be the empty string for the
+  // awaiting-human-decision gates (T24–T27) which have no spec version to
+  // record. `decideTransition` step 9d enforces the split: non-empty versions
+  // are mandatory for the spec-gate transitions (T08–T10) and the empty
+  // string is rejected there.
+  refine_approval: HumanGateApprovalSchema,
 });
 
 export const DispatchEnvelopeSchema = z.discriminatedUnion("kind", [

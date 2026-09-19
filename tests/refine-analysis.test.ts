@@ -195,16 +195,34 @@ test("validateRefineApproval rejects an out-of-union decision", () => {
   }
 });
 
-test("validateRefineApproval rejects when spec versions are empty", () => {
+test("validateRefineApproval accepts an empty spec_version (non-spec gates may omit it)", () => {
+  // The spec-gate (T08–T10) refines envelopes that always carry spec_version
+  // and acceptance_criteria_version, but the awaiting-human-decision gates
+  // (T24–T27) record a ship / iterate / scope-change decision that has no
+  // spec version to reference. The orchestrator's step 9d enforces the
+  // non-empty rule for T08–T10; the pure validator stays permissive so the
+  // human_gate envelope can carry arbitrary decisions without rejection.
+  const result = validateRefineApproval({
+    decision: "iterate",
+    spec_version: "",
+    acceptance_criteria_version: "",
+    rationale: "iterate on the partial implementation",
+  });
+  assert.equal(result.ok, true);
+});
+
+test("validateRefineApproval accepts approve_refinement with versions recorded", () => {
+  // The spec-gate (T08–T10) caller must still provide versions — verified via
+  // the orchestrator's step 9d, not this pure validator.
   const result = validateRefineApproval({
     decision: "approve_refinement",
-    spec_version: "",
+    spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
     rationale: "looks good",
   });
-  assert.equal(result.ok, false);
-  if (!result.ok) {
-    assert.ok(result.issues.some((i) => i.path === "spec_version"));
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.result.decision, "approve_refinement");
   }
 });
 

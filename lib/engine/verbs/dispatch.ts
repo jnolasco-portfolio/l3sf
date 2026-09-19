@@ -69,7 +69,9 @@ type DecisionOutcome =
 // holding module-scope state. The verb's caller never sees the IDs (the
 // dispatch is single-event per run today), but keeping the seam lets the
 // audit-log wiring stay consistent when future verbs need multiple events.
-function makeEventIdGenerator(): () => string {
+// Exported so the `intake` verb (ticket 04) can dispatch the Triage worker
+// against the freshly-written mirror without a second `findTicketByNN` lookup.
+export function makeEventIdGenerator(): () => string {
   let counter = 0;
   return () => `evt-dispatch-${(counter += 1).toString().padStart(4, "0")}`;
 }
@@ -83,7 +85,7 @@ async function readTicketFromDisk(filePath: string): Promise<ParsedTicket> {
 // worker as `promptArgs`. The shape matches what `agents/dsf-triage.md` reads
 // (`ticket_path`, `feature_slug`, current state) plus an audit tail so the
 // worker sees the recent transitions in addition to its own procedure body.
-function renderPromptArgs(args: {
+export function renderPromptArgs(args: {
   ticket: ParsedTicket;
   feature: string;
 }): string {
@@ -123,7 +125,7 @@ function renderPromptArgs(args: {
 // ticket's repo, not at wherever the `dsf` CLI was invoked from. The role
 // prompt lookup is handled inside `lib/engine/dispatch.ts` via a package-
 // root walk so it stays correct regardless of the worker's cwd.
-async function dispatchUnderLock(args: {
+export async function dispatchUnderLock(args: {
   ticketPath: string;
   feature: string;
   cwd: string;

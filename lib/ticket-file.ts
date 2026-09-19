@@ -168,6 +168,31 @@ export async function writeTicketContentAtomically(
   await rename(tmpPath, filePath);
 }
 
+// Exclusive-create a ticket's first mirror. `writeTicketContentAtomically`
+// unconditionally overwrites its target via `rename`, so it is wrong for a
+// brand-new ticket whose NN was allocated by a TOCTOU-prone read
+// (`listTicketsInFeature` + `+1`): two concurrent intakes could pick the same
+// NN and the second `rename` would silently replace the first's ticket (its
+// audit events lost) — and a new ticket has no `flock` yet, so ADR-0003's
+// per-ticket lock cannot serialize them. `open(..., "wx")` is the same
+// atomic-create primitive the per-ticket lock uses (ADR-0003): the second
+// writer fails with EEXIST instead of overwriting. Callers must not use this
+// for updating an existing ticket — the atomic `.tmp` + `rename` path above is
+// for writes into an already-locked ticket.
+export async function writeTicketContentExclusive(
+  filePath: string,
+  content: string,
+): Promise<void> {
+  const dir = dirname(filePath);
+  await mkdir(dir, { recursive: true });
+  const handle = await open(filePath, "wx");
+  try {
+    await handle.writeFile(content, "utf8");
+  } finally {
+    await handle.close();
+  }
+}
+
 export function ticketLockPath(filePath: string): string {
   return `${filePath}.lock`;
 }

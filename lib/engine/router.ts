@@ -4,6 +4,9 @@ import { handle as ticketsHandle } from "./verbs/tickets.ts";
 import { handle as ticketHandle } from "./verbs/ticket.ts";
 import { handle as auditHandle } from "./verbs/audit.ts";
 import { handle as dispatchHandle } from "./verbs/dispatch.ts";
+import { handle as answerGateHandle } from "./verbs/answer-gate.ts";
+import { handle as resumeHandle } from "./verbs/resume.ts";
+import { handle as intakeHandle } from "./verbs/intake.ts";
 import { handle as bootCheckHandle } from "./verbs/boot-check.ts";
 
 export type VerbHandler = (args: VerbArgs) => Promise<number>;
@@ -72,6 +75,30 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "dispatch",
       description: "Dispatch one Sub-agent (triage in this ticket) against a ticket under its flock; transitions are recorded in ## Audit",
       handle: dispatchHandle,
+    },
+  ],
+  [
+    "answer-gate",
+    {
+      name: "answer-gate",
+      description: "Record a human-gate decision on a ticket and resume the workflow (T08–T10, T24–T27); transitions are recorded in ## Audit",
+      handle: answerGateHandle,
+    },
+  ],
+  [
+    "resume",
+    {
+      name: "resume",
+      description: "Inspect a ticket's current state, route to the pending Sub-agent dispatch or human-gate answer, and resume the workflow",
+      handle: resumeHandle,
+    },
+  ],
+  [
+    "intake",
+    {
+      name: "intake",
+      description: "Adopt a new ticket via the intake pipeline (ADR-0006) and dispatch the Triage worker; results are recorded in ## Audit",
+      handle: intakeHandle,
     },
   ],
   [

@@ -82,6 +82,23 @@ export const TRANSITION_POLICY: Record<TransitionId, TransitionPolicy> = {
   T30: { requiresEvidence: true, evidenceArtifactTypes: [], requiresHumanApproval: false },
 };
 
+// Step 9d decision-by-transition table (hoisted to module scope; it is pure
+// data and does not change per call). Each Phase 1 human-gate transition maps
+// to the single decision that may drive it — one way, unlike the step 4 route
+// lookup: T08 → approve_refinement, T09 → request_changes, T10 → reject, and
+// the awaiting-human-decision gates (T24–T27). Multiple decisions route to
+// T24 because iterate / roll_back / request_changes / free_form_decision are
+// all natural implementation follow-ups.
+const HUMAN_GATE_DECISIONS_BY_TRANSITION: Record<string, readonly string[]> = {
+  T08: ["approve_refinement"],
+  T09: ["request_changes"],
+  T10: ["reject"],
+  T24: ["iterate", "roll_back", "request_changes", "free_form_decision"],
+  T25: ["approve_scope_change"],
+  T26: ["ship"],
+  T27: ["kill"],
+};
+
 export interface DecisionActor {
   actorType: ActorType;
   actorId: string;
@@ -755,62 +772,78 @@ export function decideTransition(inputs: DecideInputs): Decision {
     }
   }
 
-  // Step 9d: the human refinement gate (T08/T09/T10) must record an explicit
-  //   decision as `refine_approval` referencing the exact spec and
-  //   acceptance-criteria versions (spec ID #21). The approval artifact check
-  //   in step 8 already confirmed an explicit human decision exists; this guard
-  //   makes the decision's content auditable.
+  // Step 9d: the human-gate transitions (T08–T10, T24–T27) must record an
+  //   explicit decision as `refine_approval` (spec ID #21). The approval
+  //   artifact check in step 8 already confirmed an explicit human decision
+  //   exists; this guard makes the decision's content auditable. Each
+  //   transition maps to a single decision (one way: T08 → approve_refinement,
+  //   T09 → request_changes, T10 → reject, T24 → iterate|roll_back|free_form,
+  //   T25 → approve_scope_change, T26 → ship, T27 → kill) — multiple decisions
+  //   may route to T24 because the implementation has several natural
+  //   follow-ups. The spec gate (T08–T10) requires spec_version /
+  //   acceptance_criteria_version; the awaiting-human-decision gates
+  //   (T24–T27) leave them optional (the human answers a scope / ship /
+  //   iterate decision that doesn't reference a spec version).
   if (
     transition.id === "T08" ||
     transition.id === "T09" ||
-    transition.id === "T10"
+    transition.id === "T10" ||
+    transition.id === "T24" ||
+    transition.id === "T25" ||
+    transition.id === "T26" ||
+    transition.id === "T27"
   ) {
     const approval = inputs.agentResult.refine_approval;
     if (approval === null) {
       const reason =
         `transition ${transition.id} requires a populated agent_result.refine_approval ` +
-        "recording the human refinement decision and the exact spec versions";
+        "recording the human-gate decision";
       return {
         kind: "rejection",
         reason,
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
-    const expectedDecision =
-      transition.id === "T08"
-        ? "approve_refinement"
-        : transition.id === "T09"
-          ? "request_changes"
-          : "reject";
-    if (approval.decision !== expectedDecision) {
+    const allowed = HUMAN_GATE_DECISIONS_BY_TRANSITION[transition.id] ?? [];
+    if (!allowed.includes(approval.decision)) {
       const reason =
-        `transition ${transition.id} requires refine_approval.decision to be ` +
-        `'${expectedDecision}' but was '${approval.decision}'`;
+        `transition ${transition.id} requires refine_approval.decision to be one ` +
+        `of [${allowed.join(", ")}] but was '${approval.decision}'`;
       return {
         kind: "rejection",
         reason,
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
-    if (approval.spec_version.trim().length === 0) {
-      const reason =
-        `transition ${transition.id} requires refine_approval.spec_version to ` +
-        "reference the exact spec version being decided on";
-      return {
-        kind: "rejection",
-        reason,
-        auditEvent: buildRejectionEvent(ctx, reason),
-      };
-    }
-    if (approval.acceptance_criteria_version.trim().length === 0) {
-      const reason =
-        `transition ${transition.id} requires refine_approval.acceptance_criteria_version ` +
-        "to reference the exact acceptance-criteria version being decided on";
-      return {
-        kind: "rejection",
-        reason,
-        auditEvent: buildRejectionEvent(ctx, reason),
-      };
+    // The spec gate (T08–T10) records the exact spec / acceptance-criteria
+    // versions the decision refers to; the awaiting-human-decision gates
+    // (T24–T27) record a free-form rationale via `reason` and skip the
+    // spec-version metadata.
+    if (
+      transition.id === "T08" ||
+      transition.id === "T09" ||
+      transition.id === "T10"
+    ) {
+      if (approval.spec_version.trim().length === 0) {
+        const reason =
+          `transition ${transition.id} requires refine_approval.spec_version to ` +
+          "reference the exact spec version being decided on";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+      if (approval.acceptance_criteria_version.trim().length === 0) {
+        const reason =
+          `transition ${transition.id} requires refine_approval.acceptance_criteria_version ` +
+          "to reference the exact acceptance-criteria version being decided on";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
     }
   }
 

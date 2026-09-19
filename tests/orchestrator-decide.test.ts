@@ -1019,6 +1019,99 @@ test("decideTransition: T08's audit event records the exact spec/ac versions reg
   assert.ok(d.auditEvent.reason.startsWith("approved"));
 });
 
+test("decideTransition: T26 (ship) without refine_approval is rejected", () => {
+  resetCounter();
+  const approval = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "awaiting-human-decision" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-merge",
+        current_state_observed: "awaiting-human-decision",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [approval],
+        refine_approval: null,
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /populated agent_result\.refine_approval/);
+});
+
+test("decideTransition: T26 (ship) with refine_approval.decision=iterate is rejected", () => {
+  resetCounter();
+  const approval = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "awaiting-human-decision" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-merge",
+        current_state_observed: "awaiting-human-decision",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [approval],
+        refine_approval: makeRefineApproval({
+          decision: "iterate",
+          rationale: "one more implementation round, not a ship",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /refine_approval\.decision to be one of \[ship\]/);
+});
+
+test("decideTransition: T24 (iterate) with refine_approval.decision=ship is rejected", () => {
+  resetCounter();
+  const approval = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "awaiting-human-decision" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "awaiting-human-decision",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [approval],
+        refine_approval: makeRefineApproval({
+          decision: "ship",
+          rationale: "ship it on the next pass",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(
+    d.reason,
+    /refine_approval\.decision to be one of \[iterate, roll_back, request_changes, free_form_decision\]/,
+  );
+});
+
+test("decideTransition: T24 (iterate) with refine_approval.decision=iterate is accepted", () => {
+  resetCounter();
+  const approval = makeArtifact({ artifact_id: "approval-1", type: "approval" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "awaiting-human-decision" }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "awaiting-human-decision",
+        evidence_refs: [{ artifact_id: "approval-1" }],
+        output_artifacts: [approval],
+        refine_approval: makeRefineApproval({
+          decision: "iterate",
+          rationale: "revise the implementation against the review feedback",
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T24");
+  assert.equal(d.toState, "ready-to-implement");
+});
+
 test("decideTransition: T11 (commit) is accepted with a populated implement_analysis and commit artifact", () => {
   resetCounter();
   const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });

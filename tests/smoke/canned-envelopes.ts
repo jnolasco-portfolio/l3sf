@@ -322,6 +322,12 @@ export function mergeApprovalEnvelope(createdAt: string): AgentResult {
     created_at: createdAt,
     output_artifacts: [artifact(MERGE_APPROVAL_ARTIFACT_ID, "approval")],
     evidence_refs: [{ artifact_id: MERGE_APPROVAL_ARTIFACT_ID }],
+    refine_approval: {
+      decision: "ship",
+      spec_version: "",
+      acceptance_criteria_version: "",
+      rationale: "human approves shipping the verified implementation",
+    },
   });
 }
 
