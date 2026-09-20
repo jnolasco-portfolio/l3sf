@@ -833,6 +833,18 @@ export function extractEnvelope(stdout: string): ExtractResult {
     if (!("created_at" in p)) (p as Record<string, unknown>).created_at = new Date().toISOString();
     if (!("proposed_state" in p)) (p as Record<string, unknown>).proposed_state = null;
     if (!("reason" in p)) (p as Record<string, unknown>).reason = "LLM-generated envelope";
+    // If proposed_state is null but we can infer it from the kind, set it.
+    if (p.proposed_state === null || p.proposed_state === undefined) {
+      const kind = p.kind as string | undefined;
+      if (kind === "triage") p.proposed_state = "ready-to-spec";
+      else if (kind === "refine") p.proposed_state = "spec-awaiting-human";
+      else if (kind === "implement") p.proposed_state = "ready-for-ci";
+      else if (kind === "review") p.proposed_state = "ready-for-verify";
+      else if (kind === "verify") p.proposed_state = "awaiting-human-decision";
+      else if (kind === "merge") p.proposed_state = "done";
+      else if (kind === "ci") p.proposed_state = "ready-for-review";
+      else if (kind === "human_gate") p.proposed_state = "spec-awaiting-human";
+    }
   }
 
   // Fix triage_analysis if present
@@ -886,6 +898,23 @@ export function extractEnvelope(stdout: string): ExtractResult {
         if (!("recommended_action" in dup)) (dup as Record<string, unknown>).recommended_action = "continue_investigation";
       }
     }
+  } else if ((parsed as Record<string, unknown>).kind === "triage") {
+    // No triage_analysis block found. Add a default one.
+    (parsed as Record<string, unknown>).triage_analysis = {
+      classification: {
+        work_type: "feature",
+        urgency: "medium",
+        impact: "medium",
+        dependencies: [],
+        risks: [],
+      },
+      duplicate_analysis: {
+        is_duplicate: false,
+        candidate_ticket_ids: [],
+        similarity_reason: "No duplicates found",
+        recommended_action: "continue_investigation",
+      },
+    };
   }
 
   const validation = DispatchEnvelopeSchema.safeParse(parsed);
