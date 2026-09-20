@@ -17,7 +17,9 @@ The real cause is invisible without re-running the worker by hand. Bug report: `
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
+
+Landed as `7d0cb92` (feat(dispatch): surface worker stderr tail on envelope extraction failure). All 718 tests pass; three pre-existing unrelated typecheck errors remain in `tests/engine/providers/opencode.test.ts`.
 
 - [ ] `DispatchError` reason for extraction failure includes a bounded worker-stderr tail.
 - [ ] Refusal code unchanged (`ENVELOPE_EXTRACTION_FAILED`).
