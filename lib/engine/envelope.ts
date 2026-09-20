@@ -780,11 +780,15 @@ function tryXmlToJson(xml: string): unknown {
     if (value.includes("<")) {
       value = tryXmlToJson(value) as string;
     } else {
-      // Try to convert to appropriate JSON type
+      // Try to convert to appropriate JSON type.
       if (value === "true") value = "true";
       else if (value === "false") value = "false";
       else if (/^-?\d+(\.\d+)?$/.test(value)) value = Number(value);
       else if (value === "null" || value === "") value = null;
+      // If the text looks like a JSON array or object, parse it.
+      else if (value.startsWith("[") || value.startsWith("{")) {
+        try { value = JSON.parse(value); } catch { /* keep as string */ }
+      }
       // Otherwise keep as string
     }
     

@@ -747,6 +747,50 @@ test("extractEnvelope: repairs an unclosed array before parent close brace", () 
   }
 });
 
+test("extractEnvelope: parses XML-like agent_result tags with JSON-array text content", () => {
+  // The worker occasionally emits XML-like tags instead of JSON.
+  // Leaf values that are JSON arrays/objects must be parsed back.
+  const stdout = `<agent_result>
+  <operation_id>dispatch-04</operation_id>
+  <ticket_id>t.md</ticket_id>
+  <agent>dsf-triage</agent>
+  <status>succeeded</status>
+  <proposed_state>ready-to-spec</proposed_state>
+  <current_state_observed>needs-triage</current_state_observed>
+  <reason>valid</reason>
+  <output_artifacts>[]</output_artifacts>
+  <evidence_refs>[{"artifact_id":"a.md"},{"artifact_id":"b.md"}]</evidence_refs>
+  <warnings>[]</warnings>
+  <errors>[]</errors>
+  <created_at>2026-01-01T00:00:00Z</created_at>
+  <triage_analysis>
+    <classification>
+      <work_type>feature</work_type>
+      <urgency>low</urgency>
+      <impact>medium</impact>
+      <dependencies>["dep1","dep2"]</dependencies>
+      <risks>["risk1"]</risks>
+    </classification>
+    <duplicate_analysis>
+      <is_duplicate>false</is_duplicate>
+      <candidate_ticket_ids>[]</candidate_ticket_ids>
+      <similarity_reason>none</similarity_reason>
+      <recommended_action>continue_investigation</recommended_action>
+    </duplicate_analysis>
+  </triage_analysis>
+</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "XML-like emission should parse");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.status, "succeeded");
+    assert.equal(result.envelope.output_artifacts.length, 0);
+    assert.equal(result.envelope.evidence_refs.length, 2);
+    assert.equal(result.envelope.evidence_refs[0]!.artifact_id, "a.md");
+    assert.deepEqual(result.envelope.triage_analysis.classification.dependencies, ["dep1", "dep2"]);
+  }
+});
+
 test("extractEnvelope: defaults an empty-string operation_id", () => {
   const envelope = makeTriageEnvelope({
     operation_id: "",
