@@ -401,6 +401,70 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED includes a worker-stderr tai
   );
 });
 
+test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED includes a worker-stdout tail when stdout has no envelope", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({
+        stdout: "worker prose with no envelope at all",
+        stderr: "",
+      }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
+      assert.match(
+        (err as DispatchError).message,
+        /; stdout: worker prose with no envelope at all/,
+      );
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: archives raw worker stdout on extraction failure", async () => {
+  const provider = makeStubProvider();
+  const stdout = "<agent_result>{ not json }</agent_result>\ntrailing prose";
+  const { mkdirSync } = await import("node:fs");
+  const archivedDir = "/tmp/scratch/todo-app/.dsf-debug";
+  mkdirSync(archivedDir, { recursive: true });
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      promptArgs:
+        "ticket_path: /tmp/scratch/todo-app/issues/05-fixture.md\ncontext: x",
+      provider,
+      spawner: makeFakeSpawner({ stdout, stderr: "" }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal(
+        (err as DispatchError).code,
+        "ENVELOPE_EXTRACTION_FAILED",
+      );
+      assert.match(
+        (err as DispatchError).message,
+        /; stdout: .*{ not json }.*/,
+      );
+      return true;
+    },
+  );
+  // Give the async archive one microtask to complete.
+  await new Promise((r) => setTimeout(r, 0));
+  const { readFileSync } = await import("node:fs");
+  const entries = await import("node:fs/promises").then(async (fs) => {
+    if (!(await fs.stat(archivedDir)).isDirectory()) return [] as string[];
+    return fs.readdir(archivedDir);
+  });
+  assert.ok(entries.length >= 1, "expected at least one archived stdout blob");
+  const blob = readFileSync(`${archivedDir}/${entries[entries.length - 1]!}`, "utf8");
+  assert.equal(blob, stdout);
+});
+
 test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when the inner JSON is malformed", async () => {
   const provider = makeStubProvider();
   await assert.rejects(

@@ -33,7 +33,7 @@
 //                                  (the issues stay available on `cause`)
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
-import { dirname, resolve as resolvePath } from "node:path";
+import { dirname, join, resolve as resolvePath } from "node:path";
 
 import {
   ENVELOPE_INSTRUCTION,
@@ -327,10 +327,11 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
     return extract.envelope;
   }
   const code = extractErrorToDispatchCode(extract.error);
+  archiveFailedWorkerStdout(input, result.stdout);
   throw new DispatchError(
     code,
     input.role,
-    `${extract.error.reason}${stderrTailSuffix(result.stderr)}`,
+    `${extract.error.reason}${stderrTailSuffix(result.stderr)}${stdoutTailSuffix(result.stdout)}`,
     extract.error,
   );
 }
@@ -342,6 +343,43 @@ function stderrTailSuffix(stderr: string): string {
   if (stderr.trim().length === 0) return "";
   const tail = stderr.slice(-400).trimEnd();
   return `; stderr: ${tail}`;
+}
+
+// A short bounded tail of the worker's stdout, appended to extraction-failure
+// reasons so the malformed `<agent_result>` emission near the end of the
+// output is visible instead of a bare "JSON.parse failed" reason.
+function stdoutTailSuffix(stdout: string): string {
+  if (stdout.trim().length === 0) return "";
+  const tail = stdout.slice(-400).trimEnd();
+  return `; stdout: ${tail}`;
+}
+
+// Persists the raw worker stdout to `<feature>/.dsf-debug/` when extraction
+// fails so the malformed emission can be forensically inspected after the
+// fact (the failure reason only carries a bounded tail). The location is
+// derived from `ticket_path` in the rendered prompt args; when that cannot be
+// resolved the archive is skipped rather than guessed at.
+function archiveFailedWorkerStdout(
+  input: RunAgentInput,
+  stdout: string,
+): void {
+  if (stdout.length === 0) return;
+  const match = /ticket_path:\s*(\S+)/.exec(input.promptArgs ?? "");
+  const ticketPath = match?.[1];
+  if (ticketPath === undefined) return;
+  const featureDir = dirname(dirname(ticketPath));
+  const debugDir = join(featureDir, ".dsf-debug");
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const blobPath = join(debugDir, `${input.role}-${stamp}.stdout`);
+  void import("node:fs/promises")
+    .then(async (fs) => {
+      await fs.mkdir(debugDir, { recursive: true });
+      await fs.writeFile(blobPath, stdout, "utf8");
+    })
+    .catch(() => {
+      // Archival is best-effort: a read-only scratch or a missing parent
+      // must not turn an extraction failure into a secondary error.
+    });
 }
 
 function extractErrorToDispatchCode(

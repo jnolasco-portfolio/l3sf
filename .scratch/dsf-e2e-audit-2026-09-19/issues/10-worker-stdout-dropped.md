@@ -15,10 +15,10 @@ When envelope extraction fails, `dispatch` surfaces only the reason and a 400-ch
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `stdoutTailSuffix` added and included in extraction-failure reasons.
-- [ ] Full worker stdout archived to a file on extraction/validation failure.
-- [ ] Regression tests added.
-- [ ] Successful dispatches unchanged.
-- [ ] Bug report referenced from PR description.
+- [x] `stdoutTailSuffix` added and included in extraction-failure reasons.
+- [x] Full worker stdout archived to a file on extraction/validation failure.
+- [x] Regression tests added.
+- [x] Successful dispatches unchanged.
+- [x] Bug report referenced from PR description.
