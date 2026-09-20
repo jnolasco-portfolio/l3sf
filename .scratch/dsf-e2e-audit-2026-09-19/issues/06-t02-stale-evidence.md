@@ -13,7 +13,9 @@ The Triage worker cites the intake identity (`evidence_refs: [{ artifact_id: "e2
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
+
+Landed as `083a08e` (fix(decide): gate stale-evidence rejection on requiresEvidence). All 719 tests pass.
 
 - [ ] Stale-evidence rejection is gated on `policy.requiresEvidence`.
 - [ ] T02 (no-evidence) passes even with non-resolving refs.
