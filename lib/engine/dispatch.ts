@@ -298,6 +298,15 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
   const spawner = input.spawner ?? spawnRun;
   const result = await spawner(spawnOptions);
 
+  // Clean up temp files created by the provider (e.g. long prompt files).
+  const tempFiles = providerSpawn.tempFiles;
+  if (tempFiles !== undefined && tempFiles.length > 0) {
+    const { unlinkSync } = await import("node:fs");
+    for (const fp of tempFiles) {
+      try { unlinkSync(fp); } catch { /* already gone — ignore */ }
+    }
+  }
+
   if (result.exitCode === null && !result.killedByTimeout) {
     throw new DispatchError(
       "SPAWN_FAILED",

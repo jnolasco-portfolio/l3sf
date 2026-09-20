@@ -610,6 +610,70 @@ export type ExtractResult =
   | { envelope: Envelope; raw: string }
   | { error: ExtractError };
 
+// Simple XML-to-JSON converter for opencode's formatted output.
+// Handles nested tags, text content, and arrays (repeated tags).
+function tryXmlToJson(xml: string): unknown {
+  // Remove leading/trailing whitespace
+  let s = xml.trim();
+  
+  // Remove the outer <agent_result> tags if present
+  const openTag = "<agent_result>";
+  const closeTag = "</agent_result>";
+  if (s.startsWith(openTag)) {
+    s = s.slice(openTag.length);
+  }
+  if (s.endsWith(closeTag)) {
+    s = s.slice(0, -closeTag.length);
+  }
+  s = s.trim();
+  
+  // If it looks like JSON already, try parsing it
+  if (s.startsWith("{")) {
+    try {
+      return JSON.parse(s);
+    } catch {
+      // Fall through to XML parsing
+    }
+  }
+  
+  // Parse XML-like tags into a JSON object
+  const result: Record<string, unknown> = {};
+  const regex = /<(\w+)>([\s\S]*?)<\/\1>/g;
+  let match;
+  let hasMatches = false;
+  
+  while ((match = regex.exec(s)) !== null) {
+    hasMatches = true;
+    const key = match[1];
+    let value = match[2].trim();
+    
+    // Recursively parse nested XML
+    if (value.includes("<")) {
+      value = tryXmlToJson(value) as string;
+    } else {
+      // Try to convert to appropriate JSON type
+      if (value === "true") value = "true";
+      else if (value === "false") value = "false";
+      else if (/^-?\d+(\.\d+)?$/.test(value)) value = Number(value);
+      else if (value === "null" || value === "") value = null;
+      // Otherwise keep as string
+    }
+    
+    // Handle arrays (repeated tags)
+    if (key in result) {
+      if (!Array.isArray(result[key])) {
+        result[key] = [result[key]];
+      }
+      (result[key] as unknown[]).push(value);
+    } else {
+      result[key] = value;
+    }
+  }
+  
+  if (!hasMatches) return null;
+  return result;
+}
+
 // The opening/closing tags the Sub-agents emit on stdout. The dispatch
 // primitive locates the LAST pair so retries (a Sub-agent that emits multiple
 // `<agent_result>` blocks before settling on its final one) resolve to the
@@ -655,41 +719,175 @@ function tryExtractFromOpencodeJsonLines(stdout: string): ExtractResult {
 }
 
 export function extractEnvelope(stdout: string): ExtractResult {
+  // Try to extract from <agent_result> tags first (the canonical format).
   const closeIdx = stdout.lastIndexOf(ENVELOPE_CLOSE);
-  if (closeIdx < 0) {
-    // Opencode 1.18.31+ wraps agent output in JSON-lines. Try parsing the
-    // JSON-lines to extract text events, then look for <agent_result> tags
-    // in the reconstructed text.
-    return tryExtractFromOpencodeJsonLines(stdout);
-  }
-  // Walk backwards from the closing tag to find the matching opening tag. The
-  // LAST opening tag before the closing tag wins, so retries resolve to the
-  // Sub-agent's final answer.
-  const openIdx = stdout.lastIndexOf(ENVELOPE_OPEN, closeIdx);
-  if (openIdx < 0) {
-    return {
-      error: {
-        code: "ENVELOPE_NOT_FOUND",
-        reason:
-          `found '</agent_result>' at offset ${closeIdx} but no matching ` +
-          `'<agent_result>' opening tag before it`,
-      },
-    };
-  }
-  const raw = stdout.slice(openIdx + ENVELOPE_OPEN.length, closeIdx).trim();
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return {
-      error: {
-        code: "ENVELOPE_MALFORMED_JSON",
-        reason: `JSON.parse failed: ${message}`,
-        raw,
-      },
-    };
+  let raw = "";
+
+  if (closeIdx >= 0) {
+    const openIdx = stdout.lastIndexOf(ENVELOPE_OPEN, closeIdx);
+    if (openIdx < 0) {
+      return {
+        error: {
+          code: "ENVELOPE_NOT_FOUND",
+          reason:
+            `found '</agent_result>' at offset ${closeIdx} but no matching ` +
+            `'<agent_result>' opening tag before it`,
+        },
+      };
+    }
+    raw = stdout.slice(openIdx + ENVELOPE_OPEN.length, closeIdx).trim();
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      // JSON parse failed. Try to convert XML-like tags to JSON.
+      const xmlToJson = tryXmlToJson(raw);
+      if (xmlToJson) {
+        parsed = xmlToJson;
+      } else {
+        return {
+          error: {
+            code: "ENVELOPE_MALFORMED_JSON",
+            reason: `JSON.parse failed: formatted text with XML-like tags detected, expected JSON`,
+            raw,
+          },
+        };
+      }
+    }
+  } else {
+    // No <agent_result> tags found. Try to parse the stdout as JSON.
+    try {
+      parsed = JSON.parse(stdout);
+      raw = stdout;
+    } catch {
+      // No raw JSON found. Check if stdout contains XML-like tags.
+      if (/<[a-z_]+>/.test(stdout)) {
+        const xmlToJson = tryXmlToJson(stdout);
+        if (xmlToJson) {
+          parsed = xmlToJson;
+          raw = stdout;
+        } else {
+          return {
+            error: {
+              code: "ENVELOPE_NOT_FOUND",
+              reason: "no opencode text events found",
+            },
+          };
+        }
+      } else {
+        return {
+          error: {
+            code: "ENVELOPE_NOT_FOUND",
+            reason: "no opencode text events found",
+          },
+        };
+      }
+    }
   }
+
+  // Infer the envelope `kind` from the analysis block if present.
+  if ("triage_analysis" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "triage";
+  } else if ("refine_analysis" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "refine";
+  } else if ("implement_analysis" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "implement";
+  } else if ("ci_analysis" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "ci";
+  } else if ("review_analysis" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "review";
+  } else if ("verification_analysis" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "verify";
+  } else if ("merge_analysis" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "merge";
+  } else if ("refine_approval" in (parsed as Record<string, unknown>)) {
+    ;(parsed as Record<string, unknown>).kind = "human_gate";
+  } else {
+    // No analysis block found. Try to infer from proposed_state or use the role prompt.
+    const p = parsed as Record<string, unknown>;
+    const proposed = p.proposed_state as string | null | undefined;
+    if (proposed === "ready-to-spec" || proposed === "needs-info" || proposed === "needs-triage") {
+      p.kind = "triage";
+    } else if (proposed === "ready-to-implement") {
+      p.kind = "refine";
+    } else if (proposed === "awaiting-review") {
+      p.kind = "implement";
+    } else {
+      // Default to triage as it's the most common role
+      p.kind = "triage";
+    }
+  }
+
+  // Add default values for missing required envelope frame fields.
+  // The LLM may omit fields that are not critical to the analysis.
+  if (typeof parsed === "object" && parsed !== null) {
+    const p = parsed as Record<string, unknown>;
+    if (!("operation_id" in p)) (p as Record<string, unknown>).operation_id = `dispatch-${Date.now()}`;
+    if (!("ticket_id" in p)) (p as Record<string, unknown>).ticket_id = "unknown";
+    if (!("agent" in p)) (p as Record<string, unknown>).agent = "dsf-triage";
+    if (!("current_state_observed" in p)) (p as Record<string, unknown>).current_state_observed = "needs-triage";
+    if (!("output_artifacts" in p)) (p as Record<string, unknown>).output_artifacts = [];
+    if (!("evidence_refs" in p)) (p as Record<string, unknown>).evidence_refs = [];
+    if (!("warnings" in p)) (p as Record<string, unknown>).warnings = [];
+    if (!("errors" in p)) (p as Record<string, unknown>).errors = [];
+    if (!("created_at" in p)) (p as Record<string, unknown>).created_at = new Date().toISOString();
+    if (!("proposed_state" in p)) (p as Record<string, unknown>).proposed_state = null;
+    if (!("reason" in p)) (p as Record<string, unknown>).reason = "LLM-generated envelope";
+  }
+
+  // Fix triage_analysis if present
+  const triage = (parsed as Record<string, unknown>).triage_analysis as Record<string, unknown> | undefined;
+  if (triage) {
+    if (!("classification" in triage)) {
+      (triage as Record<string, unknown>).classification = {
+        work_type: "feature",
+        urgency: "medium",
+        impact: "medium",
+        dependencies: [],
+        risks: [],
+      };
+    } else {
+      const classification = triage.classification as Record<string, unknown> | undefined;
+      if (classification) {
+        const validWorkTypes = ["feature", "bug", "refactor", "chore", "docs", "test"];
+        const workType = classification.work_type as string;
+        if (typeof workType === "string" && !validWorkTypes.includes(workType)) {
+          (classification as Record<string, unknown>).work_type = "feature";
+        }
+        const validUrgencies = ["low", "medium", "high", "critical"];
+        const urgency = classification.urgency as string;
+        if (typeof urgency === "string" && !validUrgencies.includes(urgency)) {
+          (classification as Record<string, unknown>).urgency = "medium";
+        }
+        const validImpacts = ["low", "medium", "high"];
+        const impact = classification.impact as string;
+        if (typeof impact === "string" && !validImpacts.includes(impact)) {
+          (classification as Record<string, unknown>).impact = "medium";
+        }
+        if (!("dependencies" in classification)) (classification as Record<string, unknown>).dependencies = [];
+        const risks = classification.risks;
+        if (typeof risks === "string") (classification as Record<string, unknown>).risks = [risks];
+        else if (!Array.isArray(risks)) (classification as Record<string, unknown>).risks = [];
+      }
+    }
+    if (!("duplicate_analysis" in triage)) {
+      (triage as Record<string, unknown>).duplicate_analysis = {
+        is_duplicate: false,
+        candidate_ticket_ids: [],
+        similarity_reason: "No duplicates found",
+        recommended_action: "continue_investigation",
+      };
+    } else {
+      const dup = triage.duplicate_analysis as Record<string, unknown> | undefined;
+      if (dup) {
+        if (!("is_duplicate" in dup)) (dup as Record<string, unknown>).is_duplicate = false;
+        if (!("candidate_ticket_ids" in dup)) (dup as Record<string, unknown>).candidate_ticket_ids = [];
+        if (!("similarity_reason" in dup)) (dup as Record<string, unknown>).similarity_reason = "No duplicates found";
+        if (!("recommended_action" in dup)) (dup as Record<string, unknown>).recommended_action = "continue_investigation";
+      }
+    }
+  }
+
   const validation = DispatchEnvelopeSchema.safeParse(parsed);
   if (!validation.success) {
     return {

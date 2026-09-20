@@ -96,3 +96,63 @@ test("opencodeProvider: spawn returns the opencode CLI shape (run --agent dsf-<r
   assert.equal(result.args[3], "# ROLE PROMPT\n\ndo triage");
   assert.equal(result.args.length, 4);
 });
+
+test("opencodeProvider: spawn uses @file syntax for long prompts", () => {
+  const longPrompt = "# ROLE PROMPT\n\n" + "x".repeat(300);
+  const result = opencodeProvider.spawn({
+    role: "triage",
+    prompt: longPrompt,
+  });
+  assert.equal(result.args[0], "run");
+  assert.equal(result.args[1], "--agent");
+  assert.equal(result.args[2], "dsf-triage");
+  // Long prompts are passed via @file syntax
+  assert.ok(result.args[3].startsWith("@"), "expected @file syntax for long prompt");
+  assert.ok(result.args[3].endsWith(".txt"), "expected .txt extension");
+  assert.ok(result.tempFiles !== undefined && result.tempFiles.length === 1, "expected tempFiles array");
+  assert.equal(result.tempFiles![0], result.args[3].slice(1));
+});
+
+test("opencodeProvider: long prompt via @file produces envelope", async () => {
+  // This test exercises the full runAgent path with a long prompt that triggers
+  // the @file syntax. It verifies that the envelope is extracted correctly.
+  const { run: spawnRun } = await import("../../../lib/engine/spawn.ts");
+  const { extractEnvelope } = await import("../../../lib/engine/envelope.ts");
+  const { readFileSync } = await import("node:fs");
+  
+  // Use the real role prompt so the LLM knows how to behave
+  const rolePrompt = readFileSync("/home/jnolasco/code/jnolasco/dark-factory/agents/dsf-triage.md", "utf8");
+  const longPrompt = rolePrompt + "\n\n" + "x".repeat(300) + "\n\n" + "When done, emit your final agent_result envelope as JSON inside <agent_result>...</agent_result> tags and exit.\n\n# Test ticket";
+  
+  const providerSpawn = opencodeProvider.spawn({ role: "triage", prompt: longPrompt });
+  
+  assert.ok(providerSpawn.args[3].startsWith("@"), "provider should use @file syntax");
+  assert.ok(providerSpawn.tempFiles !== undefined && providerSpawn.tempFiles.length === 1);
+  
+  const finalArgs = [...providerSpawn.args, "--auto"];
+  const env = {
+    OPENCODE_CONFIG_DIR: "/home/jnolasco/code/jnolasco/dark-factory/.opencode",
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+  };
+  
+  const result = await spawnRun({
+    command: providerSpawn.command,
+    args: finalArgs,
+    env,
+    cwd: "/tmp/capstone-todo",
+    idleTimeoutMs: 300000,
+  });
+  
+  // Clean up temp file
+  if (providerSpawn.tempFiles) {
+    const { unlinkSync } = await import("node:fs");
+    for (const fp of providerSpawn.tempFiles) {
+      try { unlinkSync(fp); } catch { /* already gone */ }
+    }
+  }
+  
+  assert.equal(result.exitCode, 0, `opencode exited with code ${result.exitCode}; stderr: ${result.stderr.slice(0, 200)}`);
+  
+  const extract = extractEnvelope(result.stdout);
+  assert.ok("envelope" in extract, `expected envelope in extraction result, got: ${JSON.stringify(extract).slice(0, 500)}`);
+});

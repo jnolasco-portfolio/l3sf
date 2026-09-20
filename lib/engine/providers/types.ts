@@ -30,6 +30,10 @@ export interface ProviderSpawnResult {
   // Optional environment overrides the worker needs (e.g. an offline-friendly
   // OPENCODE_PERMISSION). Providers leave this unset by default.
   env?: Record<string, string>;
+  // Optional temp file paths the dispatch primitive should delete after the
+  // subprocess exits (used by providers that write prompts to disk for long
+  // messages).
+  tempFiles?: string[];
 }
 
 export interface AgentProvider {

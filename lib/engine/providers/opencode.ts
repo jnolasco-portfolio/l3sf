@@ -12,8 +12,9 @@
 // rendering) and never runs the subprocess (the dispatch primitive owns
 // `spawn.run()`). Its only job is `spawn({ role, prompt }) → { command, args }`.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 
 import { resolveDsfHome } from "../dsf-home.ts";
 import {
@@ -26,6 +27,11 @@ import {
 const PROVIDER_NAME = "opencode";
 const AGENT_FLAG = "--agent";
 const RUN_SUBCOMMAND = "run";
+
+// Threshold in characters: prompts longer than this are written to a temp file
+// and passed via `@<path>` syntax because opencode's Go argument parser drops
+// or hangs on long positional arguments (> ~200 chars).
+const PROMPT_FILE_THRESHOLD = 200;
 
 // Refusal the dispatch primitive translates into DispatchError. Raised here so
 // the provider never throws a raw error string into the engine.
@@ -114,13 +120,32 @@ export const opencodeProvider: AgentProvider = {
   },
   spawn(args: ProviderSpawnArgs): ProviderSpawnResult {
     const command = this.resolveBinary({ env: args.env });
+    const prompt = args.prompt;
+    
+    // Use @file syntax for long prompts — opencode's Go argument parser
+    // drops or hangs on long positional arguments (> ~200 chars).
+    if (prompt.length > PROMPT_FILE_THRESHOLD) {
+      const tmpFile = `/tmp/.dsf-opencode-prompt-${randomUUID()}.txt`;
+      writeFileSync(tmpFile, prompt, "utf8");
+      return {
+        command,
+        args: [
+          RUN_SUBCOMMAND,
+          AGENT_FLAG,
+          `dsf-${args.role}`,
+          `@${tmpFile}`,
+        ],
+        tempFiles: [tmpFile],
+      };
+    }
+    
     return {
       command,
       args: [
         RUN_SUBCOMMAND,
         AGENT_FLAG,
         `dsf-${args.role}`,
-        args.prompt,
+        prompt,
       ],
     };
   },
