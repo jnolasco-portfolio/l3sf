@@ -47,6 +47,20 @@ const READ_ONLY_BLOCK: Omit<RolePermissionBlock, "role"> = {
   },
 };
 
+const REFINE_BLOCK: Omit<RolePermissionBlock, "role"> = {
+  permission: {
+    read: "allow",
+    glob: "allow",
+    grep: "allow",
+    edit: { "*": "deny" },
+    write: { ".scratch/*/spec.md": "allow", "*": "deny" },
+    bash: { "*": "deny" },
+    task: "deny",
+    webfetch: "deny",
+    websearch: "deny",
+  },
+};
+
 const IMPLEMENT_BLOCK: Omit<RolePermissionBlock, "role"> = {
   permission: {
     read: "allow",
@@ -149,7 +163,7 @@ const CI_BLOCK: Omit<RolePermissionBlock, "role"> = {
 
 const BLOCKS: Readonly<Record<string, Omit<RolePermissionBlock, "role">>> = {
   triage: READ_ONLY_BLOCK,
-  refine: READ_ONLY_BLOCK,
+  refine: REFINE_BLOCK,
   implement: IMPLEMENT_BLOCK,
   review: READ_ONLY_BLOCK,
   verify: READ_ONLY_BLOCK,
