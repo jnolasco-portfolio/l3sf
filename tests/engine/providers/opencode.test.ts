@@ -116,6 +116,20 @@ test("opencodeProvider: spawn uses @file syntax for long prompts", () => {
 test("opencodeProvider: long prompt via @file produces envelope", async () => {
   // This test exercises the full runAgent path with a long prompt that triggers
   // the @file syntax. It verifies that the envelope is extracted correctly.
+  // Skip if opencode is not available or the target repo is not set up.
+  const hasOpencode = process.env.OPENCODE_BIN !== undefined || await import("node:child_process").then(({ execSync }) => {
+    try { execSync("which opencode", { stdio: "ignore" }); return true; } catch { return false; }
+  });
+  if (!hasOpencode) {
+    console.log("SKIP: opencode not available");
+    return;
+  }
+  const targetRepo = "/tmp/capstone-todo";
+  const { existsSync } = await import("node:fs");
+  if (!existsSync(targetRepo)) {
+    console.log(`SKIP: target repo ${targetRepo} not found`);
+    return;
+  }
   const { run: spawnRun } = await import("../../../lib/engine/spawn.ts");
   const { extractEnvelope } = await import("../../../lib/engine/envelope.ts");
   const { readFileSync } = await import("node:fs");

@@ -1081,3 +1081,41 @@ test("extractEnvelope: coerces string-boolean is_duplicate variants onto valid l
     }
   }
 });
+test("extractEnvelope coerces object-typed array fields to arrays", () => {
+  // Regression test for when the LLM emits valid JSON but with wrong types
+  // (e.g. dependencies as an object instead of an array).
+  const raw = `<agent_result>{
+    "status": "succeeded",
+    "agent": "dsf-triage",
+    "ticket_id": "t.md",
+    "proposed_state": "ready-to-spec",
+    "reason": "r",
+    "triage_analysis": {
+      "classification": {
+        "work_type": "feature",
+        "urgency": "medium",
+        "impact": "medium",
+        "dependencies": {"01": "bootstrap", "02": "repo"},
+        "risks": {"r1": "risk1"}
+      },
+      "duplicate_analysis": {
+        "is_duplicate": false,
+        "candidate_ticket_ids": [],
+        "notes": ["none"]
+      }
+    }
+  }</agent_result>`;
+  const result = extractEnvelope(raw);
+  assert.ok("envelope" in result, "should extract envelope without error");
+  if ("envelope" in result) {
+    const deps = (result.envelope as unknown as Record<string, unknown>)
+      .triage_analysis as { classification?: { dependencies?: unknown } } | undefined;
+    const depValue = deps?.classification?.dependencies;
+    assert.ok(Array.isArray(depValue), "dependencies should be coerced to array");
+    if (Array.isArray(depValue)) {
+      assert.equal(depValue.length, 2, "should have 2 dependency values");
+      assert.equal(depValue[0], "bootstrap");
+      assert.equal(depValue[1], "repo");
+    }
+  }
+});

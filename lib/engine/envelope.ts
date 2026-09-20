@@ -669,13 +669,66 @@ function coerceIsDuplicate(value: unknown): boolean | "uncertain" {
 // quotes, unclosed arrays, Python-style literals), then fall back to
 // hand-rolled prose isolation and brace-wrapping for cases jsonrepair cannot
 // handle (surrounding prose, bare key-value pairs).
+// Coerce known array-type fields that the LLM sometimes emits as objects.
+// Fields: dependencies, risks, candidate_ticket_ids, notes, output_artifacts,
+// evidence_refs, warnings, errors. This runs after jsonrepair because
+// jsonrepair fixes syntax but not semantic type mismatches.
+function coerceArrayFields(parsed: Record<string, unknown>): Record<string, unknown> {
+  const ARRAY_FIELDS = new Set([
+    "dependencies",
+    "risks",
+    "candidate_ticket_ids",
+    "notes",
+    "output_artifacts",
+    "evidence_refs",
+    "warnings",
+    "errors",
+  ]);
+
+  function coerce(obj: Record<string, unknown>): void {
+    for (const key of ARRAY_FIELDS) {
+      const val = obj[key];
+      if (val !== null && typeof val === "object" && !Array.isArray(val)) {
+        // Could be { dependency: "x", dependency: "y" } from XML parser
+        // or { "01": "bootstrap", "02": "repo" } from JSON object syntax.
+        // Extract all values preserving order from Object.values.
+        const vals = Object.values(val);
+        // Handle the XML repeated-tag pattern: { depKey: ["a","b"] }
+        // where Object.values gives [["a","b"]] — flatten to ["a","b"].
+        if (vals.length === 1 && Array.isArray(vals[0])) {
+          obj[key] = vals[0];
+        } else {
+          obj[key] = vals;
+        }
+      }
+    }
+  }
+
+  coerce(parsed);
+
+  // Also check nested triage_analysis.classification and duplicate_analysis
+  const ta = parsed.triage_analysis as Record<string, unknown> | undefined;
+  if (ta) {
+    const ca = ta.classification as Record<string, unknown> | undefined;
+    if (ca) coerce(ca);
+    const da = ta.duplicate_analysis as Record<string, unknown> | undefined;
+    if (da) coerce(da);
+  }
+
+  return parsed;
+}
+
 function tryRepairJson(raw: string): unknown | null {
   const trimmed = raw.trim();
 
   // 1. Direct parse (fast path for already-valid JSON).
   try {
     const parsed = JSON.parse(trimmed);
-    if (parsed !== null && typeof parsed === "object") return parsed;
+    if (parsed !== null && typeof parsed === "object") {
+      // Apply coercion even on direct parse success — the LLM may emit
+      // valid JSON with wrong types (e.g. dependencies as object).
+      return coerceArrayFields(parsed);
+    }
   } catch {
     // Fall through to repair attempts.
   }
@@ -693,7 +746,10 @@ function tryRepairJson(raw: string): unknown | null {
     const repaired = jsonrepair(trimmed);
     const parsed = JSON.parse(repaired);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed;
+      // Apply array-coercion to fix semantic type mismatches
+      // (e.g. dependencies as object instead of array).
+      const coerced = coerceArrayFields(parsed);
+      return coerced;
     }
     // When jsonrepair encounters prose, it may return an array of mixed items.
     // Extract the first object from the array.
@@ -701,7 +757,9 @@ function tryRepairJson(raw: string): unknown | null {
       const obj = parsed.find(
         (item) => item !== null && typeof item === "object" && !Array.isArray(item),
       );
-      if (obj) return obj;
+      if (obj) {
+        return coerceArrayFields(obj);
+      }
     }
   } catch {
     // Fall through to hand-rolled repair.
@@ -732,6 +790,67 @@ function tryRepairJson(raw: string): unknown | null {
       // try the next repair
     }
   }
+
+  // 6. Coerce known array-type fields that the LLM sometimes emits as objects.
+  //    Fields: dependencies, risks, candidate_ticket_ids, notes,
+  //    output_artifacts, evidence_refs, warnings, errors.
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    if (parsed !== null && typeof parsed === "object") {
+      const ARRAY_FIELDS = new Set([
+        "dependencies",
+        "risks",
+        "candidate_ticket_ids",
+        "notes",
+        "output_artifacts",
+        "evidence_refs",
+        "warnings",
+        "errors",
+      ]);
+      let changed = false;
+      for (const [key, value] of Object.entries(parsed)) {
+        if (ARRAY_FIELDS.has(key) && typeof value === "object" && value !== null && !Array.isArray(value)) {
+          (parsed as Record<string, unknown>)[key] = Object.values(value);
+          changed = true;
+        }
+      }
+      // Also check nested triage_analysis.classification and duplicate_analysis
+      const ta = parsed.triage_analysis as Record<string, unknown> | undefined;
+      if (ta) {
+        const ca = ta.classification as Record<string, unknown> | undefined;
+        if (ca) {
+          for (const key of ["dependencies", "risks"]) {
+            const val = ca[key];
+            if (val && typeof val === "object" && !Array.isArray(val)) {
+              ca[key] = Object.values(val);
+              changed = true;
+            }
+          }
+        }
+        const da = ta.duplicate_analysis as Record<string, unknown> | undefined;
+        if (da) {
+          for (const key of ["candidate_ticket_ids", "notes"]) {
+            const val = da[key];
+            if (val && typeof val === "object" && !Array.isArray(val)) {
+              da[key] = Object.values(val);
+              changed = true;
+            }
+          }
+        }
+      }
+      if (changed) {
+        const reSerialized = JSON.stringify(parsed);
+        try {
+          return JSON.parse(reSerialized);
+        } catch {
+          // re-serialization should not fail if the original parsed
+        }
+      }
+    }
+  } catch {
+    // Not valid JSON at all; skip coercion.
+  }
+
   return null;
 }
 
@@ -880,24 +999,24 @@ export function extractEnvelope(stdout: string): ExtractResult {
     }
     raw = stdout.slice(openIdx + ENVELOPE_OPEN.length, closeIdx).trim();
     try {
-      parsed = JSON.parse(raw);
+      parsed = coerceArrayFields(JSON.parse(raw));
     } catch {
       // JSON parse failed. Best-effort repair for common LLM noise (markdown
       // code fence, surrounding prose, trailing commas), then try the XML
       // conversion fallback.
       const repaired = tryRepairJson(raw);
       if (repaired !== null) {
-        parsed = repaired;
+        parsed = coerceArrayFields(repaired);
       } else {
         const xmlToJson = tryXmlToJson(raw);
         if (xmlToJson) {
-          parsed = xmlToJson;
+          parsed = coerceArrayFields(xmlToJson as Record<string, unknown>);
         } else {
           return {
             error: {
               code: "ENVELOPE_MALFORMED_JSON",
               reason: `JSON.parse failed: formatted text with XML-like tags detected, expected JSON`,
-              raw,
+              raw: stdout, // Use full stdout for debugging
             },
           };
         }
@@ -906,14 +1025,14 @@ export function extractEnvelope(stdout: string): ExtractResult {
   } else {
     // No <agent_result> tags found. Try to parse the stdout as JSON.
     try {
-      parsed = JSON.parse(stdout);
+      parsed = coerceArrayFields(JSON.parse(stdout));
       raw = stdout;
     } catch {
       // No raw JSON found. Check if stdout contains XML-like tags.
       if (/<[a-z_]+>/.test(stdout)) {
         const xmlToJson = tryXmlToJson(stdout);
         if (xmlToJson) {
-          parsed = xmlToJson;
+          parsed = coerceArrayFields(xmlToJson as Record<string, unknown>);
           raw = stdout;
         } else {
           return {
