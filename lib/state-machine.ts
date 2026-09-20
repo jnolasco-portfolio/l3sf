@@ -416,17 +416,39 @@ export function isActiveState(state: TicketState): boolean {
   return (ACTIVE_STATES as readonly TicketState[]).includes(state);
 }
 
+// Indexes built once from `TRANSITIONS` so the lookup helpers below are O(1)
+// instead of O(n) array scans. `TRANSITIONS` stays the canonical source and
+// the exported array is unchanged; these caches only mirror it.
+const TRANSITIONS_BY_ID = new Map<TransitionId, TransitionDefinition>(
+  TRANSITIONS.map((t) => [t.id, t]),
+);
+
+const TRANSITIONS_BY_FROM_TO = new Map<string, TransitionDefinition>(
+  TRANSITIONS.map((t) => [`${t.from}\u0000${t.to}`, t]),
+);
+
+const TRANSITIONS_BY_FROM = new Map<TicketState, readonly TransitionDefinition[]>();
+const TRANSITIONS_BY_FROM_PHASE1 = new Map<TicketState, readonly TransitionDefinition[]>();
+for (const t of TRANSITIONS) {
+  const all = TRANSITIONS_BY_FROM.get(t.from) ?? [];
+  TRANSITIONS_BY_FROM.set(t.from, [...all, t]);
+  if (t.phase1) {
+    const phase1 = TRANSITIONS_BY_FROM_PHASE1.get(t.from) ?? [];
+    TRANSITIONS_BY_FROM_PHASE1.set(t.from, [...phase1, t]);
+  }
+}
+
 export function findTransitionById(
   id: TransitionId,
 ): TransitionDefinition | null {
-  return TRANSITIONS.find((t) => t.id === id) ?? null;
+  return TRANSITIONS_BY_ID.get(id) ?? null;
 }
 
 export function findTransitionByFromTo(
   from: TicketState,
   to: TicketState,
 ): TransitionDefinition | null {
-  return TRANSITIONS.find((t) => t.from === from && t.to === to) ?? null;
+  return TRANSITIONS_BY_FROM_TO.get(`${from}\u0000${to}`) ?? null;
 }
 
 export function findLegalTransition(
@@ -444,9 +466,9 @@ export function legalTransitionsFrom(
   state: TicketState,
   phase1Only: boolean = true,
 ): readonly TransitionDefinition[] {
-  return TRANSITIONS.filter(
-    (t) => t.from === state && (!phase1Only || t.phase1),
-  );
+  return phase1Only
+    ? (TRANSITIONS_BY_FROM_PHASE1.get(state) ?? [])
+    : (TRANSITIONS_BY_FROM.get(state) ?? []);
 }
 
 // The role (Sub-agent or human gate) the dispatch verb resolves from a
