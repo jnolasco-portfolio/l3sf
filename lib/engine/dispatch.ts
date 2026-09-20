@@ -55,7 +55,8 @@ export type DispatchErrorCode =
   | "SPAWN_FAILED"
   | "TIMEOUT"
   | "ENVELOPE_EXTRACTION_FAILED"
-  | "ENVELOPE_VALIDATION_FAILED";
+  | "ENVELOPE_VALIDATION_FAILED"
+  | "RATE_LIMITED";
 
 export class DispatchError extends Error {
   readonly code: DispatchErrorCode;
@@ -243,6 +244,39 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
   const cwd = input.cwd;
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
 
+  // Retry configuration: max attempts and exponential backoff for transient
+  // failures (TIMEOUT, RATE_LIMITED). The base delay is 5 seconds; subsequent
+  // retries double (5s, 10s, 20s). This covers slow LLM responses and rate
+  // limits on free-tier models like openrouter/free.
+  const maxAttempts = 3;
+  const baseDelayMs = 5_000;
+
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await runAgentInternal(input, cwd, dsfHome);
+    } catch (err) {
+      lastError = err;
+      const shouldRetry =
+        err instanceof DispatchError &&
+        (err.code === "TIMEOUT" || err.code === "RATE_LIMITED");
+      if (!shouldRetry || attempt >= maxAttempts) break;
+      const delayMs = baseDelayMs * Math.pow(2, attempt - 1);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+
+  // All attempts exhausted — surface the last error.
+  if (lastError instanceof DispatchError) throw lastError;
+  throw lastError;
+}
+
+async function runAgentInternal(
+  input: RunAgentInput,
+  cwd: string | undefined,
+  dsfHome: string,
+): Promise<Envelope> {
+
   let provider: ProviderDispatch;
   try {
     provider = input.provider ?? resolveProvider(input.role);
@@ -385,9 +419,12 @@ function archiveFailedWorkerStdout(
 
 function extractErrorToDispatchCode(
   err: ExtractError,
-): "ENVELOPE_EXTRACTION_FAILED" | "ENVELOPE_VALIDATION_FAILED" {
+): "ENVELOPE_EXTRACTION_FAILED" | "ENVELOPE_VALIDATION_FAILED" | "RATE_LIMITED" {
   if (err.code === "ENVELOPE_VALIDATION_FAILED") {
     return "ENVELOPE_VALIDATION_FAILED";
+  }
+  if (err.code === "RATE_LIMITED") {
+    return "RATE_LIMITED";
   }
   return "ENVELOPE_EXTRACTION_FAILED";
 }

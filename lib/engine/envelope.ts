@@ -605,7 +605,24 @@ function analysisBlockForKind(
 export type ExtractError =
   | { code: "ENVELOPE_NOT_FOUND"; reason: string }
   | { code: "ENVELOPE_MALFORMED_JSON"; reason: string; raw: string }
-  | { code: "ENVELOPE_VALIDATION_FAILED"; reason: string; raw: string };
+  | { code: "ENVELOPE_VALIDATION_FAILED"; reason: string; raw: string }
+  | { code: "RATE_LIMITED"; reason: string };
+
+// Detects rate-limit indicators in worker output. The openrouter/free model
+// returns errors like "All models exhausted: N routes checked (M rate-limited
+// or on cooldown)" to stdout when all routes are exhausted. These are
+// infra-class failures that should be retried rather than treated as
+// malformed envelope emissions.
+const RATE_LIMIT_PATTERNS = [
+  /All models exhausted/i,
+  /rate.limit(?:ed|s)?/i,
+  /on cooldown/i,
+  /too many requests/i,
+];
+
+export function isRateLimitedOutput(text: string): boolean {
+  return RATE_LIMIT_PATTERNS.some((p) => p.test(text));
+}
 
 export type ExtractResult =
   | { envelope: Envelope; raw: string }
@@ -832,6 +849,18 @@ function tryExtractFromOpencodeJsonLines(stdout: string): ExtractResult {
 }
 
 export function extractEnvelope(stdout: string): ExtractResult {
+  // Check for rate-limit indicators early, before attempting envelope parsing.
+  // When the LLM provider is rate-limited, stdout/stderr may contain error
+  // messages like "All models exhausted" rather than a valid envelope.
+  if (isRateLimitedOutput(stdout)) {
+    return {
+      error: {
+        code: "RATE_LIMITED",
+        reason: `rate limit detected in worker output`,
+      },
+    };
+  }
+
   // Try to extract from <agent_result> tags first (the canonical format).
   const closeIdx = stdout.lastIndexOf(ENVELOPE_CLOSE);
   let parsed: unknown;
