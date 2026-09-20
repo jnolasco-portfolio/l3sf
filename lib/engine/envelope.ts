@@ -736,6 +736,21 @@ function tryRepairJson(raw: string): unknown | null {
       // try the next repair
     }
   }
+
+  // 5. Prepend { and append } when the LLM emitted object-like JSON content
+  //    without the outer braces, e.g. `"kind":"triage",\n  "status":"..."` .
+  if (!trimmed.startsWith("{") && /^\s*"[^"]*"\s*:/m.test(trimmed)) {
+    attempts.push(`{${trimmed}}`);
+  }
+
+  for (const candidate of attempts) {
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (parsed !== null && typeof parsed === "object") return parsed;
+    } catch {
+      // try the next repair
+    }
+  }
   return null;
 }
 

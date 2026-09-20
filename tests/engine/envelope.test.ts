@@ -747,6 +747,25 @@ test("extractEnvelope: repairs an unclosed array before parent close brace", () 
   }
 });
 
+test("extractEnvelope: repairs missing outer braces around JSON object content", () => {
+  // The LLM occasionally omits the surrounding { and }, emitting bare
+  // key-value pairs inside <agent_result>.
+  const stdout = `<agent_result>
+  "kind": "triage",
+  "status": "succeeded",
+  "ticket_id": "t.md",
+  "agent": "dsf-triage",
+  "proposed_state": "ready-to-spec",
+  "reason": "valid"
+</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "missing-braces emission should be repaired");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.status, "succeeded");
+  }
+});
+
 test("extractEnvelope: parses XML-like agent_result tags with JSON-array text content", () => {
   // The worker occasionally emits XML-like tags instead of JSON.
   // Leaf values that are JSON arrays/objects must be parsed back.
