@@ -48,6 +48,7 @@ import {
 import { isGitSha } from "../implement-analysis.ts";
 import { CI_FAILURE_CLASSIFICATIONS } from "../ci-classification.ts";
 import { jsonrepair } from "jsonrepair";
+import { match } from "ts-pattern";
 
 export const ENVELOPE_KINDS = [
   "triage",
@@ -494,7 +495,7 @@ export function flattenEnvelope(envelope: Envelope): FlattenedEnvelope {
 // Routes the envelope's per-role analysis block into the flat `FlattenedEnvelope`
 // slots. Each envelope variant carries exactly one block; everything else is
 // `null`. Kept as a single helper so adding a new envelope variant lands in one
-// switch arm instead of a scattered `kind === ... ? ... : null` per field.
+// match arm instead of a scattered `kind === ... ? ... : null` per field.
 function analysisBlockForKind(
   envelope: Envelope,
 ): Pick<
@@ -508,96 +509,88 @@ function analysisBlockForKind(
   | "merge_analysis"
   | "ci_analysis"
 > {
-  switch (envelope.kind) {
-    case "triage":
-      return {
-        triage_analysis: envelope.triage_analysis,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "refine":
-      return {
-        triage_analysis: null,
-        refine_analysis: envelope.refine_analysis,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "implement":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: envelope.implement_analysis,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "ci":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: envelope.ci_analysis,
-      };
-    case "review":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: envelope.review_analysis,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "verify":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: envelope.verification_analysis,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-    case "merge":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: null,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: envelope.merge_analysis,
-        ci_analysis: null,
-      };
-    case "human_gate":
-      return {
-        triage_analysis: null,
-        refine_analysis: null,
-        refine_approval: envelope.refine_approval,
-        implement_analysis: null,
-        review_analysis: null,
-        verification_analysis: null,
-        merge_analysis: null,
-        ci_analysis: null,
-      };
-  }
+  return match(envelope)
+    .with({ kind: "triage" }, (e) => ({
+      triage_analysis: e.triage_analysis,
+      refine_analysis: null,
+      refine_approval: null,
+      implement_analysis: null,
+      review_analysis: null,
+      verification_analysis: null,
+      merge_analysis: null,
+      ci_analysis: null,
+    }))
+    .with({ kind: "refine" }, (e) => ({
+      triage_analysis: null,
+      refine_analysis: e.refine_analysis,
+      refine_approval: null,
+      implement_analysis: null,
+      review_analysis: null,
+      verification_analysis: null,
+      merge_analysis: null,
+      ci_analysis: null,
+    }))
+    .with({ kind: "implement" }, (e) => ({
+      triage_analysis: null,
+      refine_analysis: null,
+      refine_approval: null,
+      implement_analysis: e.implement_analysis,
+      review_analysis: null,
+      verification_analysis: null,
+      merge_analysis: null,
+      ci_analysis: null,
+    }))
+    .with({ kind: "ci" }, (e) => ({
+      triage_analysis: null,
+      refine_analysis: null,
+      refine_approval: null,
+      implement_analysis: null,
+      review_analysis: null,
+      verification_analysis: null,
+      merge_analysis: null,
+      ci_analysis: e.ci_analysis,
+    }))
+    .with({ kind: "review" }, (e) => ({
+      triage_analysis: null,
+      refine_analysis: null,
+      refine_approval: null,
+      implement_analysis: null,
+      review_analysis: e.review_analysis,
+      verification_analysis: null,
+      merge_analysis: null,
+      ci_analysis: null,
+    }))
+    .with({ kind: "verify" }, (e) => ({
+      triage_analysis: null,
+      refine_analysis: null,
+      refine_approval: null,
+      implement_analysis: null,
+      review_analysis: null,
+      verification_analysis: e.verification_analysis,
+      merge_analysis: null,
+      ci_analysis: null,
+    }))
+    .with({ kind: "merge" }, (e) => ({
+      triage_analysis: null,
+      refine_analysis: null,
+      refine_approval: null,
+      implement_analysis: null,
+      review_analysis: null,
+      verification_analysis: null,
+      merge_analysis: e.merge_analysis,
+      ci_analysis: null,
+    }))
+    .with({ kind: "human_gate" }, (e) => ({
+      triage_analysis: null,
+      refine_analysis: null,
+      refine_approval: e.refine_approval,
+      implement_analysis: null,
+      review_analysis: null,
+      verification_analysis: null,
+      merge_analysis: null,
+      ci_analysis: null,
+    }))
+    .exhaustive();
 }
 
 // --- Extraction ---
@@ -1006,7 +999,7 @@ export function extractEnvelope(stdout: string): ExtractResult {
       // conversion fallback.
       const repaired = tryRepairJson(raw);
       if (repaired !== null) {
-        parsed = coerceArrayFields(repaired);
+        parsed = coerceArrayFields(repaired as Record<string, unknown>);
       } else {
         const xmlToJson = tryXmlToJson(raw);
         if (xmlToJson) {

@@ -327,12 +327,12 @@ test("refine role: write permission allows spec.md creation", () => {
   // A regression to READ_ONLY_BLOCK would silently deny this and stall
   // every Phase D dispatch at the refine step.
   const env = buildHarnessSpawnEnv({ dsfHome: FIXTURE_DSF_HOME, role: "refine" });
-  const block = JSON.parse(env["OPENCODE_CONFIG_CONTENT"]);
+  const block = JSON.parse(env["OPENCODE_CONFIG_CONTENT"]!);
   const write = block.permission.write as Record<string, string>;
   assert.equal(write[".scratch/*/spec.md"], "allow");
   assert.equal(write["*"], "deny");
   // Read-only roles must stay read-only.
   const triageEnv = buildHarnessSpawnEnv({ dsfHome: FIXTURE_DSF_HOME, role: "triage" });
-  const triageBlock = JSON.parse(triageEnv["OPENCODE_CONFIG_CONTENT"]);
+  const triageBlock = JSON.parse(triageEnv["OPENCODE_CONFIG_CONTENT"]!);
   assert.deepEqual(triageBlock.permission.write, { "*": "deny" });
 });
