@@ -47,6 +47,7 @@ import {
 } from "../refine-analysis.ts";
 import { isGitSha } from "../implement-analysis.ts";
 import { CI_FAILURE_CLASSIFICATIONS } from "../ci-classification.ts";
+import { jsonrepair } from "jsonrepair";
 
 export const ENVELOPE_KINDS = [
   "triage",
@@ -645,107 +646,70 @@ function coerceIsDuplicate(value: unknown): boolean | "uncertain" {
 // Best-effort JSON repair for content found between `<agent_result>` tags that
 // failed a direct `JSON.parse`. The worker (an LLM) frequently wraps the JSON
 // object in a markdown code fence, prefixes/suffixes prose, leaves a trailing
-// comma, or forgets to close an array before closing the parent object. Each
-// step re-attempts the parse; the first success wins.
+// comma, or forgets to close an array before closing the parent object.
+//
+// Strategy: try `jsonrepair` first (handles fences, trailing commas, missing
+// quotes, unclosed arrays, Python-style literals), then fall back to
+// hand-rolled prose isolation and brace-wrapping for cases jsonrepair cannot
+// handle (surrounding prose, bare key-value pairs).
 function tryRepairJson(raw: string): unknown | null {
-  const attempts: string[] = [];
-
   const trimmed = raw.trim();
 
-  // 1. Strip a surrounding markdown code fence (```json ... ``` / ``` ... ```).
-  const fence = /^```(?:json)?\s*([\s\S]*?)```$/i.exec(trimmed);
-  if (fence !== null && fence[1] !== undefined) {
-    attempts.push(fence[1].trim());
+  // 1. Direct parse (fast path for already-valid JSON).
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed !== null && typeof parsed === "object") return parsed;
+  } catch {
+    // Fall through to repair attempts.
   }
 
-  // 2. Isolate the outermost { ... } span (first { to last }) so surrounding
-  //    prose on either side is dropped.
+  // 2. jsonrepair handles most common LLM malformations:
+  //    - markdown code fences
+  //    - trailing commas
+  //    - missing quotes around keys/values
+  //    - single quotes → double quotes
+  //    - Python-style `None`/`True`/`False`
+  //    - unclosed brackets/braces
+  //    - truncated JSON
+  // Note: jsonrepair returns a *string*, so we must parse it afterward.
+  try {
+    const repaired = jsonrepair(trimmed);
+    const parsed = JSON.parse(repaired);
+    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed;
+    }
+    // When jsonrepair encounters prose, it may return an array of mixed items.
+    // Extract the first object from the array.
+    if (Array.isArray(parsed)) {
+      const obj = parsed.find(
+        (item) => item !== null && typeof item === "object" && !Array.isArray(item),
+      );
+      if (obj) return obj;
+    }
+  } catch {
+    // Fall through to hand-rolled repair.
+  }
+
+  // 3. Hand-rolled fallback for edge cases jsonrepair cannot handle:
+  //    - prose surrounding a valid JSON object
+  //    - bare key-value pairs without outer braces
+  const attempts: string[] = [];
+
+  // Isolate the outermost { ... } span so surrounding prose is dropped.
   const firstBrace = trimmed.indexOf("{");
   const lastBrace = trimmed.lastIndexOf("}");
   if (firstBrace >= 0 && lastBrace > firstBrace) {
     attempts.push(trimmed.slice(firstBrace, lastBrace + 1));
   }
 
-  // 3. Drop trailing commas before } or ] (a common LLM typo).
-  attempts.push(trimmed.replace(/,\s*([}\]])/g, "$1"));
-
-  // 4. Insert missing ] before } when inside an open array. The LLM sometimes
-  //    writes `}}` while an array is still open, e.g. `"notes": ["foo"]}`
-  //    instead of `"notes": ["foo"]}`. A stack-based scanner repairs this.
-  {
-    const stack: string[] = [];
-    let result = "";
-    let i = 0;
-    while (i < trimmed.length) {
-      const c = trimmed[i]!;
-      if (c === '"') {
-        result += c;
-        i++;
-        while (i < trimmed.length) {
-          const sc = trimmed[i]!;
-          result += sc;
-          if (sc === "\\") {
-            i++;
-            if (i < trimmed.length) { result += trimmed[i]!; }
-          } else if (sc === '"') {
-            break;
-          }
-          i++;
-        }
-        i++;
-        continue;
-      }
-      if (c === "{") {
-        stack.push("}");
-        result += c;
-        i++;
-        continue;
-      }
-      if (c === "[") {
-        stack.push("]");
-        result += c;
-        i++;
-        continue;
-      }
-      if (c === "}" || c === "]") {
-        if (stack.length > 0 && stack[stack.length - 1] !== c) {
-          result += stack.pop()!;
-          continue;
-        }
-        if (stack.length > 0) {
-          stack.pop();
-        }
-        result += c;
-        i++;
-        continue;
-      }
-      result += c;
-      i++;
-    }
-    while (stack.length > 0) {
-      result += stack.pop()!;
-    }
-    attempts.push(result);
-  }
-
-  for (const candidate of attempts) {
-    try {
-      const parsed: unknown = JSON.parse(candidate);
-      if (parsed !== null && typeof parsed === "object") return parsed;
-    } catch {
-      // try the next repair
-    }
-  }
-
-  // 5. Prepend { and append } when the LLM emitted object-like JSON content
-  //    without the outer braces, e.g. `"kind":"triage",\n  "status":"..."` .
+  // Wrap bare attributes in braces (e.g. `"kind": "triage",\n  "status": "..."`).
   if (!trimmed.startsWith("{") && /^\s*"[^"]*"\s*:/m.test(trimmed)) {
     attempts.push(`{${trimmed}}`);
   }
 
   for (const candidate of attempts) {
     try {
-      const parsed: unknown = JSON.parse(candidate);
+      const parsed = JSON.parse(candidate);
       if (parsed !== null && typeof parsed === "object") return parsed;
     } catch {
       // try the next repair
@@ -759,7 +723,7 @@ function tryRepairJson(raw: string): unknown | null {
 function tryXmlToJson(xml: string): unknown {
   // Remove leading/trailing whitespace
   let s = xml.trim();
-  
+
   // Remove the outer <agent_result> tags if present
   const openTag = "<agent_result>";
   const closeTag = "</agent_result>";
@@ -770,7 +734,7 @@ function tryXmlToJson(xml: string): unknown {
     s = s.slice(0, -closeTag.length);
   }
   s = s.trim();
-  
+
   // If it looks like JSON already, try parsing it
   if (s.startsWith("{")) {
     try {
@@ -779,25 +743,26 @@ function tryXmlToJson(xml: string): unknown {
       // Fall through to XML parsing
     }
   }
-  
+
   // Parse XML-like tags into a JSON object
   const result: Record<string, unknown> = {};
   const regex = /<(\w+)>([\s\S]*?)<\/\1>/g;
-  let match;
+  let match: RegExpExecArray | null;
   let hasMatches = false;
-  
+
   while ((match = regex.exec(s)) !== null) {
     hasMatches = true;
-    const key = match[1];
-    let value = match[2].trim();
-    
+    const key = match[1]!;
+    const valueStr = match[2]!;
+    let value: unknown = valueStr.trim();
+
     // Recursively parse nested XML
-    if (value.includes("<")) {
+    if (typeof value === "string" && value.includes("<")) {
       value = tryXmlToJson(value) as string;
-    } else {
+    } else if (typeof value === "string") {
       // Try to convert to appropriate JSON type.
-      if (value === "true") value = "true";
-      else if (value === "false") value = "false";
+      if (value === "true") value = true;
+      else if (value === "false") value = false;
       else if (/^-?\d+(\.\d+)?$/.test(value)) value = Number(value);
       else if (value === "null" || value === "") value = null;
       // If the text looks like a JSON array or object, parse it.
@@ -806,7 +771,7 @@ function tryXmlToJson(xml: string): unknown {
       }
       // Otherwise keep as string
     }
-    
+
     // Handle arrays (repeated tags)
     if (key in result) {
       if (!Array.isArray(result[key])) {
@@ -995,13 +960,11 @@ export function extractEnvelope(stdout: string): ExtractResult {
     // record a warning about what was discarded.
     const refs = p.evidence_refs;
     if (Array.isArray(refs)) {
-      const usable = refs.filter(
-        (r) =>
-          typeof r === "object" &&
-          r !== null &&
-          typeof (r as Record<string, unknown>).artifact_id === "string" &&
-          (r as Record<string, unknown>).artifact_id.length > 0,
-      );
+      const usable = refs.filter((r): r is Record<string, unknown> => {
+        if (typeof r !== "object" || r === null) return false;
+        const obj = r as Record<string, unknown>;
+        return typeof obj.artifact_id === "string" && obj.artifact_id.length > 0;
+      });
       if (usable.length !== refs.length) {
         (p as Record<string, unknown>).evidence_refs = usable;
         const warnings =

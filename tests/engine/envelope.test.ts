@@ -1075,7 +1075,8 @@ test("extractEnvelope: coerces string-boolean is_duplicate variants onto valid l
     const result = extractEnvelope(`<agent_result>${JSON.stringify(raw)}</agent_result>`);
     assert.ok("envelope" in result, `input ${JSON.stringify(input)} should produce an envelope`);
     if ("envelope" in result) {
-      const dup = result.envelope.triage_analysis?.duplicate_analysis;
+      const triageAnalysis = (result.envelope as unknown as Record<string, unknown>).triage_analysis as { duplicate_analysis?: { is_duplicate?: unknown } } | undefined;
+      const dup = triageAnalysis?.duplicate_analysis;
       assert.equal(dup?.is_duplicate, expected, `input ${JSON.stringify(input)} -> ${expected}`);
     }
   }

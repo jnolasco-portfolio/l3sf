@@ -133,6 +133,7 @@ export interface ProviderDispatch {
     command: string;
     args: string[];
     env?: Record<string, string>;
+    tempFiles?: string[];
   };
 }
 
@@ -259,7 +260,7 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
 
   const prompt = renderPrompt(input, cwd, dsfHome);
 
-  let providerSpawn: { command: string; args: string[]; env?: Record<string, string> };
+  let providerSpawn: { command: string; args: string[]; env?: Record<string, string>; tempFiles?: string[] };
   try {
     providerSpawn = provider.spawn({ role: input.role, prompt });
   } catch (err) {

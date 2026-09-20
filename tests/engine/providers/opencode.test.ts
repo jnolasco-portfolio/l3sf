@@ -107,10 +107,10 @@ test("opencodeProvider: spawn uses @file syntax for long prompts", () => {
   assert.equal(result.args[1], "--agent");
   assert.equal(result.args[2], "dsf-triage");
   // Long prompts are passed via @file syntax
-  assert.ok(result.args[3].startsWith("@"), "expected @file syntax for long prompt");
-  assert.ok(result.args[3].endsWith(".txt"), "expected .txt extension");
+  assert.ok(result.args[3] !== undefined && result.args[3]!.startsWith("@"), "expected @file syntax for long prompt");
+  assert.ok(result.args[3] !== undefined && result.args[3]!.endsWith(".txt"), "expected .txt extension");
   assert.ok(result.tempFiles !== undefined && result.tempFiles.length === 1, "expected tempFiles array");
-  assert.equal(result.tempFiles![0], result.args[3].slice(1));
+  assert.equal(result.tempFiles![0], result.args[3]!.slice(1));
 });
 
 test("opencodeProvider: long prompt via @file produces envelope", async () => {
@@ -126,13 +126,13 @@ test("opencodeProvider: long prompt via @file produces envelope", async () => {
   
   const providerSpawn = opencodeProvider.spawn({ role: "triage", prompt: longPrompt });
   
-  assert.ok(providerSpawn.args[3].startsWith("@"), "provider should use @file syntax");
+  assert.ok(providerSpawn.args[3] !== undefined && providerSpawn.args[3]!.startsWith("@"), "provider should use @file syntax");
   assert.ok(providerSpawn.tempFiles !== undefined && providerSpawn.tempFiles.length === 1);
   
   const finalArgs = [...providerSpawn.args, "--auto"];
-  const env = {
+  const env: Readonly<Record<string, string>> = {
     OPENCODE_CONFIG_DIR: "/home/jnolasco/code/jnolasco/dark-factory/.opencode",
-    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    ...(process.env.OPENROUTER_API_KEY !== undefined ? { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY } : {}),
   };
   
   const result = await spawnRun({
