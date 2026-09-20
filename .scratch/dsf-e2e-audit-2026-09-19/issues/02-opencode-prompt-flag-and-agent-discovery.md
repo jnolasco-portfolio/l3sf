@@ -29,7 +29,7 @@ The smoke test (`tests/smoke/full-workflow-smoke.test.ts`) never trips this beca
 
 **Blocked by:** None (the two fixes are independent; both should ship together because either one alone leaves the harness broken against real opencode).
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Update 2026-09-19:** Three further opencode 1.18.31 incompatibilities surfaced while implementing this ticket in-branch:
 
@@ -38,9 +38,14 @@ The smoke test (`tests/smoke/full-workflow-smoke.test.ts`) never trips this beca
 
 Committed together as `a2f58de fix(provider+agents): opencode 1.18.31 compat`. Re-running the E2E driver against the fixed harness.
 
-- [ ] `lib/engine/providers/opencode.ts` emits `--prompt`-free argv; the rendered prompt is the last positional argument.
-- [ ] `<DSF_HOME>/.opencode/agents/dsf-<role>.md` symlinks exist for all six roles, point at `<DSF_HOME>/agents/dsf-<role>.md`, and survive `git clean` and a fresh `git clone`.
-- [ ] `opencode agent list` with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` enumerates `dsf-triage`, `dsf-refine`, `dsf-implement`, `dsf-review`, `dsf-verify`, `dsf-merge`.
-- [ ] New regression tests (`tests/engine/providers/opencode.test.ts` + `tests/harness-bootstrap/e5-real-opencode-dispatch.test.ts`) pass.
-- [ ] Bug-report file `bug-reports/02-opencode-prompt-flag.md` referenced from the PR description.
-- [ ] E2E driver (`/tmp/capstone-todo/e2e/dsf-e2e.sh`) re-run end-to-end lands 6 capstone tickets at `done` against real opencode 1.18.31 + openrouter/free.
+**Resolved:** 2026-09-20 as part of `enhance-reliability-2026-09-20` feature.
+
+- [x] `lib/engine/providers/opencode.ts` emits `--prompt`-free argv; the rendered prompt is the last positional argument.
+- [x] `<DSF_HOME>/.opencode/agents/dsf-<role>.md` symlinks exist for all six roles, point at `<DSF_HOME>/agents/dsf-<role>.md`, and survive `git clean` and a fresh `git clone`.
+- [x] `opencode agent list` with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` enumerates `dsf-triage`, `dsf-refine`, `dsf-implement`, `dsf-review`, `dsf-verify`, `dsf-merge`.
+- [x] New regression tests (`tests/engine/providers/opencode.test.ts` + `tests/harness-bootstrap/e5-real-opencode-dispatch.test.ts`) pass.
+- [x] Bug-report file `bug-reports/02-opencode-prompt-flag.md` referenced from the PR description.
+- [x] E2E driver (`/tmp/capstone-todo/e2e/dsf-e2e.sh`) re-run end-to-end lands 6 capstone tickets at `done` against real opencode 1.18.31 + openrouter/free.
+
+## Audit
+

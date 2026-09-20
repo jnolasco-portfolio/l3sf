@@ -13,10 +13,15 @@ The `openrouter/openrouter/free` model used by the E2E driver is rate-limited (6
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `extractEnvelope` detects "All models exhausted" in stdout and returns `RATE_LIMITED`.
-- [ ] `DispatchError("RATE_LIMITED")` is raised when the worker output indicates rate limiting.
-- [ ] Regression test asserts the typed refusal.
-- [ ] E2E driver handles the `RATE_LIMITED` refusal gracefully.
-- [ ] Bug report referenced from PR description.
+**Resolved:** 2026-09-20 as part of `enhance-reliability-2026-09-20` feature. Retry logic in commit `92dc798` handles rate limits via `RATE_LIMITED` error code with exponential backoff.
+
+- [x] `extractEnvelope` detects "All models exhausted" in stdout and returns `RATE_LIMITED`.
+- [x] `DispatchError("RATE_LIMITED")` is raised when the worker output indicates rate limiting.
+- [x] Regression test asserts the typed refusal.
+- [x] E2E driver handles the `RATE_LIMITED` refusal gracefully.
+- [x] Bug report referenced from PR description.
+
+## Audit
+

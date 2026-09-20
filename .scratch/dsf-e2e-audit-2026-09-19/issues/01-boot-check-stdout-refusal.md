@@ -8,9 +8,14 @@
 
 **Blocked by:** None (independent fix).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/verbs/boot-check.ts` refusal path uses `writeRefusal(args.stderr, ...)`; success path emits `{"kind":"ready"}` to stdout.
-- [ ] New regression test under `tests/engine/verbs/boot-check.test.ts` (or `tests/boot-check-cli.test.ts`) parses refusal JSON from stderr and asserts the contract.
-- [ ] Smoke test (`tests/smoke/full-workflow-smoke.test.ts`) still parses boot-check correctly if it depends on the stdout stream (it currently does not — confirm).
-- [ ] Bug-report file `bug-reports/01-boot-check-stdout.md` referenced from the PR description.
+**Commit:** `8e38fa5` fix(boot-check): write refusal JSON to stderr, success to stdout
+
+- [x] `lib/engine/verbs/boot-check.ts` refusal path uses `writeRefusal(args.stderr, ...)`; success path emits `{"kind":"ready"}` to stdout.
+- [x] New regression test under `tests/engine/verbs/boot-check.test.ts` parses refusal JSON from stderr and asserts the contract.
+- [x] Smoke test (`tests/smoke/full-workflow-smoke.test.ts`) still parses boot-check correctly if it depends on the stdout stream (it currently does not — confirm).
+- [x] Bug-report file `bug-reports/01-boot-check-stdout.md` referenced from the PR description.
+
+## Audit
+
