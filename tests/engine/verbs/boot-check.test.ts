@@ -136,10 +136,10 @@ test("boot-check: refused tracker_unconfigured when docs/agents/issue-tracker.md
     initGitRepo(dir);
     const result = runDsf("boot-check", `--cwd=${dir}`);
     assert.equal(result.status, 1);
-    const parsed = JSON.parse(result.stdout.trim());
+    // Refusal JSON now goes to stderr (consistent with all other verbs).
+    const parsed = JSON.parse(result.stderr.trim());
     assert.equal(parsed.kind, "refused");
     assert.equal(parsed.refusalCode, "tracker_unconfigured");
-    assert.match(result.stderr, /tracker_unconfigured/);
   } finally {
     cleanup();
   }
@@ -165,7 +165,8 @@ test("boot-check: refused tracker_unconfigured when --repo points at a bare tmp 
   try {
     const result = runDsf("boot-check", `--repo=${dir}`);
     assert.equal(result.status, 1);
-    const parsed = JSON.parse(result.stdout.trim());
+    // Refusal JSON now goes to stderr (consistent with all other verbs).
+    const parsed = JSON.parse(result.stderr.trim());
     assert.equal(parsed.refusalCode, "tracker_unconfigured");
   } finally {
     cleanup();

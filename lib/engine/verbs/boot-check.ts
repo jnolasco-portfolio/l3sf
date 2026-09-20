@@ -1,6 +1,7 @@
 import { resolveGitToplevel } from "../../git-toplevel.ts";
 import { readIssueTrackerMdContent } from "../../boot-check-io.ts";
 import { evaluateBoot, type BootCheckResult } from "../../boot-check.ts";
+import { writeRefusal } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 const NOT_IN_GIT_REPO_MESSAGE =
@@ -16,13 +17,11 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   try {
     toplevel = resolveGitToplevel(cwd);
   } catch (err) {
-    args.stdout.write(
-      JSON.stringify({
-        kind: "refused",
-        refusalCode: "tracker_unconfigured",
-        message: err instanceof Error ? err.message : String(err),
-      }) + "\n",
-    );
+    writeRefusal(args.stderr, {
+      kind: "refused",
+      refusalCode: "tracker_unconfigured",
+      message: err instanceof Error ? err.message : String(err),
+    });
     return 1;
   }
 
@@ -38,12 +37,12 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     result = evaluateBoot({ issueTrackerMdContent });
   }
 
-  args.stdout.write(JSON.stringify(result) + "\n");
   if (result.kind === "refused") {
-    args.stderr.write(
-      `DSF boot refused (${result.refusalCode}): ${result.message}\n`,
-    );
+    writeRefusal(args.stderr, result);
     return 1;
   }
+
+  // Success path: write ready JSON to stdout (the only consumer of stdout).
+  args.stdout.write(JSON.stringify(result) + "\n");
   return 0;
 };
