@@ -20,10 +20,10 @@ The Triage worker intermittently wraps its envelope in a markdown code fence or 
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `tryRepairJson` handles fence-wrapped, prose-prefixed, and trailing-comma raws.
-- [ ] Repair is attempted before `tryXmlToJson`, `ENVELOPE_MALFORMED_JSON` only when all fail.
-- [ ] Regression tests added.
-- [ ] Valid envelopes pass unchanged.
-- [ ] Bug report referenced from PR description.
+- [x] `tryRepairJson` handles fence-wrapped, prose-prefixed, and trailing-comma raws.
+- [x] Repair is attempted before `tryXmlToJson`, `ENVELOPE_MALFORMED_JSON` only when all fail.
+- [x] Regression tests added.
+- [x] Valid envelopes pass unchanged.
+- [x] Bug report referenced from PR description.
