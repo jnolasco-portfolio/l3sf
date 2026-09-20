@@ -16,7 +16,9 @@ The Triage worker emitted `duplicate_analysis.is_duplicate` as a string-ish valu
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
+
+Landed as `ee5adf5` (fix(envelope): coerce string-boolean is_duplicate onto valid literals). All 720 tests pass.
 
 - [ ] is_duplicate coercion handles string bools, null, empty string.
 - [ ] Regression tests added in envelope.test.ts.
