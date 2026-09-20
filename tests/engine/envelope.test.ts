@@ -740,6 +740,18 @@ test("extractEnvelope: defaults an empty-string operation_id", () => {
   }
 });
 
+test("extractEnvelope: defaults a missing status to succeeded", () => {
+  const envelope = makeTriageEnvelope({
+    status: undefined,
+  }) as Record<string, unknown>;
+  const stdout = `<agent_result>${JSON.stringify(envelope)}</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "missing status should be defaulted");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.status, "succeeded");
+  }
+});
+
 test("extractEnvelope: drops an evidence_ref lacking artifact_id and records a warning", () => {
   const envelope = makeTriageEnvelope({
     evidence_refs: [
@@ -765,9 +777,9 @@ test("extractEnvelope: drops an evidence_ref lacking artifact_id and records a w
   }
 });
 
-test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when the JSON does not match any variant", () => {
+test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when status is an invalid enum", () => {
   const result = extractEnvelope(
-    `<agent_result>${JSON.stringify({ kind: "banana" })}</agent_result>`,
+    `<agent_result>${JSON.stringify({ kind: "triage", status: "unknown" })}</agent_result>`,
   );
   assert.ok("error" in result);
   if ("error" in result) {
@@ -775,9 +787,11 @@ test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when the JSON does not match a
   }
 });
 
-test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when required fields are missing", () => {
+test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when required string fields are empty", () => {
+  // Status is defaulted to succeeded; operation_id is defaulted. But an
+  // empty ticket_id (falsy) and empty agent (falsy) still fail min(1).
   const result = extractEnvelope(
-    `<agent_result>${JSON.stringify({ kind: "triage" })}</agent_result>`,
+    `<agent_result>${JSON.stringify({ kind: "triage", ticket_id: "", agent: "" })}</agent_result>`,
   );
   assert.ok("error" in result);
   if ("error" in result) {

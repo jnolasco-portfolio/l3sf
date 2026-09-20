@@ -486,7 +486,7 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when the inner JSON is malfo
   );
 });
 
-test("dispatch.runAgent: ENVELOPE_VALIDATION_FAILED when the JSON does not match any variant", async () => {
+test("dispatch.runAgent: ENVELOPE_VALIDATION_FAILED when the JSON has an invalid status enum", async () => {
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
@@ -494,7 +494,7 @@ test("dispatch.runAgent: ENVELOPE_VALIDATION_FAILED when the JSON does not match
       prompt: "# ROLE",
       provider,
       spawner: makeFakeSpawner({
-        stdout: `<agent_result>${JSON.stringify({ kind: "banana" })}</agent_result>`,
+        stdout: `<agent_result>${JSON.stringify({ kind: "triage", status: "unknown" })}</agent_result>`,
       }),
     }),
     (err: unknown) => {

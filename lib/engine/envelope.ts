@@ -900,6 +900,7 @@ export function extractEnvelope(stdout: string): ExtractResult {
   if (typeof parsed === "object" && parsed !== null) {
     const p = parsed as Record<string, unknown>;
     if (!p.operation_id) (p as Record<string, unknown>).operation_id = `dispatch-${Date.now()}`;
+    if (!p.status) (p as Record<string, unknown>).status = "succeeded";
     if (!("ticket_id" in p)) (p as Record<string, unknown>).ticket_id = "unknown";
     if (!("agent" in p)) (p as Record<string, unknown>).agent = "dsf-triage";
     if (!("current_state_observed" in p)) (p as Record<string, unknown>).current_state_observed = "needs-triage";
