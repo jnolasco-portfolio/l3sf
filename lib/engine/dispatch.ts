@@ -43,6 +43,7 @@ import {
 } from "./envelope.ts";
 import { run as spawnRun, type SpawnOptions } from "./spawn.ts";
 import { resolveProvider } from "./providers/types.ts";
+import { merge, pickBy, isString } from "remeda";
 import {
   buildHarnessSpawnEnv,
   getRolePermissionBlock,
@@ -216,19 +217,8 @@ function mergeSpawnEnv(
   providerEnv: Record<string, string> | undefined,
   harnessEnv: Record<string, string>,
 ): Record<string, string> {
-  const merged: Record<string, string> = {};
-  for (const [key, value] of Object.entries(parentEnv)) {
-    if (typeof value === "string") merged[key] = value;
-  }
-  if (providerEnv !== undefined) {
-    for (const [key, value] of Object.entries(providerEnv)) {
-      merged[key] = value;
-    }
-  }
-  for (const [key, value] of Object.entries(harnessEnv)) {
-    merged[key] = value;
-  }
-  return merged;
+  const parent = pickBy(parentEnv, isString) as Record<string, string>;
+  return merge(merge(parent, providerEnv ?? {}), harnessEnv);
 }
 
 // The dispatch primitive appends `--auto` to every provider's argv. The

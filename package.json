@@ -23,6 +23,7 @@
   "dependencies": {
     "@humanwhocodes/retry": "^0.4.3",
     "jsonrepair": "^3.15.0",
+    "remeda": "^2.50.0",
     "ts-pattern": "^5.9.0"
   }
 }

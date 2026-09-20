@@ -1047,25 +1047,17 @@ export function extractEnvelope(stdout: string): ExtractResult {
   }
 
   // Infer the envelope `kind` from the analysis block if present.
-  if ("triage_analysis" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "triage";
-  } else if ("refine_analysis" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "refine";
-  } else if ("implement_analysis" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "implement";
-  } else if ("ci_analysis" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "ci";
-  } else if ("review_analysis" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "review";
-  } else if ("verification_analysis" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "verify";
-  } else if ("merge_analysis" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "merge";
-  } else if ("refine_approval" in (parsed as Record<string, unknown>)) {
-    ;(parsed as Record<string, unknown>).kind = "human_gate";
-  } else {
-    // No analysis block found. Try to infer from proposed_state or use the role prompt.
-    const p = parsed as Record<string, unknown>;
+  const p = parsed as Record<string, unknown>;
+  if ("triage_analysis" in p) p.kind = "triage";
+  else if ("refine_analysis" in p) p.kind = "refine";
+  else if ("implement_analysis" in p) p.kind = "implement";
+  else if ("ci_analysis" in p) p.kind = "ci";
+  else if ("review_analysis" in p) p.kind = "review";
+  else if ("verification_analysis" in p) p.kind = "verify";
+  else if ("merge_analysis" in p) p.kind = "merge";
+  else if ("refine_approval" in p) p.kind = "human_gate";
+  else {
+    // No analysis block found. Try to infer from proposed_state.
     const proposed = p.proposed_state as string | null | undefined;
     if (proposed === "ready-to-spec" || proposed === "needs-info" || proposed === "needs-triage") {
       p.kind = "triage";
