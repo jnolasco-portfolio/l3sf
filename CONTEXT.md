@@ -54,9 +54,21 @@ _Avoid_: pipeline, lifecycle.
 At most one ticket is in active execution across the Factory at any moment.
 _Avoid_: queued (different meaning), throttled.
 
+**Transient dispatch failure**:
+A worker invocation failure that is likely to succeed on retry — specifically `TIMEOUT` (the worker was killed by the idle watchdog before producing output) or `RATE_LIMITED` (the LLM provider returned a rate-limit error). The Dispatch Primitive automatically retries these with exponential backoff (3 attempts, 5s → 10s → 20s delays). Permanent failures (`SPAWN_FAILED`, `ENVELOPE_VALIDATION_FAILED`) are not retried.
+_Avoid_: transient error (ambiguous), retryable failure (implies the system retries everything).
+
 **Dispatch Envelope**:
 The typed, validated JSON document (`lib/engine/envelope.ts`) exchanged with a Worker: a frame (`operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `reason`, artifacts, evidence, `created_at`) plus exactly one kind-discriminated per-role analysis block. The Engine validates what a Worker emits and feeds the flattened projection to the decision procedure.
 _Avoid_: agent result (retired name), message.
+
+**Envelope repair**:
+Best-effort JSON repair applied when a Worker's `<agent_result>` content fails direct `JSON.parse`. The Engine first attempts `jsonrepair` (handles markdown fences, trailing commas, missing quotes, unclosed brackets), then falls back to hand-rolled prose isolation and brace-wrapping for edge cases. Only if all repair attempts fail is `ENVELOPE_MALFORMED_JSON` returned.
+_Avoid_: envelope parsing (implies success), JSON extraction ( misses the repair aspect).
+
+**Rate limit detection**:
+Pattern matching against worker stdout for indicators like "All models exhausted", "rate limited", "on cooldown", or "too many requests". When detected, the envelope extraction returns `RATE_LIMITED` rather than `ENVELOPE_EXTRACTION_FAILED`, enabling the dispatch primitive to retry with backoff instead of failing permanently.
+_Avoid_: model exhausted (too specific to openrouter), API error (too vague).
 
 **Dispatch Primitive**:
 The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): `dsf dispatch <verb>` hands a Dispatch Envelope to the `opencode` Provider, which runs `opencode run --agent dsf-<role>`, captures the Worker's `<agent_result>` output, extracts and validates the envelope, and returns it to the verb. Every transition a Worker proposes flows through this seam. Under the harness flow (T06) the spawn argv carries `--auto` and the spawn env carries `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`, `OPENCODE_PERMISSION` (inline override flipping `external_directory` and `doom_loop` to `allow`), and `OPENCODE_CONFIG_CONTENT` (carrying the dispatched role's per-role permission block, E2).
