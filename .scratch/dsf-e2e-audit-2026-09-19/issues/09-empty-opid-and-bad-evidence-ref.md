@@ -18,10 +18,10 @@ The Triage worker intermittently emits an envelope whose `operation_id` is an em
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Empty-string `operation_id` defaulted in normalization.
-- [ ] `evidence_refs` entries without `artifact_id` dropped, warning added.
-- [ ] Regression tests added.
-- [ ] Valid envelopes pass unchanged.
-- [ ] Bug report referenced from PR description.
+- [x] Empty-string `operation_id` defaulted in normalization.
+- [x] `evidence_refs` entries without `artifact_id` dropped, warning added.
+- [x] Regression tests added.
+- [x] Valid envelopes pass unchanged.
+- [x] Bug report referenced from PR description.
