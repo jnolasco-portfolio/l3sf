@@ -610,6 +610,38 @@ export type ExtractResult =
   | { envelope: Envelope; raw: string }
   | { error: ExtractError };
 
+// Coerces the worker's `is_duplicate` value onto the three valid literals
+// (`true | false | "uncertain"`). LLM output frequently arrives as a string
+// boolean ("true"/"false"), "yes"/"no", null, or empty string; the schema is a
+// strict union, so the normalizer must map those variants onto the allowed
+// values (mirrors the work_type/urgency/impact coercion above).
+function coerceIsDuplicate(value: unknown): boolean | "uncertain" {
+  if (value === true) return true;
+  if (value === false) return false;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    switch (normalized) {
+      case "true":
+      case "yes":
+      case "y":
+        return true;
+      case "false":
+      case "no":
+      case "n":
+      case "":
+        return false;
+      case "uncertain":
+      case "maybe":
+      case "unknown":
+        return "uncertain";
+      default:
+        return false;
+    }
+  }
+  if (value === null || value === undefined) return false;
+  return false;
+}
+
 // Simple XML-to-JSON converter for opencode's formatted output.
 // Handles nested tags, text content, and arrays (repeated tags).
 function tryXmlToJson(xml: string): unknown {
@@ -892,7 +924,11 @@ export function extractEnvelope(stdout: string): ExtractResult {
     } else {
       const dup = triage.duplicate_analysis as Record<string, unknown> | undefined;
       if (dup) {
-        if (!("is_duplicate" in dup)) (dup as Record<string, unknown>).is_duplicate = false;
+        if ("is_duplicate" in dup) {
+          dup.is_duplicate = coerceIsDuplicate(dup.is_duplicate);
+        } else {
+          dup.is_duplicate = false;
+        }
         if (!("candidate_ticket_ids" in dup)) (dup as Record<string, unknown>).candidate_ticket_ids = [];
         if (!("similarity_reason" in dup)) (dup as Record<string, unknown>).similarity_reason = "No duplicates found";
         if (!("recommended_action" in dup)) (dup as Record<string, unknown>).recommended_action = "continue_investigation";

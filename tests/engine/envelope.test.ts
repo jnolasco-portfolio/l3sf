@@ -861,3 +861,57 @@ test("extractEnvelope: opencode JSON-lines — empty stdout returns ENVELOPE_NOT
     assert.equal(result.error.code, "ENVELOPE_NOT_FOUND");
   }
 });
+
+test("extractEnvelope: coerces string-boolean is_duplicate variants onto valid literals", () => {
+  const cases: Array<{ input: unknown; expected: "uncertain" | boolean }> = [
+    { input: true, expected: true },
+    { input: "true", expected: true },
+    { input: "yes", expected: true },
+    { input: false, expected: false },
+    { input: "false", expected: false },
+    { input: "no", expected: false },
+    { input: null, expected: false },
+    { input: "", expected: false },
+    { input: "uncertain", expected: "uncertain" },
+    { input: "maybe", expected: "uncertain" },
+    { input: "n/a", expected: false },
+  ];
+  for (const { input, expected } of cases) {
+    const raw = {
+      kind: "triage",
+      operation_id: "op-1",
+      ticket_id: "T01",
+      agent: "dsf-triage",
+      status: "succeeded",
+      proposed_state: "ready-to-spec",
+      current_state_observed: "needs-triage",
+      reason: "triage complete",
+      output_artifacts: [],
+      evidence_refs: [],
+      warnings: [],
+      errors: [],
+      created_at: "2026-01-01T00:00:00.000Z",
+      triage_analysis: {
+        classification: {
+          work_type: "feature",
+          urgency: "medium",
+          impact: "medium",
+          dependencies: [],
+          risks: [],
+        },
+        duplicate_analysis: {
+          is_duplicate: input,
+          candidate_ticket_ids: [],
+          similarity_reason: "no match found",
+          recommended_action: "continue_investigation",
+        },
+      },
+    };
+    const result = extractEnvelope(`<agent_result>${JSON.stringify(raw)}</agent_result>`);
+    assert.ok("envelope" in result, `input ${JSON.stringify(input)} should produce an envelope`);
+    if ("envelope" in result) {
+      const dup = result.envelope.triage_analysis?.duplicate_analysis;
+      assert.equal(dup?.is_duplicate, expected, `input ${JSON.stringify(input)} -> ${expected}`);
+    }
+  }
+});
