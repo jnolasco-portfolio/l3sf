@@ -203,6 +203,24 @@ test("decideTransition: legal transition T02 (needs-triage -> ready-to-spec) is 
   assert.equal(d.transitionId, "T02");
 });
 
+test("decideTransition: T02 with unresolved evidence refs is accepted because T02 does not require evidence", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "ready-to-spec",
+        evidence_refs: [
+          { artifact_id: "e2e-identity-01" },
+          { artifact_id: "spec-2-stale" },
+        ],
+        output_artifacts: [],
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T02");
+});
+
 test("decideTransition: legal transition T05 (needs-info -> needs-triage) is accepted", () => {
   resetCounter();
   const d = decideTransition(

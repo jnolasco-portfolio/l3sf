@@ -505,8 +505,13 @@ export function decideTransition(inputs: DecideInputs): Decision {
   // Step 6: confirm approvals apply to the current spec/criteria/commit.
   //   Phase 1 checks that every evidence_ref resolves to an artifact in the
   //   same agent_result.output_artifacts. Phase 2 will additionally check
-  //   versioning (spec ID #21: T08/T26 reference exact versions).
+  //   versioning (spec ID #21: T08/T26 reference exact versions). The check is
+  //   scoped to transitions whose policy requires evidence: no-evidence
+  //   transitions (T01/T02/T03/T05, etc.) tolerate non-resolving refs — the
+  //   Triage worker may cite the intake identity as evidence without producing
+  //   an output artifact, and such refs are informational on those transitions.
   if (
+    policy.requiresEvidence &&
     inputs.agentResult.evidence_refs.length > 0 &&
     !allEvidenceResolved(
       inputs.agentResult.evidence_refs,
