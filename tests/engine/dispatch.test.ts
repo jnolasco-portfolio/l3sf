@@ -377,6 +377,30 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when stdout has no <agent_re
   );
 });
 
+test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED includes a worker-stderr tail when stdout is empty", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner: makeFakeSpawner({
+        stdout: "",
+        stderr: "Error: All models exhausted: 6 rate-limited or on cooldown",
+      }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
+      assert.match(
+        (err as DispatchError).message,
+        /All models exhausted: 6 rate-limited or on cooldown/,
+      );
+      return true;
+    },
+  );
+});
+
 test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when the inner JSON is malformed", async () => {
   const provider = makeStubProvider();
   await assert.rejects(

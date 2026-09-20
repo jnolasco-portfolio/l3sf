@@ -327,7 +327,21 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
     return extract.envelope;
   }
   const code = extractErrorToDispatchCode(extract.error);
-  throw new DispatchError(code, input.role, extract.error.reason, extract.error);
+  throw new DispatchError(
+    code,
+    input.role,
+    `${extract.error.reason}${stderrTailSuffix(result.stderr)}`,
+    extract.error,
+  );
+}
+
+// A short bounded tail of the worker's stderr, appended to extraction-failure
+// reasons so the real cause (rate limit, cooldown, model error) is visible
+// instead of only the stdout-scan result. Empty stderr yields an empty suffix.
+function stderrTailSuffix(stderr: string): string {
+  if (stderr.trim().length === 0) return "";
+  const tail = stderr.slice(-400).trimEnd();
+  return `; stderr: ${tail}`;
 }
 
 function extractErrorToDispatchCode(
