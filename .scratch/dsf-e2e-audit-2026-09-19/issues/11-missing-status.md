@@ -21,9 +21,9 @@ shows the exact malformed emission. Bug report:
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Missing `status` defaulted to `"succeeded"` in normalization.
-- [ ] Regression test added.
-- [ ] Valid envelopes pass unchanged.
-- [ ] Bug report referenced from PR description.
+- [x] Missing `status` defaulted to `"succeeded"` in normalization.
+- [x] Regression test added.
+- [x] Valid envelopes pass unchanged.
+- [x] Bug report referenced from PR description.
