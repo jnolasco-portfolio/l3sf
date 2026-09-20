@@ -642,6 +642,44 @@ function coerceIsDuplicate(value: unknown): boolean | "uncertain" {
   return false;
 }
 
+// Best-effort JSON repair for content found between `<agent_result>` tags that
+// failed a direct `JSON.parse`. The worker (an LLM) frequently wraps the JSON
+// object in a markdown code fence, prefixes/suffixes prose, or leaves a
+// trailing comma around the closing brace. Each step re-attempts the parse; the
+// first success wins.
+function tryRepairJson(raw: string): unknown | null {
+  const attempts: string[] = [];
+
+  const trimmed = raw.trim();
+
+  // 1. Strip a surrounding markdown code fence (```json ... ``` / ``` ... ```).
+  const fence = /^```(?:json)?\s*([\s\S]*?)```$/i.exec(trimmed);
+  if (fence !== null && fence[1] !== undefined) {
+    attempts.push(fence[1].trim());
+  }
+
+  // 2. Isolate the outermost { ... } span (first { to last }) so surrounding
+  //    prose on either side is dropped.
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    attempts.push(trimmed.slice(firstBrace, lastBrace + 1));
+  }
+
+  // 3. Drop trailing commas before } or ] (a common LLM typo).
+  attempts.push(trimmed.replace(/,\s*([}\]])/g, "$1"));
+
+  for (const candidate of attempts) {
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (parsed !== null && typeof parsed === "object") return parsed;
+    } catch {
+      // try the next repair
+    }
+  }
+  return null;
+}
+
 // Simple XML-to-JSON converter for opencode's formatted output.
 // Handles nested tags, text content, and arrays (repeated tags).
 function tryXmlToJson(xml: string): unknown {
@@ -772,18 +810,25 @@ export function extractEnvelope(stdout: string): ExtractResult {
     try {
       parsed = JSON.parse(raw);
     } catch {
-      // JSON parse failed. Try to convert XML-like tags to JSON.
-      const xmlToJson = tryXmlToJson(raw);
-      if (xmlToJson) {
-        parsed = xmlToJson;
+      // JSON parse failed. Best-effort repair for common LLM noise (markdown
+      // code fence, surrounding prose, trailing commas), then try the XML
+      // conversion fallback.
+      const repaired = tryRepairJson(raw);
+      if (repaired !== null) {
+        parsed = repaired;
       } else {
-        return {
-          error: {
-            code: "ENVELOPE_MALFORMED_JSON",
-            reason: `JSON.parse failed: formatted text with XML-like tags detected, expected JSON`,
-            raw,
-          },
-        };
+        const xmlToJson = tryXmlToJson(raw);
+        if (xmlToJson) {
+          parsed = xmlToJson;
+        } else {
+          return {
+            error: {
+              code: "ENVELOPE_MALFORMED_JSON",
+              reason: `JSON.parse failed: formatted text with XML-like tags detected, expected JSON`,
+              raw,
+            },
+          };
+        }
       }
     }
   } else {

@@ -696,6 +696,38 @@ test("extractEnvelope: ENVELOPE_MALFORMED_JSON when the inner body is not JSON",
   }
 });
 
+test("extractEnvelope: repairs an envelope wrapped in a markdown code fence inside the tags", () => {
+  const json = JSON.stringify(makeTriageEnvelope());
+  const stdout =
+    `<agent_result>\n\`\`\`json\n${json}\n\`\`\`\n</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "fence-wrapped envelope should be repaired");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+  }
+});
+
+test("extractEnvelope: repairs a valid object surrounded by prose inside the tags", () => {
+  const json = JSON.stringify(makeTriageEnvelope());
+  const stdout = `<agent_result>\nLet me check the workspace first.\n${json}\nAll done.\n</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "prose-prefixed envelope should be repaired");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+  }
+});
+
+test("extractEnvelope: repairs a trailing comma before the closing brace", () => {
+  const full = JSON.stringify(makeTriageEnvelope());
+  const trailingCommaJson = full.replace(/\}\s*$/, ",\n}");
+  const stdout = `<agent_result>${trailingCommaJson}</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "trailing-comma object should be repaired");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+  }
+});
+
 test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when the JSON does not match any variant", () => {
   const result = extractEnvelope(
     `<agent_result>${JSON.stringify({ kind: "banana" })}</agent_result>`,
