@@ -373,3 +373,22 @@ test("intake: a colliding --explicit-nn exits 1 with INTAKE_WRITE_FAILED", () =>
     cleanup();
   }
 });
+
+test("intake: an invalid --idle-timeout exits 1 with INVALID_IDLE_TIMEOUT", () => {
+  const dir = makeTempDir();
+  try {
+    const result = runDsf(
+      {},
+      "intake",
+      "--feature=engine-inversion",
+      "--identity=/tmp/does-not-matter.md",
+      `--cwd=${dir}`,
+      "--idle-timeout=not-a-number",
+    );
+    assert.equal(result.status, 1);
+    const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
+    assert.equal(parsed.refusalCode, "INVALID_IDLE_TIMEOUT");
+  } finally {
+    cleanup();
+  }
+});

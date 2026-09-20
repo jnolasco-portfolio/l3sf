@@ -29,8 +29,8 @@ function withOpencodeBin(fixture: string): { cleanup: () => void } {
   };
 }
 
-test("spawn.run: DEFAULT_IDLE_TIMEOUT_MS is 10 minutes (matching sandcastle)", () => {
-  assert.equal(DEFAULT_IDLE_TIMEOUT_MS, 600_000);
+test("spawn.run: DEFAULT_IDLE_TIMEOUT_MS is 30 minutes (covers slow free-model LLM calls)", () => {
+  assert.equal(DEFAULT_IDLE_TIMEOUT_MS, 1800_000);
 });
 
 test("spawn.run: returns stdout + exitCode=0 on success", async () => {

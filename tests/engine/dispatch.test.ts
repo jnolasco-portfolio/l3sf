@@ -195,6 +195,25 @@ test("dispatch.runAgent: hands provider args straight through to the spawner", a
   assert.equal(capturedArgs?.[0], "-e");
 });
 
+test("dispatch.runAgent: forwards idleTimeoutMs override to the spawner", async () => {
+  let capturedIdleTimeoutMs: number | undefined;
+  const provider = makeStubProvider();
+  const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
+    capturedIdleTimeoutMs = opts.idleTimeoutMs;
+    return makeFakeSpawner({
+      stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+    })({ command: "", args: [] });
+  };
+  await runAgent({
+    role: "triage",
+    prompt: "stub",
+    provider,
+    spawner,
+    idleTimeoutMs: 1_800_000,
+  });
+  assert.equal(capturedIdleTimeoutMs, 1_800_000);
+});
+
 // --- Successful dispatch ---
 
 test("dispatch.runAgent: returns the typed envelope on success", async () => {

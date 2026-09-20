@@ -5,18 +5,16 @@
 // is observed in `result.killedByTimeout = true` so the dispatch primitive can
 // translate a timeout into a `DispatchError("TIMEOUT")`.
 //
-// `idleTimeoutMs` defaults to 600_000 (10 min) matching sandcastle's pattern:
-// opencode workers are streaming-LLM subprocesses, so an LLM that stops
-// streaming is the canonical "hung" signal. A separate `completionTimeoutMs`
-// would be the sandcastle `runAgent`-style ceiling on the full wall-clock; v1
-// does not need it (the per-dispatch worker is short-lived by construction)
-// but the parameter is reserved in the signature for future use.
+// `idleTimeoutMs` defaults to 1_800_000 (30 min) — covers slow free-model
+// LLM calls (openrouter/openrouter/free can take 15+ min for complex role
+// prompts + triage analysis). The previous 600_000 (10 min) ceiling caused
+// timeouts during the 2026-09-19 E2E re-run on the first intake call.
 //
 // The subprocess is killed with SIGTERM after the idle timeout; if it refuses
 // to exit within a short grace window the spawn escalates to SIGKILL.
 import { spawn, type ChildProcess } from "node:child_process";
 
-export const DEFAULT_IDLE_TIMEOUT_MS = 600_000;
+export const DEFAULT_IDLE_TIMEOUT_MS = 1_800_000;
 
 export interface SpawnOptions {
   command: string;
