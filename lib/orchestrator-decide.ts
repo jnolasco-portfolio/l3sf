@@ -47,6 +47,7 @@ import {
   reviewApprovalFromAudit,
   verificationPassFromAudit,
 } from "./merge-analysis.ts";
+import { match, P } from "ts-pattern";
 
 export interface TransitionPolicy {
   requiresEvidence: boolean;
@@ -215,152 +216,93 @@ function transitionReason(
   transition: TransitionDefinition,
 ): string {
   const base = ctx.agentResult.reason;
-  if (
-    (transition.id === "T08" ||
-      transition.id === "T09" ||
-      transition.id === "T10") &&
-    ctx.agentResult.refine_approval !== null
-  ) {
-    const approval = ctx.agentResult.refine_approval;
-    return (
-      `${base} [refine_approval: ${approval.decision}; ` +
-      `spec ${approval.spec_version}; ` +
-      `acceptance criteria ${approval.acceptance_criteria_version}]`
-    );
-  }
 
-  // T11: the audit record pins the implementation commit and the exact spec
-  // and acceptance-criteria versions it was built against (spec ID #11, #21).
-  if (
-    transition.id === "T11" &&
-    ctx.agentResult.implement_analysis !== null
-  ) {
-    const impl = ctx.agentResult.implement_analysis;
-    return (
-      `${base} [commit: ${impl.commit_sha}; spec ${impl.spec_version}; ` +
-      `acceptance criteria ${impl.acceptance_criteria_version}]`
-    );
-  }
-
-  // T12: the audit record grounds the human decision in the reported scope
-  // change so the awaiting-human-decision state is actionable.
-  if (
-    transition.id === "T12" &&
-    ctx.agentResult.implement_analysis !== null
-  ) {
-    const impl = ctx.agentResult.implement_analysis;
-    return `${base} [scope_change: ${impl.scope_change_reason}]`;
-  }
-
-  // T13/T14/T16: the audit record pins the classified CI result so a reviewer
-  // can see exactly what was validated and how the failure was routed.
-  if (
-    (transition.id === "T13" ||
-      transition.id === "T14" ||
-      transition.id === "T16") &&
-    ctx.agentResult.ci_analysis !== null
-  ) {
-    const ci = ctx.agentResult.ci_analysis;
-    const headline =
-      transition.id === "T13" ? "ci_result: passed" : `ci_failure: ${ci.failure_classification}`;
-    return `${base} [${headline}; ${ci.reason}]`;
-  }
-
-  // T17/T18/T19: the audit record pins the review verdict and the commit it was
-  // reached on. A change request (T17) lists each blocking finding in the
-  // reason so the ticket's ## Audit carries the findings themselves (ticket 07
-  // item 8), not just a pointer to them.
-  if (
-    (transition.id === "T17" ||
-      transition.id === "T18" ||
-      transition.id === "T19") &&
-    ctx.agentResult.review_analysis !== null
-  ) {
-    const review = ctx.agentResult.review_analysis;
-    if (transition.id === "T17") {
-      const listed = formatBlockingFindings(review.findings);
+  return match({ id: transition.id, approval: ctx.agentResult.refine_approval, impl: ctx.agentResult.implement_analysis, ci: ctx.agentResult.ci_analysis, review: ctx.agentResult.review_analysis, verification: ctx.agentResult.verification_analysis, merge: ctx.agentResult.merge_analysis })
+    .with({ id: P.union("T08", "T09", "T10"), approval: P.not(null) }, ({ approval }) => {
       return (
-        `${base} [review: changes_requested; commit ${review.reviewed_commit_sha}; ` +
-        `blocking findings: ${listed || "none"}]`
+        `${base} [refine_approval: ${approval.decision}; ` +
+        `spec ${approval.spec_version}; ` +
+        `acceptance criteria ${approval.acceptance_criteria_version}]`
       );
-    }
-    if (transition.id === "T18") {
+    })
+    .with({ id: "T11", impl: P.not(null) }, ({ impl }) => {
       return (
-        `${base} [review: approved; commit ${review.reviewed_commit_sha}; ` +
-        `0 blocking findings out of ${review.findings.length}]`
+        `${base} [commit: ${impl.commit_sha}; spec ${impl.spec_version}; ` +
+        `acceptance criteria ${impl.acceptance_criteria_version}]`
       );
-    }
-    return (
-      `${base} [review: human_decision_required; commit ${review.reviewed_commit_sha}; ` +
-      `${review.findings.length} finding(s) for human judgment]`
-    );
-  }
-
-  // T20/T21/T23: the audit record pins the verification verdict and the exact
-  // commit that was validated. A verification failure (T21) lists the failing
-  // criteria and a blocked verification (T23) lists the unverified criteria so
-  // the ticket's ## Audit carries the per-criterion outcome itself (ticket 08
-  // item 10), not just a pointer to the artifact.
-  if (
-    (transition.id === "T20" ||
-      transition.id === "T21" ||
-      transition.id === "T23") &&
-    ctx.agentResult.verification_analysis !== null
-  ) {
-    const verification = ctx.agentResult.verification_analysis;
-    if (transition.id === "T20") {
-      const summary = formatAcceptanceCriteriaSummary(
-        verification.acceptance_criteria_results,
-      );
-      const commands = verification.commands_run.join(", ");
-      const lock = verification.environment.dependency_lock_hash ?? "none";
-      const os = verification.environment.operating_system;
+    })
+    .with({ id: "T12", impl: P.not(null) }, ({ impl }) => {
+      return `${base} [scope_change: ${impl.scope_change_reason}]`;
+    })
+    .with({ id: P.union("T13", "T14", "T16"), ci: P.not(null) }, ({ id, ci }) => {
+      const headline = id === "T13" ? "ci_result: passed" : `ci_failure: ${ci.failure_classification}`;
+      return `${base} [${headline}; ${ci.reason}]`;
+    })
+    .with({ id: P.union("T17", "T18", "T19"), review: P.not(null) }, ({ id, review }) => {
+      if (id === "T17") {
+        const listed = formatBlockingFindings(review.findings);
+        return (
+          `${base} [review: changes_requested; commit ${review.reviewed_commit_sha}; ` +
+          `blocking findings: ${listed || "none"}]`
+        );
+      }
+      if (id === "T18") {
+        return (
+          `${base} [review: approved; commit ${review.reviewed_commit_sha}; ` +
+          `0 blocking findings out of ${review.findings.length}]`
+        );
+      }
       return (
-        `${base} [verification: passed; commit ${verification.commit_sha}; ` +
-        `criteria: ${summary}; commands: ${commands}; ` +
-        `environment: ${os}/${lock}]`
+        `${base} [review: human_decision_required; commit ${review.reviewed_commit_sha}; ` +
+        `${review.findings.length} finding(s) for human judgment]`
       );
-    }
-    if (transition.id === "T21") {
+    })
+    .with({ id: P.union("T20", "T21", "T23"), verification: P.not(null) }, ({ id, verification }) => {
+      if (id === "T20") {
+        const summary = formatAcceptanceCriteriaSummary(
+          verification.acceptance_criteria_results,
+        );
+        const commands = verification.commands_run.join(", ");
+        const lock = verification.environment.dependency_lock_hash ?? "none";
+        const os = verification.environment.operating_system;
+        return (
+          `${base} [verification: passed; commit ${verification.commit_sha}; ` +
+          `criteria: ${summary}; commands: ${commands}; ` +
+          `environment: ${os}/${lock}]`
+        );
+      }
+      if (id === "T21") {
+        return (
+          `${base} [verification: failed; commit ${verification.commit_sha}; ` +
+          `failing criteria: ${formatFailingCriteria(verification.acceptance_criteria_results)}]`
+        );
+      }
       return (
-        `${base} [verification: failed; commit ${verification.commit_sha}; ` +
-        `failing criteria: ${formatFailingCriteria(verification.acceptance_criteria_results)}]`
+        `${base} [verification: blocked; commit ${verification.commit_sha}; ` +
+        `unverified criteria: ${formatUnverifiedCriteria(verification.acceptance_criteria_results)}]`
       );
-    }
-    return (
-      `${base} [verification: blocked; commit ${verification.commit_sha}; ` +
-      `unverified criteria: ${formatUnverifiedCriteria(verification.acceptance_criteria_results)}]`
-    );
-  }
-
-  // T28/T29: the audit record carries the full merge record (T28) or the
-  // reason the merge stopped plus the guard verdicts (T29), so `## Audit` is
-  // self-describing (spec ID #15, ticket 09 item 11).
-  if (
-    (transition.id === "T28" || transition.id === "T29") &&
-    ctx.agentResult.merge_analysis !== null
-  ) {
-    const merge = ctx.agentResult.merge_analysis;
-    if (transition.id === "T28" && merge.merge_record !== null) {
-      const record = merge.merge_record;
+    })
+    .with({ id: P.union("T28", "T29"), merge: P.not(null) }, ({ id, merge }) => {
+      if (id === "T28" && merge.merge_record !== null) {
+        const record = merge.merge_record;
+        return (
+          `${base} [merge: succeeded; ticket ${record.ticket_id}; ` +
+          `source ${record.source_branch}; target ${record.target_branch}; ` +
+          `approved_commit ${record.approved_commit_sha}; ` +
+          `merge_commit ${record.merge_commit_sha}; strategy ${record.merge_strategy}; ` +
+          `merged_at ${record.merged_at}; verification ${record.verification_artifact_id}; ` +
+          `review ${record.review_artifact_id}; ` +
+          `human_approval ${record.human_approval_id}; guards: ${formatGuardsSummary(merge.guard_checks)}]`
+        );
+      }
+      const failed = formatFailedGuards(merge.guard_checks);
       return (
-        `${base} [merge: succeeded; ticket ${record.ticket_id}; ` +
-        `source ${record.source_branch}; target ${record.target_branch}; ` +
-        `approved_commit ${record.approved_commit_sha}; ` +
-        `merge_commit ${record.merge_commit_sha}; strategy ${record.merge_strategy}; ` +
-        `merged_at ${record.merged_at}; verification ${record.verification_artifact_id}; ` +
-        `review ${record.review_artifact_id}; ` +
-        `human_approval ${record.human_approval_id}; guards: ${formatGuardsSummary(merge.guard_checks)}]`
+        `${base} [merge: human_decision_required; approved_commit ${merge.approved_commit_sha}; ` +
+        `strategy ${merge.merge_strategy}; conflict ${merge.conflict_detected}; ` +
+        `failed guards: ${failed || "none"}; guards: ${formatGuardsSummary(merge.guard_checks)}]`
       );
-    }
-    const failed = formatFailedGuards(merge.guard_checks);
-    return (
-      `${base} [merge: human_decision_required; approved_commit ${merge.approved_commit_sha}; ` +
-      `strategy ${merge.merge_strategy}; conflict ${merge.conflict_detected}; ` +
-      `failed guards: ${failed || "none"}; guards: ${formatGuardsSummary(merge.guard_checks)}]`
-    );
-  }
-  return base;
+    })
+    .otherwise(() => base);
 }
 
 function artifactTypeMatches(
