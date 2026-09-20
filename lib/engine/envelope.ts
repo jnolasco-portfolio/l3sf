@@ -899,7 +899,7 @@ export function extractEnvelope(stdout: string): ExtractResult {
   // The LLM may omit fields that are not critical to the analysis.
   if (typeof parsed === "object" && parsed !== null) {
     const p = parsed as Record<string, unknown>;
-    if (!("operation_id" in p)) (p as Record<string, unknown>).operation_id = `dispatch-${Date.now()}`;
+    if (!p.operation_id) (p as Record<string, unknown>).operation_id = `dispatch-${Date.now()}`;
     if (!("ticket_id" in p)) (p as Record<string, unknown>).ticket_id = "unknown";
     if (!("agent" in p)) (p as Record<string, unknown>).agent = "dsf-triage";
     if (!("current_state_observed" in p)) (p as Record<string, unknown>).current_state_observed = "needs-triage";
@@ -910,6 +910,29 @@ export function extractEnvelope(stdout: string): ExtractResult {
     if (!("created_at" in p)) (p as Record<string, unknown>).created_at = new Date().toISOString();
     if (!("proposed_state" in p)) (p as Record<string, unknown>).proposed_state = null;
     if (!("reason" in p)) (p as Record<string, unknown>).reason = "LLM-generated envelope";
+    // Drop evidence_refs entries with no usable artifact_id. The worker
+    // sometimes cites files it merely read; such refs can never resolve to an
+    // artifact produced in this result, so keep only the resolvable ones and
+    // record a warning about what was discarded.
+    const refs = p.evidence_refs;
+    if (Array.isArray(refs)) {
+      const usable = refs.filter(
+        (r) =>
+          typeof r === "object" &&
+          r !== null &&
+          typeof (r as Record<string, unknown>).artifact_id === "string" &&
+          (r as Record<string, unknown>).artifact_id.length > 0,
+      );
+      if (usable.length !== refs.length) {
+        (p as Record<string, unknown>).evidence_refs = usable;
+        const warnings =
+          (p.warnings as string[] | undefined) ?? [];
+        warnings.push(
+          `dropped ${refs.length - usable.length} evidence_refs with no artifact_id`,
+        );
+        (p as Record<string, unknown>).warnings = warnings;
+      }
+    }
     // If proposed_state is null but we can infer it from the kind, set it.
     if (p.proposed_state === null || p.proposed_state === undefined) {
       const kind = p.kind as string | undefined;

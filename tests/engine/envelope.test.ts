@@ -728,6 +728,43 @@ test("extractEnvelope: repairs a trailing comma before the closing brace", () =>
   }
 });
 
+test("extractEnvelope: defaults an empty-string operation_id", () => {
+  const envelope = makeTriageEnvelope({
+    operation_id: "",
+  }) as Record<string, unknown>;
+  const stdout = `<agent_result>${JSON.stringify(envelope)}</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "empty operation_id should be defaulted");
+  if ("envelope" in result) {
+    assert.match(result.envelope.operation_id, /^dispatch-/);
+  }
+});
+
+test("extractEnvelope: drops an evidence_ref lacking artifact_id and records a warning", () => {
+  const envelope = makeTriageEnvelope({
+    evidence_refs: [
+      { artifact_id: "/tmp/kept-artifact.md" },
+      { description: "read lib/state-machine.ts" },
+    ],
+  }) as Record<string, unknown>;
+  const stdout = `<agent_result>${JSON.stringify(envelope)}</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "bad evidence_ref should be dropped");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.evidence_refs.length, 1);
+    assert.equal(
+      result.envelope.evidence_refs[0]!.artifact_id,
+      "/tmp/kept-artifact.md",
+    );
+    assert.ok(
+      result.envelope.warnings.some((w: string) =>
+        w.includes("evidence_refs"),
+      ),
+      "expected a warning naming the dropped refs",
+    );
+  }
+});
+
 test("extractEnvelope: ENVELOPE_VALIDATION_FAILED when the JSON does not match any variant", () => {
   const result = extractEnvelope(
     `<agent_result>${JSON.stringify({ kind: "banana" })}</agent_result>`,
