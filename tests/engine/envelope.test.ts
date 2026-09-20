@@ -728,6 +728,25 @@ test("extractEnvelope: repairs a trailing comma before the closing brace", () =>
   }
 });
 
+test("extractEnvelope: repairs an unclosed array before parent close brace", () => {
+  // The LLM sometimes omits the `]` that closes an array, then writes `}}`
+  // to close the parent objects, producing a structural JSON error.
+  // Pattern: `"notes":["foo"]}}` instead of `"notes":["foo"]}`.
+  const raw =
+    '{"status":"succeeded","agent":"dsf-triage","ticket_id":"t.md",' +
+    '"proposed_state":"ready-to-spec","reason":"r",' +
+    '"triage_analysis":{"classification":{"work_type":"feature","urgency":"medium","impact":"medium","dependencies":[],"risks":[]},' +
+    '"duplicate_analysis":{"is_duplicate":false,"candidate_ticket_ids":[],"notes":["Ticket 01 is distinct."]}' +
+    ',"proposed_transition":"T02"}}';
+  const stdout = `<agent_result>${raw}</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "unclosed-array emission should be repaired");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.status, "succeeded");
+  }
+});
+
 test("extractEnvelope: defaults an empty-string operation_id", () => {
   const envelope = makeTriageEnvelope({
     operation_id: "",

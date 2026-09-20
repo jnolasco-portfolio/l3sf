@@ -644,9 +644,9 @@ function coerceIsDuplicate(value: unknown): boolean | "uncertain" {
 
 // Best-effort JSON repair for content found between `<agent_result>` tags that
 // failed a direct `JSON.parse`. The worker (an LLM) frequently wraps the JSON
-// object in a markdown code fence, prefixes/suffixes prose, or leaves a
-// trailing comma around the closing brace. Each step re-attempts the parse; the
-// first success wins.
+// object in a markdown code fence, prefixes/suffixes prose, leaves a trailing
+// comma, or forgets to close an array before closing the parent object. Each
+// step re-attempts the parse; the first success wins.
 function tryRepairJson(raw: string): unknown | null {
   const attempts: string[] = [];
 
@@ -668,6 +668,65 @@ function tryRepairJson(raw: string): unknown | null {
 
   // 3. Drop trailing commas before } or ] (a common LLM typo).
   attempts.push(trimmed.replace(/,\s*([}\]])/g, "$1"));
+
+  // 4. Insert missing ] before } when inside an open array. The LLM sometimes
+  //    writes `}}` while an array is still open, e.g. `"notes": ["foo"]}`
+  //    instead of `"notes": ["foo"]}`. A stack-based scanner repairs this.
+  {
+    const stack: string[] = [];
+    let result = "";
+    let i = 0;
+    while (i < trimmed.length) {
+      const c = trimmed[i]!;
+      if (c === '"') {
+        result += c;
+        i++;
+        while (i < trimmed.length) {
+          const sc = trimmed[i]!;
+          result += sc;
+          if (sc === "\\") {
+            i++;
+            if (i < trimmed.length) { result += trimmed[i]!; }
+          } else if (sc === '"') {
+            break;
+          }
+          i++;
+        }
+        i++;
+        continue;
+      }
+      if (c === "{") {
+        stack.push("}");
+        result += c;
+        i++;
+        continue;
+      }
+      if (c === "[") {
+        stack.push("]");
+        result += c;
+        i++;
+        continue;
+      }
+      if (c === "}" || c === "]") {
+        if (stack.length > 0 && stack[stack.length - 1] !== c) {
+          result += stack.pop()!;
+          continue;
+        }
+        if (stack.length > 0) {
+          stack.pop();
+        }
+        result += c;
+        i++;
+        continue;
+      }
+      result += c;
+      i++;
+    }
+    while (stack.length > 0) {
+      result += stack.pop()!;
+    }
+    attempts.push(result);
+  }
 
   for (const candidate of attempts) {
     try {
