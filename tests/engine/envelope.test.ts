@@ -389,12 +389,102 @@ test("envelope: implement accepts a commit artifact without content_sha256 (E2E 
           type: "commit",
           artifact_id: "commit-34ad442eed538fb8d90feeff210a0210340f19dd",
           uri: "file:///tmp/capstone-todo/.git/refs/heads/master",
-          description: "Implementation commit for ticket 01 \u2014 Express bootstrap with /healthz",
+          description: "Implementation commit for ticket 01 — Express bootstrap with /healthz",
         },
       ],
     }),
   );
   assert.equal(result.success, true);
+});
+
+// Ticket 24: auto-derive `artifact_id` from `sha` for commit/merge records.
+// LLMs reason "sha is the id" and emit `{type:"commit", sha}` without a
+// separate artifact_id; the engine should fill `commit-<sha>` deterministically
+// so `allEvidenceResolved` (ticket 21) and the audit log can join the
+// artifact_id back to the commit SHA.
+test("RecordArtifactSchema: auto-derives artifact_id from sha for commit (ticket 24)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "commit",
+          uri: "file:///tmp/capstone-todo/.git/HEAD",
+          sha: "1c9813d24e3f0d69ca10a54b0340f4190f2e942b",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true, `expected success; got ${JSON.stringify(result, null, 2)}`);
+  if (result.success) {
+    const art = (result.data as { output_artifacts: Array<Record<string, unknown>> })
+      .output_artifacts[0]!;
+    assert.equal(
+      art.artifact_id,
+      "commit-1c9813d24e3f0d69ca10a54b0340f4190f2e942b",
+      "auto-derives commit-<sha>",
+    );
+  }
+});
+
+test("RecordArtifactSchema: preserves an explicit artifact_id (ticket 24)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "commit",
+          artifact_id: "commit-explicit-id",
+          uri: "file:///tmp/capstone-todo/.git/HEAD",
+          sha: "abcdef0123456789abcdef0123456789abcdef01",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true);
+  if (result.success) {
+    const art = (result.data as { output_artifacts: Array<Record<string, unknown>> })
+      .output_artifacts[0]!;
+    assert.equal(art.artifact_id, "commit-explicit-id", "explicit artifact_id wins over sha");
+  }
+});
+
+test("RecordArtifactSchema: merge-record without artifact_id derives merge-<sha> (ticket 24)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "merge-record",
+          uri: "file:///tmp/capstone-todo/.git/refs/heads/master",
+          sha: "feedfacefeedfacefeedfacefeedfacefeedface",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true);
+  if (result.success) {
+    const art = (result.data as { output_artifacts: Array<Record<string, unknown>> })
+      .output_artifacts[0]!;
+    assert.equal(
+      art.artifact_id,
+      "merge-feedfacefeedfacefeedfacefeedfacefeedface",
+      "merge-record uses merge-<sha> prefix",
+    );
+  }
+});
+
+test("RecordArtifactSchema: still rejects a commit with neither artifact_id nor sha (ticket 24)", () => {
+  // A commit record without a SHA is meaningless — the engine must still
+  // refuse so the worker can't ship an unidentifiable artifact.
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "commit",
+          uri: "file:///tmp/capstone-todo/.git/HEAD",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, false, "commit without artifact_id AND without sha must refuse");
 });
 
 test("envelope: implement accepts a scope-change stop (T12)", () => {

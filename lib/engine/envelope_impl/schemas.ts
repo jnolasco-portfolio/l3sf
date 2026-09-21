@@ -65,14 +65,36 @@ const CanonicalOutputArtifactSchema = z.object({
 // Commit / merge records carry no content hash — the git sha IS the
 // artifact_id, and the `uri` is a ref file (e.g. refs/heads/master). Shipped
 // verbatim by workers on the T11 and merge paths.
-const RecordArtifactSchema = z.object({
-  artifact_id: z.string().min(1),
-  type: z.enum(["commit", "merge-record"]),
-  uri: z.string().optional(),
-  description: z.string().optional(),
-  content_sha256: z.string().optional(),
-  created_at: z.string().optional(),
-});
+//
+// LLMs reason "sha is the id" and frequently emit `{type:"commit", sha}`
+// without a separate `artifact_id` (run17 ticket 01 implement). The
+// preprocess fills `artifact_id = "commit-<sha>"` (or `"merge-<sha>"` for
+// merge-records) when missing, so downstream `allEvidenceResolved`
+// (ticket 21) and the audit log can join artifact_id back to the SHA.
+// Explicit `artifact_id` is preserved unchanged.
+const RecordArtifactSchema = z.preprocess(
+  (input) => {
+    if (typeof input !== "object" || input === null) return input;
+    const obj = input as Record<string, unknown>;
+    if (typeof obj.artifact_id === "string" && obj.artifact_id.length > 0) {
+      return obj;
+    }
+    if (typeof obj.sha === "string" && obj.sha.length > 0) {
+      const prefix = obj.type === "merge-record" ? "merge" : "commit";
+      return { ...obj, artifact_id: `${prefix}-${obj.sha}` };
+    }
+    return obj;
+  },
+  z.object({
+    artifact_id: z.string().min(1),
+    type: z.enum(["commit", "merge-record"]),
+    uri: z.string().optional(),
+    description: z.string().optional(),
+    content_sha256: z.string().optional(),
+    created_at: z.string().optional(),
+    sha: z.string().optional(),
+  }),
+);
 
 // Inline output artifact: a worker that could not (or did not) write the file
 // ships the content in the envelope. The engine's refine dispatch materializes
