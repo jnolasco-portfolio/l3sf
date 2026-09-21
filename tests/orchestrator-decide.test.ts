@@ -163,8 +163,9 @@ function makeRefineApproval(
 
 function assertTransitionKind(
   d: ReturnType<typeof decideTransition>,
+  label?: string,
 ): asserts d is Extract<ReturnType<typeof decideTransition>, { kind: "transition" }> {
-  assert.equal(d.kind, "transition");
+  assert.equal(d.kind, "transition", label ?? "expected a transition decision");
 }
 
 function assertRejectionKind(
@@ -418,6 +419,65 @@ test("decideTransition: stale evidence (ref not produced in this invocation) is 
           { artifact_id: "spec-1" },
           { artifact_id: "spec-2-stale" },
         ],
+        output_artifacts: [artifact],
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /stale evidence/);
+});
+
+test("decideTransition: evidence citing the artifact uri (not its id) resolves", () => {
+  resetCounter();
+  const artifact = makeArtifact({
+    artifact_id: "artifact-spec-inline",
+    type: "specification",
+    uri: "file:///tmp/capstone-todo/.scratch/todo-app/spec.md",
+  });
+  const uri = artifact.uri!;
+  const suffixes = [
+    uri, // exact uri
+    "/tmp/capstone-todo/.scratch/todo-app/spec.md",
+    "tmp/capstone-todo/.scratch/todo-app/spec.md",
+    ".scratch/todo-app/spec.md",
+    "file:///tmp/capstone-todo/.scratch/todo-app/spec.md",
+  ];
+  for (const suffix of suffixes) {
+    const d = decideTransition(
+      inputs({
+        ticket: makeTicket({ status: "ready-to-spec" }),
+        agentResult: makeAgentResult({
+          proposed_state: "spec-awaiting-human",
+          current_state_observed: "ready-to-spec",
+          evidence_refs: [{ artifact_id: suffix }],
+          output_artifacts: [artifact],
+        }),
+      }),
+    );
+    const trippedStale =
+      d.kind === "rejection" && /stale evidence/.test(d.reason);
+    assert.equal(
+      trippedStale,
+      false,
+      `uri spelling '${suffix}' must NOT trip stale evidence; got: ${d.kind === "rejection" ? d.reason : "transition"}`,
+    );
+  }
+});
+
+test("decideTransition: an unrelated uri spelling still fails stale-evidence", () => {
+  resetCounter();
+  const artifact = makeArtifact({
+    artifact_id: "spec-1",
+    type: "specification",
+    uri: "file:///tmp/capstone-todo/.scratch/todo-app/spec.md",
+  });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        proposed_state: "spec-awaiting-human",
+        current_state_observed: "ready-to-spec",
+        evidence_refs: [{ artifact_id: "/tmp/elsewhere/spec.md" }],
         output_artifacts: [artifact],
       }),
     }),

@@ -6,13 +6,9 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  edit:
-    "*": deny
-  write:
-    ".scratch/*/spec.md": allow
-    "*": deny
-  bash:
-    "*": deny
+  edit: deny
+  write: allow
+  bash: deny
   task: deny
   webfetch: deny
   websearch: deny
@@ -52,5 +48,6 @@ Tool allowlist — exactly four tools: `read`, `glob`, `grep`, and `write` (spec
 - **Never claim a version you did not write.** `refine_analysis.spec_version` and `acceptance_criteria_version` must match the frontmatter of the file at `refine_analysis.spec_path` exactly. The Orchestrator verifies this before dispatching.
 - **Never `write` outside `.scratch/<feature>/spec.md`.** You may create or overwrite exactly one file: the spec. You never edit the ticket, source, or docs. The Orchestrator writes the ticket based on your `agent_result`.
 - **Never fabricate scope.** If the request is under-specified, that is what T07 (`needs-info`) is for.
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — i.e. the spec you just wrote. The input ticket path (`.scratch/<feature>/issues/<NN>-…md`) is a file you *read*, not one you *produce*, so it does **not** belong in `evidence_refs[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (run16 ticket 01 was refused for this). Citing the ticket path is the canonical mis-cite — don't do it.
 
 You do not commit, push, or open a PR. You return the envelope and stop.

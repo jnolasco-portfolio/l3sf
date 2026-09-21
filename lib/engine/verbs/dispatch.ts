@@ -24,7 +24,9 @@
 //                               the new status and the appended transition
 //                               audit event under the per-ticket `flock`. The
 //                               verb exits 0.
-import { readFile } from "node:fs/promises";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { dirname, resolve } from "node:path";
 
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
 import type { AuditEvent } from "../../audit-log.ts";
@@ -133,6 +135,54 @@ export function renderPromptArgs(args: {
   return lines.join("\n");
 }
 
+// Refine workers deliver the spec either as a file they wrote (`uri` +
+// `content_sha256`, the canonical artifact shape) or, when the harness leaves
+// them no usable write tool, as inline `content`. The engine persists the
+// inline shape to `cwd/.scratch/<feature>/spec.md` (ticket 17) and
+// canonicalizes the artifact BEFORE the transition decision, so:
+//   - `decide` (orchestrator-decide.ts T06) finds the claimed file on disk
+//     when it reads `refine_analysis.spec_path`;
+//   - the audit trail records a canonical artifact, not a transient inline
+//     payload;
+//   - downstream roles (implement) read the spec from `.scratch/.../spec.md`.
+// Only `specification` artifacts are materialized, and only when they carry
+// inline content. A canonical artifact is left untouched.
+export async function hydrateSpecArtifacts(args: {
+  envelope: Envelope;
+  cwd: string;
+  feature: string;
+}): Promise<void> {
+  const { envelope, cwd, feature } = args;
+  if (envelope.kind !== "refine") return;
+
+  const fallbackPath = resolve(cwd, ".scratch", feature, "spec.md");
+  const ts = new Date().toISOString();
+
+  for (const artifact of envelope.output_artifacts) {
+    if (artifact.type !== "specification") continue;
+    if (!("content" in artifact) || artifact.content.length === 0) continue;
+
+    const inline = artifact as Envelope["output_artifacts"][number] & {
+      content: string;
+    };
+    const wantsTarget = inline.uri !== undefined && !inline.uri.startsWith("inline://");
+    const targetPath =
+      inline.uri !== undefined && !inline.uri.startsWith("inline://")
+        ? resolve(cwd, inline.uri)
+        : fallbackPath;
+
+    await mkdir(dirname(targetPath), { recursive: true });
+    await writeFile(targetPath, inline.content, "utf8");
+
+    inline.uri = targetPath;
+    inline.content_sha256 ??=
+      createHash("sha256").update(inline.content).digest("hex");
+    inline.created_at ??= ts;
+    // Canonicalize: drop the transient inline payload once it is on disk.
+    delete (inline as { content?: string }).content;
+  }
+}
+
 // Runs one dispatch under the per-ticket `flock`. The lock covers both the
 // read of the current state and the write that applies the decision so
 // concurrent dispatches against the same ticket serialize (ADR-0003).
@@ -204,6 +254,16 @@ export async function dispatchUnderLock(args: {
         refusalCode: "DISPATCH_FAILED",
         message: `dispatch failed: ${dispatchCode} — ${reason}`,
       };
+    }
+
+    // Persist any inline refine artifact before the decision reads it
+    // (ticket 17) — see `hydrateSpecArtifacts`.
+    if (envelope.kind === "refine") {
+      await hydrateSpecArtifacts({
+        envelope,
+        cwd: args.cwd,
+        feature: args.feature,
+      });
     }
 
     const decision = decide({

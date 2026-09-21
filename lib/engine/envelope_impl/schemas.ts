@@ -1,0 +1,408 @@
+import { z } from "zod";
+
+import {
+  HUMAN_GATE_DECISIONS,
+  REFINEMENT_DECISIONS,
+  SPEC_ELEMENTS,
+} from "../../refine-analysis.ts";
+import { isGitSha } from "../../implement-analysis.ts";
+import { CI_FAILURE_CLASSIFICATIONS } from "../../ci-classification.ts";
+
+export const ENVELOPE_KINDS = [
+  "triage",
+  "refine",
+  "implement",
+  "ci",
+  "review",
+  "verify",
+  "merge",
+  "human_gate",
+] as const;
+
+export type EnvelopeKind = (typeof ENVELOPE_KINDS)[number];
+
+export const ENVELOPE_INSTRUCTION =
+  "When done, emit your final agent_result envelope as JSON inside " +
+  "<agent_result>...</agent_result> tags and exit.";
+
+export const ARTIFACT_TYPES = [
+  "specification",
+  "acceptance-criteria",
+  "diff",
+  "commit",
+  "test-report",
+  "build-log",
+  "review",
+  "approval",
+  "verification",
+  "merge-record",
+] as const;
+
+export const AGENT_RESULT_STATUSES = [
+  "succeeded",
+  "needs_info",
+  "blocked",
+  "failed",
+  "human_decision_required",
+] as const;
+
+export type AgentResultStatus = (typeof AGENT_RESULT_STATUSES)[number];
+
+const ArtifactRefSchema = z.object({
+  artifact_id: z.string().min(1),
+});
+
+// Canonical output artifact: a worker claims a sidecar file by `uri` +
+// `content_sha256`.
+const CanonicalOutputArtifactSchema = z.object({
+  artifact_id: z.string().min(1),
+  type: z.enum(ARTIFACT_TYPES),
+  uri: z.string().min(1),
+  content_sha256: z.string().min(1),
+  created_at: z.string().min(1),
+});
+
+// Commit / merge records carry no content hash — the git sha IS the
+// artifact_id, and the `uri` is a ref file (e.g. refs/heads/master). Shipped
+// verbatim by workers on the T11 and merge paths.
+const RecordArtifactSchema = z.object({
+  artifact_id: z.string().min(1),
+  type: z.enum(["commit", "merge-record"]),
+  uri: z.string().optional(),
+  description: z.string().optional(),
+  content_sha256: z.string().optional(),
+  created_at: z.string().optional(),
+});
+
+// Inline output artifact: a worker that could not (or did not) write the file
+// ships the content in the envelope. The engine's refine dispatch materializes
+// it to disk and canonicalizes the artifact before the transition decision
+// (ticket 17); every other consumer treats the two shapes interchangeably.
+const InlineOutputArtifactSchema = z.object({
+  artifact_id: z.string().min(1),
+  type: z.enum(ARTIFACT_TYPES),
+  content: z.string().min(1),
+  uri: z.string().optional(),
+  content_sha256: z.string().optional(),
+  created_at: z.string().optional(),
+});
+
+const OutputArtifactSchema = z.union([
+  InlineOutputArtifactSchema,
+  RecordArtifactSchema,
+  CanonicalOutputArtifactSchema,
+]);
+
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
+export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
+export type OutputArtifact = z.infer<typeof OutputArtifactSchema>;
+
+const EnvelopeFrameSchema = z.object({
+  operation_id: z.string().min(1),
+  ticket_id: z.string().min(1),
+  agent: z.string().min(1),
+  status: z.enum(AGENT_RESULT_STATUSES),
+  proposed_state: z.string().nullable(),
+  current_state_observed: z.string().min(1),
+  reason: z.string().min(1),
+  output_artifacts: z.array(OutputArtifactSchema),
+  evidence_refs: z.array(ArtifactRefSchema),
+  warnings: z.array(z.string()),
+  errors: z.array(z.string()),
+  created_at: z.string().min(1),
+});
+
+const TriageClassificationSchema = z.object({
+  work_type: z.enum([
+    "feature",
+    "bug",
+    "refactor",
+    "chore",
+    "docs",
+    "test",
+  ]),
+  urgency: z.enum(["low", "medium", "high", "critical"]),
+  impact: z.enum(["low", "medium", "high"]),
+  dependencies: z.array(z.string()),
+  risks: z.array(z.string()),
+});
+
+const TriageDuplicateAnalysisSchema = z.object({
+  is_duplicate: z.union([z.literal(true), z.literal(false), z.literal("uncertain")]),
+  candidate_ticket_ids: z.array(z.string()),
+  similarity_reason: z.string().min(1),
+  recommended_action: z.enum([
+    "link",
+    "close_as_duplicate",
+    "continue_investigation",
+  ]),
+});
+
+const TriageAnalysisSchema = z.object({
+  classification: TriageClassificationSchema,
+  duplicate_analysis: TriageDuplicateAnalysisSchema,
+});
+
+const RefineAnalysisSchema = z.object({
+  spec_path: z.string().min(1),
+  spec_version: z.string().min(1),
+  acceptance_criteria_version: z.string().min(1),
+  elements: z.array(z.enum(SPEC_ELEMENTS)),
+});
+
+const RefineApprovalSchema = z.object({
+  decision: z.enum(REFINEMENT_DECISIONS),
+  spec_version: z.string().min(1),
+  acceptance_criteria_version: z.string().min(1),
+  rationale: z.string().min(1),
+});
+
+const HumanGateApprovalSchema = z.object({
+  decision: z.enum(HUMAN_GATE_DECISIONS),
+  spec_version: z.string(),
+  acceptance_criteria_version: z.string(),
+  rationale: z.string().min(1),
+});
+
+const gitShaSchema = z.string().refine(isGitSha, "must be a git commit SHA (7-40 hex characters)");
+
+const ImplementAnalysisSchema = z
+  .object({
+    commit_sha: z.string().nullable().refine(
+      (v) => v === null || isGitSha(v),
+      "must be null or a git commit SHA (7-40 hex characters)",
+    ),
+    spec_version: z.string().min(1),
+    acceptance_criteria_version: z.string().min(1),
+    files_changed: z.array(z.string()),
+    tests_added: z.array(z.string()),
+    known_limitations: z.array(z.string()),
+    scope_change: z.boolean(),
+    scope_change_reason: z.string().nullable(),
+  })
+  .refine(
+    (v) => {
+      if (v.scope_change === true) {
+        return (
+          v.commit_sha === null &&
+          typeof v.scope_change_reason === "string" &&
+          v.scope_change_reason.trim().length > 0
+        );
+      }
+      return (
+        v.scope_change === false &&
+        v.commit_sha !== null &&
+        v.scope_change_reason === null
+      );
+    },
+    {
+      message:
+        "implement_analysis must be mutually consistent: " +
+        "commit (scope_change=false) requires a non-null git-SHA commit_sha and a null scope_change_reason; " +
+        "scope-change stop (scope_change=true) requires a null commit_sha and a non-empty scope_change_reason",
+    },
+  );
+
+const ReviewFindingSchema = z.object({
+  finding_id: z.string().min(1),
+  dimension: z.enum([
+    "correctness",
+    "scope compliance",
+    "maintainability",
+    "design quality",
+    "security",
+    "data safety",
+    "performance",
+    "test quality",
+    "migration safety",
+    "documentation",
+    "adr compliance",
+    "observability and operability",
+  ]),
+  severity: z.enum(["blocking", "non_blocking", "informational"]),
+  file: z.string().min(1),
+  location: z.string().min(1),
+  description: z.string().min(1),
+  impact: z.string().min(1),
+  recommendation: z.string().min(1),
+});
+
+const ReviewAnalysisSchema = z.object({
+  result: z.enum(["approved", "changes_requested", "human_decision_required"]),
+  reviewed_commit_sha: gitShaSchema,
+  findings: z.array(ReviewFindingSchema),
+  reason: z.string().min(1),
+});
+
+const AcceptanceCriterionResultSchema = z.object({
+  criterion_id: z.string().min(1),
+  status: z.enum(["passed", "failed", "not_run", "blocked"]),
+  evidence_refs: z.array(ArtifactRefSchema),
+  notes: z.string().min(1),
+});
+
+const VerificationEnvironmentSchema = z.object({
+  operating_system: z.string().min(1),
+  runtime_versions: z.record(z.string(), z.string()),
+  dependency_lock_hash: z.string().nullable(),
+});
+
+const VerificationAnalysisSchema = z.object({
+  commit_sha: gitShaSchema,
+  acceptance_criteria_results: z.array(AcceptanceCriterionResultSchema),
+  commands_run: z.array(z.string().min(1)),
+  environment: VerificationEnvironmentSchema,
+  result: z.enum(["passed", "failed", "blocked"]),
+});
+
+const MergeGuardCheckSchema = z.object({
+  guard: z.enum([
+    "target_branch_correct",
+    "approved_commit_current",
+    "human_merge_approval_valid",
+    "review_approval_valid",
+    "verification_evidence_valid",
+    "no_unresolved_blocking_findings",
+    "merge_strategy_authorized",
+    "branch_protection_satisfied",
+  ]),
+  status: z.enum(["passed", "failed"]),
+  notes: z.string().min(1),
+});
+
+const MergeRecordSchema = z.object({
+  ticket_id: z.string().min(1),
+  source_branch: z.string().min(1),
+  target_branch: z.string().min(1),
+  approved_commit_sha: gitShaSchema,
+  merge_commit_sha: gitShaSchema,
+  merge_strategy: z.enum(["merge", "squash", "rebase"]),
+  merged_at: z.string().min(1),
+  verification_artifact_id: z.string().min(1),
+  review_artifact_id: z.string().min(1),
+  human_approval_id: z.string().min(1),
+});
+
+const MergeAnalysisSchema = z.object({
+  result: z.enum(["merged", "human_decision_required"]),
+  source_branch: z.string().min(1),
+  target_branch: z.string().min(1),
+  approved_commit_sha: gitShaSchema,
+  merge_strategy: z.enum(["merge", "squash", "rebase"]),
+  guard_checks: z.array(MergeGuardCheckSchema),
+  conflict_detected: z.boolean(),
+  merge_record: MergeRecordSchema.nullable(),
+  reason: z.string().min(1),
+});
+
+const CiStepResultSchema = z.object({
+  name: z.string().min(1),
+  command: z.string().min(1),
+  kind: z.enum(CI_FAILURE_CLASSIFICATIONS),
+  ok: z.boolean(),
+  exit_code: z.number().nullable(),
+  stdout: z.string(),
+  stderr: z.string(),
+  duration_ms: z.number(),
+});
+
+const CiAnalysisSchema = z
+  .object({
+    result: z.enum(["passed", "failed"]),
+    failure_classification: z.enum(CI_FAILURE_CLASSIFICATIONS).nullable(),
+    reason: z.string().min(1),
+    steps: z.array(CiStepResultSchema),
+  })
+  .refine(
+    (v) => {
+      if (v.result === "passed") return v.failure_classification === null;
+      return v.failure_classification !== null;
+    },
+    {
+      message:
+        "ci_analysis must be mutually consistent: " +
+        "a passed run never names a classification; a failed run always does",
+    },
+  );
+
+const TriageEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("triage"),
+  triage_analysis: TriageAnalysisSchema,
+});
+
+const RefineEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("refine"),
+  refine_analysis: RefineAnalysisSchema,
+});
+
+const ImplementEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("implement"),
+  implement_analysis: ImplementAnalysisSchema,
+});
+
+const ReviewEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("review"),
+  review_analysis: ReviewAnalysisSchema,
+});
+
+const VerifyEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("verify"),
+  verification_analysis: VerificationAnalysisSchema,
+});
+
+const MergeEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("merge"),
+  merge_analysis: MergeAnalysisSchema,
+});
+
+const CiEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("ci"),
+  ci_analysis: CiAnalysisSchema,
+});
+
+const HumanGateEnvelopeSchema = EnvelopeFrameSchema.extend({
+  kind: z.literal("human_gate"),
+  refine_approval: HumanGateApprovalSchema,
+});
+
+export const DispatchEnvelopeSchema = z.discriminatedUnion("kind", [
+  TriageEnvelopeSchema,
+  RefineEnvelopeSchema,
+  ImplementEnvelopeSchema,
+  CiEnvelopeSchema,
+  ReviewEnvelopeSchema,
+  VerifyEnvelopeSchema,
+  MergeEnvelopeSchema,
+  HumanGateEnvelopeSchema,
+]);
+
+export type DispatchEnvelope = z.infer<typeof DispatchEnvelopeSchema>;
+export type TriageEnvelope = z.infer<typeof TriageEnvelopeSchema>;
+export type RefineEnvelope = z.infer<typeof RefineEnvelopeSchema>;
+export type ImplementEnvelope = z.infer<typeof ImplementEnvelopeSchema>;
+export type CiEnvelope = z.infer<typeof CiEnvelopeSchema>;
+export type ReviewEnvelope = z.infer<typeof ReviewEnvelopeSchema>;
+export type VerifyEnvelope = z.infer<typeof VerifyEnvelopeSchema>;
+export type MergeEnvelope = z.infer<typeof MergeEnvelopeSchema>;
+export type HumanGateEnvelope = z.infer<typeof HumanGateEnvelopeSchema>;
+
+export type Envelope =
+  | TriageEnvelope
+  | RefineEnvelope
+  | ImplementEnvelope
+  | CiEnvelope
+  | ReviewEnvelope
+  | VerifyEnvelope
+  | MergeEnvelope
+  | HumanGateEnvelope;
+
+export type TriageAnalysis = z.infer<typeof TriageAnalysisSchema>;
+export type RefineAnalysis = z.infer<typeof RefineAnalysisSchema>;
+export type HumanGateApproval = z.infer<typeof HumanGateApprovalSchema>;
+export type ImplementAnalysis = z.infer<typeof ImplementAnalysisSchema>;
+export type ReviewAnalysis = z.infer<typeof ReviewAnalysisSchema>;
+export type VerificationAnalysis = z.infer<typeof VerificationAnalysisSchema>;
+export type MergeAnalysis = z.infer<typeof MergeAnalysisSchema>;
+export type CiAnalysis = z.infer<typeof CiAnalysisSchema>;
+
+export type EnvelopeFrame = z.infer<typeof EnvelopeFrameSchema>;

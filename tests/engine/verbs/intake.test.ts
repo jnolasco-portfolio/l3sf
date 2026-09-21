@@ -257,7 +257,7 @@ test("intake: a wayfinder body refuses before anything is staged", () => {
   }
 });
 
-test("intake: a rejected triage dispatch parks the ticket and exits 1 with INTAKE_DISPATCH_REFUSED", () => {
+test("intake: a rejected triage dispatch rolls back the staged ticket and exits 1 with INTAKE_DISPATCH_REFUSED", () => {
   const dir = makeTempDir();
   try {
     const bodyPath = writeBody(dir, SIMPLE_BODY);
@@ -284,6 +284,9 @@ test("intake: a rejected triage dispatch parks the ticket and exits 1 with INTAK
     assert.equal(parsed.refusalCode, "INTAKE_DISPATCH_REFUSED");
     assert.match(parsed.message, /not a legal Phase 1 transition/);
 
+    // Intake is all-or-nothing: the exclusively-created mirror must be removed
+    // so a retry of the same intake finds a clean feature instead of a stale
+    // `needs-triage` orphan that makes NN 01 refuse with INTAKE_WRITE_FAILED.
     const ticketPath = join(
       dir,
       ".scratch",
@@ -291,13 +294,26 @@ test("intake: a rejected triage dispatch parks the ticket and exits 1 with INTAK
       "issues",
       "01-trailing-braces-in-arithmetic-spec.md",
     );
-    const after = readFileSync(ticketPath, "utf8");
-    assert.match(after, /^Status: needs-triage/m);
-    const events = auditEvents(after);
-    assert.equal(events.length, 2);
-    assert.equal(events[0].event_type, "note");
-    assert.equal(events[1].event_type, "rejection");
-    assert.equal(events[1].to_state, "needs-triage");
+    assert.equal(existsSync(ticketPath), false, "staged ticket must be rolled back on a refused triage dispatch");
+
+    // And a re-intake of the same body reaches the dispatch stage again
+    // (INTAKE_DISPATCH_REFUSED from the same rejecting envelope) instead of
+    // being blocked by a stale ticket as INTAKE_WRITE_FAILED — the regression
+    // that rollback fixes.
+    const retry = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "intake",
+      "--feature=engine-inversion",
+      `--identity=${bodyPath}`,
+      `--cwd=${dir}`,
+    );
+    assert.equal(retry.status, 1);
+    const retryParsed = JSON.parse(retry.stderr.trim().split("\n")[0] ?? "{}");
+    assert.equal(retryParsed.refusalCode, "INTAKE_DISPATCH_REFUSED");
+    assert.equal(existsSync(ticketPath), false, "retry must also roll back");
   } finally {
     cleanup();
   }

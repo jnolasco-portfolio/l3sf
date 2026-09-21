@@ -362,6 +362,7 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when stdout has no <agent_re
       role: "triage",
       prompt: "# ROLE",
       provider,
+      retryDelayMs: 0,
       spawner: makeFakeSpawner({
         stdout: "the worker wrote prose but forgot the envelope",
       }),
@@ -377,13 +378,14 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when stdout has no <agent_re
   );
 });
 
-test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED includes a worker-stderr tail when stdout is empty", async () => {
+test("dispatch.runAgent: RATE_LIMITED (with stderr tail) when stderr carries a rate-limit banner", async () => {
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
       role: "triage",
       prompt: "# ROLE",
       provider,
+      retryDelayMs: 0,
       spawner: makeFakeSpawner({
         stdout: "",
         stderr: "Error: All models exhausted: 6 rate-limited or on cooldown",
@@ -391,10 +393,35 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED includes a worker-stderr tai
     }),
     (err: unknown) => {
       assert.ok(err instanceof DispatchError);
-      assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
+      assert.equal((err as DispatchError).code, "RATE_LIMITED");
       assert.match(
         (err as DispatchError).message,
         /All models exhausted: 6 rate-limited or on cooldown/,
+      );
+      return true;
+    },
+  );
+});
+
+test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED keeps a worker-stderr tail when stderr is ordinary", async () => {
+  const provider = makeStubProvider();
+  await assert.rejects(
+    runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      retryDelayMs: 0,
+      spawner: makeFakeSpawner({
+        stdout: "",
+        stderr: "warning: the worker printed an unrelated banner",
+      }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
+      assert.match(
+        (err as DispatchError).message,
+        /warning: the worker printed an unrelated banner/,
       );
       return true;
     },
@@ -408,6 +435,7 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED includes a worker-stdout tai
       role: "triage",
       prompt: "# ROLE",
       provider,
+      retryDelayMs: 0,
       spawner: makeFakeSpawner({
         stdout: "worker prose with no envelope at all",
         stderr: "",
@@ -503,6 +531,99 @@ test("dispatch.runAgent: ENVELOPE_VALIDATION_FAILED when the JSON has an invalid
       return true;
     },
   );
+});
+
+// --- Retry policy (ADR-0010) ---
+//
+// The no-envelope extraction class (cause.code === "ENVELOPE_NOT_FOUND") is a
+// transient model flake and is retried with backoff; present-but-broken
+// emissions (ENVELOPE_MALFORMED_JSON / ENVELOPE_VALIDATION_FAILED) are
+// permanent and fail with a single spawn so systematic bugs are not masked.
+
+test("dispatch.runAgent: retries a no-envelope emission and succeeds on the next attempt", async () => {
+  const provider = makeStubProvider();
+  let spawnCount = 0;
+  const spawner = async (_opts: SpawnOptions): Promise<SpawnResultLike> => {
+    spawnCount += 1;
+    if (spawnCount === 1) {
+      // The exact class from E2E intake 02: a stray closing tag with no
+      // envelope content anywhere in the output.
+      return makeFakeSpawner({
+        stdout: "</agent_result></arg_value>\n</tool_call>",
+        stderr: "agent_result envelope",
+      })(_opts);
+    }
+    return makeFakeSpawner({
+      stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+    })(_opts);
+  };
+  const envelope = await runAgent({
+    role: "triage",
+    prompt: "# ROLE",
+    provider,
+    spawner,
+    retryDelayMs: 0,
+  });
+  assert.equal(spawnCount, 2, "expected one retry after the no-envelope emission");
+  assert.equal(envelope.kind, "triage");
+  assert.equal(envelope.operation_id, "op-001");
+});
+
+test("dispatch.runAgent: retries a solo-prose no-envelope emission", async () => {
+  const provider = makeStubProvider();
+  let spawnCount = 0;
+  const spawner = async (_opts: SpawnOptions): Promise<SpawnResultLike> => {
+    spawnCount += 1;
+    if (spawnCount === 1) {
+      return makeFakeSpawner({ stdout: "the worker wrote prose but forgot the envelope" })(_opts);
+    }
+    return makeFakeSpawner({
+      stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+    })(_opts);
+  };
+  const envelope = await runAgent({ role: "triage", prompt: "# ROLE", provider, spawner, retryDelayMs: 0 });
+  assert.equal(spawnCount, 2, "expected one retry after the prose-only emission");
+  assert.equal(envelope.kind, "triage");
+});
+
+test("dispatch.runAgent: does NOT retry a malformed-but-present envelope (single spawn)", async () => {
+  const provider = makeStubProvider();
+  let spawnCount = 0;
+  const spawner = async (_opts: SpawnOptions): Promise<SpawnResultLike> => {
+    spawnCount += 1;
+    return makeFakeSpawner({ stdout: "<agent_result>{ not json }</agent_result>" })(_opts);
+  };
+  await assert.rejects(
+    runAgent({ role: "triage", prompt: "# ROLE", provider, spawner }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
+      const cause = (err as DispatchError).cause as { code: string };
+      assert.equal(cause.code, "ENVELOPE_MALFORMED_JSON");
+      return true;
+    },
+  );
+  assert.equal(spawnCount, 1, "malformed-but-present envelopes must not be retried");
+});
+
+test("dispatch.runAgent: does NOT retry a validation failure (single spawn)", async () => {
+  const provider = makeStubProvider();
+  let spawnCount = 0;
+  const spawner = async (_opts: SpawnOptions): Promise<SpawnResultLike> => {
+    spawnCount += 1;
+    return makeFakeSpawner({
+      stdout: `<agent_result>${JSON.stringify({ kind: "triage", status: "unknown" })}</agent_result>`,
+    })(_opts);
+  };
+  await assert.rejects(
+    runAgent({ role: "triage", prompt: "# ROLE", provider, spawner }),
+    (err: unknown) => {
+      assert.ok(err instanceof DispatchError);
+      assert.equal((err as DispatchError).code, "ENVELOPE_VALIDATION_FAILED");
+      return true;
+    },
+  );
+  assert.equal(spawnCount, 1, "validation-failing envelopes must not be retried");
 });
 
 test("dispatch.runAgent: passes exitCode=0 success through to the envelope", async () => {

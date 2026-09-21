@@ -6,12 +6,9 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  edit:
-    "*": deny
-  write:
-    "*": deny
-  bash:
-    "*": deny
+  edit: deny
+  write: deny
+  bash: deny
   task: deny
   webfetch: deny
   websearch: deny

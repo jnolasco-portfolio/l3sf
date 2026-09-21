@@ -9,9 +9,12 @@
 // The exported surface is intentionally minimal: every role gets the read-only
 // read/glob/grep surface and explicitly denies network/spawn-task, while
 // implement and merge get the additional bash allow-list for the tools they
-// actually use. The shape is opencode-compatible (a flat record of tool name
-// → "allow" | "deny" | "ask", with `bash` carrying an object syntax for
-// per-command allow-lists).
+// actually use. The barriers ship in two layers (ticket 18):
+//   - visibility: `OPENCODE_CONFIG_CONTENT` ships *flat* per-tool allow/deny
+//     so the tools a role may use are reachable at all. A `"*": "deny"`
+//     catch-all in a permission object hides the tool in opencode v1.18.31.
+//   - the gate: `.opencode/plugins/dsf-gate.ts` enforces the per-command
+//     allow-lists below from `DSF_ROLE` (evaluated in `harness-gate.ts`).
 import { resolve as joinPath } from "node:path";
 
 export type PermissionRule = "allow" | "deny" | "ask";
@@ -92,6 +95,10 @@ const IMPLEMENT_BLOCK: Omit<RolePermissionBlock, "role"> = {
       "git --version": "allow",
       "pwd": "allow",
       "ls *": "allow",
+      "cat *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "grep *": "allow",
       "*": "deny",
     },
     task: "deny",
@@ -125,6 +132,40 @@ const MERGE_BLOCK: Omit<RolePermissionBlock, "role"> = {
       "gh pr checks *": "allow",
       "gh pr merge *": "deny",
       "gh repo *": "deny",
+      "cat *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "grep *": "allow",
+      "*": "deny",
+    },
+    task: "deny",
+    webfetch: "deny",
+    websearch: "deny",
+  },
+};
+
+const VERIFY_BLOCK: Omit<RolePermissionBlock, "role"> = {
+  permission: {
+    read: "allow",
+    glob: "allow",
+    grep: "allow",
+    edit: { "*": "deny" },
+    write: { "*": "deny" },
+    bash: {
+      "git *": "allow",
+      "node --version": "allow",
+      "npm --version": "allow",
+      "sha256sum *": "allow",
+      "uname *": "allow",
+      "tsc *": "allow",
+      "npm test *": "allow",
+      "npm run *": "allow",
+      "npx *": "allow",
+      "tsx *": "allow",
+      "cat *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "grep *": "allow",
       "*": "deny",
     },
     task: "deny",
@@ -153,6 +194,10 @@ const CI_BLOCK: Omit<RolePermissionBlock, "role"> = {
       "tsc *": "allow",
       "node --version": "allow",
       "npm --version": "allow",
+      "cat *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "grep *": "allow",
       "*": "deny",
     },
     task: "deny",
@@ -166,7 +211,7 @@ const BLOCKS: Readonly<Record<string, Omit<RolePermissionBlock, "role">>> = {
   refine: REFINE_BLOCK,
   implement: IMPLEMENT_BLOCK,
   review: READ_ONLY_BLOCK,
-  verify: READ_ONLY_BLOCK,
+  verify: VERIFY_BLOCK,
   merge: MERGE_BLOCK,
   ci: CI_BLOCK,
 };
@@ -190,27 +235,60 @@ export function getRolePermissionBlock(role: string): RolePermissionBlock {
 //     while the worker sits in a sub-package) would otherwise prompt.
 //   - `doom_loop: allow` — a worker retrying the same tool call after a
 //     transient failure would otherwise prompt.
-// Every other permission decision is owned by the per-role block in
-// `OPENCODE_CONFIG_CONTENT`.
+// Every other permission decision is owned by the per-role gate
+// (`.opencode/plugins/dsf-gate.ts`, evaluated in `harness-gate.ts`).
 export const HARNESS_OPENCODE_PERMISSION: Readonly<Record<string, PermissionRule>> = {
   external_directory: "allow",
   doom_loop: "allow",
 };
+
+// A tool is *visible* to a worker when the role's allow-list contains at
+// least one `allow` rule for it; `"*": "deny"` tables are intentionally not
+// shipped because opencode v1.18.31 then hides the tool entirely and even the
+// allow-listed commands become unreachable (ticket 18). The plugin gate owns
+// the per-command decision instead.
+function hasAllowEntry(rule: BashAllowList | PermissionRule): boolean {
+  if (typeof rule !== "object" || rule === null || Array.isArray(rule)) {
+    return rule === "allow";
+  }
+  return Object.values(rule).some((action) => action === "allow");
+}
 
 // Computes the harness env the dispatch primitive layers onto every spawn.
 // `DSF_HOME` is the resolved install root; the dispatch primitive computes
 // it once at startup (T07) and threads it through the spawn env. The test
 // seam accepts `dsfHome` directly so the dispatch primitive can be unit-tested
 // without touching the filesystem.
+//
+// `OPENCODE_CONFIG_CONTENT` carries a valid opencode config merge: flat
+// per-tool visibility (the per-role allow-lists live in the gate plugin) plus
+// the gate plugin itself (ticket 18). `DSF_ROLE` tells the plugin which
+// allow-list to enforce.
 export function buildHarnessSpawnEnv(args: {
   readonly dsfHome: string;
   readonly role: string;
 }): Readonly<Record<string, string>> {
   const configDir = joinPath(args.dsfHome, ".opencode");
-  const roleBlock = getRolePermissionBlock(args.role);
+  const block = getRolePermissionBlock(args.role);
+  const gatePlugin = joinPath(args.dsfHome, ".opencode", "plugins", "dsf-gate.ts");
+  const permission: Record<string, PermissionRule> = {
+    read: "allow",
+    glob: "allow",
+    grep: "allow",
+    websearch: "deny",
+    webfetch: "deny",
+    task: "deny",
+    edit: hasAllowEntry(block.permission.edit) ? "allow" : "deny",
+    write: hasAllowEntry(block.permission.write) ? "allow" : "deny",
+    bash: hasAllowEntry(block.permission.bash) ? "allow" : "deny",
+  };
   return {
     OPENCODE_CONFIG_DIR: configDir,
     OPENCODE_PERMISSION: JSON.stringify(HARNESS_OPENCODE_PERMISSION),
-    OPENCODE_CONFIG_CONTENT: JSON.stringify(roleBlock),
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      permission,
+      plugin: [`file://${gatePlugin}`],
+    }),
+    DSF_ROLE: args.role,
   };
 }

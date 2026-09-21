@@ -20,6 +20,7 @@ import {
   buildHarnessSpawnEnv,
   HARNESS_OPENCODE_PERMISSION,
 } from "../../lib/engine/harness-permissions.ts";
+import { evaluateWritePath } from "../../lib/engine/harness-gate.ts";
 import {
   resolveDsfHome,
   _resetDsfHomeCacheForTests,
@@ -205,11 +206,13 @@ test("dispatch primitive: spawn env sets OPENCODE_PERMISSION (inline JSON) flipp
   assert.equal(parsed["doom_loop"], "allow");
 });
 
-test("dispatch primitive: spawn env sets OPENCODE_CONFIG_CONTENT carrying the per-role permission block", async () => {
-  // E2 acceptance: OPENCODE_CONFIG_CONTENT carries the dispatched role's
-  // permission block as inline JSON. The harness's contract wins over any
-  // planted project-side `.opencode/agents/dsf-*.md` file. The test pins
-  // both the role block's role and the JSON shape.
+test("dispatch primitive: spawn env sets OPENCODE_CONFIG_CONTENT carrying the harness visibility surface + gate plugin", async () => {
+  // E2 acceptance: OPENCODE_CONFIG_CONTENT is the harness's contract and wins
+  // over any planted project-side `.opencode/agents/dsf-*.md` file. The
+  // surface is *flat* per-tool visibility (ticket 18): opencode v1.18.31 hides
+  // a tool when its permission object carries `"*": "deny"`, so the engine
+  // ships tool-visible permissions and defers per-command policy to the gate
+  // plugin. The test pins the JSON shape + plugin pointer.
   let capturedEnv: Readonly<Record<string, string>> | undefined;
   const provider = makeStubProvider();
   const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
@@ -229,13 +232,19 @@ test("dispatch primitive: spawn env sets OPENCODE_CONFIG_CONTENT carrying the pe
   const configContent = capturedEnv!["OPENCODE_CONFIG_CONTENT"];
   assert.ok(typeof configContent === "string");
   const parsed = JSON.parse(configContent!);
-  assert.equal(parsed["role"], "implement");
-  // The implement block carries a per-command bash allow-list with
-  // `*` deny-by-default; this is the surface the harness ships.
-  const bash = parsed["permission"]["bash"];
-  assert.equal(typeof bash, "object");
-  assert.equal(bash["git commit *"], "allow");
-  assert.equal(bash["*"], "deny");
+  // Implement gets the full surface visible; the gate plugin owns the
+  // per-command allow-list.
+  assert.equal(parsed["permission"]["edit"], "allow");
+  assert.equal(parsed["permission"]["write"], "allow");
+  assert.equal(parsed["permission"]["bash"], "allow");
+  assert.equal(parsed["permission"]["task"], "deny");
+  assert.deepEqual(parsed["permission"]["websearch"], "deny");
+  assert.deepEqual(parsed["permission"]["webfetch"], "deny");
+  assert.deepEqual(
+    parsed["plugin"],
+    [`file://${resolvePath(FIXTURE_DSF_HOME, ".opencode", "plugins", "dsf-gate.ts")}`],
+  );
+  assert.equal(capturedEnv!["DSF_ROLE"], "implement");
 });
 
 test("dispatch primitive: existing DispatchError codes are unchanged (SPAWN_FAILED, TIMEOUT, ENVELOPE_*)", async () => {
@@ -266,7 +275,7 @@ test("dispatch primitive: existing DispatchError codes are unchanged (SPAWN_FAIL
   );
 });
 
-test("dispatch primitive: a per-spawn audit log line shows the four flag/env values", () => {
+test("dispatch primitive: per-spawn audit log line shows the four flag/env values", () => {
   // buildHarnessSpawnEnv is the helper the dispatch primitive uses to
   // construct the harness env. The per-spawn audit log line is the same
   // record (logged verbatim); this test pins the keys and shapes so a
@@ -278,13 +287,18 @@ test("dispatch primitive: a per-spawn audit log line shows the four flag/env val
   assert.equal(env["OPENCODE_CONFIG_DIR"], resolvePath(FIXTURE_DSF_HOME, ".opencode"));
   assert.equal(typeof env["OPENCODE_PERMISSION"], "string");
   assert.equal(typeof env["OPENCODE_CONFIG_CONTENT"], "string");
-  // All three env keys must be present on every spawn — the harness's
-  // contract requires OPENCODE_PERMISSION + OPENCODE_CONFIG_CONTENT to pin
-  // the per-role surface even when the target repo carries a planted
-  // project-side `.opencode/agents/dsf-*.md`.
+  assert.equal(env["DSF_ROLE"], "implement");
+  // All four env keys must be present on every spawn — the harness's
+  // contract requires OPENCODE_CONFIG_CONTENT (visibility surface + gate
+  // plugin), OPENCODE_PERMISSION (external_directory/doom_loop),
+  // OPENCODE_CONFIG_DIR, and DSF_ROLE (gate role) to pin the per-role
+  // surface even when the target repo carries a planted project-side
+  // `.opencode/agents/dsf-*.md`.
   assert.equal(
     Object.keys(env).sort().join(","),
-    ["OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR", "OPENCODE_PERMISSION"].sort().join(","),
+    ["DSF_ROLE", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR", "OPENCODE_PERMISSION"]
+      .sort()
+      .join(","),
   );
 });
 
@@ -322,17 +336,26 @@ test("DSF_HOME: a per-call override bypasses the cache (test seam)", () => {
   assert.equal(resolveDsfHome().resolved, cached.resolved);
 });
 
-test("refine role: write permission allows spec.md creation", () => {
-  // The Refine agent must be able to write .scratch/<feature>/spec.md.
-  // A regression to READ_ONLY_BLOCK would silently deny this and stall
-  // every Phase D dispatch at the refine step.
+test("refine role: write surface is visible and gated to spec.md", () => {
+  // The Refine agent must be able to write .scratch/<feature>/spec.md. The
+  // harness ships write as `allow` (visible) so opencode does not hide the
+  // tool; the gate plugin enforces the `.scratch/*/spec.md` allow-list. A
+  // regression that flips write to `deny` would hide the tool and stall every
+  // Phase D dispatch at the refine step.
   const env = buildHarnessSpawnEnv({ dsfHome: FIXTURE_DSF_HOME, role: "refine" });
   const block = JSON.parse(env["OPENCODE_CONFIG_CONTENT"]!);
-  const write = block.permission.write as Record<string, string>;
-  assert.equal(write[".scratch/*/spec.md"], "allow");
-  assert.equal(write["*"], "deny");
-  // Read-only roles must stay read-only.
+  assert.equal(block.permission.write, "allow");
+  assert.equal(block.permission.bash, "deny");
+  assert.equal(block.permission.edit, "deny");
+  assert.equal(env["DSF_ROLE"], "refine");
+  // The gate resolves the actual per-path policy for refine.
+  assert.equal(evaluateWritePath("refine", ".scratch/todo-app/spec.md").ok, true);
+  assert.equal(evaluateWritePath("refine", "src/index.ts").ok, false);
+  // Read-only roles must stay read-only (no tool surface, gate denies).
   const triageEnv = buildHarnessSpawnEnv({ dsfHome: FIXTURE_DSF_HOME, role: "triage" });
   const triageBlock = JSON.parse(triageEnv["OPENCODE_CONFIG_CONTENT"]!);
-  assert.deepEqual(triageBlock.permission.write, { "*": "deny" });
+  assert.equal(triageBlock.permission.write, "deny");
+  assert.equal(triageBlock.permission.edit, "deny");
+  assert.equal(triageBlock.permission.bash, "deny");
+  assert.equal(evaluateWritePath("triage", ".scratch/todo-app/spec.md").ok, false);
 });

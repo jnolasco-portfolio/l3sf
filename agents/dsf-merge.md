@@ -6,29 +6,9 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  edit:
-    "*": deny
-  write:
-    "*": deny
-  bash:
-    "git status": allow
-    "git log *": allow
-    "git rev-parse *": allow
-    "git show *": allow
-    "git merge *": allow
-    "git branch *": allow
-    "git switch *": allow
-    "git push origin *": deny
-    "git push --force *": deny
-    "git push -f *": deny
-    "gh pr create *": allow
-    "gh pr edit *": allow
-    "gh pr view *": allow
-    "gh pr list *": allow
-    "gh pr checks *": allow
-    "gh pr merge *": deny
-    "gh repo *": deny
-    "*": deny
+  edit: deny
+  write: deny
+  bash: allow
   task: deny
   webfetch: deny
   websearch: deny

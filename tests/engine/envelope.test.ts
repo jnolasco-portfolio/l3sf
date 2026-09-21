@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 
 import {
   AGENT_RESULT_STATUSES,
+  ARTIFACT_TYPES,
+  ENVELOPE_INSTRUCTION,
   ENVELOPE_KINDS,
   DispatchEnvelopeSchema,
   extractEnvelope,
   flattenEnvelope,
+  isRateLimitedOutput,
+  tryExtractFromOpencodeJsonLines,
   type Envelope,
+  type FlattenedEnvelope,
 } from "../../lib/engine/envelope.ts";
 
 const BASE_FRAME = {
@@ -374,6 +379,24 @@ test("envelope: implement accepts a commit proposal (T11)", () => {
   assert.equal(result.success, true);
 });
 
+test("envelope: implement accepts a commit artifact without content_sha256 (E2E shape)", () => {
+  // Real worker shape from the Phase D implement dispatch: the commit record
+  // has no content hash (the git sha is the artifact_id) nor a created_at.
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "commit",
+          artifact_id: "commit-34ad442eed538fb8d90feeff210a0210340f19dd",
+          uri: "file:///tmp/capstone-todo/.git/refs/heads/master",
+          description: "Implementation commit for ticket 01 \u2014 Express bootstrap with /healthz",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true);
+});
+
 test("envelope: implement accepts a scope-change stop (T12)", () => {
   const result = DispatchEnvelopeSchema.safeParse(
     makeImplementEnvelope({
@@ -707,6 +730,42 @@ test("extractEnvelope: repairs an envelope wrapped in a markdown code fence insi
   }
 });
 
+test("extractEnvelope: repairs a stray extra closing brace after an array-element object", () => {
+  const env = makeTriageEnvelope();
+  // The real-world refine failure shape: an `output_artifacts` element object
+  // "closed twice" — `}`, newline, then a second `}` before the array closes.
+  // jsonrepair bails ("Unexpected character ','") and only dropping the stray
+  // closer recovers it.
+  const json = JSON.stringify(env).replace("]", "}\n  ]");
+  const stdout = `<agent_result>${json}</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "stray closer should be repaired");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+  }
+});
+
+test("extractEnvelope: stray-closer repair preserves all envelope fields", () => {
+  const env = makeTriageEnvelope() as {
+    kind: "triage";
+    operation_id: string;
+    triage_analysis: { classification: { urgency: string } };
+  };
+  const json = JSON.stringify(env).replace("]", "}\n  ]");
+  const result = extractEnvelope(`<agent_result>${json}</agent_result>`);
+  assert.ok("envelope" in result, "stray closer should be repaired");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.operation_id, env.operation_id);
+    if (result.envelope.kind === "triage") {
+      assert.equal(
+        result.envelope.triage_analysis.classification.urgency,
+        env.triage_analysis.classification.urgency,
+      );
+    }
+  }
+});
+
 test("extractEnvelope: repairs a valid object surrounded by prose inside the tags", () => {
   const json = JSON.stringify(makeTriageEnvelope());
   const stdout = `<agent_result>\nLet me check the workspace first.\n${json}\nAll done.\n</agent_result>`;
@@ -744,6 +803,35 @@ test("extractEnvelope: repairs an unclosed array before parent close brace", () 
   if ("envelope" in result) {
     assert.equal(result.envelope.kind, "triage");
     assert.equal(result.envelope.status, "succeeded");
+  }
+});
+
+test("extractEnvelope: wraps bare attrs AND drops the stray trailing closer (run15 triage shape)", () => {
+  // Regression for the e2e run15 Phase-B refusal at 07:32:46Z. The triage
+  // worker emitted the envelope body as BARE attributes (no surrounding { })
+  // AND appended a stray extra closing brace — the archived body counts
+  // 3 opens / 4 closes (1439-byte stdout, body between <agent_result> tags).
+  // Plain `{...}` wrap still leaves the extra closer (fails "Extra data");
+  // only jsonrepair of the wrapped candidate reconciles both defects.
+  const stdout = `<agent_result>
+  "status": "succeeded",
+  "triage_analysis": {
+    "classification": {
+      "work_type": "feature",
+      "urgency": "medium",
+      "impact": "medium"
+    }
+  },
+  "proposed_state": "ready-to-spec",
+  "reason": "valid"
+}
+</agent_result>`;
+  const result = extractEnvelope(stdout);
+  assert.ok("envelope" in result, "bare-attrs plus stray closer should be repaired together");
+  if ("envelope" in result) {
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.status, "succeeded");
+    assert.equal(result.envelope.proposed_state, "ready-to-spec");
   }
 });
 
@@ -1081,6 +1169,236 @@ test("extractEnvelope: coerces string-boolean is_duplicate variants onto valid l
     }
   }
 });
+// --- rate-limit detection ---
+
+test("isRateLimitedOutput: flags the openroute provider's whole-family exhaustion message", () => {
+  assert.equal(
+    isRateLimitedOutput(
+      "All models exhausted: 8 routes checked (7 rate-limited or on cooldown). Retry later.",
+    ),
+    true,
+  );
+});
+
+test("isRateLimitedOutput: flags rate-limit and cooldown phrases", () => {
+  assert.equal(isRateLimitedOutput("Rate limited by the provider"), true);
+  assert.equal(isRateLimitedOutput("model is on cooldown"), true);
+  assert.equal(isRateLimitedOutput("too many requests, slow down"), true);
+});
+
+test("isRateLimitedOutput: ignores ordinary envelope output", () => {
+  assert.equal(isRateLimitedOutput("<agent_result>{}</agent_result>"), false);
+  assert.equal(isRateLimitedOutput(""), false);
+});
+
+test("extractEnvelope: returns RATE_LIMITED before attempting envelope parsing", () => {
+  const result = extractEnvelope(
+    "All models exhausted: 2 routes checked (2 rate-limited or on cooldown)",
+  );
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "RATE_LIMITED");
+  }
+});
+
+// --- kind inference and defaulting (extraction fallbacks) ---
+
+test("extractEnvelope: infers kind from proposed_state when no analysis block is present", () => {
+  // With no analysis block, only the triage family can validate: the
+  // extractor supplies a default triage_analysis, while refine/implement
+  // kinds have no default block and fail downstream validation.
+  const triageStates = ["ready-to-spec", "needs-info", "needs-triage", "anything-else"] as const;
+  for (const proposed_state of triageStates) {
+    const result = extractEnvelope(
+      `<agent_result>${JSON.stringify({
+        status: "succeeded",
+        proposed_state,
+        ticket_id: "t.md",
+        agent: "dsf-triage",
+        current_state_observed: "needs-triage",
+        created_at: "2026-01-01T00:00:00Z",
+      })}</agent_result>`,
+    );
+    assert.ok("envelope" in result, `proposed_state ${proposed_state} should extract as triage`);
+    if ("envelope" in result) {
+      assert.equal(result.envelope.kind, "triage");
+    }
+  }
+  for (const proposed_state of ["ready-to-implement", "awaiting-review"] as const) {
+    const result = extractEnvelope(
+      `<agent_result>${JSON.stringify({
+        status: "succeeded",
+        proposed_state,
+        ticket_id: "t.md",
+        agent: "dsf-triage",
+        current_state_observed: "needs-triage",
+        created_at: "2026-01-01T00:00:00Z",
+      })}</agent_result>`,
+    );
+    assert.ok("error" in result, `proposed_state ${proposed_state} without a block cannot validate`);
+    if ("error" in result) {
+      assert.equal(result.error.code, "ENVELOPE_VALIDATION_FAILED");
+    }
+  }
+});
+
+test("extractEnvelope: defaults a missing triage_analysis when kind resolves to triage", () => {
+  const result = extractEnvelope(
+    `<agent_result>${JSON.stringify({
+      status: "succeeded",
+      proposed_state: "ready-to-spec",
+      ticket_id: "t.md",
+      agent: "dsf-triage",
+      current_state_observed: "needs-triage",
+      created_at: "2026-01-01T00:00:00Z",
+    })}</agent_result>`,
+  );
+  assert.ok("envelope" in result);
+  if ("envelope" in result && result.envelope.kind === "triage") {
+    assert.equal(result.envelope.triage_analysis.classification.work_type, "feature");
+    assert.equal(result.envelope.triage_analysis.duplicate_analysis.is_duplicate, false);
+  }
+});
+
+test("extractEnvelope: infers proposed_state from kind when it is null", () => {
+  // Each case carries the kind's full analysis block (via the maker helpers)
+  // so only proposed_state is missing and the default kicks in.
+  const cases: Array<{ env: unknown; expectedState: string }> = [
+    { env: makeTriageEnvelope({ proposed_state: null }), expectedState: "ready-to-spec" },
+    { env: makeRefineEnvelope({ proposed_state: null }), expectedState: "spec-awaiting-human" },
+    { env: makeImplementEnvelope({ proposed_state: null }), expectedState: "ready-for-ci" },
+    { env: makeReviewEnvelope({ proposed_state: null }), expectedState: "ready-for-verify" },
+    { env: makeVerifyEnvelope({ proposed_state: null }), expectedState: "awaiting-human-decision" },
+    { env: makeMergeEnvelope({ proposed_state: null }), expectedState: "done" },
+    { env: makeCiEnvelope({ proposed_state: null }), expectedState: "ready-for-review" },
+    { env: makeHumanGateEnvelope({ proposed_state: null }), expectedState: "spec-awaiting-human" },
+  ];
+  for (const { env, expectedState } of cases) {
+    const kind = (env as { kind: string }).kind;
+    const result = extractEnvelope(`<agent_result>${JSON.stringify(env)}</agent_result>`);
+    assert.ok("envelope" in result, `kind ${kind} should extract`);
+    if ("envelope" in result) {
+      assert.equal(result.envelope.proposed_state, expectedState, `kind ${kind}`);
+    }
+  }
+});
+
+test("extractEnvelope: defaults missing frame fields on minimal input", () => {
+  const result = extractEnvelope(`<agent_result>{"kind":"triage"}</agent_result>`);
+  assert.ok("envelope" in result);
+  if ("envelope" in result) {
+    assert.match(result.envelope.operation_id, /^dispatch-/);
+    assert.equal(result.envelope.status, "succeeded");
+    assert.equal(result.envelope.ticket_id, "unknown");
+    assert.equal(result.envelope.agent, "dsf-triage");
+    assert.equal(result.envelope.current_state_observed, "needs-triage");
+    assert.deepEqual(result.envelope.output_artifacts, []);
+    assert.deepEqual(result.envelope.evidence_refs, []);
+    assert.deepEqual(result.envelope.warnings, []);
+    assert.deepEqual(result.envelope.errors, []);
+    assert.equal(result.envelope.reason, "LLM-generated envelope");
+  }
+});
+
+// --- direct JSON-lines helper ---
+
+test("tryExtractFromOpencodeJsonLines: concatenates text events and finds the envelope", () => {
+  const env = makeTriageEnvelope({ operation_id: "op-jsonlines" });
+  const textEvents = [
+    { type: "step_start", timestamp: 1700000000000 },
+    {
+      type: "text",
+      timestamp: 1700000001000,
+      part: { type: "text", text: "Thinking...\n" },
+    },
+    {
+      type: "text",
+      timestamp: 1700000001001,
+      part: {
+        type: "text",
+        text: `<agent_result>${JSON.stringify(env)}</agent_result>`,
+      },
+    },
+    { type: "step_finish", timestamp: 1700000002000 },
+  ];
+  const jsonLines = textEvents.map((e) => JSON.stringify(e)).join("\n");
+  const result = tryExtractFromOpencodeJsonLines(jsonLines);
+  assert.ok("envelope" in result);
+  if ("envelope" in result) {
+    assert.equal(result.envelope.operation_id, "op-jsonlines");
+  }
+});
+
+test("tryExtractFromOpencodeJsonLines: ENVELOPE_NOT_FOUND without text events", () => {
+  const result = tryExtractFromOpencodeJsonLines(
+    '{"type":"step_start","timestamp":1700000000000}\n{"type":"step_finish","timestamp":1700000002000}',
+  );
+  assert.ok("error" in result);
+  if ("error" in result) {
+    assert.equal(result.error.code, "ENVELOPE_NOT_FOUND");
+  }
+});
+
+// --- surface exports (regression: the barrel must expose the split modules) ---
+
+test("module surface: ENVELOPE_INSTRUCTION and ARTIFACT_TYPES remain exported", () => {
+  assert.ok(ENVELOPE_INSTRUCTION.includes("<agent_result>"));
+  assert.ok(ENVELOPE_INSTRUCTION.includes("</agent_result>"));
+  assert.deepEqual([...ARTIFACT_TYPES].sort(), [
+    "acceptance-criteria",
+    "approval",
+    "build-log",
+    "commit",
+    "diff",
+    "merge-record",
+    "review",
+    "specification",
+    "test-report",
+    "verification",
+  ]);
+});
+
+test("module surface: flattenEnvelope returns a FlattenedEnvelope", () => {
+  const flat = flattenEnvelope(makeMergeEnvelope() as Envelope);
+  const asFlattened: FlattenedEnvelope = flat;
+  assert.equal(asFlattened.status, "succeeded");
+  assert.equal(asFlattened.merge_analysis!.result, "merged");
+});
+
+test("extractEnvelope coerces scalar-string array fields to arrays", () => {
+  // Regression test for when the LLM emits array fields as scalars
+  // (e.g. `dependencies: ""` or `risks: "low"`). An empty string carries no
+  // item and becomes an empty array; a non-empty string is wrapped.
+  const raw = `<agent_result>{
+    "status": "succeeded",
+    "agent": "dsf-triage",
+    "ticket_id": "t.md",
+    "proposed_state": "ready-to-spec",
+    "reason": "r",
+    "triage_analysis": {
+      "classification": {
+        "work_type": "setup",
+        "urgency": "medium",
+        "impact": "high",
+        "dependencies": "",
+        "risks": "low"
+      },
+      "duplicate_analysis": {
+        "is_duplicate": false,
+        "candidate_ticket_ids": []
+      }
+    }
+  }</agent_result>`;
+  const result = extractEnvelope(raw);
+  assert.ok("envelope" in result, "should extract envelope without error");
+  if ("envelope" in result && result.envelope.kind === "triage") {
+    const classification = result.envelope.triage_analysis.classification;
+    assert.deepEqual(classification.dependencies, [], "empty-string dependencies -> []");
+    assert.deepEqual(classification.risks, ["low"], "scalar-string risks wrapped into array");
+    assert.equal(classification.work_type, "feature", "invalid work_type coerced to feature");
+  }
+});
+
 test("extractEnvelope coerces object-typed array fields to arrays", () => {
   // Regression test for when the LLM emits valid JSON but with wrong types
   // (e.g. dependencies as an object instead of an array).

@@ -24,9 +24,9 @@ received object`). Bug report:
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `jsonrepair` integrated into `tryRepairJson`.
-- [ ] Regression tests added.
-- [ ] Valid envelopes pass unchanged.
-- [ ] Bug report referenced from PR description.
+- [x] `jsonrepair` integrated into `tryRepairJson`.
+- [x] Regression tests added.
+- [x] Valid envelopes pass unchanged.
+- [x] Bug report referenced from PR description.

@@ -6,35 +6,9 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  write:
-    "*": allow
-  edit:
-    "*": allow
-  bash:
-    "git status": allow
-    "git diff *": allow
-    "git log *": allow
-    "git rev-parse *": allow
-    "git add *": allow
-    "git commit *": allow
-    "git show *": allow
-    "git reset *": deny
-    "git push *": deny
-    "git checkout *": deny
-    "git switch *": deny
-    "git branch -D *": deny
-    "git branch -d *": deny
-    "npm test *": allow
-    "npm run *": allow
-    "npx *": allow
-    "tsx *": allow
-    "tsc *": allow
-    "node --version": allow
-    "npm --version": allow
-    "git --version": allow
-    "pwd": allow
-    "ls *": allow
-    "*": deny
+  write: allow
+  edit: allow
+  bash: allow
   task: deny
   webfetch: deny
   websearch: deny
@@ -74,5 +48,6 @@ Tool allowlist — exactly six tools: `read`, `glob`, `grep`, `write`, `edit`, a
 - **Never make more than one commit.** Everything lands in a single implementation commit; the CI gate and the review track a single SHA.
 - **Never commit secrets, build artifacts, or the ticket/spec files.** Commit only source, config, and tests that belong to the approved change. `.scratch/**` state is gitignored per ADR-0004.
 - **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is a real SHA-shaped reference.
+- **Never return an empty `implement_analysis`.** Every implement envelope must populate exactly one of `commits` (one entry, the SHA from `git rev-parse HEAD`) or `scope_change: { true, scope_change_reason: "..." }`. An honest "no changes needed" answer is `scope_change` with a reason, not an empty block — the dispatch gate refuses T11 outright on an empty `implement_analysis` (run16 ticket 01 was refused for this).
 
 You do not push or open a PR. You return the envelope and stop; the Orchestrator runs CI inline afterwards.

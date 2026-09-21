@@ -180,9 +180,16 @@ test("writeCiArtifacts: writes build-log and test-report files and returns resol
       ["build-log", "test-report"],
     );
     for (const a of artifacts) {
-      assert.match(a.uri, /^file:\/\//);
-      assert.equal(a.content_sha256, sha256hex(readFileSync(a.uri.slice("file://".length), "utf8")));
-      assert.equal(a.created_at, "2025-01-01T00:00:00Z");
+      // The CI runner writes canonical artifacts (uri + sha); the inline
+      // artifact variant is a refine-only delivery shape.
+      const canonical = a as {
+        uri: string;
+        content_sha256: string;
+        created_at: string;
+      };
+      assert.match(canonical.uri, /^file:\/\//);
+      assert.equal(canonical.content_sha256, sha256hex(readFileSync(canonical.uri.slice("file://".length), "utf8")));
+      assert.equal(canonical.created_at, "2025-01-01T00:00:00Z");
     }
   } finally {
     cleanup();

@@ -6,24 +6,9 @@ permission:
   read: allow
   glob: allow
   grep: allow
-  edit:
-    "*": deny
-  write:
-    "*": deny
-  bash:
-    "git status": allow
-    "git diff *": allow
-    "git log *": allow
-    "git rev-parse *": allow
-    "git show *": allow
-    "npm test *": allow
-    "npm run *": allow
-    "npx *": allow
-    "tsx *": allow
-    "tsc *": allow
-    "node --version": allow
-    "npm --version": allow
-    "*": deny
+  edit: deny
+  write: deny
+  bash: allow
   task: deny
   webfetch: deny
   websearch: deny

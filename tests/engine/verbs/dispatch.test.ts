@@ -1,0 +1,334 @@
+// CLI-driven tests for `dsf dispatch <NN>` refine hydration (ticket 17). The
+// refine worker delivers the spec either as a file it wrote (canonical
+// `uri` + `content_sha256`) or — when the harness leaves it no usable write
+// tool — as inline `content` in the envelope's `output_artifacts`. The
+// `hydrateSpecArtifacts` step in `lib/engine/verbs/dispatch.ts` materializes
+// the inline shape to `.scratch/<feature>/spec.md` and canonicalizes the
+// artifact before the T06 decision runs. These tests drive the real
+// `bin/dsf.ts` binary with the mock opencode replay driver and a canned refine
+// envelope asserted:
+//   1. inline content -> spec.md written at `.scratch/<feature>/spec.md` with
+//      the exact content, dispatch applies T06 (exit 0), and the transition
+//      event carries the canonical artifact id as evidence
+//   2. inline content + a real `uri` -> the file lands at the claimed uri
+//   3. canonical artifact (uri + sha only) -> accepted unchanged, no spec file
+//      is written by the engine (the worker shipped no content)
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+import { SPEC_ELEMENTS } from "../../../lib/refine-analysis.ts";
+
+const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const DRIVER_PATH = join(PROJECT_ROOT, "tests", "engine", "replay-driver.mjs");
+const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
+
+const FEATURE = "dsf-hydrate";
+const TICKET_ID = `.scratch/${FEATURE}/issues/01-trailing-braces.md`;
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-hydrate-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function cleanup(): void {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+interface CliResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+function runDsf(env: Record<string, string>, ...args: string[]): CliResult {
+  const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
+    encoding: "utf8",
+    cwd: PROJECT_ROOT,
+    env: { ...process.env, ...env },
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+}
+
+function seedTicket(dir: string): string {
+  const issuesDir = join(dir, ".scratch", FEATURE, "issues");
+  mkdirSync(issuesDir, { recursive: true });
+  const body = `Status: ready-to-spec
+
+# Trailing Braces in Arithmetic Spec
+
+Investigate how the parser handles trailing closing braces in arithmetic
+expressions and update the spec accordingly.
+
+## Audit
+`;
+  const path = join(issuesDir, "01-trailing-braces.md");
+  writeFileSync(path, body, "utf8");
+  return path;
+}
+
+function writeCannedEnvelope(dir: string, envelope: object): string {
+  const path = join(dir, "canned-envelope.json");
+  writeFileSync(path, JSON.stringify(envelope));
+  return path;
+}
+
+const SPEC_CONTENT = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.1.0"
+---
+
+# Trailing Braces in Arithmetic Spec
+
+## Problem Statement
+
+The parser silently mis-handles trailing closing braces in arithmetic.
+
+## Goals and Non-Goals
+
+Goals: a precise error. Non-Goals: new syntax.
+
+## User or System Behavior
+
+A malformed expression is rejected with a positioned diagnostic.
+
+## Functional Requirements
+
+FR-1: reject \`(\` + \`)\` imbalance with a message.
+
+## Non-Functional Requirements
+
+NFR-1: parse errors are deterministic.
+
+## Testable Acceptance Criteria
+
+AC-1: \`parse("((1+2))") \` throws.
+
+## Edge Cases
+
+EC-1: zero-deep wrapping.
+
+## Error-Handling Requirements
+
+EH-1: positioned error.
+
+## Dependencies
+
+None.
+
+## Data and Migration Considerations
+
+None.
+
+## Security and Privacy Considerations
+
+None (local parser).
+
+## Observability Requirements
+
+OBS-1: errors are logged.
+
+## Rollback Considerations
+
+Trivial.
+
+## Applicable ADRs
+
+None yet.
+
+## Open Questions
+
+None.
+`;
+
+function refineEnvelope(overrides: {
+  output_artifacts?: unknown[];
+  uri?: string;
+  evidence_refs?: unknown[];
+}): object {
+  return {
+    operation_id: "op-refine-hydrate-1",
+    ticket_id: TICKET_ID,
+    agent: "dsf-refine",
+    status: "succeeded",
+    proposed_state: "spec-awaiting-human",
+    current_state_observed: "ready-to-spec",
+    reason: "specification written and covers every template element",
+    output_artifacts:
+      overrides.output_artifacts ?? [
+        {
+          artifact_id: "artifact-spec-inline",
+          type: "specification",
+          content: SPEC_CONTENT,
+          uri: overrides.uri,
+        },
+      ],
+    evidence_refs: overrides.evidence_refs ?? [
+      { artifact_id: "artifact-spec-inline" },
+    ],
+    warnings: [],
+    errors: [],
+    created_at: "2026-09-20T12:00:00Z",
+    kind: "refine",
+    refine_analysis: {
+      spec_path: `.scratch/${FEATURE}/spec.md`,
+      spec_version: "1.0.0",
+      acceptance_criteria_version: "1.1.0",
+      elements: [...SPEC_ELEMENTS],
+    },
+  };
+}
+
+function auditEvents(content: string): unknown[] {
+  const section = content.split(/^##\s+Audit\s*$/m)[1] ?? "";
+  return section
+    .split(/\r?\n/)
+    .map((l: string) => l.trim())
+    .filter((l: string) => l.length > 0)
+    .map((l: string) => JSON.parse(l));
+}
+
+test("dispatch: refine with inline spec content hydrates spec.md and applies T06", () => {
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    const envelopePath = writeCannedEnvelope(dir, refineEnvelope({}));
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(
+      result.status,
+      0,
+      `expected T06 applied; got ${result.status}\nstderr: ${result.stderr}`,
+    );
+    const summary = JSON.parse(result.stdout.trim()) as {
+      kind: string;
+      transition_id: string;
+    };
+    assert.equal(summary.kind, "transition");
+    assert.equal(summary.transition_id, "T06");
+
+    const specPath = join(dir, ".scratch", FEATURE, "spec.md");
+    assert.ok(existsSync(specPath), "hydrated spec.md must exist on disk");
+    assert.equal(readFileSync(specPath, "utf8"), SPEC_CONTENT);
+
+    const ticketPath = join(dir, ".scratch", FEATURE, "issues", "01-trailing-braces.md");
+    const events = auditEvents(readFileSync(ticketPath, "utf8")) as Array<Record<string, unknown>>;
+    const transition = events.find((e) => e.transition_id === "T06");
+    assert.ok(transition, "a T06 transition event must be recorded");
+    const evidence = transition?.evidence_refs as Array<{ artifact_id: string }> | undefined;
+    assert.ok(
+      evidence?.some((ref) => ref.artifact_id === "artifact-spec-inline"),
+      "the transition must carry the canonicalized spec artifact as evidence",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("dispatch: refine honors a real artifact uri over the spec.md fallback", () => {
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    const uri = `.scratch/${FEATURE}/docs/spec.md`;
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      refineEnvelope({ uri }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 0, `expected T06 applied; stderr: ${result.stderr}`);
+    const target = join(dir, ".scratch", FEATURE, "docs", "spec.md");
+    assert.ok(existsSync(target), "the spec must land at the artifact's claimed uri");
+    assert.equal(readFileSync(target, "utf8"), SPEC_CONTENT);
+    assert.equal(existsSync(join(dir, ".scratch", FEATURE, "spec.md")), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test("dispatch: a canonical (uri + sha) refine artifact is accepted without hydration", () => {
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      refineEnvelope({
+        output_artifacts: [
+          {
+            artifact_id: "artifact-spec-canonical",
+            type: "specification",
+            uri: "file:///unreachable/artifact-spec-canonical",
+            content_sha256: "a".repeat(64),
+            created_at: "2026-09-20T12:00:00Z",
+          },
+        ],
+        evidence_refs: [{ artifact_id: "artifact-spec-canonical" }],
+      }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 0, `expected T06 applied; stderr: ${result.stderr}`);
+    const summary = JSON.parse(result.stdout.trim()) as { transition_id: string };
+    assert.equal(summary.transition_id, "T06");
+    // The engine must not fabricate a spec file when the worker shipped no
+    // inline content (the canonical artifact owns the file lifecycle).
+    assert.equal(
+      existsSync(join(dir, ".scratch", FEATURE, "spec.md")),
+      false,
+    );
+  } finally {
+    cleanup();
+  }
+});

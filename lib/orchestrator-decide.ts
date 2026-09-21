@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import {
   flattenEnvelope,
   type ArtifactType,
@@ -313,12 +314,35 @@ function artifactTypeMatches(
   return artifacts.some((a) => (types as readonly string[]).includes(a.type));
 }
 
+// Evidence refs must resolve to artifacts produced in this agent_result. Ref
+// values are exact artifact_id matches normally; the unhashing happens when a
+// worker cites the artifact's *uri* (e.g. the spec file path) instead of its
+// id — same artifact, different spelling. The uri is also a claim produced by
+// the worker, so a ref that names it resolves too. Comparison is suffix-based
+// (schemes/leading slashes stripped) so `file:///abs/.../spec.md` and a
+// relative `.scratch/<feature>/spec.md` both match.
 function allEvidenceResolved(
   evidenceRefs: ReadonlyArray<{ artifact_id: string }>,
   artifacts: ReadonlyArray<OutputArtifact>,
 ): boolean {
-  const produced = new Set(artifacts.map((a) => a.artifact_id));
-  return evidenceRefs.every((ref) => produced.has(ref.artifact_id));
+  const idSet = new Set(artifacts.map((a) => a.artifact_id));
+  const uriSpellings = artifacts
+    .filter((a): a is OutputArtifact & { uri: string } => a.uri !== undefined)
+    .map((a) => evidenceUriKey(a.uri));
+  return evidenceRefs.every((ref) => {
+    if (idSet.has(ref.artifact_id)) return true;
+    const refKey = evidenceUriKey(ref.artifact_id);
+    return uriSpellings.some((uri) => uri === refKey || uri.endsWith(`/${refKey}`));
+  });
+}
+
+// Normalizes a uri or bare path into a joinable path key: strips the scheme,
+// reduces any `..`/`.` segments, and drops leading slashes.
+function evidenceUriKey(uri: string): string {
+  const withoutScheme = uri.replace(/^[a-z]+:\/\//i, "");
+  return posix
+    .normalize(withoutScheme)
+    .replace(/^\/+/, "");
 }
 
 function hasHumanApprovalArtifact(

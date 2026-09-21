@@ -38,6 +38,7 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import {
   ENVELOPE_INSTRUCTION,
   extractEnvelope,
+  isRateLimitedOutput,
   type Envelope,
   type ExtractError,
 } from "./envelope.ts";
@@ -97,6 +98,9 @@ export interface RunAgentInput {
   promptArgs?: string;
   // Per-call idle-timeout override. Defaults to spawn.ts's 10-minute ceiling.
   idleTimeoutMs?: number;
+  // Base backoff delay for transient-failure retries (default 5_000ms; doubled
+  // each attempt). Tests pass 0 to keep retry-path assertions fast.
+  retryDelayMs?: number;
   // Per-call provider hook. When set, the dispatch primitive calls this
   // instead of `resolveProvider(role)` so tests can stub the provider without
   // touching the global registry.
@@ -235,11 +239,16 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
 
   // Retry configuration: max attempts and exponential backoff for transient
-  // failures (TIMEOUT, RATE_LIMITED). The base delay is 5 seconds; subsequent
-  // retries double (5s, 10s, 20s). This covers slow LLM responses and rate
-  // limits on free-tier models like openrouter/free.
+  // failures (TIMEOUT, RATE_LIMITED, and the no-envelope extraction class).
+  // The base delay is 5 seconds; subsequent retries double (5s, 10s, 20s). This
+  // covers slow LLM responses, rate limits on free-tier models like
+  // openrouter/free, and the occasional garbage emission where the worker
+  // produces no envelope at all (a stray `</agent_result>`, bare prose, or no
+  // text events). Emissions that ARE present but wrong (malformed or
+  // failing schema validation) stay terminal — those are systematic model bugs
+  // and retrying them would mask the defect (see ADR-0010).
   const maxAttempts = 3;
-  const baseDelayMs = 5_000;
+  const baseDelayMs = input.retryDelayMs ?? 5_000;
 
   let lastError: unknown = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -249,7 +258,9 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
       lastError = err;
       const shouldRetry =
         err instanceof DispatchError &&
-        (err.code === "TIMEOUT" || err.code === "RATE_LIMITED");
+        (err.code === "TIMEOUT" ||
+          err.code === "RATE_LIMITED" ||
+          isNoEnvelopeExtractionFailure(err));
       if (!shouldRetry || attempt >= maxAttempts) break;
       const delayMs = baseDelayMs * Math.pow(2, attempt - 1);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -351,6 +362,19 @@ async function runAgentInternal(
   if ("envelope" in extract) {
     return extract.envelope;
   }
+  // When the envelope is missing but stderr carries a rate-limit /
+  // provider-exhaustion banner (e.g. opencode prints the whole-family
+  // "All models exhausted" message to stderr while stdout stays empty),
+  // classify as RATE_LIMITED so the refusal is actionable and the retry path
+  // applies — mirroring the stdout detection in extractEnvelope.
+  if (isRateLimitedOutput(result.stderr)) {
+    throw new DispatchError(
+      "RATE_LIMITED",
+      input.role,
+      `rate limit detected in worker stderr${stderrTailSuffix(result.stderr)}`,
+      extract.error,
+    );
+  }
   const code = extractErrorToDispatchCode(extract.error);
   archiveFailedWorkerStdout(input, result.stdout);
   throw new DispatchError(
@@ -417,6 +441,18 @@ function extractErrorToDispatchCode(
     return "RATE_LIMITED";
   }
   return "ENVELOPE_EXTRACTION_FAILED";
+}
+
+// True when an extraction failure means the worker emitted NO envelope at all
+// (`ENVELOPE_NOT_FOUND`); the model flaked and the next attempt usually
+// succeeds, so `runAgent` retries this class. `ENVELOPE_MALFORMED_JSON` and
+// `ENVELOPE_VALIDATION_FAILED` mean an envelope WAS emitted but is broken —
+// those are systematic and must not be retried (ADR-0010).
+function isNoEnvelopeExtractionFailure(err: DispatchError): boolean {
+  if (err.code !== "ENVELOPE_EXTRACTION_FAILED") return false;
+  if (!(err.cause instanceof Object)) return false;
+  const cause = err.cause as { code?: unknown };
+  return cause.code === "ENVELOPE_NOT_FOUND";
 }
 
 function isBinaryMissingError(err: unknown): boolean {

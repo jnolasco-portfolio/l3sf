@@ -37,8 +37,10 @@
 //   INTAKE_DISPATCH_REFUSED     — intake succeeded but the Triage dispatch was
 //                                 refused by the 13-step procedure (the
 //                                 rejection audit event is already recorded).
+//                                 The staged mirror ticket is rolled back so a
+//                                 retry of the same intake starts clean.
 import { basename, extname, join, resolve } from "node:path";
-import { readFile } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 
 import { classifyIntake } from "../../orchestrator-intake.ts";
 import { runProductionIntake } from "../../intake-runtime.ts";
@@ -49,6 +51,20 @@ import {
   makeEventIdGenerator,
 } from "./dispatch.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
+
+// Intake is all-or-nothing: when the post-stage runtime or the Triage dispatch
+// refuses, remove the mirror ticket this intake exclusively created so a retry
+// (e.g. after a RATE_LIMITED worker) finds a clean feature instead of a stale
+// `needs-triage` orphan that makes the same NN refuse with INTAKE_WRITE_FAILED.
+// Best-effort: the file is only removed when it still exists, so a concurrent
+// process that already adopted it is never disturbed.
+async function rollbackStagedTicket(mirrorPath: string): Promise<void> {
+  try {
+    await unlink(mirrorPath);
+  } catch {
+    // already gone (or never flushed): nothing to roll back
+  }
+}
 
 // The NN must be at least two digits (matches the ticket-file pattern
 // `^(\d{2,})-(.+)\.md$` in lib/engine/ticket-index.ts).
@@ -224,6 +240,7 @@ export const handle: VerbHandler = async (
     });
 
     if (outcome.kind === "refusal") {
+      await rollbackStagedTicket(mirrorPath);
       writeRefusal(args.stderr, {
         kind: "refused",
         refusalCode: "INTAKE_REFUSED",
@@ -243,6 +260,7 @@ export const handle: VerbHandler = async (
     });
 
     if (dispatchOutcome.kind === "refused") {
+      await rollbackStagedTicket(mirrorPath);
       writeRefusal(args.stderr, {
         kind: "refused",
         refusalCode: "INTAKE_DISPATCH_REFUSED",
