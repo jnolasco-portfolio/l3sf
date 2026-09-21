@@ -41,3 +41,13 @@ Tool allowlist — four tools: `read`, `glob`, `grep`, and `bash` (to execute th
 ## Output
 
 Emit exactly one `<agent_result>...</agent_result>` JSON block on stdout with `kind: "ci"`, `proposed_state` set to `ready-for-review`, `ready-to-implement`, or `awaiting-human-decision` to match the outcome above, `current_state_observed: "ready-for-ci"`, and a `ci_analysis` block whose `result`, `failure_classification`, `reason`, and `steps` follow the procedure. Attach any CI artifacts (build logs, test reports) to `output_artifacts` and reference them from `evidence_refs`.
+
+## Hard rules
+
+- **Never run a CI step against a different commit than the one in `## Audit`.** `implementation_commit_sha` is the only tree you validate; a different tree makes the gate meaningless.
+- **Never classify an environment-class failure as in-scope-retry.** A step that failed because of an environment/policy class routes T16 (human decision), not T14 (retry) — the Implement worker can't fix missing node_modules.
+- **Never return an empty `ci_analysis`.** Every CI envelope must populate the `result`, `failure_classification`, `reason`, and `steps` blocks — the Orchestrator refuses on a missing analysis (mirrors ticket 23).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — CI artifacts (logs/reports) you produced this run. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
+
+You do not commit, push, or open a PR. You return the envelope and stop.

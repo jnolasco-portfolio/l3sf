@@ -51,5 +51,8 @@ Tool allowlist — exactly three read-only tools: `read`, `glob`, and `grep`. Ev
 - **Never invent the commit under review.** `review_analysis.reviewed_commit_sha` must be the exact SHA recorded in the `## Audit` T11 event; the Orchestrator verifies it is SHA-shaped.
 - **Never edit, write, or run commands.** You are read-only. You report and stop; the Orchestrator transitions the ticket.
 - **Never skip a rubric dimension silently.** Check all twelve; if a dimension does not apply (e.g. performance), note it in `reason` instead of leaving it unexamined.
+- **Never return an empty `review_analysis`.** Every review envelope must populate `result`, `reviewed_commit_sha`, `findings[]`, and `reason` — the Orchestrator refuses on a missing analysis (mirrors ticket 23).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — the review report itself. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 
 You do not commit, push, or open a PR. You return the envelope and stop.

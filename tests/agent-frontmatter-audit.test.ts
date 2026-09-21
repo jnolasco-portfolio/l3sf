@@ -183,3 +183,52 @@ test("prompt body: implement forbids an empty implement_analysis (ticket 23)", (
     "dsf-implement.md must direct an honest no-changes answer into scope_change",
   );
 });
+
+// Ticket 25 — generalize the discipline rules to every DSF role agent.
+// Tickets 22 (stale evidence), 23 (empty analysis), and 24 (missing
+// artifact_id) all surfaced at the same worker-emit gap. The fix pattern
+// (a prompt discipline rule that the worker cannot omit) is the same
+// across roles. Generalize the audit so any role missing a discipline
+// rule trips a test before the next E2E run does.
+const ROLE_ANALYSIS_FIELD: Record<string, string> = {
+  triage: "triage_analysis",
+  ci: "ci_analysis",
+  refine: "refine_analysis",
+  implement: "implement_analysis",
+  review: "review_analysis",
+  verify: "verification_analysis",
+  merge: "merge_analysis",
+};
+
+test("prompt body: every DSF role agent forbids non-produced evidence_refs (ticket 25)", () => {
+  for (const name of DSF_ROLE_AGENTS) {
+    const body = readAgent(name);
+    assert.match(
+      body,
+      /Never cite a non-produced artifact as evidence/i,
+      `${name} must forbid non-produced evidence_refs (ticket 22 / 25)`,
+    );
+  }
+});
+
+test("prompt body: every DSF role agent forbids an empty <role>_analysis (ticket 25)", () => {
+  for (const name of DSF_ROLE_AGENTS) {
+    const role = name.replace(/^dsf-/, "").replace(/\.md$/, "");
+    const field = ROLE_ANALYSIS_FIELD[role];
+    assert.ok(field, `no analysis-field mapping for role ${role}`);
+    const body = readAgent(name);
+    const re = new RegExp(`Never return an empty \`${field}\``, "i");
+    assert.match(body, re, `${name} must forbid an empty ${field} block (ticket 23 / 25)`);
+  }
+});
+
+test("prompt body: every DSF role agent requires artifact_id on output_artifacts (ticket 25)", () => {
+  for (const name of DSF_ROLE_AGENTS) {
+    const body = readAgent(name);
+    assert.match(
+      body,
+      /Every `output_artifacts(?:\[\])?` row must carry `artifact_id`/i,
+      `${name} must require artifact_id on output_artifacts (ticket 24 / 25)`,
+    );
+  }
+});

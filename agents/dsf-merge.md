@@ -53,5 +53,8 @@ Tool allowlist — four tools: `read`, `glob`, `grep` (to inspect the ticket, th
 - **Never fill `merge_record` without an actual merge.** `human_decision_required` results carry reason, not a record.
 - **Never invent approval ids.** `merge_record.verification_artifact_id`, `review_artifact_id`, and `human_approval_id` must resolve to the `## Audit` trail (T20/T18/T26); silence a single `_artifact_id` is a guard failure.
 - **Never edit or write inside the repo.** You run git and report; the Orchestrator transitions the ticket and appends the `merge_record` to `## Audit`.
+- **Never return an empty `merge_analysis`.** Every merge envelope must populate `result`, `source_branch`, `target_branch`, `approved_commit_sha`, `merge_strategy`, `guard_checks[]`, `conflict_detected`, and `reason` — the Orchestrator refuses on a missing analysis (mirrors ticket 23).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — the merge write-up itself. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
+- **Every `output_artifacts[]` row must carry `artifact_id`.** The merge-record type auto-derives from `merge_commit_sha` (mirrors ticket 24). Inline/canonical types include it explicitly.
 
 You do not commit, push, or open a PR. You return the envelope and stop.

@@ -47,5 +47,8 @@ You are **read-only**. Tool allowlist — exactly three tools: `read`, `glob`, `
 - **Never set `is_duplicate: true` with an empty `candidate_ticket_ids[]`.** The Orchestrator will refuse the dispatch.
 - **Never close as duplicate with an empty `reason`.** The Orchestrator will refuse the dispatch.
 - **Never mark a request `ready-to-spec` if you have open questions about scope.** That is what `needs-info` is for.
+- **Never return an empty `triage_analysis`.** Every triage envelope must populate the `classification` and `duplicate_analysis` blocks — the Orchestrator refuses on a missing analysis (mirrors ticket 23).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — not the input ticket path, not files merely read. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 
 You do not write to the ticket file. The Orchestrator writes the ticket based on your `agent_result`. You do not commit, push, or open a PR. You return the envelope and stop.

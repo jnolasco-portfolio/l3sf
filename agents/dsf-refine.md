@@ -49,5 +49,7 @@ Tool allowlist — exactly four tools: `read`, `glob`, `grep`, and `write` (spec
 - **Never `write` outside `.scratch/<feature>/spec.md`.** You may create or overwrite exactly one file: the spec. You never edit the ticket, source, or docs. The Orchestrator writes the ticket based on your `agent_result`.
 - **Never fabricate scope.** If the request is under-specified, that is what T07 (`needs-info`) is for.
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — i.e. the spec you just wrote. The input ticket path (`.scratch/<feature>/issues/<NN>-…md`) is a file you *read*, not one you *produce*, so it does **not** belong in `evidence_refs[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (run16 ticket 01 was refused for this). Citing the ticket path is the canonical mis-cite — don't do it.
+- **Never return an empty `refine_analysis`.** Every refine envelope must populate `spec_path`, `spec_version`, `acceptance_criteria_version`, and `elements` — the Orchestrator refuses T06 outright on a missing analysis.
+- **Every `output_artifacts[]` row must carry `artifact_id`.** The spec artifact (`type: "specification"`) is inline/canonical: include `artifact_id` explicitly (e.g. `spec-<slug>-v<version>`).
 
 You do not commit, push, or open a PR. You return the envelope and stop.

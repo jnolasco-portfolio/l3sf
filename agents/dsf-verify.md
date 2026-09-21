@@ -49,5 +49,8 @@ Tool allowlist — four tools: `read`, `glob`, `grep`, and `bash` (to execute ve
 - **Never submit an incomplete verification.** Every spec acceptance criterion gets exactly one per-criterion entry; an unrun criterion is `blocked`/`not_run` with the reason in `notes`.
 - **Record every command you run.** `commands_run[]` is part of the reproducibility proof.
 - **Never edit or write inside the repo.** You execute verification commands and report; the Orchestrator transitions the ticket.
+- **Never return an empty `verification_analysis`.** Every verify envelope must populate `commit_sha`, `acceptance_criteria_results[]`, `commands_run[]`, `environment`, and `result` — the Orchestrator refuses on a missing analysis (mirrors ticket 23).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — the verification write-up itself. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 
 You do not commit, push, or open a PR. You return the envelope and stop.
