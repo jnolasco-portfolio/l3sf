@@ -487,6 +487,101 @@ test("RecordArtifactSchema: still rejects a commit with neither artifact_id nor 
   assert.equal(result.success, false, "commit without artifact_id AND without sha must refuse");
 });
 
+// Ticket 27: output_artifacts lenient spellings — `url` alias for `uri`,
+// and `diff` / `commit_message` as commit-adjacent record types. LLMs
+// naturally reach for `url` (a synonym for `uri`) and emit diff /
+// commit_message rows alongside the commit record (run18 ticket 01).
+test("RecordArtifactSchema: `url` is accepted as an alias for `uri` (ticket 27)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "commit",
+          artifact_id: "commit-explicit-id",
+          url: "file:///tmp/capstone-todo/.git/commit/abc123",
+          sha: "abc1234567",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true, `url alias refused: ${JSON.stringify(result, null, 2).slice(0, 400)}`);
+  if (result.success) {
+    const art = (result.data as { output_artifacts: Array<Record<string, unknown>> })
+      .output_artifacts[0]!;
+    assert.equal(art.uri, "file:///tmp/capstone-todo/.git/commit/abc123");
+    assert.equal(art.url, undefined, "url field is stripped after alias");
+  }
+});
+
+test("RecordArtifactSchema: `diff` type with sha auto-derives diff-<sha> (ticket 27)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "diff",
+          url: "file:///tmp/capstone-todo/.git/diff/abc123",
+          sha: "abc1234567",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true, `diff row refused: ${JSON.stringify(result, null, 2).slice(0, 400)}`);
+  if (result.success) {
+    const art = (result.data as { output_artifacts: Array<Record<string, unknown>> })
+      .output_artifacts[0]!;
+    assert.equal(art.artifact_id, "diff-abc1234567");
+    assert.equal(art.uri, "file:///tmp/capstone-todo/.git/diff/abc123");
+  }
+});
+
+test("RecordArtifactSchema: `commit_message` type with sha auto-derives commit_message-<sha> (ticket 27)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "commit_message",
+          url: "file:///tmp/capstone-todo/.git/commit_message/abc123",
+          sha: "abc1234567",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true, `commit_message row refused: ${JSON.stringify(result, null, 2).slice(0, 400)}`);
+  if (result.success) {
+    const art = (result.data as { output_artifacts: Array<Record<string, unknown>> })
+      .output_artifacts[0]!;
+    assert.equal(art.artifact_id, "commit_message-abc1234567");
+  }
+});
+
+test("RecordArtifactSchema: full run18 envelope shape — commit + diff + commit_message rows all parse (ticket 27)", () => {
+  // The full run18 ticket 01 implement envelope: 3 rows with mixed uri/url,
+  // explicit artifact_ids, and the new types. Pre-fix this failed
+  // ENVELOPE_VALIDATION_FAILED on rows 1 and 2.
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      output_artifacts: [
+        {
+          type: "commit",
+          artifact_id: "commit-ffb5f155cbfd2c149b4a78b7c61985eafc285c4d",
+          url: "file://tmp/capstone-todo/.git/commit/ffb5f155cbfd2c149b4a78b7c61985eafc285c4d",
+        },
+        {
+          type: "diff",
+          artifact_id: "diff-ffb5f155cbfd2c149b4a78b7c61985eafc285c4d",
+          url: "file://tmp/capstone-todo/.git/diff/ffb5f155cbfd2c149b4a78b7c61985eafc285c4d",
+        },
+        {
+          type: "commit_message",
+          artifact_id: "commit_message-ffb5f155cbfd2c149b4a78b7c61985eafc285c4d",
+          url: "file://tmp/capstone-todo/.git/commit_message/ffb5f155cbfd2c149b4a78b7c61985eafc285c4d",
+        },
+      ],
+    }),
+  );
+  assert.equal(result.success, true, `3-row envelope refused: ${JSON.stringify(result, null, 2).slice(0, 600)}`);
+});
+
 test("envelope: implement accepts a scope-change stop (T12)", () => {
   const result = DispatchEnvelopeSchema.safeParse(
     makeImplementEnvelope({

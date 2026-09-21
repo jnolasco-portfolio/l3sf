@@ -124,7 +124,7 @@ function makeArtifact(overrides: Partial<OutputArtifact> = {}): OutputArtifact {
     content_sha256: "abc",
     created_at: "2025-01-01T00:00:00Z",
     ...overrides,
-  };
+  } as OutputArtifact;
 }
 
 function inputs(overrides: Partial<DecideInputs> = {}): DecideInputs {

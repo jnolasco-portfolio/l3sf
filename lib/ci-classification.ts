@@ -160,10 +160,62 @@ export interface CiClassification {
 
 const COMMAND_NOT_FOUND = /not found|no such file/i;
 
+// Environment-class error patterns: messages that mean "the toolchain is
+// missing or unconfigured", not "the code is wrong". They override the
+// step's `kind` (e.g. `static-analysis`) and route to `infrastructure` (T16,
+// awaiting-human-decision) because no in-scope implementation pass can fix a
+// missing node_modules, an undeclared `@types/X`, or a tool that's not on
+// PATH. The DSF gate blocks `npm install` so an Implement Sub-agent cannot
+// recover from these — they need a human to adjust the environment. The
+// run17 implement stderr ("Typecheck requires node_modules to be installed;
+// the DSF gate blocks npm install commands") is the canonical example.
+const ENV_CLASS_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
+  {
+    pattern: /error TS2307: Cannot find module ['"][^'"]+['"]/,
+    reason: "TypeScript cannot resolve a module — package not installed",
+  },
+  {
+    pattern: /error TS2688: Cannot find type definition file for ['"][^'"]+['"]/,
+    reason: "TypeScript cannot find a type declaration — @types package not installed",
+  },
+  {
+    pattern: /Cannot find name ['"](?:process|Buffer|console|global|require|module|exports|__dirname|__filename)['"]/,
+    reason: "Node.js globals unavailable — @types/node not installed",
+  },
+  {
+    pattern: /MODULE_NOT_FOUND/,
+    reason: "Node.js module not found — package not installed",
+  },
+  {
+    pattern: /(?:Error: )?Cannot find module ['"][^'"]+['"]/,
+    reason: "Node.js module not found — package not installed",
+  },
+  {
+    pattern: /Cannot find package ['"][^'"]+['"]/,
+    reason: "package not installed in node_modules",
+  },
+  {
+    pattern: /node_modules\/[^/\s]+: not found/i,
+    reason: "a node_modules binary is missing",
+  },
+];
+
+function envClassFromStepOutput(stderr: string, stdout: string): string | null {
+  const combined = `${stderr}\n${stdout}`;
+  for (const { pattern, reason } of ENV_CLASS_PATTERNS) {
+    if (pattern.test(combined)) return reason;
+  }
+  return null;
+}
+
 // The deterministic classifier. All steps passing -> `passed`. Otherwise the
-// first failing step's `kind` is the classification, with two unconditional
-// infrastructure exceptions: a command that could not even be spawned, and a
-// missing command (exit 127) — neither can be fixed by an implementation pass.
+// first failing step's `kind` is the classification, with unconditional
+// infrastructure exceptions: a command that could not even be spawned, a
+// missing command (exit 127), OR a step whose stderr/stdout shows a known
+// environment-class error pattern (ticket 26 — missing node_modules, missing
+// @types, etc.). The first two could always be fixed by an in-scope
+// implementation pass were one available; the third cannot, because the DSF
+// gate blocks `npm install`.
 export function classifyCiSteps(
   steps: readonly CiStepResult[],
   opts: ClassifyOptions = {},
@@ -219,6 +271,24 @@ export function classifyCiSteps(
         `step '${firstFailing.name}' failed to start: command not found ` +
         `(exit 127); classified infrastructure because a required tool is missing`,
     };
+  }
+
+  // Environment-class override (ticket 26): the step spawned successfully but
+  // its output matches a known environment error pattern. The step's nominal
+  // `kind` (e.g. `static-analysis` for `npx tsc`) would route T14 (retry),
+  // but the Implement Sub-agent cannot recover — the DSF gate blocks the
+  // environment fix. Route T16 instead so a human decides.
+  if (firstFailing !== undefined) {
+    const envReason = envClassFromStepOutput(firstFailing.stderr, firstFailing.stdout);
+    if (envReason !== null) {
+      return {
+        result: "failed",
+        classification: "infrastructure",
+        reason:
+          `step '${firstFailing.name}' failed with an environment-class error: ${envReason}; ` +
+          "classified infrastructure because no in-scope implementation pass can fix a missing dependency",
+      };
+    }
   }
 
   if (firstFailing !== undefined) {

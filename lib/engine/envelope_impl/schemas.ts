@@ -72,23 +72,39 @@ const CanonicalOutputArtifactSchema = z.object({
 // merge-records) when missing, so downstream `allEvidenceResolved`
 // (ticket 21) and the audit log can join artifact_id back to the SHA.
 // Explicit `artifact_id` is preserved unchanged.
+//
+// Ticket 27 extends the lenient-spelling pattern: workers also use
+// `url` as a synonym for `uri`, and emit `diff` / `commit_message` as
+// commit-adjacent record types (no content_sha256/created_at needed).
+// Both are accepted via the same preprocess.
 const RecordArtifactSchema = z.preprocess(
   (input) => {
     if (typeof input !== "object" || input === null) return input;
-    const obj = input as Record<string, unknown>;
+    const obj = { ...(input as Record<string, unknown>) };
+    // url → uri alias.
+    if (typeof obj.uri !== "string" && typeof obj.url === "string") {
+      obj.uri = obj.url;
+      delete obj.url;
+    }
     if (typeof obj.artifact_id === "string" && obj.artifact_id.length > 0) {
       return obj;
     }
     if (typeof obj.sha === "string" && obj.sha.length > 0) {
-      const prefix = obj.type === "merge-record" ? "merge" : "commit";
-      return { ...obj, artifact_id: `${prefix}-${obj.sha}` };
+      const t = obj.type;
+      const prefix =
+        t === "merge-record" ? "merge" :
+        t === "diff" ? "diff" :
+        t === "commit_message" ? "commit_message" :
+        "commit";
+      obj.artifact_id = `${prefix}-${obj.sha}`;
     }
     return obj;
   },
   z.object({
     artifact_id: z.string().min(1),
-    type: z.enum(["commit", "merge-record"]),
+    type: z.enum(["commit", "merge-record", "diff", "commit_message"]),
     uri: z.string().optional(),
+    url: z.string().optional(),
     description: z.string().optional(),
     content_sha256: z.string().optional(),
     created_at: z.string().optional(),
