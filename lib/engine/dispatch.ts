@@ -59,6 +59,9 @@ import { merge, pickBy, isString } from "remeda";
 import { resolveDsfHome } from "./dsf-home.ts";
 import { LocalWorkspace } from "./seams/workspace/local.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
+import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
+import { resolveReplayModel } from "./replay-cassette.ts";
+import { getModel } from "../ai/provider.ts";
 import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
 
 export type DispatchErrorCode =
@@ -257,6 +260,9 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   if (input.role === "planner") {
     return runPlannerSubgraph(input);
   }
+  if (input.role === "triage") {
+    return runTriageSubgraph(input);
+  }
 
   const cwd = input.cwd;
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
@@ -318,6 +324,49 @@ async function runPlannerSubgraph(input: RunAgentInput): Promise<FlattenedEnvelo
       "SPAWN_FAILED",
       "planner",
       "planner subgraph completed without producing an envelope (emit node returned null)",
+    );
+  }
+  return envelope;
+}
+
+// Triage branch (ticket 04): the first workflow role to migrate off the
+// subprocess carrier. A triage dispatch builds the triage LangGraph subgraph
+// (`lib/engine/langgraph/subgraphs/triage.ts`), drives it with the rendered
+// prompt, and returns the canonical envelope its emit node produced. No
+// provider, no env injection, no spawn — the replay seams (REPLAY_SCRIPT /
+// DSF_REPLAY_ENVELOPE) feed the subgraph's model slot instead of a mock
+// worker binary.
+async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
+  const cwd = input.cwd ?? process.cwd();
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const prompt = renderPrompt(input, cwd, dsfHome);
+
+  let model: LanguageModel;
+  try {
+    model = input.model ?? resolveReplayModel() ?? getModel("triage", cwd);
+  } catch (err) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "triage",
+      "triage subgraph could not resolve a model (input.model / replay cassette / getModel)",
+      err,
+    );
+  }
+
+  const graph = buildTriageSubgraph({ model });
+  const result = await graph.invoke({
+    role: input.role,
+    prompt,
+    cwd,
+    operation_id: randomUUID(),
+  });
+
+  const envelope = result.envelope;
+  if (envelope === null) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "triage",
+      "triage subgraph completed without producing an envelope (emit node returned null)",
     );
   }
   return envelope;

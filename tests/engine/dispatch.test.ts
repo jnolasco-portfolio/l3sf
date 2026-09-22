@@ -72,7 +72,7 @@ test("dispatch.runAgent: renders prompt as override + envelope instruction + con
     },
   });
   await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "# ROLE PROMPT\n\ndo triage",
     promptArgs: "ticket body: hello",
     provider,
@@ -99,7 +99,7 @@ test("dispatch.runAgent: omits the trailing context when promptArgs is empty", a
     },
   });
   await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "# ROLE PROMPT",
     promptArgs: "",
     provider,
@@ -112,7 +112,7 @@ test("dispatch.runAgent: omits the trailing context when promptArgs is empty", a
 });
 
 test("dispatch.runAgent: reads agents/dsf-<role>.md when no prompt override is provided", async () => {
-  // The repo ships `agents/dsf-triage.md` so this assertion verifies the
+  // The repo ships `agents/dsf-implement.md` so this assertion verifies the
   // dispatch primitive's file lookup landed on it. Without an override, the
   // rendered prompt must contain a recognizable chunk of that file.
   let capturedPrompt: string | undefined;
@@ -123,12 +123,12 @@ test("dispatch.runAgent: reads agents/dsf-<role>.md when no prompt override is p
     },
   });
   await runAgent({
-    role: "triage",
+    role: "implement",
     provider,
     spawner: makeFakeSpawner({ stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>` }),
   });
   assert.ok(capturedPrompt !== undefined);
-  assert.match(capturedPrompt ?? "", /DSF Triage Sub-agent/);
+  assert.match(capturedPrompt ?? "", /Implement Sub-agent/);
   assert.match(capturedPrompt ?? "", new RegExp(ENVELOPE_INSTRUCTION));
 });
 
@@ -188,7 +188,7 @@ test("dispatch.runAgent: hands provider args straight through to the spawner", a
       stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
     })({ command: "", args: [] });
   };
-  await runAgent({ role: "triage", prompt: "stub", provider, spawner });
+  await runAgent({ role: "implement", prompt: "stub", provider, spawner });
   assert.equal(capturedCommand, process.execPath);
   // Just check the first arg — the script is the full envelope-stringified
   // JSON and a content-equality check would be noisy.
@@ -205,7 +205,7 @@ test("dispatch.runAgent: forwards idleTimeoutMs override to the spawner", async 
     })({ command: "", args: [] });
   };
   await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "stub",
     provider,
     spawner,
@@ -219,7 +219,7 @@ test("dispatch.runAgent: forwards idleTimeoutMs override to the spawner", async 
 test("dispatch.runAgent: returns the typed envelope on success", async () => {
   const provider = makeStubProvider();
   const envelope = await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "# ROLE",
     provider,
     spawner: makeFakeSpawner({ stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>` }),
@@ -251,7 +251,7 @@ test("dispatch.runAgent: OPENCODE_BIN_NOT_FOUND when provider.spawn throws a bin
   });
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       spawner: makeFakeSpawner({}),
@@ -282,7 +282,7 @@ test("dispatch.runAgent: SPAWN_FAILED when provider.spawn throws an unrelated er
   });
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       spawner: makeFakeSpawner({}),
@@ -318,7 +318,7 @@ test("dispatch.runAgent: SPAWN_FAILED when exitCode=null and not killedByTimeout
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       spawner: makeFakeSpawner({
@@ -340,7 +340,7 @@ test("dispatch.runAgent: TIMEOUT when the spawner reports killedByTimeout", asyn
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       idleTimeoutMs: 100,
@@ -359,7 +359,7 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when stdout has no <agent_re
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       retryDelayMs: 0,
@@ -382,7 +382,7 @@ test("dispatch.runAgent: RATE_LIMITED (with stderr tail) when stderr carries a r
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       retryDelayMs: 0,
@@ -407,7 +407,7 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED keeps a worker-stderr tail w
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       retryDelayMs: 0,
@@ -432,7 +432,7 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED includes a worker-stdout tai
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       retryDelayMs: 0,
@@ -461,7 +461,7 @@ test("dispatch.runAgent: archives raw worker stdout on extraction failure", asyn
   mkdirSync(archivedDir, { recursive: true });
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       promptArgs:
         "ticket_path: /tmp/scratch/todo-app/issues/05-fixture.md\ncontext: x",
@@ -497,7 +497,7 @@ test("dispatch.runAgent: ENVELOPE_EXTRACTION_FAILED when the inner JSON is malfo
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       spawner: makeFakeSpawner({
@@ -518,7 +518,7 @@ test("dispatch.runAgent: ENVELOPE_VALIDATION_FAILED when the JSON has an invalid
   const provider = makeStubProvider();
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       spawner: makeFakeSpawner({
@@ -558,7 +558,7 @@ test("dispatch.runAgent: retries a no-envelope emission and succeeds on the next
     })(_opts);
   };
   const envelope = await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "# ROLE",
     provider,
     spawner,
@@ -581,7 +581,7 @@ test("dispatch.runAgent: retries a solo-prose no-envelope emission", async () =>
       stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
     })(_opts);
   };
-  const envelope = await runAgent({ role: "triage", prompt: "# ROLE", provider, spawner, retryDelayMs: 0 });
+  const envelope = await runAgent({ role: "implement", prompt: "# ROLE", provider, spawner, retryDelayMs: 0 });
   assert.equal(spawnCount, 2, "expected one retry after the prose-only emission");
   assert.equal(envelope.kind, "triage");
 });
@@ -594,7 +594,7 @@ test("dispatch.runAgent: does NOT retry a malformed-but-present envelope (single
     return makeFakeSpawner({ stdout: "<agent_result>{ not json }</agent_result>" })(_opts);
   };
   await assert.rejects(
-    runAgent({ role: "triage", prompt: "# ROLE", provider, spawner }),
+    runAgent({ role: "implement", prompt: "# ROLE", provider, spawner }),
     (err: unknown) => {
       assert.ok(err instanceof DispatchError);
       assert.equal((err as DispatchError).code, "ENVELOPE_EXTRACTION_FAILED");
@@ -616,7 +616,7 @@ test("dispatch.runAgent: does NOT retry a validation failure (single spawn)", as
     })(_opts);
   };
   await assert.rejects(
-    runAgent({ role: "triage", prompt: "# ROLE", provider, spawner }),
+    runAgent({ role: "implement", prompt: "# ROLE", provider, spawner }),
     (err: unknown) => {
       assert.ok(err instanceof DispatchError);
       assert.equal((err as DispatchError).code, "ENVELOPE_VALIDATION_FAILED");
@@ -630,7 +630,7 @@ test("dispatch.runAgent: passes exitCode=0 success through to the envelope", asy
   const provider = makeStubProvider();
   // Use a real subprocess that emits the envelope and exits 0.
   const envelope = await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "# ROLE",
     provider,
     spawner: async (_opts: SpawnOptions): Promise<SpawnResultLike> => {
@@ -690,7 +690,7 @@ test("dispatch.runAgent: works through the default LocalProvider when OPENCODE_B
     const provider = resolveProvider("triage");
     assert.equal(provider.name, localProvider.name);
     const envelope = await runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       promptArgs: "ticket body",
       // Provider override isn't even needed — but we still keep it for

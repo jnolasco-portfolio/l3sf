@@ -1,0 +1,103 @@
+// Replay-seam model (ticket 04). The legacy replay harness feeds canned
+// envelopes to a mock worker binary via OPENCODE_BIN/REPLAY_SCRIPT/
+// DSF_REPLAY_ENVELOPE (tests/engine/replay-driver.mjs). Once a role
+// migrates to a LangGraph subgraph it never spawns that binary, so the
+// same seams must feed the subgraph's model slot instead: this module
+// turns the canned envelope source into a LanguageModel stub whose
+// output text IS the next canned envelope.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { LanguageModel } from "ai";
+
+export function resolveReplayModel(): LanguageModel | null {
+  const scriptPath = process.env["REPLAY_SCRIPT"];
+  if (scriptPath !== undefined && scriptPath.trim().length > 0) {
+    return makeScriptReplayModel(scriptPath);
+  }
+  const singlePath = process.env["DSF_REPLAY_ENVELOPE"];
+  if (singlePath !== undefined && singlePath.trim().length > 0) {
+    const json = readFileSync(singlePath, "utf8").trim();
+    return makeCassetteModel(json);
+  }
+  return null;
+}
+
+function makeScriptReplayModel(scriptPath: string): LanguageModel {
+  const script = JSON.parse(readFileSync(scriptPath, "utf8"));
+  if (!Array.isArray(script)) {
+    throw new Error(
+      `REPLAY_SCRIPT '${scriptPath}' must be a JSON array of envelopes`,
+    );
+  }
+  const statePath = `${scriptPath}.state`;
+  let cursor = 0;
+  if (existsSync(statePath)) {
+    const parsed = Number.parseInt(readFileSync(statePath, "utf8"), 10);
+    if (Number.isFinite(parsed) && parsed >= 0) cursor = parsed;
+  }
+  let next = -1;
+  for (let i = cursor; i < script.length; i += 1) {
+    if (isDispatchable(script[i])) {
+      next = i;
+      break;
+    }
+  }
+  if (next < 0) {
+    throw new Error(
+      `REPLAY_SCRIPT '${scriptPath}' is exhausted (cursor ${cursor} of ${script.length}) — no further dispatchable envelopes`,
+    );
+  }
+  // Crash-safety, mirrors the driver.
+  writeFileSync(statePath, String(next + 1));
+  return makeCassetteModel(JSON.stringify(script[next]));
+}
+
+function makeCassetteModel(json: string): LanguageModel {
+  const text = `<agent_result>${json}</agent_result>`;
+  const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
+  const finishReason = { unified: "stop" as const };
+  return {
+    specificationVersion: "v4",
+    provider: "replay",
+    modelId: "replay/cassette",
+    supportedUrls: {},
+    generateId: () => "replay-1",
+    async doGenerate() {
+      return {
+        content: [{ type: "text", text }],
+        finishReason,
+        usage,
+        warnings: [],
+      };
+    },
+    async doStream() {
+      const stream = new ReadableStream<{
+        type: string;
+        id?: string;
+        delta?: string;
+        finishReason?: { unified: "stop" };
+        usage?: typeof usage;
+      }>({
+        start(controller) {
+          controller.enqueue({ type: "text-start", id: "t1" });
+          controller.enqueue({ type: "text-delta", id: "t1", delta: text });
+          controller.enqueue({ type: "text-end", id: "t1" });
+          controller.enqueue({ type: "finish", finishReason, usage });
+          controller.close();
+        },
+      });
+      return {
+        stream,
+        response: {
+          id: "replay-response",
+          timestamp: new Date(),
+          modelId: "replay/cassette",
+        },
+      };
+    },
+  } as unknown as LanguageModel;
+}
+
+function isDispatchable(entry: unknown): boolean {
+  if (typeof entry !== "object" || entry === null) return false;
+  return (entry as Record<string, unknown>).kind !== "human_gate";
+}

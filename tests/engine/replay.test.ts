@@ -205,7 +205,7 @@ test("replay: dsf dispatch <NN> transitions a fixture ticket at needs-triage to 
     assert.match(after, /^Status: ready-to-spec/m);
     const events = readAuditEvents(ticketPath);
     assert.equal(events.length, 1, `expected 1 audit event; got ${events.length}`);
-    const event = events[0] as Record<string, unknown>;
+    const event = events[0] as unknown as Record<string, unknown>;
     assert.equal(event.event_type, "transition");
     assert.equal(event.transition_id, "T02");
     assert.equal(event.from_state, "needs-triage");
@@ -304,7 +304,7 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
     assert.match(after, /^Status: needs-triage/m);
     const events = readAuditEvents(ticketPath);
     assert.equal(events.length, 1);
-    const event = events[0] as Record<string, unknown>;
+    const event = events[0] as unknown as Record<string, unknown>;
     assert.equal(event.event_type, "rejection");
     assert.equal(event.from_state, "needs-triage");
     assert.equal(event.to_state, "needs-triage");
@@ -313,6 +313,86 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
 
     assert.ok(!existsSync(`${ticketPath}.tmp`), ".tmp must be cleaned up");
     assert.ok(!existsSync(`${ticketPath}.lock`), ".lock must be cleaned up");
+  } finally {
+    cleanupTempWorktrees();
+  }
+});
+
+// Ticket 04: the first workflow role (triage) migrated to a LangGraph subgraph.
+// This test drives the new path end-to-end with a single canned triage
+// envelope (no OPENCODE_BIN, no mock worker binary — the replay seam feeds
+// the subgraph's model slot via `lib/engine/replay-cassette.ts`) and asserts
+// the T02 transition lands on disk exactly as the subprocess path did.
+test("replay: dsf dispatch 01 drives the triage LangGraph subgraph and lands T02 (canned triage envelope)", () => {
+  const dir = makeTempWorktree();
+  try {
+    seedFreshTicket(dir);
+    const envelopePath = writeCannedEnvelope(dir, {
+      operation_id: "op-replay-triage-01",
+      ticket_id: ".scratch/dsf-v0/issues/01-hello-world.md",
+      agent: "dsf-triage",
+      status: "succeeded",
+      proposed_state: "ready-to-spec",
+      current_state_observed: "needs-triage",
+      reason: "request is valid, understood, and in scope",
+      output_artifacts: [],
+      evidence_refs: [],
+      warnings: [],
+      errors: [],
+      created_at: "2026-09-16T00:00:01Z",
+      kind: "triage",
+      triage_analysis: {
+        classification: {
+          work_type: "feature",
+          urgency: "medium",
+          impact: "medium",
+          dependencies: [],
+          risks: [],
+        },
+        duplicate_analysis: {
+          is_duplicate: false,
+          candidate_ticket_ids: [],
+          similarity_reason: "no similar ticket covers this end-to-end dispatch slice",
+          recommended_action: "continue_investigation",
+        },
+      },
+    });
+
+    // No OPENCODE_BIN: triage runs the subgraph; the canned envelope feeds it
+    // through DSF_REPLAY_ENVELOPE (lib/engine/replay-cassette.ts).
+    const result = runDsf(
+      { DSF_REPLAY_ENVELOPE: envelopePath },
+      "dispatch",
+      "01",
+      "--feature=dsf-v0",
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(
+      result.status,
+      0,
+      `expected exit 0 on a successful transition; got ${result.status}\n` +
+        `stderr: ${result.stderr}\nstdout: ${result.stdout}`,
+    );
+
+    const summary = JSON.parse(result.stdout.trim());
+    assert.equal(summary.kind, "transition");
+    assert.equal(summary.transition_id, "T02");
+    assert.equal(summary.from_state, "needs-triage");
+    assert.equal(summary.to_state, "ready-to-spec");
+
+    const ticket = readTicketIn(dir);
+    assert.equal(ticket.status, "ready-to-spec");
+    assert.equal(ticket.auditEvents.length, 1, `expected 1 audit event; got ${ticket.auditEvents.length}`);
+    const event = ticket.auditEvents[0] as unknown as Record<string, unknown>;
+    assert.equal(event.event_type, "transition");
+    assert.equal(event.transition_id, "T02");
+    assert.equal(event.from_state, "needs-triage");
+    assert.equal(event.to_state, "ready-to-spec");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-triage");
+
+    assertNoWorkflowResidue(dir);
   } finally {
     cleanupTempWorktrees();
   }

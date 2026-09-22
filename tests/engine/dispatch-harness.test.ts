@@ -92,7 +92,7 @@ test("dispatch primitive: appends --auto to the spawn argv", async () => {
   // explicitly denied" model needs the granular block to be safe.
   let capturedArgs: readonly string[] | undefined;
   const provider = makeStubProvider({
-    spawn: () => ({ command: "/bin/true", args: ["run", "--agent", "dsf-triage", "--prompt", "x"] }),
+    spawn: () => ({ command: "/bin/true", args: ["run", "--agent", "dsf-implement", "--prompt", "x"] }),
   });
   const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
     capturedArgs = opts.args;
@@ -101,7 +101,7 @@ test("dispatch primitive: appends --auto to the spawn argv", async () => {
     })({ command: "", args: [] });
   };
   await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "# ROLE",
     provider,
     dsfHomeOverride: FIXTURE_DSF_HOME,
@@ -124,7 +124,7 @@ test("dispatch primitive: --auto is not double-injected when the provider alread
   // trips opencode's "unknown flag" parser.
   let capturedArgs: readonly string[] | undefined;
   const provider = makeStubProvider({
-    spawn: () => ({ command: "/bin/true", args: ["run", "--agent", "dsf-triage", "--auto"] }),
+    spawn: () => ({ command: "/bin/true", args: ["run", "--agent", "dsf-implement", "--auto"] }),
   });
   const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
     capturedArgs = opts.args;
@@ -133,7 +133,7 @@ test("dispatch primitive: --auto is not double-injected when the provider alread
     })({ command: "", args: [] });
   };
   await runAgent({
-    role: "triage",
+    role: "implement",
     prompt: "# ROLE",
     provider,
     dsfHomeOverride: FIXTURE_DSF_HOME,
@@ -162,7 +162,7 @@ test("dispatch primitive: spawn env no longer injects OPENCODE_CONFIG_DIR (openc
       })({ command: "", args: [] });
     };
     await runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       spawner,
@@ -199,7 +199,7 @@ test("dispatch primitive: spawn env no longer injects OPENCODE_PERMISSION (openc
       })({ command: "", args: [] });
     };
     await runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       spawner,
@@ -266,7 +266,7 @@ test("dispatch primitive: existing DispatchError codes are unchanged (SPAWN_FAIL
   });
   await assert.rejects(
     runAgent({
-      role: "triage",
+      role: "implement",
       prompt: "# ROLE",
       provider,
       dsfHomeOverride: FIXTURE_DSF_HOME,
@@ -358,7 +358,7 @@ test("refine role: write surface is visible and gated to spec.md", () => {
   assert.equal(evaluateWritePath("refine", ".scratch/todo-app/spec.md").ok, true);
   assert.equal(evaluateWritePath("refine", "src/index.ts").ok, false);
   // Read-only roles must stay read-only (no tool surface, gate denies).
-  const triageEnv = buildHarnessSpawnEnv({ dsfHome: FIXTURE_DSF_HOME, role: "triage" });
+  const triageEnv = buildHarnessSpawnEnv({ dsfHome: FIXTURE_DSF_HOME, role: "implement" });
   const triageBlock = JSON.parse(triageEnv["OPENCODE_CONFIG_CONTENT"]!);
   assert.equal(triageBlock.permission.write, "deny");
   assert.equal(triageBlock.permission.edit, "deny");
