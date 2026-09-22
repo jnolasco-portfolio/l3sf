@@ -1,0 +1,157 @@
+// Model provider (ticket 02). `getModel(roleHint?, cwd?)` resolves a
+// configured `LanguageModel` for a role's subgraph, and `resolveModelId`
+// does the pure string-resolution half so tests can pin precedence without
+// touching a provider.
+//
+// Resolution precedence (first match wins):
+//   1. `DSF_MODEL` env var (a full "provider/model" id, e.g.
+//      `anthropic/claude-sonnet-4-5`).
+//   2. `dsf.config.json` `model` field, walked up from `cwd`
+//      (`<role>` key first, then a top-level string). Mirrors the spec's
+//      open-question recommendation (spec § Further Notes): per-role config
+//      beats the single default, and `DSF_MODEL` is the ambient escape
+//      hatch.
+//   3. A sensible per-role default (`DEFAULT_MODEL_IDS`), shared today.
+//
+// The id format is `"provider/model"`. An id without a `"/"` is treated as
+// a model id on the default provider (`anthropic`). Only providers with a
+// wired `@ai-sdk` adapter can be resolved; anything else raises
+// `AiError` `MODEL_NOT_CONFIGURED` at resolution time (construction is
+// side-effect free — the network is only touched on the first model call).
+//
+// It stays out of the runtime contract (spec § Further Notes): verb
+// handlers never call this directly; subgraphs do.
+import { createAnthropic, type AnthropicProvider } from "@ai-sdk/anthropic";
+// `LanguageModelV4` is not re-exported from `ai` (its `LanguageModel` union
+// includes bare model-id strings); the concrete adapter type lives on
+// `@ai-sdk/provider`, which both `ai` and `@ai-sdk/anthropic` depend on.
+import type { LanguageModelV4 } from "@ai-sdk/provider";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve as resolvePath } from "node:path";
+import { z } from "zod";
+
+import { AiError } from "./errors.ts";
+
+// The default provider and the shared fallback model. Keep the id in the
+// `provider/model` form so `DSF_MODEL`/config examples stay copy-pasteable.
+export const DEFAULT_PROVIDER = "anthropic";
+export const DEFAULT_MODEL_ID = "anthropic/claude-sonnet-4-5";
+
+// Per-role fallbacks. Every role shares the sensible default today; a role
+// that needs a cheaper/faster model lists it here.
+const DEFAULT_MODEL_IDS: Readonly<Record<string, string>> = {
+  planner: DEFAULT_MODEL_ID,
+  triage: DEFAULT_MODEL_ID,
+  refine: DEFAULT_MODEL_ID,
+  implement: DEFAULT_MODEL_ID,
+  ci: DEFAULT_MODEL_ID,
+  review: DEFAULT_MODEL_ID,
+  verify: DEFAULT_MODEL_ID,
+  merge: DEFAULT_MODEL_ID,
+};
+
+// The slice of `dsf.config.json` this module reads. Unknown keys (policy,
+// workspace, ...) are ignored — later tickets own them.
+const DsfModelConfigSchema = z
+  .object({
+    model: z.union([z.string().min(1), z.record(z.string(), z.string().min(1))])
+      .optional(),
+  })
+  .passthrough();
+
+type DsfModelConfig = z.infer<typeof DsfModelConfigSchema>;
+
+// Lazily-created provider handles. Construction is side-effect free (no env
+// read, no network), but keeping a single instance per provider avoids
+// re-creating it on every `getModel` call.
+let anthropicProvider: AnthropicProvider | undefined;
+function providerFactory(name: string): ((modelId: string) => LanguageModelV4) | undefined {
+  switch (name) {
+    case "anthropic": {
+      anthropicProvider ??= createAnthropic({});
+      const provider = anthropicProvider;
+      return (modelId) => provider(modelId);
+    }
+    default:
+      return undefined;
+  }
+}
+
+export interface ParsedModelId {
+  provider: string;
+  modelId: string;
+}
+
+// Splits a `provider/model` id. A bare id (no `/`) resolves onto the
+// default provider. Everything after the first `/` is the model id, so
+// provider ids containing slashes (e.g. `openrouter/openai/o3`) survive.
+export function parseModelId(id: string): ParsedModelId {
+  const slash = id.indexOf("/");
+  if (slash === -1) return { provider: DEFAULT_PROVIDER, modelId: id };
+  return { provider: id.slice(0, slash), modelId: id.slice(slash + 1) };
+}
+
+// Resolves the model id string for a role without constructing a model.
+// Reads `DSF_MODEL` from the ambient env and `dsf.config.json` walked up
+// from `cwd` (default `process.cwd()`).
+export function resolveModelId(roleHint?: string, cwd?: string): string {
+  const envModel = process.env.DSF_MODEL?.trim();
+  if (envModel !== undefined && envModel.length > 0) return envModel;
+
+  const config = readDsfModelConfig(cwd ?? process.cwd());
+  if (config !== null && config.model !== undefined) {
+    if (typeof config.model === "string") return config.model;
+    if (roleHint !== undefined) {
+      const perRole = config.model[roleHint];
+      if (perRole !== undefined) return perRole;
+    }
+  }
+
+  const fallback = roleHint !== undefined ? DEFAULT_MODEL_IDS[roleHint] : undefined;
+  return fallback ?? DEFAULT_MODEL_ID;
+}
+
+// Returns a configured model for a role (or the shared default when no role
+// hint is given). Throws `AiError` (`MODEL_NOT_CONFIGURED`) when the id
+// names a provider without a wired `@ai-sdk` adapter. The return type is the
+// concrete v4 model adapters produce (never the bare-id string arm of the
+// SDK's wider `LanguageModel` union), so callers can read `provider`/
+// `modelId` off it directly.
+export function getModel(roleHint?: string, cwd?: string): LanguageModelV4 {
+  const id = resolveModelId(roleHint, cwd);
+  const { provider, modelId } = parseModelId(id);
+  const factory = providerFactory(provider);
+  if (factory === undefined) {
+    throw new AiError(
+      "MODEL_NOT_CONFIGURED",
+      `no @ai-sdk provider registered for '${provider}' (resolved from '${id}'); ` +
+        `known providers: [anthropic]. Set DSF_MODEL or dsf.config.json "model" to a "provider/model" id.`,
+    );
+  }
+  return factory(modelId);
+}
+
+// Reads the `model` section from the nearest `dsf.config.json` at or above
+// `cwd`. Returns null when no config file (or no usable `model` field) is
+// found — resolution then falls through to the next precedence level.
+function readDsfModelConfig(cwd: string): DsfModelConfig | null {
+  let dir = resolvePath(cwd);
+  for (let i = 0; i < 16; i += 1) {
+    const candidate = join(dir, "dsf.config.json");
+    if (existsSync(candidate)) {
+      try {
+        const parsed = DsfModelConfigSchema.parse(
+          JSON.parse(readFileSync(candidate, "utf8")),
+        );
+        if (parsed.model !== undefined) return parsed;
+      } catch {
+        // Malformed or unreadable — treat as absent and keep walking up so
+        // a broken nested config cannot shadow a valid parent one.
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}

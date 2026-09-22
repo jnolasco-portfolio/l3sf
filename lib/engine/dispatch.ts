@@ -3,6 +3,13 @@
 // promptArgs })` resolves the provider, renders the worker prompt, spawns the
 // worker, and extracts the typed `<agent_result>` envelope from stdout.
 //
+// Subgraph branch (ticket 02): `role: "planner"` bypasses the subprocess path
+// entirely — the dispatch builds the planner LangGraph subgraph
+// (`lib/engine/langgraph/subgraphs/planner.ts`), invokes it in-process, and
+// returns the flattened envelope its emit node produced. Planner is a
+// standalone runtime exerciser, not a workflow role; every workflow role
+// keeps the subprocess path until tickets 04-10 migrate them one by one.
+//
 // Rendered prompt shape:
 //   <role prompt from agents/dsf-<role>.md, or `prompt` override>
 //   + ENVELOPE_INSTRUCTION (one-line; tells the worker to emit the envelope)
@@ -32,9 +39,11 @@
 //                                  stays available on `cause`)
 //   - ENVELOPE_VALIDATION_FAILED — the JSON parsed but failed Zod validation
 //                                  (the issues stay available on `cause`)
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
+import type { LanguageModel } from "ai";
 
 import {
   ENVELOPE_INSTRUCTION,
@@ -42,12 +51,14 @@ import {
   isRateLimitedOutput,
   type Envelope,
   type ExtractError,
+  type FlattenedEnvelope,
 } from "./envelope.ts";
 import { run as spawnRun, type SpawnOptions } from "./spawn.ts";
 import { resolveProvider } from "./providers/types.ts";
 import { merge, pickBy, isString } from "remeda";
 import { resolveDsfHome } from "./dsf-home.ts";
 import { LocalWorkspace } from "./seams/workspace/local.ts";
+import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
 import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
 
 export type DispatchErrorCode =
@@ -118,6 +129,11 @@ export interface RunAgentInput {
   // custom argv array to assert the `--auto` injection (or to opt out
   // when the fixture does not expect it).
   argsOverride?: readonly string[];
+  // Per-call model override for subgraph-driven roles (the planner today).
+  // Production callers leave this undefined and the subgraph resolves its
+  // model via `lib/ai/provider.ts:getModel(role)`. Tests inject a stub model
+  // to drive the subgraph without a network.
+  model?: LanguageModel;
 }
 
 export interface SpawnResultLike {
@@ -229,7 +245,19 @@ function appendAutoFlag(args: readonly string[]): readonly string[] {
   return [...args, AUTO_FLAG];
 }
 
-export async function runAgent(input: RunAgentInput): Promise<Envelope> {
+// The planner branch returns the flat `FlattenedEnvelope` its emit node
+// produces (the planner is not a workflow role — it is a standalone runtime
+// exerciser, see subgraphs/planner.ts); every workflow role keeps returning
+// the canonical `Envelope`. The overload lets callers with a literal
+// `role: "planner"` see the flattened type without disturbing the union that
+// the existing tests and verb handlers consume (which stay on `Envelope`).
+export async function runAgent(input: RunAgentInput & { role: "planner" }): Promise<FlattenedEnvelope>;
+export async function runAgent(input: RunAgentInput): Promise<Envelope>;
+export async function runAgent(input: RunAgentInput): Promise<Envelope | FlattenedEnvelope> {
+  if (input.role === "planner") {
+    return runPlannerSubgraph(input);
+  }
+
   const cwd = input.cwd;
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
 
@@ -265,6 +293,34 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope> {
   // All attempts exhausted — surface the last error.
   if (lastError instanceof DispatchError) throw lastError;
   throw lastError;
+}
+
+// Planner branch: builds the planner subgraph, drives it with the rendered
+// prompt, and returns the flat envelope its emit node produced. The planner
+// is an exerciser, not a worker role — callers pass a `prompt` (there is no
+// `agents/dsf-planner.md` role prompt to fall back on).
+async function runPlannerSubgraph(input: RunAgentInput): Promise<FlattenedEnvelope> {
+  const cwd = input.cwd ?? process.cwd();
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const prompt = renderPrompt(input, cwd, dsfHome);
+
+  const graph = buildPlannerSubgraph({ model: input.model });
+  const result = await graph.invoke({
+    role: input.role,
+    prompt,
+    cwd,
+    operation_id: randomUUID(),
+  });
+
+  const envelope = result.envelope;
+  if (envelope === null) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "planner",
+      "planner subgraph completed without producing an envelope (emit node returned null)",
+    );
+  }
+  return envelope;
 }
 
 async function runAgentInternal(

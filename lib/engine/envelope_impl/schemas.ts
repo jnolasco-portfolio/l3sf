@@ -48,7 +48,7 @@ export const AGENT_RESULT_STATUSES = [
 
 export type AgentResultStatus = (typeof AGENT_RESULT_STATUSES)[number];
 
-const ArtifactRefSchema = z.object({
+export const ArtifactRefSchema = z.object({
   artifact_id: z.string().min(1),
 });
 
@@ -125,7 +125,7 @@ const InlineOutputArtifactSchema = z.object({
   created_at: z.string().optional(),
 });
 
-const OutputArtifactSchema = z.union([
+export const OutputArtifactSchema = z.union([
   InlineOutputArtifactSchema,
   RecordArtifactSchema,
   CanonicalOutputArtifactSchema,
@@ -135,7 +135,7 @@ export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
 export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
 export type OutputArtifact = z.infer<typeof OutputArtifactSchema>;
 
-const EnvelopeFrameSchema = z.object({
+export const EnvelopeFrameSchema = z.object({
   operation_id: z.string().min(1),
   ticket_id: z.string().min(1),
   agent: z.string().min(1),
@@ -176,26 +176,26 @@ const TriageDuplicateAnalysisSchema = z.object({
   ]),
 });
 
-const TriageAnalysisSchema = z.object({
+export const TriageAnalysisSchema = z.object({
   classification: TriageClassificationSchema,
   duplicate_analysis: TriageDuplicateAnalysisSchema,
 });
 
-const RefineAnalysisSchema = z.object({
+export const RefineAnalysisSchema = z.object({
   spec_path: z.string().min(1),
   spec_version: z.string().min(1),
   acceptance_criteria_version: z.string().min(1),
   elements: z.array(z.enum(SPEC_ELEMENTS)),
 });
 
-const RefineApprovalSchema = z.object({
+export const RefineApprovalSchema = z.object({
   decision: z.enum(REFINEMENT_DECISIONS),
   spec_version: z.string().min(1),
   acceptance_criteria_version: z.string().min(1),
   rationale: z.string().min(1),
 });
 
-const HumanGateApprovalSchema = z.object({
+export const HumanGateApprovalSchema = z.object({
   decision: z.enum(HUMAN_GATE_DECISIONS),
   spec_version: z.string(),
   acceptance_criteria_version: z.string(),
@@ -204,7 +204,7 @@ const HumanGateApprovalSchema = z.object({
 
 const gitShaSchema = z.string().refine(isGitSha, "must be a git commit SHA (7-40 hex characters)");
 
-const ImplementAnalysisSchema = z
+export const ImplementAnalysisSchema = z
   .object({
     commit_sha: z.string().nullable().refine(
       (v) => v === null || isGitSha(v),
@@ -241,7 +241,7 @@ const ImplementAnalysisSchema = z
     },
   );
 
-const ReviewFindingSchema = z.object({
+export const ReviewFindingSchema = z.object({
   finding_id: z.string().min(1),
   dimension: z.enum([
     "correctness",
@@ -265,27 +265,27 @@ const ReviewFindingSchema = z.object({
   recommendation: z.string().min(1),
 });
 
-const ReviewAnalysisSchema = z.object({
+export const ReviewAnalysisSchema = z.object({
   result: z.enum(["approved", "changes_requested", "human_decision_required"]),
   reviewed_commit_sha: gitShaSchema,
   findings: z.array(ReviewFindingSchema),
   reason: z.string().min(1),
 });
 
-const AcceptanceCriterionResultSchema = z.object({
+export const AcceptanceCriterionResultSchema = z.object({
   criterion_id: z.string().min(1),
   status: z.enum(["passed", "failed", "not_run", "blocked"]),
   evidence_refs: z.array(ArtifactRefSchema),
   notes: z.string().min(1),
 });
 
-const VerificationEnvironmentSchema = z.object({
+export const VerificationEnvironmentSchema = z.object({
   operating_system: z.string().min(1),
   runtime_versions: z.record(z.string(), z.string()),
   dependency_lock_hash: z.string().nullable(),
 });
 
-const VerificationAnalysisSchema = z.object({
+export const VerificationAnalysisSchema = z.object({
   commit_sha: gitShaSchema,
   acceptance_criteria_results: z.array(AcceptanceCriterionResultSchema),
   commands_run: z.array(z.string().min(1)),
@@ -293,7 +293,7 @@ const VerificationAnalysisSchema = z.object({
   result: z.enum(["passed", "failed", "blocked"]),
 });
 
-const MergeGuardCheckSchema = z.object({
+export const MergeGuardCheckSchema = z.object({
   guard: z.enum([
     "target_branch_correct",
     "approved_commit_current",
@@ -308,7 +308,7 @@ const MergeGuardCheckSchema = z.object({
   notes: z.string().min(1),
 });
 
-const MergeRecordSchema = z.object({
+export const MergeRecordSchema = z.object({
   ticket_id: z.string().min(1),
   source_branch: z.string().min(1),
   target_branch: z.string().min(1),
@@ -321,7 +321,7 @@ const MergeRecordSchema = z.object({
   human_approval_id: z.string().min(1),
 });
 
-const MergeAnalysisSchema = z.object({
+export const MergeAnalysisSchema = z.object({
   result: z.enum(["merged", "human_decision_required"]),
   source_branch: z.string().min(1),
   target_branch: z.string().min(1),
@@ -333,7 +333,7 @@ const MergeAnalysisSchema = z.object({
   reason: z.string().min(1),
 });
 
-const CiStepResultSchema = z.object({
+export const CiStepResultSchema = z.object({
   name: z.string().min(1),
   command: z.string().min(1),
   kind: z.enum(CI_FAILURE_CLASSIFICATIONS),
@@ -344,7 +344,7 @@ const CiStepResultSchema = z.object({
   duration_ms: z.number(),
 });
 
-const CiAnalysisSchema = z
+export const CiAnalysisSchema = z
   .object({
     result: z.enum(["passed", "failed"]),
     failure_classification: z.enum(CI_FAILURE_CLASSIFICATIONS).nullable(),
