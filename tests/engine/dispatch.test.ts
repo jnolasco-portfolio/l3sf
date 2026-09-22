@@ -232,10 +232,11 @@ test("dispatch.runAgent: returns the typed envelope on success", async () => {
 // --- Error paths ---
 
 test("dispatch.runAgent: OPENCODE_BIN_NOT_FOUND when provider.spawn throws a binary-missing error", async () => {
-  // Mirrors the opencode provider's `OpencodeBinaryNotFound` shape: the
-  // provider tags its own binary-resolution failures with
-  // `code: "OPENCODE_BIN_NOT_FOUND"` so the dispatch primitive can classify
-  // them without blanket-catching arbitrary provider errors.
+  // Mirrors the LocalProvider's `WorkerBinaryNotFound` shape (which keeps the
+  // legacy `OPENCODE_BIN_NOT_FOUND` code): the provider tags its own
+  // binary-resolution failures with `code: "OPENCODE_BIN_NOT_FOUND"` so the
+  // dispatch primitive can classify them without blanket-catching arbitrary
+  // provider errors.
   class BinaryMissing extends Error {
     readonly code = "OPENCODE_BIN_NOT_FOUND";
     constructor(reason: string) {
@@ -265,8 +266,7 @@ test("dispatch.runAgent: OPENCODE_BIN_NOT_FOUND when provider.spawn throws a bin
 });
 
 test("dispatch.runAgent: SPAWN_FAILED when provider.spawn throws an unrelated error", async () => {
-  // A future non-opencode provider may throw errors that are not about
-  // binary resolution (e.g. a missing API key). They must surface as
+  // A non-binary provider error (e.g. a missing API key) must surface as
   // SPAWN_FAILED, not as OPENCODE_BIN_NOT_FOUND.
   class MissingApiKey extends Error {
     readonly code = "MISSING_API_KEY";
@@ -668,24 +668,27 @@ test("dispatch.runAgent: passes exitCode=0 success through to the envelope", asy
   assert.equal(envelope.kind, "triage");
 });
 
-test("dispatch.runAgent: works through the real opencode provider when OPENCODE_BIN is set to node", async () => {
-  // E2E sanity: install the opencode provider (default registration already
-  // happens on import), set OPENCODE_BIN to node, and confirm runAgent
-  // resolves the binary through the real provider path. We stub the spawner
-  // so we don't actually shell out to node with the opencode-shaped argv
-  // (which would just print "run: not found" and exit non-zero).
+test("dispatch.runAgent: works through the default LocalProvider when OPENCODE_BIN is set", async () => {
+  // E2E sanity: the default registry (dispatch.ts imports
+  // `./providers/local.ts`, which registers every role onto the
+  // LocalProvider) wires the worker carrier. We set OPENCODE_BIN to node
+  // (the legacy test-seam env name LocalProvider still reads), resolve the
+  // provider through the registry, and confirm runAgent resolves the binary
+  // through the real provider path. We stub the spawner so we don't actually
+  // shell out to node with the LocalProvider-shaped argv (which would just
+  // print "run: not found" and exit non-zero).
   const original = process.env["OPENCODE_BIN"];
   process.env["OPENCODE_BIN"] = process.execPath;
   try {
     const { resolveProvider } = await import(
       "../../lib/engine/providers/types.ts"
     );
-    const { opencodeProvider } = await import(
-      "../../lib/engine/providers/opencode.ts"
+    const { localProvider } = await import(
+      "../../lib/engine/providers/local.ts"
     );
-    // Sanity-check the registry has the opencode provider for "triage".
+    // Sanity-check the registry has the LocalProvider for "triage".
     const provider = resolveProvider("triage");
-    assert.equal(provider.name, opencodeProvider.name);
+    assert.equal(provider.name, localProvider.name);
     const envelope = await runAgent({
       role: "triage",
       prompt: "# ROLE",

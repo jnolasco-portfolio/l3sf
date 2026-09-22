@@ -1,0 +1,184 @@
+// Ticket 01 seam tests: `Workspace` + `LocalWorkspace`. The acceptance
+// requires LocalWorkspace to round-trip a `readFile → applyPatch → gitDiff →
+// commit` sequence in a real temp git repo, plus escape prevention and the
+// policy-gate hook (the gate wraps every read/run/applyPatch call).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  LocalWorkspace,
+  WorkspaceEscapeError,
+} from "../../../lib/engine/seams/workspace/local.ts";
+import {
+  PolicyDeniedError,
+  allowAllGate,
+  type PolicyGate,
+} from "../../../lib/engine/seams/policy-gate.ts";
+import { evaluateVerdict } from "../../../lib/engine/seams/policy-gate.ts";
+import { WorkspaceConfigSchema } from "../../../lib/engine/seams/workspace.ts";
+
+function makeTempGitRepo(): string {
+  const dir = mkdtempSync(join(tmpdir(), "dsf-workspace-test-"));
+  execSync("git init -q", { cwd: dir });
+  execSync('git config user.name "DSF Test"', { cwd: dir });
+  execSync('git config user.email "dsf-test@example.com"', { cwd: dir });
+  writeFileSync(join(dir, "README.md"), "hello\n", "utf8");
+  execSync("git add -A && git commit -qm init", { cwd: dir });
+  return dir;
+}
+
+const README_PATCH = [
+  "diff --git a/README.md b/README.md",
+  "--- a/README.md",
+  "+++ b/README.md",
+  "@@ -1 +1,2 @@",
+  " hello",
+  "+world",
+  "",
+].join("\n");
+
+test("LocalWorkspace: round-trips readFile → applyPatch → gitDiff → commit", async () => {
+  const repo = makeTempGitRepo();
+  try {
+    const ws = new LocalWorkspace({ cwd: repo });
+
+    // readFile
+    assert.equal(await ws.readFile("README.md"), "hello\n");
+    assert.equal(ws.path, repo);
+
+    // applyPatch
+    await ws.applyPatch({ from: "README.md", to: "README.md", diff: README_PATCH });
+    assert.equal(await ws.readFile("README.md"), "hello\nworld\n");
+
+    // gitDiff shows the working-tree change
+    const diff = await ws.gitDiff();
+    assert.match(diff, /README\.md/);
+    assert.match(diff, /^\+world$/m);
+
+    // commit returns a SHA + the touched files
+    const commit = await ws.commit("docs: add world line");
+    assert.match(commit.sha, /^[0-9a-f]{40}$/);
+    assert.deepEqual(commit.files, ["README.md"]);
+
+    // After commit the working tree is clean (git diff is empty)
+    assert.equal(await ws.gitDiff(), "");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("LocalWorkspace: listFiles and searchContent work against the workspace root", async () => {
+  const repo = makeTempGitRepo();
+  try {
+    writeFileSync(join(repo, "note.md"), "hello from a second file\n", "utf8");
+    const ws = new LocalWorkspace({ cwd: repo });
+
+    const files = await ws.listFiles();
+    const names = files.map((f) => f.path);
+    assert.ok(names.includes("README.md"), `README.md missing from ${names.join(",")}`);
+    assert.ok(names.includes("note.md"), `note.md missing from ${names.join(",")}`);
+    assert.ok(!names.includes(".git/config"), ".git must be pruned from listFiles");
+
+    const hits = await ws.searchContent("hello", ".");
+    assert.ok(hits.length >= 1, `expected a hit for "hello": ${hits.join(";")}`);
+    assert.ok(hits[0]!.includes("README.md:1"));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("LocalWorkspace: refuses paths that escape the workspace root", async () => {
+  const repo = makeTempGitRepo();
+  try {
+    const ws = new LocalWorkspace({ cwd: repo });
+    await assert.rejects(
+      ws.readFile("/etc/passwd"),
+      (err: unknown) => {
+        assert.ok(err instanceof WorkspaceEscapeError);
+        return true;
+      },
+    );
+    await assert.rejects(
+      ws.readFile("../outside.md"),
+      (err: unknown) => {
+        assert.ok(err instanceof WorkspaceEscapeError);
+        return true;
+      },
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("LocalWorkspace: run consults the policy gate and raises PolicyDeniedError on deny", async () => {
+  const repo = makeTempGitRepo();
+  try {
+    const denyingGate: PolicyGate = {
+      name: "deny-run",
+      allow: (op) => {
+        if (op.tool === "run") {
+          return { allow: false, kind: "deny", reason: "no shell" };
+        }
+        return true;
+      },
+    };
+    const ws = new LocalWorkspace({ cwd: repo, policyGate: denyingGate });
+    await assert.rejects(
+      ws.run("npm", ["test"]),
+      (err: unknown) => {
+        assert.ok(err instanceof PolicyDeniedError);
+        assert.equal(err.kind, "deny");
+        assert.match(err.message, /no shell/);
+        return true;
+      },
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("LocalWorkspace: run passes env + cwd through to the runner (test seam)", async () => {
+  const repo = makeTempGitRepo();
+  try {
+    let captured: import("../../../lib/engine/spawn.ts").SpawnOptions | undefined;
+    const ws = new LocalWorkspace({
+      cwd: repo,
+      runner: async (opts) => {
+        captured = opts;
+        return { stdout: "ok", stderr: "", exitCode: 0, durationMs: 1, killedByTimeout: false };
+      },
+    });
+    const result = await ws.run("echo", ["hi"], { FOO: "bar" });
+    assert.equal(result.stdout, "ok");
+    assert.equal(captured!.command, "echo");
+    assert.deepEqual(captured!.args, ["hi"]);
+    assert.deepEqual(captured!.env, { FOO: "bar" });
+    assert.equal(captured!.cwd, repo);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("Workspace seam: config schema validates kind/path/maxReadBytes and rejects unknown keys", () => {
+  const parsed = WorkspaceConfigSchema.parse({ kind: "local", maxReadBytes: 1024 });
+  assert.equal(parsed.kind, "local");
+  assert.equal(parsed.maxReadBytes, 1024);
+  assert.throws(() => WorkspaceConfigSchema.parse({ kind: "bogus" }));
+  assert.throws(() => WorkspaceConfigSchema.parse({ nope: 1 }));
+});
+
+test("evaluateVerdict: normalizes allow-all gate to allowed, deny gate to refusal", () => {
+  assert.equal(evaluateVerdict(allowAllGate, { tool: "run", command: "npm test" }).allowed, true);
+  const deny: PolicyGate = {
+    name: "deny-all",
+    allow: () => ({ allow: false, kind: "deny", reason: "nope" }),
+  };
+  const verdict = evaluateVerdict(deny, { tool: "read_file", path: "/x" });
+  assert.equal(verdict.allowed, false);
+  assert.equal(verdict.kind, "deny");
+  assert.equal(verdict.reason, "nope");
+});

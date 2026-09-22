@@ -8,23 +8,24 @@
 //   + ENVELOPE_INSTRUCTION (one-line; tells the worker to emit the envelope)
 //   + <promptArgs: the rendered context block>
 //
-// Per-spawn surface (ticket 06 / ADR-0009):
-//   - `--auto` is appended to every provider's argv so opencode auto-approves
-//     actions not explicitly denied by the per-role permission frontmatter.
-//   - `OPENCODE_CONFIG_DIR` points at `<DSF_HOME>/.opencode` so workers see
-//     the harness's agents and skills (E1).
-//   - `OPENCODE_PERMISSION` carries an inline override flipping
-//     `external_directory` and `doom_loop` from `ask` to `allow`, so the
-//     harness can run non-interactively without prompt-stalling on common
-//     Sub-agent friction.
-//   - `OPENCODE_CONFIG_CONTENT` carries the dispatched role's per-role
-//     permission block so the harness's contract wins over any planted
-//     project-side `.opencode/agents/dsf-*.md` (E2).
+// Carrier (ticket 01): the worker runs through the default `LocalProvider`
+// (`lib/engine/providers/local.ts`) — a configured worker binary — until each
+// role migrates to its LangGraph subgraph (tickets 04-10). The opencode
+// provider and the harness env injection (`OPENCODE_CONFIG_DIR`,
+// `OPENCODE_PERMISSION`, `OPENCODE_CONFIG_CONTENT`) are retired: the engine
+// no longer couples to opencode, and `dsf boot-check` succeeds without it.
+// A `LocalWorkspace` is constructed per call (rooted at `cwd`) and threaded
+// through as the invocation's typed working surface — the abstract `Workspace`
+// the per-role tool loops bind to in later tickets.
+//
+// Per-spawn surface (ticket 06 / ADR-0009, retired with ticket 01):
+//   - `--auto` is still appended to every provider's argv for binary carriers
+//     that understand it; a future ticket drops it with the last binary role.
 //
 // Failure modes (raised as `DispatchError` with one of the documented codes):
-//   - OPENCODE_BIN_NOT_FOUND    — provider cannot find its binary
-//   - SPAWN_FAILED              — spawn() did not produce a child (ENOENT etc.)
-//   - TIMEOUT                   — the worker was killed by the idle watchdog
+//   - OPENCODE_BIN_NOT_FOUND — provider cannot find its worker binary
+//   - SPAWN_FAILED           — spawn() did not produce a child (ENOENT etc.)
+//   - TIMEOUT                — the worker was killed by the idle watchdog
 //   - ENVELOPE_EXTRACTION_FAILED — no <agent_result>...</agent_result> block on
 //                                  stdout (covers both not-found and malformed
 //                                  JSON; the underlying `ExtractError.code`
@@ -45,12 +46,9 @@ import {
 import { run as spawnRun, type SpawnOptions } from "./spawn.ts";
 import { resolveProvider } from "./providers/types.ts";
 import { merge, pickBy, isString } from "remeda";
-import {
-  buildHarnessSpawnEnv,
-  getRolePermissionBlock,
-} from "./harness-permissions.ts";
 import { resolveDsfHome } from "./dsf-home.ts";
-import "./providers/opencode.ts"; // side-effect: registers the six role→opencode bindings
+import { LocalWorkspace } from "./seams/workspace/local.ts";
+import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
 
 export type DispatchErrorCode =
   | "OPENCODE_BIN_NOT_FOUND"
@@ -208,26 +206,23 @@ function renderPrompt(
   return `${rolePrompt}\n\n${ENVELOPE_INSTRUCTION}${trimmedContext}`;
 }
 
-// Layers the harness env (`OPENCODE_CONFIG_DIR`, `OPENCODE_PERMISSION`,
-// `OPENCODE_CONFIG_CONTENT`) onto the parent process's env. The harness env
+// Layers the provider env onto the parent process's env. The provider env
 // wins over parent keys when both are set; the parent env wins for everything
-// else (PATH, HOME, etc.) so the opencode subprocess can still find its
-// node binary on the host. Provider-supplied env keys are layered in
-// between: they win over the parent but lose to the harness (the harness's
-// contract is the only source of truth for these three keys). The resulting
-// env is what `spawn.run()` sees.
+// else (PATH, HOME, etc.) so the worker subprocess can still find its node
+// binary on the host. There is no harness env layer anymore — the opencode
+// env injection (OPENCODE_CONFIG_DIR / OPENCODE_PERMISSION /
+// OPENCODE_CONFIG_CONTENT) was removed with ticket 01.
 function mergeSpawnEnv(
   parentEnv: NodeJS.ProcessEnv,
   providerEnv: Record<string, string> | undefined,
-  harnessEnv: Record<string, string>,
 ): Record<string, string> {
   const parent = pickBy(parentEnv, isString) as Record<string, string>;
-  return merge(merge(parent, providerEnv ?? {}), harnessEnv);
+  return merge(parent, providerEnv ?? {});
 }
 
-// The dispatch primitive appends `--auto` to every provider's argv. The
-// harness's per-role permission block (shipped in `OPENCODE_CONFIG_CONTENT`)
-// is the only `allow` source under `--auto`; the per-call argv override lets
+// The dispatch primitive appends `--auto` to every provider's argv. The flag
+// predates ticket 01 (an opencode-era auto-approval switch) and is retained
+// for binary carriers that understand it; the per-call argv override lets
 // tests opt out when the fixture does not expect the flag.
 function appendAutoFlag(args: readonly string[]): readonly string[] {
   if (args.includes(AUTO_FLAG)) return args;
@@ -293,7 +288,18 @@ async function runAgentInternal(
     );
   }
 
-  const prompt = renderPrompt(input, cwd, dsfHome);
+  // Ticket 01: construct the call's typed working surface per invocation and
+  // thread it through the dispatch internals. The workspace is rooted at the
+  // worker's `cwd` (falling back to `process.cwd()`), so the worker spawn is
+  // rooted at the workspace path; the per-role tool loops bind to this
+  // workspace in tickets 04-10.
+  const workspace = new LocalWorkspace({
+    cwd,
+    runner: input.spawner,
+  });
+  const workerCwd = workspace.path;
+
+  const prompt = renderPrompt(input, workerCwd, dsfHome);
 
   let providerSpawn: { command: string; args: string[]; env?: Record<string, string>; tempFiles?: string[] };
   try {
@@ -314,21 +320,16 @@ async function runAgentInternal(
     );
   }
 
-  // Pin the per-role permission block for the audit log + spawn env. The
-  // engine records the resolved block on every dispatch so a human can
-  // inspect which role's contract the spawn ran under.
-  const roleBlock = getRolePermissionBlock(input.role);
-  const harnessEnv = buildHarnessSpawnEnv({ dsfHome, role: input.role });
   const baseArgs = input.argsOverride ?? providerSpawn.args;
   const finalArgs = appendAutoFlag(baseArgs);
-  const finalEnv = mergeSpawnEnv(process.env, providerSpawn.env, harnessEnv);
+  const finalEnv = mergeSpawnEnv(process.env, providerSpawn.env);
 
   const spawnOptions: SpawnOptions = {
     command: providerSpawn.command,
     args: finalArgs,
     env: finalEnv,
     ...(input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {}),
-    ...(cwd !== undefined ? { cwd } : {}),
+    ...(workerCwd !== undefined ? { cwd: workerCwd } : {}),
   };
 
   const spawner = input.spawner ?? spawnRun;
@@ -459,15 +460,10 @@ function isBinaryMissingError(err: unknown): boolean {
   if (err === null || typeof err !== "object") return false;
   const code = (err as { code?: unknown }).code;
   if (code === "OPENCODE_BIN_NOT_FOUND") return true;
-  // The opencode provider throws a typed error class named
-  // `OpencodeBinaryNotFound` (code = "OPENCODE_BIN_NOT_FOUND"). Any future
-  // provider can mark its own binary-missing failure with the same `code`.
+  // The code spelling is a legacy of the retired opencode provider; the
+  // LocalProvider's `WorkerBinaryNotFound` keeps it so the refusal contract
+  // is unchanged. Any future provider can mark its own binary-missing
+  // failure with the same `code`.
   return false;
 }
 
-// The role block is exported for diagnostics and for the per-spawn audit log
-// line (`dsf dispatch` prints the role + block on `--format=json` runs).
-export { roleBlockForDispatch as _roleBlockForDispatch };
-function roleBlockForDispatch(role: string): unknown {
-  return getRolePermissionBlock(role);
-}

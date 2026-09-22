@@ -1,0 +1,217 @@
+// LocalWorkspace (ticket 01, spec Implementation Decision 7). The default
+// `Workspace` implementation: roots every file and shell operation at the
+// dispatch's `cwd` and runs commands through the engine's `spawn.run`
+// helper — today's behaviour, now behind the typed seam. A `PolicyGate`
+// wraps every `run`/`applyPatch`/read call; the pre-ticket-12 default is
+// `allowAllGate` (the allowlist enforcement config lands with ticket 12).
+//
+// No code path here hands the agent an unrestricted shell: `run` routes
+// through `spawn.run` with a fixed cwd + argv, and the gate gets the final
+// word.
+import { readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { isAbsolute, relative, resolve } from "node:path";
+import { unlinkSync } from "node:fs";
+
+import { run as spawnRun, type SpawnOptions } from "../../spawn.ts";
+import {
+  allowAllGate,
+  PolicyDeniedError,
+  type PolicyGate,
+  type PolicyVerdict,
+} from "../policy-gate.ts";
+import type {
+  CommitResult,
+  FileEntry,
+  Patch,
+  RunResult,
+  Workspace,
+  WorkspaceConfig,
+} from "../workspace.ts";
+
+export interface LocalWorkspaceOptions {
+  /** Root of the workspace. Defaults to `process.cwd()`. */
+  readonly cwd?: string;
+  /** Subprocess runner override (test seam). Defaults to `spawn.run`. */
+  readonly runner?: (options: SpawnOptions) => Promise<RunResult>;
+  /** Policy gate consulted by `run`/`applyPatch`. Defaults to allow-all. */
+  readonly policyGate?: PolicyGate;
+  readonly config?: WorkspaceConfig;
+}
+
+/** Thrown when a workspace op tries to escape the workspace root. */
+export class WorkspaceEscapeError extends Error {
+  readonly path: string;
+  constructor(path: string, root: string) {
+    super(
+      `workspace escape denied: '${path}' resolves outside workspace root '${root}'`,
+    );
+    this.name = "WorkspaceEscapeError";
+    this.path = path;
+  }
+}
+
+// Resolves a workspace-relative (or absolute) path inside the root. Throws
+// when the resolved path would escape the root (spec ID #20: tools can never
+// write outside the worktree without an explicit per-ticket policy override).
+function resolveInside(root: string, relPath: string): string {
+  const candidate = isAbsolute(relPath) ? relPath : resolve(root, relPath);
+  const rootPrefix = root.endsWith("/") ? root : `${root}/`;
+  const normalized = resolve(candidate);
+  if (normalized !== root && !normalized.startsWith(rootPrefix)) {
+    throw new WorkspaceEscapeError(relPath, root);
+  }
+  return normalized;
+}
+
+export class LocalWorkspace implements Workspace {
+  readonly path: string;
+  private readonly runner: (options: SpawnOptions) => Promise<RunResult>;
+  private readonly gate: PolicyGate;
+  private readonly maxReadBytes: number | undefined;
+
+  constructor(options: LocalWorkspaceOptions = {}) {
+    this.path = resolve(options.cwd ?? process.cwd());
+    this.runner = options.runner ?? spawnRun;
+    this.gate = options.policyGate ?? allowAllGate;
+    this.maxReadBytes = options.config?.maxReadBytes;
+  }
+
+  // Throws `PolicyDeniedError` on a deny/ask verdict so the tool-loop turns
+  // it into a user-visible message. `true` verdicts proceed.
+  private assertAllowed(op: {
+    tool: string;
+    command?: string;
+    path?: string;
+    sizeBytes?: number;
+    durationMs?: number;
+  }): void {
+    const verdict: boolean | PolicyVerdict = this.gate.allow(op);
+    if (verdict === true) return;
+    if (typeof verdict === "object" && verdict.allow === true) return;
+    const denied = verdict as Extract<PolicyVerdict, { allow: false }>;
+    throw new PolicyDeniedError(op, denied.kind, denied.reason ?? `denied ${op.tool}`);
+  }
+
+  async readFile(relPath: string): Promise<string> {
+    const abs = resolveInside(this.path, relPath);
+    this.assertAllowed({ tool: "read_file", path: abs });
+    const content = await readFile(abs, "utf8");
+    return this.maxReadBytes !== undefined && content.length > this.maxReadBytes
+      ? content.slice(0, this.maxReadBytes)
+      : content;
+  }
+
+  async listFiles(relPath?: string): Promise<readonly FileEntry[]> {
+    const abs = relPath === undefined ? this.path : resolveInside(this.path, relPath);
+    this.assertAllowed({ tool: "list_files", path: abs });
+    const walk = async (dir: string): Promise<FileEntry[]> => {
+      const entries = await readdir(dir, { withFileTypes: true });
+      const out: FileEntry[] = [];
+      for (const entry of entries) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === ".git" || entry.name === "node_modules") continue;
+          out.push(...(await walk(full)));
+        } else {
+          const s = await stat(full);
+          out.push({ path: relative(this.path, full), sizeBytes: s.size });
+        }
+      }
+      return out.sort((a, b) => (a.path < b.path ? -1 : 1));
+    };
+    const s = await stat(abs);
+    return s.isDirectory()
+      ? walk(abs)
+      : [{ path: relative(this.path, abs), sizeBytes: s.size }];
+  }
+
+  async searchContent(pattern: string, relPath?: string): Promise<readonly string[]> {
+    const abs = relPath === undefined ? this.path : resolveInside(this.path, relPath);
+    this.assertAllowed({ tool: "search_content", path: abs });
+    const re = new RegExp(pattern);
+    const files = await this.listFiles(relPath);
+    const hits: string[] = [];
+    for (const file of files) {
+      const content = await this.readFile(file.path).catch(() => "");
+      const lines = content.split("\n");
+      for (let i = 0; i < lines.length; i += 1) {
+        if (re.test(lines[i]!)) {
+          hits.push(`${file.path}:${i + 1}:${lines[i]}`);
+        }
+      }
+    }
+    return hits;
+  }
+
+  async applyPatch(patch: Patch): Promise<void> {
+    this.assertAllowed({ tool: "apply_patch", path: patch.to });
+    // `git apply` semantics with a tempfile payload (the spawn helper has no
+    // stdin channel; a tempfile keeps the subprocess argv clean).
+    const tmp = join(tmpdir(), `.dsf-patch-${randomUUID()}.diff`);
+    await writeFile(tmp, patch.diff, "utf8");
+    try {
+      const result = await this.run("git", ["apply", "--whitespace=nowarn", tmp]);
+      if (result.exitCode !== 0) {
+        throw new Error(
+          `applyPatch failed: git apply exited ${result.exitCode}: ${result.stderr.slice(0, 500)}`,
+        );
+      }
+    } finally {
+      try {
+        unlinkSync(tmp);
+      } catch {
+        // best-effort cleanup
+      }
+    }
+  }
+
+  async run(
+    command: string,
+    args: readonly string[] = [],
+    env?: Readonly<Record<string, string>>,
+  ): Promise<RunResult> {
+    const signature = [command, ...args].slice(0, 3).join(" ");
+    this.assertAllowed({ tool: "run", command: signature });
+    return await this.runner({
+      command,
+      args: [...args],
+      env: env !== undefined ? { ...env } : undefined,
+      cwd: this.path,
+    });
+  }
+
+  async gitDiff(pathspec?: string): Promise<string> {
+    this.assertAllowed({ tool: "git_diff" });
+    const args = ["diff", "--no-color"];
+    if (pathspec !== undefined) args.push("--", pathspec);
+    const result = await this.run("git", args);
+    return result.stdout;
+  }
+
+  async commit(message: string): Promise<CommitResult> {
+    this.assertAllowed({ tool: "create_commit" });
+    const add = await this.run("git", ["add", "-A"]);
+    if (add.exitCode !== 0) {
+      throw new Error(
+        `commit failed: git add exited ${add.exitCode}: ${add.stderr.slice(0, 300)}`,
+      );
+    }
+    const result = await this.run("git", ["commit", "-m", message]);
+    if (result.exitCode !== 0) {
+      throw new Error(
+        `commit failed: git commit exited ${result.exitCode}: ${result.stderr.slice(0, 300)}`,
+      );
+    }
+    const rev = await this.run("git", ["rev-parse", "HEAD"]);
+    const sha = rev.stdout.trim();
+    const files = (
+      await this.run("git", ["diff-tree", "--no-commit-id", "--name-only", "-r", sha])
+    ).stdout
+      .split("\n")
+      .filter((l) => l.length > 0);
+    return { sha, files };
+  }
+}

@@ -29,9 +29,25 @@ The Engine's role-prompt lookup walks from `DSF_HOME` (resolved once at startup,
 
 The Dispatch Primitive (ADR-0007 + ADR-0008) is unchanged in shape, but now spawns opencode with `--auto` and the harness env (`OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`, `OPENCODE_PERMISSION` flipping `external_directory`/`doom_loop` to `allow`, `OPENCODE_CONFIG_CONTENT` carrying the per-role permission block). The agent frontmatter audit (ticket 05) locks every DSF role's permission surface to object-syntax granular rules, so `--auto`'s "auto-approve everything not explicitly denied" model is safe.
 
+### Update (migration, ticket 01)
+
+The harness env layer was retired with the carrier migration: the Dispatch
+Primitive no longer injects `OPENCODE_CONFIG_DIR`, `OPENCODE_PERMISSION`, or
+`OPENCODE_CONFIG_CONTENT`, and the harness no longer requires `opencode` on
+`PATH` for `dsf boot-check`. The default carrier is a configured worker binary
+(`LocalProvider`); each role moves to its LangGraph subgraph in tickets 04-10.
+ADR-0011 (ticket 13) rewrites this ADR's distribution framing end to end.
+
 ## Opencode-integration acceptance conditions
 
 Four opencode behaviors the Harness depends on; each is a CI-stable bootstrap probe under `tests/harness-bootstrap/`. If any probe fails, the design pivots to the alternative implementation recorded below; the probe's failure message names the pivot so the next ticket knows exactly what to change.
+
+> **Migration (ticket 01):** E1, E2, and E4 ceased to be engine invariants —
+> the Dispatch Primitive no longer injects `OPENCODE_CONFIG_DIR` /
+> `OPENCODE_CONFIG_CONTENT` and no worker runtime is spawned via opencode.
+> The probes stay on disk as CI-stable observations of opencode itself, not
+> engine-contract tests. E3 (`DSF_HOME` symlink hygiene) remains Engine
+> behavior; ADR-0011 (ticket 13) rewrites this section end to end.
 
 - **E1 — `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` skill discovery**: a worker spawned by the Dispatch Primitive with `OPENCODE_CONFIG_DIR` set must enumerate the six DSF runtime skills (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) in its `available skills` surface. If the probe fails, the design pivots to inline `SKILL.md` bodies in `promptArgs` at dispatch time.
 

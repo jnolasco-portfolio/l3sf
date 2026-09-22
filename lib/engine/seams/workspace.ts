@@ -1,0 +1,84 @@
+// Workspace seam (spec ID #16, #20; ticket 01). `Workspace` is the typed
+// abstraction over the dispatch's `cwd` + `spawn.run` path that the tool
+// surface (`lib/engine/seams/tools/`, spec Implementation Decision 6) backs
+// against. Every file/git/shell operation an agent can perform flows through
+// one of these methods — there is no unrestricted-shell escape hatch.
+//
+// Implementations: `LocalWorkspace` (today's behaviour — direct `cwd`,
+// `lib/engine/seams/workspace/local.ts`, ticket 01) and `WorktreeWorkspace`
+// (per-ticket git worktree isolation, `lib/engine/seams/workspace/worktree.ts`,
+// ticket 12). The Engine picks the implementation from `dsf.config.json`
+// `workspace.kind`; default is `LocalWorkspace`.
+//
+// Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI SDK.
+import { z } from "zod";
+
+// The Zod schema for a workspace's *config* (validated from
+// `dsf.config.json` `workspace` section per call). `kind` names the
+// implementation; the remaining fields tune it.
+export const WorkspaceConfigSchema = z
+  .object({
+    kind: z.enum(["local", "worktree"]).default("local"),
+    // Root the workspace's path resolution at a fixed directory instead of
+    // the dispatch `cwd` (test seam + per-feature config).
+    path: z.string().min(1).optional(),
+    // Max bytes `readFile`/`searchContent` return; oversized reads are
+    // truncated (policy gate, spec ID #17).
+    maxReadBytes: z.number().int().min(0).max(10_000_000).optional(),
+    // Max wall-clock ms for `run` (policy gate, spec ID #17).
+    maxRunDurationMs: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+export type WorkspaceConfig = z.infer<typeof WorkspaceConfigSchema>;
+
+// A unified-diff patch (the `apply_patch` tool's payload). Applied with
+// `git apply` semantics by the concrete implementations.
+export interface Patch {
+  readonly from: string;
+  readonly to: string;
+  readonly diff: string;
+}
+
+// Result of a `commit` call: the commit SHA and the files it touched.
+export interface CommitResult {
+  readonly sha: string;
+  readonly files: readonly string[];
+}
+
+// Result of a `run` call. Mirrors the spawn helper's shape so verb and tool
+// layers can classify failures without importing the engine's spawn internals.
+export interface RunResult {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number | null;
+  readonly durationMs: number;
+  readonly killedByTimeout: boolean;
+}
+
+// A file entry returned by `listFiles`/`searchContent`.
+export interface FileEntry {
+  readonly path: string;
+  readonly sizeBytes: number;
+}
+
+export interface Workspace {
+  // Absolute root of the workspace (the worktree / cwd), tools resolve
+  // relative paths against it and cannot escape it without a per-ticket
+  // policy override (spec ID #20).
+  readonly path: string;
+
+  readFile(relPath: string): Promise<string>;
+  listFiles(relPath?: string): Promise<readonly FileEntry[]>;
+  searchContent(pattern: string, relPath?: string): Promise<readonly string[]>;
+  // Applies a unified diff (git apply semantics). Policy-gated by path.
+  applyPatch(patch: Patch): Promise<void>;
+  // Runs a command inside the workspace. Policy-gated (allowlisted commands,
+  // paths, sizes, durations — spec ID #17). The worker subprocess is rooted
+  // at `this.path` and never inherits an unrestricted shell.
+  run(command: string, args?: readonly string[], env?: Readonly<Record<string, string>>): Promise<RunResult>;
+  // `git diff` with an optional pathspec filter. Returns the raw diff.
+  gitDiff(pathspec?: string): Promise<string>;
+  // Stages and commits the workspace's changes. Returns the commit result.
+  commit(message: string): Promise<CommitResult>;
+}

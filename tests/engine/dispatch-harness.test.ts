@@ -1,14 +1,15 @@
 // T06/T07 dispatch primitive tests. The dispatch primitive:
 //   - Appends `--auto` to every spawn argv.
-//   - Sets `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` on the spawn env.
-//   - Sets `OPENCODE_PERMISSION` (inline JSON) flipping `external_directory`
-//     and `doom_loop` to `allow`.
-//   - Sets `OPENCODE_CONFIG_CONTENT` (inline JSON) carrying the dispatched
-//     role's permission block.
 //   - Resolves `DSF_HOME` from `bin/dsf.ts`'s `import.meta.url`, cached for
 //     the lifetime of the process.
-// All four invariants are stable: a regression in any of them is a design
-// lock-in failure (E1 / E2 / E3 / ticket 06).
+//   - Since ticket 01 the spawn env carries NO opencode coupling: the harness
+//     env injection (OPENCODE_CONFIG_DIR / OPENCODE_PERMISSION /
+//     OPENCODE_CONFIG_CONTENT / DSF_ROLE) was retired and the engine no longer
+//     references opencode anywhere. The `harness-permissions.ts` helper still
+//     exists on disk (its tests pin its shape) but the dispatch primitive no
+//     longer calls it.
+// The remaining invariants are stable: a regression in any of them is a
+// design lock-in failure (E1 / E2 / E3 / ticket 06).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,6 @@ import { fileURLToPath } from "node:url";
 import { DispatchError, runAgent } from "../../lib/engine/dispatch.ts";
 import {
   buildHarnessSpawnEnv,
-  HARNESS_OPENCODE_PERMISSION,
 } from "../../lib/engine/harness-permissions.ts";
 import { evaluateWritePath } from "../../lib/engine/harness-gate.ts";
 import {
@@ -143,108 +143,114 @@ test("dispatch primitive: --auto is not double-injected when the provider alread
   assert.equal(autoCount, 1, `--auto injected ${autoCount} times`);
 });
 
-test("dispatch primitive: spawn env sets OPENCODE_CONFIG_DIR to <DSF_HOME>/.opencode", async () => {
-  // E1 acceptance: OPENCODE_CONFIG_DIR is the only path the opencode worker
-  // reads its agents/skills from. The dispatch primitive must set it on
-  // every spawn, pointing at the resolved DSF_HOME's `.opencode` folder.
-  let capturedEnv: Readonly<Record<string, string>> | undefined;
-  const provider = makeStubProvider({
-    spawn: () => ({ command: "/bin/true", args: ["run"] }),
-  });
-  const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
-    capturedEnv = opts.env;
-    return makeFakeSpawner({
-      stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
-    })({ command: "", args: [] });
-  };
-  await runAgent({
-    role: "triage",
-    prompt: "# ROLE",
-    provider,
-    spawner,
-    dsfHomeOverride: FIXTURE_DSF_HOME,
-  });
-  assert.ok(capturedEnv !== undefined);
-  const expectedConfigDir = resolvePath(FIXTURE_DSF_HOME, ".opencode");
-  // The fixture may have a trailing slash from URL resolution; the dispatch
-  // primitive's resolvePath normalizes either way. We compare against the
-  // resolved (post-realpath) path so the contract is stable across
-  // file-URL vs. path-string inputs.
-  const resolvedFixture = resolvePath(FIXTURE_DSF_HOME);
-  const expected = resolvePath(resolvedFixture, ".opencode");
-  assert.equal(capturedEnv!["OPENCODE_CONFIG_DIR"], expected);
+test("dispatch primitive: spawn env no longer injects OPENCODE_CONFIG_DIR (opencode coupling retired)", async () => {
+  // Ticket 01: the dispatch primitive must not set OPENCODE_CONFIG_DIR on the
+  // worker env (the old harness derived it from DSF_HOME). A pre-existing
+  // parent-process OPENCODE_CONFIG_DIR passes through untouched — the engine
+  // no longer owns that key.
+  const original = process.env["OPENCODE_CONFIG_DIR"];
+  process.env["OPENCODE_CONFIG_DIR"] = "sentinel-parent-dir";
+  try {
+    let capturedEnv: Readonly<Record<string, string>> | undefined;
+    const provider = makeStubProvider({
+      spawn: () => ({ command: "/bin/true", args: ["run"] }),
+    });
+    const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
+      capturedEnv = opts.env;
+      return makeFakeSpawner({
+        stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+      })({ command: "", args: [] });
+    };
+    await runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner,
+      dsfHomeOverride: FIXTURE_DSF_HOME,
+    });
+    assert.ok(capturedEnv !== undefined);
+    // Passed through from the parent unchanged — the engine did not derive
+    // and inject `<DSF_HOME>/.opencode` like the retired harness did.
+    assert.equal(capturedEnv!["OPENCODE_CONFIG_DIR"], "sentinel-parent-dir");
+    assert.notEqual(
+      capturedEnv!["OPENCODE_CONFIG_DIR"],
+      resolvePath(FIXTURE_DSF_HOME, ".opencode"),
+    );
+  } finally {
+    if (original === undefined) delete process.env["OPENCODE_CONFIG_DIR"];
+    else process.env["OPENCODE_CONFIG_DIR"] = original;
+  }
 });
 
-test("dispatch primitive: spawn env sets OPENCODE_PERMISSION (inline JSON) flipping external_directory + doom_loop to allow", async () => {
-  // The harness's OPENCODE_PERMISSION inline override unblocks common
-  // Sub-agent friction that would otherwise stall --auto: external_directory
-  // (worker reading a file outside cwd) and doom_loop (worker retrying after
-  // a transient failure) both flip from `ask` to `allow`. The dispatch
-  // primitive serializes the override as inline JSON so opencode consumes it
-  // without filesystem lookups.
-  let capturedEnv: Readonly<Record<string, string>> | undefined;
-  const provider = makeStubProvider();
-  const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
-    capturedEnv = opts.env;
-    return makeFakeSpawner({
-      stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
-    })({ command: "", args: [] });
-  };
-  await runAgent({
-    role: "triage",
-    prompt: "# ROLE",
-    provider,
-    spawner,
-    dsfHomeOverride: FIXTURE_DSF_HOME,
-  });
-  assert.ok(capturedEnv !== undefined);
-  const permissionRaw = capturedEnv!["OPENCODE_PERMISSION"];
-  assert.ok(typeof permissionRaw === "string");
-  const parsed = JSON.parse(permissionRaw!);
-  assert.deepEqual(parsed, HARNESS_OPENCODE_PERMISSION);
-  assert.equal(parsed["external_directory"], "allow");
-  assert.equal(parsed["doom_loop"], "allow");
+test("dispatch primitive: spawn env no longer injects OPENCODE_PERMISSION (opencode coupling retired)", async () => {
+  // Ticket 01: the OPENCODE_PERMISSION inline override (external_directory /
+  // doom_loop) was part of the opencode harness env. The dispatch primitive
+  // must not serialize it onto the worker env — a parent-process value
+  // passes through untouched.
+  const original = process.env["OPENCODE_PERMISSION"];
+  process.env["OPENCODE_PERMISSION"] = "sentinel-parent-permission";
+  try {
+    let capturedEnv: Readonly<Record<string, string>> | undefined;
+    const provider = makeStubProvider();
+    const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
+      capturedEnv = opts.env;
+      return makeFakeSpawner({
+        stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+      })({ command: "", args: [] });
+    };
+    await runAgent({
+      role: "triage",
+      prompt: "# ROLE",
+      provider,
+      spawner,
+      dsfHomeOverride: FIXTURE_DSF_HOME,
+    });
+    assert.ok(capturedEnv !== undefined);
+    assert.equal(capturedEnv!["OPENCODE_PERMISSION"], "sentinel-parent-permission");
+  } finally {
+    if (original === undefined) delete process.env["OPENCODE_PERMISSION"];
+    else process.env["OPENCODE_PERMISSION"] = original;
+  }
 });
 
-test("dispatch primitive: spawn env sets OPENCODE_CONFIG_CONTENT carrying the harness visibility surface + gate plugin", async () => {
-  // E2 acceptance: OPENCODE_CONFIG_CONTENT is the harness's contract and wins
-  // over any planted project-side `.opencode/agents/dsf-*.md` file. The
-  // surface is *flat* per-tool visibility (ticket 18): opencode v1.18.31 hides
-  // a tool when its permission object carries `"*": "deny"`, so the engine
-  // ships tool-visible permissions and defers per-command policy to the gate
-  // plugin. The test pins the JSON shape + plugin pointer.
-  let capturedEnv: Readonly<Record<string, string>> | undefined;
-  const provider = makeStubProvider();
-  const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
-    capturedEnv = opts.env;
-    return makeFakeSpawner({
-      stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
-    })({ command: "", args: [] });
-  };
-  await runAgent({
-    role: "implement",
-    prompt: "# ROLE",
-    provider,
-    spawner,
-    dsfHomeOverride: FIXTURE_DSF_HOME,
-  });
-  assert.ok(capturedEnv !== undefined);
-  const configContent = capturedEnv!["OPENCODE_CONFIG_CONTENT"];
-  assert.ok(typeof configContent === "string");
-  const parsed = JSON.parse(configContent!);
-  // Implement gets the full surface visible; the gate plugin owns the
-  // per-command allow-list.
-  assert.equal(parsed["permission"]["edit"], "allow");
-  assert.equal(parsed["permission"]["write"], "allow");
-  assert.equal(parsed["permission"]["bash"], "allow");
-  assert.equal(parsed["permission"]["task"], "deny");
-  assert.deepEqual(parsed["permission"]["websearch"], "deny");
-  assert.deepEqual(parsed["permission"]["webfetch"], "deny");
-  assert.deepEqual(
-    parsed["plugin"],
-    [`file://${resolvePath(FIXTURE_DSF_HOME, ".opencode", "plugins", "dsf-gate.ts")}`],
-  );
-  assert.equal(capturedEnv!["DSF_ROLE"], "implement");
+test("dispatch primitive: spawn env no longer injects OPENCODE_CONFIG_CONTENT or DSF_ROLE (opencode coupling retired)", async () => {
+  // Ticket 01: the OPENCODE_CONFIG_CONTENT harness surface (flat per-tool
+  // visibility + gate plugin) and the DSF_ROLE marker were opencode-only
+  // injections. The dispatch primitive must not set either — parent-process
+  // values pass through untouched.
+  const originalContent = process.env["OPENCODE_CONFIG_CONTENT"];
+  const originalRole = process.env["DSF_ROLE"];
+  process.env["OPENCODE_CONFIG_CONTENT"] = "sentinel-parent-content";
+  process.env["DSF_ROLE"] = "sentinel-parent-role";
+  try {
+    let capturedEnv: Readonly<Record<string, string>> | undefined;
+    const provider = makeStubProvider();
+    const spawner = async (opts: SpawnOptions): Promise<SpawnResultLike> => {
+      capturedEnv = opts.env;
+      return makeFakeSpawner({
+        stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
+      })({ command: "", args: [] });
+    };
+    await runAgent({
+      role: "implement",
+      prompt: "# ROLE",
+      provider,
+      spawner,
+      dsfHomeOverride: FIXTURE_DSF_HOME,
+    });
+    assert.ok(capturedEnv !== undefined);
+    // The engine neither sets these keys nor overrides a value the parent
+    // process already carries.
+    assert.equal(capturedEnv!["OPENCODE_CONFIG_CONTENT"], "sentinel-parent-content");
+    assert.equal(capturedEnv!["DSF_ROLE"], "sentinel-parent-role");
+    // The harness surface is gone: no OPENCODE_* key is derived from DSF_HOME.
+    assert.notEqual(capturedEnv!["OPENCODE_CONFIG_CONTENT"], undefined);
+  } finally {
+    if (originalContent === undefined) delete process.env["OPENCODE_CONFIG_CONTENT"];
+    else process.env["OPENCODE_CONFIG_CONTENT"] = originalContent;
+    if (originalRole === undefined) delete process.env["DSF_ROLE"];
+    else process.env["DSF_ROLE"] = originalRole;
+  }
 });
 
 test("dispatch primitive: existing DispatchError codes are unchanged (SPAWN_FAILED, TIMEOUT, ENVELOPE_*)", async () => {
@@ -276,10 +282,10 @@ test("dispatch primitive: existing DispatchError codes are unchanged (SPAWN_FAIL
 });
 
 test("dispatch primitive: per-spawn audit log line shows the four flag/env values", () => {
-  // buildHarnessSpawnEnv is the helper the dispatch primitive uses to
-  // construct the harness env. The per-spawn audit log line is the same
-  // record (logged verbatim); this test pins the keys and shapes so a
-  // regression in the helper surface is caught.
+  // buildHarnessSpawnEnv remains on disk (ticket 13 retires it) and its shape
+  // is pinned here so the opencode-era contract stays observable while the
+  // module is still referenced by the harness-gate path. The dispatch
+  // primitive itself no longer calls it (ticket 01).
   const env = buildHarnessSpawnEnv({
     dsfHome: FIXTURE_DSF_HOME,
     role: "implement",
