@@ -43,3 +43,35 @@ export interface Skill<I, O> {
   readonly outputSchema: z.ZodType<O>;
   execute(input: I, ctx: SkillContext): Promise<O>;
 }
+
+// Pure factory for a `Skill<I, O>` (spec ID #22; ticket 03). Kept in the seam
+// — not the registry — so the per-role `schemas.ts` modules can build their
+// `Skill` **in-module**, where TypeScript's inference resolves the concrete
+// I/O from the local ZodObject values (zod v4's variance-annotated shapes do
+// not infer across module boundaries). The registry (skill-registry.ts) uses
+// the same factory for `defineSkill`.
+export function makeSkill<I, O>(definition: {
+  name: string;
+  inputSchema: z.ZodType<I>;
+  outputSchema: z.ZodType<O>;
+  execute: (input: I, ctx: SkillContext) => Promise<O>;
+}): Skill<I, O> {
+  return {
+    name: definition.name,
+    inputSchema: definition.inputSchema,
+    outputSchema: definition.outputSchema,
+    execute: definition.execute,
+  };
+}
+
+// The registrable-but-unwired body every runtime skill ships until its
+// LangGraph subgraph migration (tickets 04-10) binds the real implementation.
+// Returns `Promise<never>` so the stub satisfies any `Promise<O>`.
+export function stubExecute(name: string): (input: unknown, ctx: SkillContext) => Promise<never> {
+  return async () => {
+    throw new Error(
+      `skill '${name}' execute is not wired yet: its LangGraph subgraph migration ` +
+        `(tickets 04-10) supplies the real body`,
+    );
+  };
+}

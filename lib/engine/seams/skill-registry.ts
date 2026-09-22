@@ -1,0 +1,87 @@
+// Skill registry (spec ID #22-23; ticket 03). The single registry table the
+// runtime looks skills up from: `defineSkill` creates + registers a
+// `Skill<I,O>`, `loadSkill(name)` reads it back. The six runtime skills are
+// registered with typed contracts and stub execute bodies (see the seam's
+// `stubExecute`) — the concrete bodies land with each role's LangGraph
+// subgraph migration (tickets 04-10).
+import { z } from "zod";
+
+import { makeSkill, type Skill, type SkillContext } from "./skill.ts";
+import { triageSkill } from "../../../.opencode/skills/triage/schemas.ts";
+import { refineSkill } from "../../../.opencode/skills/refine/schemas.ts";
+import { implementSkill } from "../../../.opencode/skills/implement/schemas.ts";
+import { reviewSkill } from "../../../.opencode/skills/review/schemas.ts";
+import { verifySkill } from "../../../.opencode/skills/verify/schemas.ts";
+import { mergeSkill } from "../../../.opencode/skills/merge/schemas.ts";
+
+export class SkillNotFoundError extends Error {
+  readonly skillName: string;
+  constructor(skillName: string) {
+    super(`no skill registered under '${skillName}'`);
+    this.name = "SkillNotFoundError";
+    this.skillName = skillName;
+  }
+}
+
+export class SkillAlreadyRegisteredError extends Error {
+  readonly skillName: string;
+  constructor(skillName: string) {
+    super(`a skill is already registered under '${skillName}'`);
+    this.name = "SkillAlreadyRegisteredError";
+    this.skillName = skillName;
+  }
+}
+
+// The single registry table. Values are erased to the widest usable type:
+// callers that need a concrete I/O cast from the runtime contract.
+const skillRegistry = new Map<string, Skill<unknown, unknown>>();
+
+function registerSkill(skill: Skill<unknown, unknown>): void {
+  if (skillRegistry.has(skill.name)) {
+    throw new SkillAlreadyRegisteredError(skill.name);
+  }
+  skillRegistry.set(skill.name, skill);
+}
+
+// Creates a skill and registers it under its name. The `execute` body is the
+// only part the subgraph migrations replace; schema-bound skills registered
+// this way are immediately loadable.
+export function defineSkill<I, O>(definition: {
+  name: string;
+  inputSchema: z.ZodType<I>;
+  outputSchema: z.ZodType<O>;
+  execute: (input: I, ctx: SkillContext) => Promise<O>;
+}): Skill<I, O> {
+  const skill = makeSkill(definition);
+  registerSkill(skill as Skill<unknown, unknown>);
+  return skill;
+}
+
+// Reads a skill back from the registry. Throws `SkillNotFoundError` when the
+// name is not registered.
+export function loadSkill(name: string): Skill<unknown, unknown> {
+  const skill = skillRegistry.get(name);
+  if (skill === undefined) {
+    throw new SkillNotFoundError(name);
+  }
+  return skill;
+}
+
+// Registers every runtime skill. Each contract was built **in-module** by its
+// own `schemas.ts` (see the seam's `makeSkill`): zod v4's variance-annotated
+// shapes don't infer across module boundaries, so the `Skill` values already
+// carry their concrete I/O when they reach this table. Idempotence is not
+// needed — the process registers once at import (see the side-effect below)
+// and `registerSkill` refuses duplicates.
+export function registerRuntimeSkills(): void {
+  registerSkill(triageSkill);
+  registerSkill(refineSkill);
+  registerSkill(implementSkill);
+  registerSkill(reviewSkill);
+  registerSkill(verifySkill);
+  registerSkill(mergeSkill);
+}
+
+// Side-effect registration, mirroring lib/engine/providers/local.ts: importing
+// the registry makes every runtime skill loadable.
+registerRuntimeSkills();

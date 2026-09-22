@@ -19,5 +19,5 @@
     "lib": ["ES2022"],
     "types": ["node"]
   },
-  "include": ["bin/**/*.ts", "lib/**/*.ts", "tests/**/*.ts"]
+  "include": ["bin/**/*.ts", "lib/**/*.ts", "tests/**/*.ts", ".opencode/skills/**/*.ts"]
 }
