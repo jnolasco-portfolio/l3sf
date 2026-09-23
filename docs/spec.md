@@ -335,6 +335,38 @@ agent_result:
 
 The Orchestrator must validate the result before recording a transition.
 
+### Dispatch primitive — internal shape (ADR-0011)
+
+The external contract is unchanged: `dsf <verb>` and `runAgent({ role, ... })`
+→ a typed `Envelope` (or a refused transition with no state change). The
+internal shape is fully in-process — there is no worker subprocess, provider
+registry, spawn argv, or harness env:
+
+```
+runAgent({ role, cwd, prompt?, promptArgs?, ticketScope?, ... })
+  → role === "planner"        → planner subgraph → FlattenedEnvelope
+  → role ∈ {triage, refine, implement, review, verify, merge, ci}
+      → resolveDispatchWorkerCwd(input)   // dsf.config.json → policy gate →
+      //   LocalWorkspace (Target) or WorktreeWorkspace at
+      //   <DSF_HOME>/.worktrees/<feature>/<NN>/
+      → renderPrompt(...)                 // bundled dsf-<role>.md + envelope
+      //   instruction + promptArgs
+      → build<Triage|Refine|Implement|Review|Verify|Merge|Ci>Subgraph({
+          model,                           // getModel(role) or replay cassette
+          checkpointer,                    // Sqlite, threadId <feature>-<NN>
+          cwd: workspacePath })
+      → subgraph drives the Vercel AI SDK model with typed `roleTools`
+      → subgraph's emit node → canonical Dispatch Envelope
+  → any other role → SPAWN_FAILED refusal: "no LangGraph subgraph carrier
+    registered for role '<role>'"
+```
+
+Role prompts are bundled at `lib/engine/langgraph/prompts/dsf-<role>.md`
+(bundle-first lookup from `DSF_HOME`). The `ci` subgraph is deterministic —
+it runs the inline CI recipe against the implementation commit with no LLM in
+the loop (ticket 10). The subgraph tools call plain TypeScript services
+(`Repository`, `ArtifactStore`, `Workspace`, policy gate) — see the glossary.
+
 An agent must not:
 
 - Change the canonical ticket state

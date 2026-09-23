@@ -8,15 +8,22 @@ transitions; the `dsf` CLI Engine records them in an append-only
 
 - `CONTEXT.md` — domain glossary
 - `docs/spec.md` — authoritative specification (states, transitions T01–T32, audit contract)
-- `docs/adr/0009-single-install-harness.md` — the harness flow's distribution decision
+- `docs/adr/0009-single-install-harness.md` — the single-install distribution decision
+- `docs/adr/0011-vercel-langgraph-dispatch.md` — in-process dispatch (LangGraph subgraphs; no worker runtime)
 
-**What's a Worker?** A Worker is an opencode subagent the Harness defines
-for one step of the workflow (`agents/dsf-<role>.md`, backed by a matching
-DSF-runtime skill). It is invoked by the Engine through the dispatch
-primitive (`dsf dispatch` runs `opencode run --agent dsf-<role>`), does
-its piece of work, and proposes a transition — it never starts a
-workflow or changes state on its own. The Engine decides, records the
-audit event, and rewrites the ticket.
+**What's a Worker?** A Worker is one of the workflow roles (Triage, Refine,
+Implement, Review, Verify, Merge, CI) running **in-process as a LangGraph
+subgraph** under the Engine. `dsf dispatch <NN>` routes the ticket's current
+state to the role's subgraph, which drives the LLM, does its piece of work,
+and proposes a transition in a typed Dispatch Envelope — it never starts a
+workflow or changes state on its own. The Engine decides, records the audit
+event, and rewrites the ticket.
+
+**What about OpenCode?** OpenCode is the human's CLI/IDE of choice for
+driving the factory (`dsf tui` launches it for the operator, and its plugin
+enforces the per-role permission tables). It plays **no role in the workflow
+runtime**: every role runs inside the Engine through the Vercel AI SDK
+(ADR-0011).
 
 This guide walks an **adopter** through bootstrapping the Harness on a
 machine and driving a Target repo. Three steps: install the Harness →
@@ -34,22 +41,23 @@ cd dark-factory
 npm install
 ```
 
-The Harness ships the Engine CLI, six Worker prompts, six DSF-runtime
-skills, the Engine library, and the opencode config — everything DSF
-needs. The clone directory is `DSF_HOME`; the Engine resolves it from
-`bin/dsf.ts`'s `import.meta.url` at startup.
+The Engine ships the CLI, the seven bundled role prompts, the LangGraph
+subgraphs, the seam services, the DSF-runtime skills, and the `dsf tui`
+support — everything DSF needs. The clone directory is `DSF_HOME`; the
+Engine resolves it from `bin/dsf.ts`'s `import.meta.url` at startup.
 
 Expose `dsf` on `PATH` (optional):
 
 ```sh
-npm link    # or `npm install -g .` from the Harness directory
+npm link    # or `npm install -g .` from the Engine directory
 ```
 
 Environment prerequisites:
 
-- **`opencode` CLI** on `PATH` (or `OPENCODE_BIN`, or `dsf.opencodeBin` in package.json)
 - **Node.js + npm** (the Engine runs on `tsx`)
 - **git** (DSF requires a git-managed Target)
+- **opencode CLI** only if you will drive the human-facing `dsf tui`
+  (the workflow runtime does not use it — ADR-0011)
 
 Verify the install:
 
@@ -71,8 +79,8 @@ dsf run --prompt="..." --feature=hello-world --repo=$PWD
 
 Two commands. `dsf tui --scaffold` writes the per-target docs surface
 (`AGENTS.md` with the `## Agent skills` block, `docs/agents/{issue-tracker,triage-labels,domain}.md`)
-into the Target — and never copies DSF's `bin/`, `lib/`, `agents/`, or
-`skills/`. `dsf run --prompt` intakes the prompt as a new ticket,
+into the Target — and never copies DSF's `bin/`, `lib/`, `skills/`, or
+`prompts/`. `dsf run --prompt` intakes the prompt as a new ticket,
 dispatches Triage, then Refine, and lands at `spec-awaiting-human` (the
 first human gate). From there humans drive `dsf answer-gate` and the
 remaining workers via `dsf resume`.
@@ -96,8 +104,9 @@ appends an `intake normalized` audit note, then dispatches Triage.
 
 ## 3. Run the factory
 
-**Features come from `/to-spec` and `/to-tickets`.** Run them as opencode
-skills in the Target repo. `/to-spec` writes the feature's spec at
+**Features come from `/to-spec` and `/to-tickets`.** Run them in the Target
+repo through your coding CLI (the human-facing `dsf tui` launches one).
+`/to-spec` writes the feature's spec at
 `.scratch/<feature-slug>/spec.md`; `/to-tickets` breaks it into one
 vertical-slice ticket per file at
 `.scratch/<feature-slug>/issues/<NN>-<slug>.md` (numbered from `01`,
@@ -231,6 +240,6 @@ dsf run --prompt="..." --feature=hello-world --repo=$PWD   # resume as normal
 ```
 
 The Target now carries only the per-target docs surface (`AGENTS.md`,
-`docs/agents/*.md`). The Harness ships the agents, skills, Engine, and
-opencode config; the Target carries nothing DSF-specific beyond the
-Scaffold.
+`docs/agents/*.md`). The Engine ships the skills, the bundled role prompts,
+the LangGraph subgraphs, and the seam services; the Target carries nothing
+DSF-specific beyond the Scaffold.

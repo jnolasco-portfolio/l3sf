@@ -22,10 +22,11 @@ import { BaseSubgraphStateSchema, FlattenedEnvelopeSchema } from "../state.ts";
 import type { FlattenedEnvelope } from "../../envelope_impl/transformers.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
-// The dispatchable worker roles (spec naming). Mirrors the canonical role
-// list in `lib/engine/providers/types.ts` (`ROLES`) — kept local so the
-// planner schema does not couple the langgraph layer to the provider
-// registry the migration is replacing.
+// The dispatchable worker roles (spec naming). `planner` lives in this
+// schema as an exerciser only; the seven workflow roles are carried by their
+// LangGraph subgraphs (`lib/engine/langgraph/subgraphs/`) and listed in
+// `lib/engine/langgraph/roles.ts` (`ROLES`). Kept local so the planner schema
+// does not couple the langgraph layer to the role vocabulary.
 const DISPATCH_ROLE_NAMES = [
   "triage",
   "refine",

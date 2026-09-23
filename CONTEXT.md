@@ -1,23 +1,23 @@
 # Dark Software Factory
 
-The local-LLM agentic software factory this repo defines; a single-install Harness (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `agents/dsf-<role>.md` + `.opencode/agents/` + `.opencode/skills/`) that drives one or more Target repos through `dsf scaffold` and `dsf run --prompt`. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
+The local-LLM agentic software factory this repo defines; a single-install Engine (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`) that drives one or more Target repos through `dsf scaffold` and `dsf run --prompt`. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
 
 ## Core entities
 
 **Factory**:
-The Dark Software Factory — under the harness flow (ADR-0009), the umbrella name for "the Harness pointed at a Target repo". The single-install Harness ships agents, skills, the engine CLI, and the opencode config; the Target repo only carries the per-target docs surface that `dsf scaffold` writes.
+The Dark Software Factory — under the single-install flow (ADR-0009, revised by ADR-0011), the umbrella name for "the Engine pointed at a Target repo". The single-install Engine ships the bundle role prompts, the LangGraph subgraphs, the seam services, the runtime skills, and the `dsf` CLI; the Target repo only carries the per-target docs surface that `dsf scaffold` writes.
 _Avoid_: pipeline, CI system, copy-pasted bundle.
 
 **Harness**:
-The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `agents/dsf-<role>.md` + `.opencode/agents/` + `.opencode/skills/`. The Harness is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface that `dsf scaffold` writes. The Engine resolves the Harness from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
+The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`. The install is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface that `dsf scaffold` writes. The Engine resolves the install root from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
 _Avoid_: bundle, package, distribution.
 
 **Target repo**:
-The repository the Harness works against; the `--repo=<path>` argument. The Harness spawns Workers into the Target's working tree but writes no implementation files there (E4). Subdirectory invocation within a Target's git worktree resolves to the worktree toplevel so `.scratch/` lives at the toplevel (T08).
+The repository the Engine works against; the `--repo=<path>` argument. Workflow roles run in-process at the per-ticket Workspace path (ticket 12): a `LocalWorkspace` rooted at the Target, or a `WorktreeWorkspace` under `<DSF_HOME>/.worktrees/<feature>/<NN>/` when `dsf.config.json` says `workspace.kind: "worktree"`. Subdirectory invocation within a Target's git worktree resolves to the worktree toplevel so `.scratch/` lives at the toplevel (T08).
 _Avoid_: project (overloaded), consumer, downstream.
 
 **DSF_HOME**:
-The resolved install root of the Harness, derived from `bin/dsf.ts`'s `import.meta.url` after `realpathSync` (T07). `DSF_HOME` is the single anchor the Engine uses for every path that depends on the Harness's own layout (role-prompt lookup, opencode config dir, skills directory). `process.cwd()` retains no role in Engine internals; it survives only as the default value of `--repo` for verbs that accept it. Symlinked installs (E3) and a symlinked `DSF_HOME` (e.g. `~/.dsf`) produce the same resolved path as a canonical install.
+The resolved install root of the Engine, derived from `bin/dsf.ts`'s `import.meta.url` after `realpathSync` (T07). `DSF_HOME` is the single anchor the Engine uses for every path that depends on the install's own layout (bundled role-prompt lookup, the workspaces directory, the skills directory). `process.cwd()` retains no role in Engine internals; it survives only as the default value of `--repo` for verbs that accept it. Symlinked installs (E3) and a symlinked `DSF_HOME` (e.g. `~/.dsf`) produce the same resolved path as a canonical install.
 _Avoid_: project root (overloaded), CWD, install location.
 
 **DSF Engine**:
@@ -29,12 +29,16 @@ The identity under which the DSF Engine changes Canonical ticket state and recor
 _Avoid_: coordinator, dispatcher, primary agent.
 
 **Provider**:
-The adapter (behind `lib/engine/providers/`) through which the Engine runs a Worker; `opencode` is the only provider. The Dispatch Primitive asks the provider to spawn `opencode run --agent dsf-<role> --auto` (with the harness env carrying `OPENCODE_CONFIG_DIR`, `OPENCODE_PERMISSION`, and `OPENCODE_CONFIG_CONTENT`) feeding the Dispatch Envelope as the prompt, and reads the Worker's envelope back.
-_Avoid_: model, backend.
+The typed `CodingAgent` implementation the Engine's seams run against (`lib/engine/seams/coding-agent.ts`). There is exactly one implementation — the LangGraph subgraph carrier — and it runs fully in-process; `opencode` is no longer a workflow Provider (ADR-0011) and is not mentioned in the runtime as one. OpenCode survives only as the CLI/IDE the human runs `dsf tui` through.
+_Avoid_: model, backend, opencode-as-provider.
 
 **Worker (Sub-agent)**:
-An opencode subagent defined by the Harness (Triage, Refine, Implement, Review, Verify, Merge), each shipped as `agents/dsf-<role>.md` backed by its DSF-runtime skill. A Worker is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
-_Avoid_: helper, agent (overloaded).
+A workflow role (Triage, Refine, Implement, Review, Verify, Merge, CI) running in-process as its LangGraph subgraph under the role's bundled prompt (`lib/engine/langgraph/prompts/dsf-<role>.md`) and typed tools. A Worker proposes a transition via its Dispatch Envelope; it is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
+_Avoid_: helper, agent (overloaded), opencode subagent.
+
+**Coding Agent**:
+The typed interface a workflow role drives (`lib/engine/seams/coding-agent.ts`) — a plain TypeScript service with structured `run()` / capability methods, **not** a wrapper around an external coding CLI. Under ADR-0011, each role's Coding Agent is its LangGraph subgraph; the term deliberately no longer names an opencode role.
+_Avoid_: opencode agent, worker binary.
 
 **Mirror**:
 For non-`local` trackers, the local markdown file in this repo that mirrors a remote issue. For the `Local Markdown` tracker the canonical ticket file IS the mirror (no separation). A mirror lives at `.scratch/<feature>/mirrors/<NN>-<slug>.md` and is the only authoritative surface for state and audit; the remote issue is read-only on intake.
@@ -55,24 +59,48 @@ At most one ticket is in active execution across the Factory at any moment.
 _Avoid_: queued (different meaning), throttled.
 
 **Transient dispatch failure**:
-A worker invocation failure that is likely to succeed on retry — specifically `TIMEOUT` (the worker was killed by the idle watchdog before producing output) or `RATE_LIMITED` (the LLM provider returned a rate-limit error). The Dispatch Primitive automatically retries these with exponential backoff (3 attempts, 5s → 10s → 20s delays). Permanent failures (`SPAWN_FAILED`, `ENVELOPE_VALIDATION_FAILED`) are not retried.
-_Avoid_: transient error (ambiguous), retryable failure (implies the system retries everything).
+*A retired concept.* ADR-0010's subprocess retry loop (`TIMEOUT` / `RATE_LIMITED` / no-envelope retries with backoff) died with the subprocess carrier in ADR-0011: `TIMEOUT` is no longer a `DispatchErrorCode`, and the dispatcher no longer retries. Model-level flakiness is owned by the model/replay seams (`lib/ai`), not the dispatcher. The permanent refusal codes remain `SPAWN_FAILED`, `ENVELOPE_EXTRACTION_FAILED`, `ENVELOPE_VALIDATION_FAILED`, `RATE_LIMITED`.
+_Avoid_: retryable failure (implies the system retries everything).
 
 **Dispatch Envelope**:
-The typed, validated JSON document (`lib/engine/envelope.ts`) exchanged with a Worker: a frame (`operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `reason`, artifacts, evidence, `created_at`) plus exactly one kind-discriminated per-role analysis block. The Engine validates what a Worker emits and feeds the flattened projection to the decision procedure.
+The typed, validated JSON document (`lib/engine/envelope.ts`) a workflow role's subgraph emit node produces: a frame (`operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `reason`, artifacts, evidence, `created_at`) plus exactly one kind-discriminated per-role analysis block. The Engine validates what the subgraph emits and feeds the flattened projection to the decision procedure.
 _Avoid_: agent result (retired name), message.
 
 **Envelope repair**:
-Best-effort JSON repair applied when a Worker's `<agent_result>` content fails direct `JSON.parse`. The Engine first attempts `jsonrepair` (handles markdown fences, trailing commas, missing quotes, unclosed brackets), then falls back to hand-rolled prose isolation and brace-wrapping for edge cases. Only if all repair attempts fail is `ENVELOPE_MALFORMED_JSON` returned.
+Best-effort JSON repair applied when an LLM emission's `<agent_result>` content fails direct `JSON.parse`. The Engine first attempts `jsonrepair` (handles markdown fences, trailing commas, missing quotes, unclosed brackets), then falls back to hand-rolled prose isolation and brace-wrapping for edge cases. Only if all repair attempts fail is `ENVELOPE_MALFORMED_JSON` returned.
 _Avoid_: envelope parsing (implies success), JSON extraction ( misses the repair aspect).
 
 **Rate limit detection**:
-Pattern matching against worker stdout for indicators like "All models exhausted", "rate limited", "on cooldown", or "too many requests". When detected, the envelope extraction returns `RATE_LIMITED` rather than `ENVELOPE_EXTRACTION_FAILED`, enabling the dispatch primitive to retry with backoff instead of failing permanently.
+Pattern matching against an LLM emission for indicators like "All models exhausted", "rate limited", "on cooldown", or "too many requests". When detected, the envelope extraction returns `RATE_LIMITED` rather than `ENVELOPE_EXTRACTION_FAILED`.
 _Avoid_: model exhausted (too specific to openrouter), API error (too vague).
 
 **Dispatch Primitive**:
-The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): `dsf dispatch <verb>` hands a Dispatch Envelope to the `opencode` Provider, which runs `opencode run --agent dsf-<role>`, captures the Worker's `<agent_result>` output, extracts and validates the envelope, and returns it to the verb. Every transition a Worker proposes flows through this seam. Under the harness flow (T06) the spawn argv carries `--auto` and the spawn env carries `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`, `OPENCODE_PERMISSION` (inline override flipping `external_directory` and `doom_loop` to `allow`), and `OPENCODE_CONFIG_CONTENT` (carrying the dispatched role's per-role permission block, E2).
+The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): a role → LangGraph-subgraph router. `dsf dispatch <verb>` renders the bundled role prompt (plus envelope instruction + context block), routes the role to its subgraph (`lib/engine/langgraph/subgraphs/<role>.ts`), builds the per-ticket Workspace (ticket 12) as the subgraph's `cwd`, drives the subgraph's model slot (Vercel AI SDK, or a replay cassette), and returns the typed envelope its emit node produced. Unknown roles are refused with `SPAWN_FAILED`. There is no spawn, no provider registry, no env injection, no retry loop (ADR-0011).
 _Avoid_: spawn, driver (overloaded with the test replay driver).
+
+**LangGraph Subgraph**:
+A per-role state graph (`lib/engine/langgraph/subgraphs/<role>.ts`: plan → tools → emit, with retry budget / give-up paths) built at dispatch time and invoked with the rendered prompt. The subgraph's model slot is a Vercel AI SDK language model (resolvable to a replay cassette for tests). Crash replay re-invokes all nodes; a real resume re-enters on the same threadId via `Command({resume})` (ticket 11).
+_Avoid_: graph (overloaded), workflow (the ticket's state-machine path).
+
+**Vercel AI SDK Agent**:
+The model-driving layer under each subgraph (`lib/ai/provider.ts:getModel(role)`): the typed language-model slot that generates the role's turn and emits the `<agent_result>` envelope. Replay cassettes (`DSF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) stand in for the model in tests and CI.
+_Avoid_: LLM, model provider (overloaded with the retired Provider term).
+
+**Policy Gate**:
+The pure per-role permission evaluation (`lib/engine/harness-gate.ts` + `harness-permissions.ts`): given a role's permission block, whether a tool/command is allowed/denied. Enforced by the Engine's policy-checking seams and shipped as `.opencode/plugins/dsf-gate.ts` into human-facing `dsf tui` sessions. Since ADR-0011 there is no per-spawn `OPENCODE_CONFIG_CONTENT` — the gate is the only enforcement surface.
+_Avoid_: permission check (too narrow), ACL.
+
+**Workspace**:
+The typed working surface a workflow role's tools operate on (`lib/engine/seams/workspace/`): a `LocalWorkspace` rooted at the Target, or (when `dsf.config.json` says `workspace.kind: "worktree"` with a per-ticket scope) a `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/`. The Dispatch Primitive builds it and passes its path as the subgraph's `cwd` (ticket 12).
+_Avoid_: cwd, directory (both under-specified).
+
+**Repository**:
+The typed git seam over the Target repo (`lib/engine/seams/repository.ts`): branch/commit/worktree operations the roles need, with the policy gate applied. The only way a role touches git.
+_Avoid_: git (the CLI, not the seam).
+
+**ArtifactStore**:
+The typed seam for reading and writing execution artifacts (`lib/engine/seams/artifact-store.ts`): reviewed/verified/merged records and their evidence, keyed by `artifact_id` with `content_sha256` integrity. Roles record evidence here, and the decision procedure reads it back.
+_Avoid_: filesystem, disk.
 
 **Verb**:
 One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `dispatch`, `answer-gate`, `resume`, `intake`, `boot-check`, `scaffold`, `tui`, `run`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite.
@@ -83,7 +111,7 @@ The durable record of a ticket's current state, held in the ticket's `Status:` l
 _Avoid_: current state, ticket status.
 
 **Intake**:
-The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage Worker. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. The Triage dispatch funnels through the Dispatch Primitive. The `dsf run --prompt` verb (T12) drives intake through the same path on a one-shot prompt.
+The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage role. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. The Triage dispatch funnels through the Dispatch Primitive. The `dsf run --prompt` verb (T12) drives intake through the same path on a one-shot prompt.
 _Avoid_: ingestion, onboarding, sync.
 
 **Intake refusal**:
@@ -99,7 +127,7 @@ _Avoid_: silent, unmonitored.
 ## Skill taxonomy
 
 **DSF-runtime skill**:
-A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped by the Harness under `<DSF_HOME>/.opencode/skills/<name>/SKILL.md` and surfaced to every Worker via `OPENCODE_CONFIG_DIR` (E1). The Target never carries these skills; the Harness ships them once.
+A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped by the Engine under `<DSF_HOME>/.opencode/skills/<name>/SKILL.md`. Since ADR-0011 the skills are consumed in-process via typed `roleTools` bindings (the subgraphs' tool loops) and surface to the human's `dsf tui` sessions — there is no per-spawn `OPENCODE_CONFIG_DIR` anymore. The Target never carries these skills; the install ships them once.
 _Avoid_: agent skill (overloaded).
 
 **DSF-shipped skill fork**:

@@ -148,23 +148,6 @@ export const handle: VerbHandler = async (
       ? explicitNNFlag.trim()
       : null;
 
-  const idleTimeoutFlag = args.flags["idle-timeout"];
-  const idleTimeoutMs =
-    typeof idleTimeoutFlag === "string" && idleTimeoutFlag.length > 0
-      ? Number.parseInt(idleTimeoutFlag, 10)
-      : undefined;
-  if (
-    idleTimeoutFlag !== undefined &&
-    (idleTimeoutMs === undefined || !Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0)
-  ) {
-    writeRefusal(args.stderr, {
-      kind: "refused",
-      refusalCode: "INVALID_IDLE_TIMEOUT",
-      message: `usage: dsf intake --feature=<slug> --identity=<id> [--idle-timeout=<ms>] (got '${String(idleTimeoutFlag)}')`,
-    });
-    return 1;
-  }
-
   try {
     const identityPath = resolve(args.cwd, identity);
 
@@ -256,7 +239,6 @@ export const handle: VerbHandler = async (
       feature,
       cwd: args.cwd,
       generateEventId: makeEventIdGenerator(),
-      ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
     });
 
     if (dispatchOutcome.kind === "refused") {

@@ -1,11 +1,15 @@
 // DSF harness gate (ticket 18). opencode v1.18.31 hides a tool from the agent
 // entirely when its `permission` object contains a `"*": "deny"` rule — the
-// specific `allow` entries never get a chance to run. `buildHarnessSpawnEnv`
-// therefore ships *flat* visibility permissions (tool visible <=> the role may
-// use it at all) and a `tool.execute.before` plugin (`dsf-gate`) enforces the
-// real per-command allow/deny tables here. The policy tables stay in
+// specific `allow` entries never get a chance to run. The gate plugin
+// (`dsf-gate`, shipped via the human-facing `dsf tui` config) therefore
+// flattens *visibility* permissions (tool visible <=> the role may use it at
+// all) and a `tool.execute.before` plugin enforces the real per-command
+// allow/deny tables here. The policy tables stay in
 // `harness-permissions.ts` (single source of truth); this module only
-// evaluates them.
+// evaluates them. (The per-spawn `buildHarnessSpawnEnv` env shipper was
+// deleted with ticket 13 / ADR-0011 — the dispatch primitive no longer spawns
+// workers; the gate tables still govern `dsf tui` human sessions and the
+// Engine's policy-checking seams.)
 
 import { getRolePermissionBlock } from "./harness-permissions.ts";
 

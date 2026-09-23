@@ -6,7 +6,12 @@ import { hasValidTrackerTitle } from "./tracker-config.ts";
 // and the `self-hosting` refusal goes away because `--repo=<DSF_HOME>`
 // pins identity, so dogfooding the harness on its own source repo is
 // legal — the harness is the only thing that legitimately reads its own
-// `.scratch/`, `agents/`, `.opencode/skills/`, and `docs/adr/`.
+// `.scratch/`, the runtime-skill directory, and `docs/adr/`. (The
+// worker-agent surface this repo used to ship — `agents/dsf-*.md` plus
+// the matching symlink layout — was retired with ticket 13 / ADR-0011;
+// the role prompts now ship inside the engine at
+// `lib/engine/langgraph/prompts/`, so `dsf boot-check` succeeds with no
+// worker runtime coupling.)
 export type BootCheckRefusalCode = "tracker_unconfigured";
 
 export type BootCheckResult =

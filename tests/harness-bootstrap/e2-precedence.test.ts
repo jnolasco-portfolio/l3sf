@@ -1,9 +1,9 @@
-// E2: `OPENCODE_CONFIG_CONTENT` precedence pinning probe.
-// ADR-0009 acceptance condition E2: the engine's per-spawn
-// `OPENCODE_CONFIG_CONTENT` carrying the harness's per-role permission block
-// must override any planted project-side `.opencode/agents/dsf-*.md` file.
-// On failure the probe stops with a mitigation-language message (this is a
-// design lock-in condition, not a "fix and retry" gate).
+// E2: `OPENCODE_CONFIG_CONTENT` precedence pinning probe — RETIRED observation
+// (ADR-0011 / ticket 13). ADR-0009's E2 acceptance described the opencode-era
+// carrier and was retired with ticket 13; the probe stays as a hermetic
+// historical fixture documenting the precedence contract the harness's
+// per-role permission table used to win. No opencode subprocess, no LLM, no
+// network — a "fix and retry" gate only for the fixture's own logic.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

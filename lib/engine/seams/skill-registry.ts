@@ -82,6 +82,7 @@ export function registerRuntimeSkills(): void {
   registerSkill(mergeSkill);
 }
 
-// Side-effect registration, mirroring lib/engine/providers/local.ts: importing
-// the registry makes every runtime skill loadable.
+// Side-effect registration, mirroring the retired
+// `lib/engine/providers/local.ts` pattern: importing the registry makes every
+// runtime skill loadable.
 registerRuntimeSkills();

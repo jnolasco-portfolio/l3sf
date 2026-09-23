@@ -1,0 +1,130 @@
+// ADR-0011 reference audit (ticket 13). Pins the *retired surface* — every
+// opencode-era runtime artifact this ticket deleted must stay gone, and every
+// re-homed artifact must exist in its canonical post-0011 location. The
+// runtime is now fully in-process (LangGraph subgraphs); opencode survives
+// only as the CLI the human runs `dsf tui` through.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const read = (rel: string): string => readFileSync(join(ROOT, rel), "utf8");
+const exists = (rel: string): boolean => existsSync(join(ROOT, rel));
+
+const WORKFLOW_ROLES = [
+  "triage",
+  "refine",
+  "implement",
+  "review",
+  "verify",
+  "merge",
+  "ci",
+] as const;
+
+// 1. The subprocess carrier module is gone.
+test("ADR-0011: lib/engine/providers/ is deleted", () => {
+  assert.ok(!exists("lib/engine/providers"), "providers/ must not exist");
+  assert.ok(!exists("tests/engine/providers"), "providers tests must not exist");
+});
+
+// 2. The opencode-era agent layout is gone; role prompts live in the bundle.
+test("ADR-0011: role prompts ship in the engine bundle", () => {
+  for (const role of WORKFLOW_ROLES) {
+    const bundle = `lib/engine/langgraph/prompts/dsf-${role}.md`;
+    assert.ok(exists(bundle), `${bundle} must exist`);
+    assert.ok(read(bundle).trim().length > 0, `${bundle} must be non-empty`);
+  }
+  assert.ok(
+    !exists("agents/dsf-triage.md"),
+    "top-level agents/dsf-*.md must be retired",
+  );
+  assert.ok(
+    !exists(".opencode/agents"),
+    ".opencode/agents/ symlink layout must be deleted",
+  );
+});
+
+// 3. The retired agent files are single-line pointers back to the bundle.
+test("ADR-0011: agents/.retired/dsf-<role>.md are single-line pointers", () => {
+  for (const role of WORKFLOW_ROLES) {
+    const pointer = `agents/.retired/dsf-${role}.md`;
+    assert.ok(exists(pointer), `${pointer} must exist`);
+    const lines = read(pointer)
+      .trim()
+      .split("\n")
+      .filter((l) => l.trim().length > 0);
+    assert.equal(lines.length, 1, `${pointer} must be one line`);
+    assert.match(
+      lines[0] ?? "",
+      new RegExp(`lib/engine/langgraph/prompts/dsf-${role}\\.md`),
+      `${pointer} must point at the bundled prompt`,
+    );
+  }
+  // agents/ holds nothing but the retired pointers.
+  const leftovers = readdirSync(join(ROOT, "agents")).filter(
+    (e) => e !== ".retired",
+  );
+  assert.deepEqual(leftovers, [], `agents/ should be empty besides .retired`);
+});
+
+// 4. The harness env shipper is gone from the runtime.
+test("ADR-0011: harness-permissions.ts ships policy only — no env builder", () => {
+  const src = read("lib/engine/harness-permissions.ts");
+  assert.ok(!src.includes("export function buildHarnessSpawnEnv"));
+  assert.ok(!src.includes("HARNESS_OPENCODE_PERMISSION ="));
+  assert.ok(!src.includes("DSF_ROLE:"));
+  assert.ok(src.includes("export function getRolePermissionBlock"));
+});
+
+// 5. dispatch.ts no longer couples to the carrier (no spawn, no provider,
+//    no opencode env, no retry codes).
+test("ADR-0011: dispatch.ts carries no provider or spawn references", () => {
+  const src = read("lib/engine/dispatch.ts");
+  assert.ok(!src.includes("providers/"), "dispatch must not import providers");
+  assert.ok(!src.includes("../spawn"), "dispatch must not import spawn.ts");
+  assert.ok(!src.includes("idleTimeoutMs"), "RunAgentInput must not carry idleTimeoutMs");
+  assert.ok(!src.includes("retryDelayMs"), "RunAgentInput must not carry retryDelayMs");
+  assert.ok(!src.includes("argsOverride"), "RunAgentInput must not carry argsOverride");
+  assert.ok(!src.includes("OPENCODE_"), "dispatch must not reference OPENCODE_*");
+  assert.ok(
+    !src.includes('"TIMEOUT"'),
+    "DispatchErrorCode must not include TIMEOUT (spawn-era)",
+  );
+  assert.ok(
+    src.includes("no LangGraph subgraph carrier registered"),
+    "unknown roles must hit the typed refusal",
+  );
+});
+
+// 6. The verbs retired the --idle-timeout flag (fed the dead carrier).
+test("ADR-0011: dispatch/intake verbs no longer parse --idle-timeout", () => {
+  const dispatch = read("lib/engine/verbs/dispatch.ts");
+  const intake = read("lib/engine/verbs/intake.ts");
+  assert.ok(!dispatch.includes("idle-timeout"));
+  assert.ok(!dispatch.includes("INVALID_IDLE_TIMEOUT"));
+  assert.ok(!intake.includes("idle-timeout"));
+  assert.ok(!intake.includes("INVALID_IDLE_TIMEOUT"));
+});
+
+// 7. The role vocabulary re-homed into the langgraph layer survived.
+test("ADR-0011: the workflow Role vocabulary lives in langgraph/roles.ts", () => {
+  const roles = read("lib/engine/langgraph/roles.ts");
+  for (const role of WORKFLOW_ROLES) {
+    assert.ok(roles.includes(`"${role}"`), `roles.ts must list '${role}'`);
+  }
+  const dispatchVerb = read("lib/engine/verbs/dispatch.ts");
+  assert.ok(
+    dispatchVerb.includes('from "../langgraph/roles.ts"'),
+    "the dispatch verb must import Role from langgraph/roles.ts",
+  );
+});
+
+// 8. package.json carries no opencode provider config.
+test("ADR-0011: package.json has no dsf.opencodeBin config", () => {
+  const pkg = JSON.parse(read("package.json")) as {
+    dsf?: Record<string, unknown>;
+  };
+  assert.ok(!pkg.dsf?.opencodeBin, "dsf.opencodeBin must not exist");
+});

@@ -1,21 +1,17 @@
 // Harness per-role permission blocks (ticket 06, ADR-0009). Each DSF role's
-// permission surface is the contract the dispatch primitive ships in
-// `OPENCODE_CONFIG_CONTENT` on every spawn — even when the target repo carries
-// planted project-side `.opencode/agents/dsf-*.md` files, the harness's block
-// wins (E2). The blocks mirror the per-role agent frontmatter audit (ticket
-// 05) but live in the engine so the dispatch primitive can ship them inline
-// without re-parsing the agent's frontmatter on every spawn.
+// permission surface is the engine's policy contract: `harness-gate.ts`
+// evaluates these tables (pure policy — no opencode dependency) and the same
+// tables ship as `.opencode/plugins/dsf-gate.ts` into the human-facing
+// `dsf tui` sessions (the plugin enforces the per-command allow-lists below
+// from `DSF_ROLE`). The per-spawn `OPENCODE_CONFIG_CONTENT` /
+// `OPENCODE_PERMISSION` env surface the dispatch primitive used to ship was
+// deleted with ticket 13 / ADR-0011 — the engine no longer spawns a worker
+// binary at all.
 //
 // The exported surface is intentionally minimal: every role gets the read-only
 // read/glob/grep surface and explicitly denies network/spawn-task, while
 // implement and merge get the additional bash allow-list for the tools they
-// actually use. The barriers ship in two layers (ticket 18):
-//   - visibility: `OPENCODE_CONFIG_CONTENT` ships *flat* per-tool allow/deny
-//     so the tools a role may use are reachable at all. A `"*": "deny"`
-//     catch-all in a permission object hides the tool in opencode v1.18.31.
-//   - the gate: `.opencode/plugins/dsf-gate.ts` enforces the per-command
-//     allow-lists below from `DSF_ROLE` (evaluated in `harness-gate.ts`).
-import { resolve as joinPath } from "node:path";
+// actually use.
 
 export type PermissionRule = "allow" | "deny" | "ask";
 
@@ -225,70 +221,4 @@ export function getRolePermissionBlock(role: string): RolePermissionBlock {
     );
   }
   return { role, ...block };
-}
-
-// Inline overrides the dispatch primitive ships in `OPENCODE_PERMISSION` on
-// every spawn (ticket 06). The two flips unblock common Sub-agent friction
-// that would otherwise stall the harness with `--auto`:
-//   - `external_directory: allow` — a worker reading a file outside the
-//     worker's cwd (a ticket mirror at `.scratch/<feature>/issues/<NN>.md`
-//     while the worker sits in a sub-package) would otherwise prompt.
-//   - `doom_loop: allow` — a worker retrying the same tool call after a
-//     transient failure would otherwise prompt.
-// Every other permission decision is owned by the per-role gate
-// (`.opencode/plugins/dsf-gate.ts`, evaluated in `harness-gate.ts`).
-export const HARNESS_OPENCODE_PERMISSION: Readonly<Record<string, PermissionRule>> = {
-  external_directory: "allow",
-  doom_loop: "allow",
-};
-
-// A tool is *visible* to a worker when the role's allow-list contains at
-// least one `allow` rule for it; `"*": "deny"` tables are intentionally not
-// shipped because opencode v1.18.31 then hides the tool entirely and even the
-// allow-listed commands become unreachable (ticket 18). The plugin gate owns
-// the per-command decision instead.
-function hasAllowEntry(rule: BashAllowList | PermissionRule): boolean {
-  if (typeof rule !== "object" || rule === null || Array.isArray(rule)) {
-    return rule === "allow";
-  }
-  return Object.values(rule).some((action) => action === "allow");
-}
-
-// Computes the harness env the dispatch primitive layers onto every spawn.
-// `DSF_HOME` is the resolved install root; the dispatch primitive computes
-// it once at startup (T07) and threads it through the spawn env. The test
-// seam accepts `dsfHome` directly so the dispatch primitive can be unit-tested
-// without touching the filesystem.
-//
-// `OPENCODE_CONFIG_CONTENT` carries a valid opencode config merge: flat
-// per-tool visibility (the per-role allow-lists live in the gate plugin) plus
-// the gate plugin itself (ticket 18). `DSF_ROLE` tells the plugin which
-// allow-list to enforce.
-export function buildHarnessSpawnEnv(args: {
-  readonly dsfHome: string;
-  readonly role: string;
-}): Readonly<Record<string, string>> {
-  const configDir = joinPath(args.dsfHome, ".opencode");
-  const block = getRolePermissionBlock(args.role);
-  const gatePlugin = joinPath(args.dsfHome, ".opencode", "plugins", "dsf-gate.ts");
-  const permission: Record<string, PermissionRule> = {
-    read: "allow",
-    glob: "allow",
-    grep: "allow",
-    websearch: "deny",
-    webfetch: "deny",
-    task: "deny",
-    edit: hasAllowEntry(block.permission.edit) ? "allow" : "deny",
-    write: hasAllowEntry(block.permission.write) ? "allow" : "deny",
-    bash: hasAllowEntry(block.permission.bash) ? "allow" : "deny",
-  };
-  return {
-    OPENCODE_CONFIG_DIR: configDir,
-    OPENCODE_PERMISSION: JSON.stringify(HARNESS_OPENCODE_PERMISSION),
-    OPENCODE_CONFIG_CONTENT: JSON.stringify({
-      permission,
-      plugin: [`file://${gatePlugin}`],
-    }),
-    DSF_ROLE: args.role,
-  };
 }

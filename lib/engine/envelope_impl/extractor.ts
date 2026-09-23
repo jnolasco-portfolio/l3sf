@@ -414,7 +414,8 @@ function tryDropUnmatchedClosers(input: string): unknown | null {
   }
 }
 // Handles nested tags, text content, and arrays (repeated tags).
-// Simple XML-to-JSON converter for opencode's formatted output.
+// Simple XML-to-JSON converter for the `<agent_result>` emission format
+// (the envelope the model slots / replay cassettes emit).
 function tryXmlToJson(xml: string): unknown {
   // Remove leading/trailing whitespace
   let s = xml.trim();
@@ -521,7 +522,7 @@ export function tryExtractFromOpencodeJsonLines(stdout: string): ExtractResult {
       }
     }
   }
-  if (textParts.length === 0) return { error: { code: "ENVELOPE_NOT_FOUND", reason: "no opencode text events found" } };
+  if (textParts.length === 0) return { error: { code: "ENVELOPE_NOT_FOUND", reason: "no <agent_result> text events found" } };
   const reconstructed = textParts.join("\n");
   return extractEnvelope(reconstructed);
 }
@@ -597,7 +598,7 @@ export function extractEnvelope(stdout: string): ExtractResult {
           return {
             error: {
               code: "ENVELOPE_NOT_FOUND",
-              reason: "no opencode text events found",
+              reason: "no <agent_result> text events found",
             },
           };
         }
@@ -605,7 +606,7 @@ export function extractEnvelope(stdout: string): ExtractResult {
         return {
           error: {
             code: "ENVELOPE_NOT_FOUND",
-            reason: "no opencode text events found",
+            reason: "no <agent_result> text events found",
           },
         };
       }

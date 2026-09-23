@@ -478,6 +478,7 @@ test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18
         artifact_id: "review-abc123def4567890abc123def4567890abc123de",
         type: "review",
         uri: "refs/heads/review-test",
+        content_sha256: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
         created_at: "2026-09-18T12:00:00Z",
       }],
       evidence_refs: [{ artifact_id: "review-abc123def4567890abc123def4567890abc123de" }],

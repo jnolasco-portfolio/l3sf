@@ -41,7 +41,7 @@ import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError } from "../dispatch.ts";
 import { threadIdForTicket } from "../langgraph/checkpointer.ts";
 import type { Envelope } from "../envelope.ts";
-import type { Role } from "../providers/types.ts";
+import type { Role } from "../langgraph/roles.ts";
 import {
   findTicketByNN,
   writeRefusal,
@@ -51,9 +51,9 @@ import type { VerbArgs, VerbHandler } from "../router.ts";
 // The audit actor for a dispatch is the worker that ran, keyed by role. CI in
 // this phase is an engine-shell concern, so the `ci` role records the run
 // under the Orchestrator's identity; every other role maps to its dedicated
-// Sub-agent identity. The map is exhaustive over the provider `Role` union so
-// a role added to `ROLES` but missing here is a compile error — never a silent
-// audit mis-attribution.
+// Sub-agent identity. The map is exhaustive over the LangGraph `Role` union so
+// a role added to `langgraph/roles.ts` but missing here is a compile error —
+// never a silent audit mis-attribution.
 const ROLE_ACTOR_IDS: Record<Role, string> = {
   triage: "dsf-triage",
   refine: "dsf-refine",
@@ -209,7 +209,6 @@ export async function dispatchUnderLock(args: {
   feature: string;
   cwd: string;
   generateEventId: () => string;
-  idleTimeoutMs?: number;
 }): Promise<DecisionOutcome> {
   return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
@@ -251,7 +250,6 @@ export async function dispatchUnderLock(args: {
         // `workspace.kind: "worktree"` config isolates the worker inside
         // `<DSF_HOME>/.worktrees/<feature>/<NN>/`.
         ticketScope: { feature: args.feature, nn: ticketNN },
-        ...(args.idleTimeoutMs !== undefined ? { idleTimeoutMs: args.idleTimeoutMs } : {}),
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
@@ -340,23 +338,6 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       ? featureFlag
       : null;
 
-  const idleTimeoutFlag = args.flags["idle-timeout"];
-  const idleTimeoutMs =
-    typeof idleTimeoutFlag === "string" && idleTimeoutFlag.length > 0
-      ? Number.parseInt(idleTimeoutFlag, 10)
-      : undefined;
-  if (
-    idleTimeoutFlag !== undefined &&
-    (idleTimeoutMs === undefined || !Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0)
-  ) {
-    writeRefusal(args.stderr, {
-      kind: "refused",
-      refusalCode: "INVALID_IDLE_TIMEOUT",
-      message: `usage: dsf dispatch <NN> [--idle-timeout=<ms>] (got '${String(idleTimeoutFlag)}')`,
-    });
-    return 1;
-  }
-
   try {
     const lookup = await findTicketByNN(args.cwd, nn, feature);
     if (lookup.kind === "missing") {
@@ -385,7 +366,6 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       feature: lookup.entry.feature,
       cwd: args.cwd,
       generateEventId: makeEventIdGenerator(),
-      ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
     });
 
     if (outcome.kind === "applied") {

@@ -11,8 +11,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { runAgent, type ProviderDispatch } from "../../../../lib/engine/dispatch.ts";
-import { run as spawnRun, type SpawnOptions } from "../../../../lib/engine/spawn.ts";
+import { runAgent } from "../../../../lib/engine/dispatch.ts";
 import { WorktreeWorkspace } from "../../../../lib/engine/seams/workspace/worktree.ts";
 import { LocalWorkspace } from "../../../../lib/engine/seams/workspace/local.ts";
 import { buildDispatchWorkspace } from "../../../../lib/engine/seams/workspace/factory.ts";
@@ -183,9 +182,13 @@ test("buildDispatchWorkspace: worktree kind + ticket scope -> WorktreeWorkspace;
 
 // Dispatch-level proof of the ticket's acceptance ("the dispatch primitive
 // reads `dsf.config.json` `workspace.kind` and instantiates `LocalWorkspace`
-// (default) or `WorktreeWorkspace` per ticket"): a role outside the subgraph
-// set (so it routes through the dispatch's workspace construction) with a stub
-// provider + spawner that captures the worker `cwd`.
+// (default) or `WorktreeWorkspace` per ticket"): the workspace construction
+// that the retired subprocess carrier used to do per spawn now lives on the
+// subgraph path (`resolveDispatchWorkerCwd` in `lib/engine/dispatch.ts`) —
+// every workflow-role subgraph runs rooted at the workspace path. We drive
+// the triage subgraph with the DSF_REPLAY_ENVELOPE cassette (no LLM, no
+// network) and observe the isolation side effect: the per-ticket worktree
+// materializes under `<DSF_HOME>/.worktrees/<feature>/<NN>/` on disk.
 const TRIAGE_ENVELOPE_JSON = JSON.stringify({
   operation_id: "op-001",
   ticket_id: ".scratch/dsf-v0/issues/01-triage.md",
@@ -217,62 +220,64 @@ const TRIAGE_ENVELOPE_JSON = JSON.stringify({
   },
 });
 
+async function dispatchTriageWithCannedEnvelope(input: {
+  cwd: string;
+  dsfHome: string;
+  ticketScope?: { feature: string; nn: string };
+}): Promise<{ kind: "triage"; status: string }> {
+  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-cassette-"));
+  const envelopePath = join(dir, "canned-envelope.json");
+  writeFileSync(envelopePath, TRIAGE_ENVELOPE_JSON);
+  const previous = process.env["DSF_REPLAY_ENVELOPE"];
+  process.env["DSF_REPLAY_ENVELOPE"] = envelopePath;
+  try {
+    const envelope = await runAgent({
+      role: "triage",
+      prompt: "# ROLE override",
+      cwd: input.cwd,
+      dsfHomeOverride: input.dsfHome,
+      ticketScope: input.ticketScope,
+    });
+    return envelope as { kind: "triage"; status: string };
+  } finally {
+    if (previous === undefined) delete process.env["DSF_REPLAY_ENVELOPE"];
+    else process.env["DSF_REPLAY_ENVELOPE"] = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 test("dispatch: workspace.kind from dsf.config.json drives LocalWorkspace vs WorktreeWorkspace", async () => {
   const { repo } = makeTempRepo();
   const dsfHome = mkdtempSync(join(tmpdir(), "dsf-dispatch-worktree-"));
   try {
-    const provider: ProviderDispatch = {
-      name: "stub",
-      spawn: () => ({ command: "/bin/true", args: [] }),
-    };
-    let capturedCwd: string | undefined;
-    const spawner = async (options: SpawnOptions) => {
-      // The dispatch routes the worker subprocess AND the worktree's own
-      // infrastructure through the same runner seam; run real `git` for the
-      // worktree add, stub everything else with a canned envelope.
-      if (options.command === "git") {
-        return await spawnRun(options);
-      }
-      capturedCwd = options.cwd;
-      return {
-        stdout: `<agent_result>${TRIAGE_ENVELOPE_JSON}</agent_result>`,
-        stderr: "",
-        exitCode: 0,
-        durationMs: 1,
-        killedByTimeout: false,
-      };
-    };
-
-    // Default: no dsf.config.json -> LocalWorkspace rooted at the dispatch cwd.
-    await runAgent({
-      role: "nonexistent-role",
-      prompt: "# ROLE override",
+    // Default: no dsf.config.json -> LocalWorkspace rooted at the dispatch cwd
+    // (the subgraph cwd is `repo`; no worktree is created anywhere).
+    const localEnvelope = await dispatchTriageWithCannedEnvelope({
       cwd: repo,
-      dsfHomeOverride: dsfHome,
-      provider,
-      spawner,
+      dsfHome,
     });
-    assert.equal(capturedCwd, repo);
+    assert.equal(localEnvelope.status, "succeeded");
+    assert.ok(
+      !existsSync(join(dsfHome, ".worktrees")),
+      "default dispatch must not create a worktree under DSF_HOME",
+    );
 
-    // Configured: workspace.kind=worktree + a per-ticket scope -> the worker
-    // spawn is rooted inside <DSF_HOME>/.worktrees/<feature>/<NN>/.
+    // Configured: workspace.kind=worktree + a per-ticket scope -> the subgraph
+    // runs rooted in <DSF_HOME>/.worktrees/<feature>/<NN>/ (the workspace path
+    // becomes the subgraph's cwd), observable as the checked-out worktree on
+    // disk.
     writeFileSync(
       join(repo, "dsf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree", baseBranch: "main" } }),
       "utf8",
     );
-    const envelope = await runAgent({
-      role: "nonexistent-role",
-      prompt: "# ROLE override",
+    const envelope = await dispatchTriageWithCannedEnvelope({
       cwd: repo,
-      dsfHomeOverride: dsfHome,
+      dsfHome,
       ticketScope: { feature: "todo-app", nn: "12" },
-      provider,
-      spawner,
     });
     assert.equal(envelope.status, "succeeded");
     const worktreePath = join(dsfHome, ".worktrees", "todo-app", "12");
-    assert.equal(capturedCwd, worktreePath);
     assert.ok(existsSync(worktreePath), "worktree checkout exists on disk");
   } finally {
     rmSync(repo, { recursive: true, force: true });

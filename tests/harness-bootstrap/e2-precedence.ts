@@ -1,16 +1,13 @@
-// E2: `OPENCODE_CONFIG_CONTENT` precedence pinning probe.
-// ADR-0009 acceptance condition E2: even when the target repo carries planted
-// `.opencode/agents/dsf-*.md` (which would otherwise shadow the harness's
-// per-role permission contract), the engine's per-spawn `OPENCODE_CONFIG_CONTENT`
-// carrying the DSF role's permission block overrides the project-side file and
-// pins the runtime permission surface to the harness's contract.
-//
-// The probe is a CI-stable harness-bootstrap gate. It consumes a canned
-// `WorkerPermissionSurface` fixture standing in for the worker's resolved
-// permissions and asserts the harness's block won. The fixture is hermetic:
-// no opencode subprocess, no LLM, no network. A regression here is a design
-// lock-in failure and the failure message names the mitigation language the
-// dispatch primitive must adopt.
+// E2: `OPENCODE_CONFIG_CONTENT` precedence pinning probe — RETIRED observation
+// (ADR-0011 / ticket 13). ADR-0009's E2 acceptance (the engine's per-spawn
+// `OPENCODE_CONFIG_CONTENT` overriding planted project-side
+// `.opencode/agents/dsf-*.md`) described the opencode-era carrier, which
+// ticket 13 deleted: the engine no longer spawns a worker binary and ships no
+// OPENCODE_* env. The probe is kept as a hermetic historical fixture (no
+// opencode subprocess, no LLM, no network) that still documents the
+// precedence contract the harness's permission tables used to enforce; the
+// per-role policy itself now lives in `harness-permissions.ts` /
+// `harness-gate.ts` and is pinned by `tests/engine/harness-gate.test.ts`.
 
 export type PermissionSurface = Readonly<Record<string, "allow" | "deny" | "ask">>;
 
