@@ -8,6 +8,8 @@
 import { tool, type Tool } from "ai";
 import { z } from "zod";
 
+import { allowAllGate, guard, type PolicyGate } from "./policy-gate.ts";
+
 // Canonical tool names (spec ID #16). The per-role `RoleTooling` lists a
 // subset; `bindTools` wraps each declared name from the catalog.
 export const TOOL_NAMES = [
@@ -146,18 +148,26 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
 
 // Wraps a role's declared tool subset with the Vercel AI SDK `tool()` helper,
 // keyed by tool name, so per-role subgraphs bind a uniform `ToolSet`:
-// `bindTools(RoleTooling.tools)`.
-export function bindTools(declared: readonly ToolName[]): Record<string, Tool> {
+// `bindTools(RoleTooling.tools)`. Every wrapped execute is guarded by the
+// policy gate (ticket 12): a denied call throws `PolicyDeniedError` before the
+// underlying execute runs, surfacing as a recoverable tool error in the
+// subgraph's tool-loop. Defaults to `allowAllGate` (the pre-ticket-12 tool
+// surface) so existing bindings are unchanged until a gate is configured.
+export function bindTools(
+  declared: readonly ToolName[],
+  gate: PolicyGate = allowAllGate,
+): Record<string, Tool> {
   const bound: Record<string, Tool> = {};
   for (const name of declared) {
     const definition = TOOL_CATALOG[name];
     if (definition === undefined) {
       throw new Error(`bindTools: no tool registered for '${name}'`);
     }
+    const execute = guard(gate, definition);
     bound[name] = tool({
       description: definition.description,
       inputSchema: definition.inputSchema,
-      execute: (input) => definition.execute(input),
+      execute: (input) => execute(input),
     });
   }
   return bound;

@@ -21,5 +21,9 @@
 
 # Run state (Sqlite checkpoints) - never committed
 /.runs/
+
+# Per-ticket git worktrees (WorktreeWorkspace, ticket 12) - never committed
+/.worktrees/
+
 /.runs/**/*.db
 /.runs/**/

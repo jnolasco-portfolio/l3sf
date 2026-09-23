@@ -22,6 +22,10 @@ export const WorkspaceConfigSchema = z
     // Root the workspace's path resolution at a fixed directory instead of
     // the dispatch `cwd` (test seam + per-feature config).
     path: z.string().min(1).optional(),
+    // Base branch a `worktree`-kind workspace splits from (the ticket's
+    // "configured base branch"). Defaults to the repo's current branch when
+    // omitted.
+    baseBranch: z.string().min(1).optional(),
     // Max bytes `readFile`/`searchContent` return; oversized reads are
     // truncated (policy gate, spec ID #17).
     maxReadBytes: z.number().int().min(0).max(10_000_000).optional(),

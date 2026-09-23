@@ -227,6 +227,10 @@ export async function dispatchUnderLock(args: {
     }
 
     const promptArgs = renderPromptArgs({ ticket, feature: args.feature });
+    // The ticket's `<NN>` from its filename (`<NN>-<slug>.md`), shared by the
+    // LangGraph threadId (ticket 11) and the per-ticket worktree scope
+    // (ticket 12).
+    const ticketNN = ticketNumberFromPath(ticket.filePath) ?? "unknown";
     const timestamp = new Date().toISOString();
     const actor = actorForRole(role);
 
@@ -241,8 +245,12 @@ export async function dispatchUnderLock(args: {
         // persists and resumes each ticket's runs under a stable key.
         threadId: threadIdForTicket({
           feature: args.feature,
-          ticketNN: ticketNumberFromPath(ticket.filePath) ?? "unknown",
+          ticketNN,
         }),
+        // Ticket 12: give the dispatch this ticket's scope so a
+        // `workspace.kind: "worktree"` config isolates the worker inside
+        // `<DSF_HOME>/.worktrees/<feature>/<NN>/`.
+        ticketScope: { feature: args.feature, nn: ticketNN },
         ...(args.idleTimeoutMs !== undefined ? { idleTimeoutMs: args.idleTimeoutMs } : {}),
       });
     } catch (err) {

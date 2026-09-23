@@ -1,0 +1,165 @@
+// WorktreeWorkspace (ticket 12). A `Workspace` implementation that operates
+// inside a per-ticket git worktree rooted at
+// `<DSF_HOME>/.worktrees/<feature>/<NN>/`, split from the configured base
+// branch, so `applyPatch` / `createCommit` cannot write outside the ticket's
+// working tree. Construction (`WorktreeWorkspace.create`) creates the worktree
+// from the main repo; a pre-existing worktree directory is reused so a crashed
+// run resumes in place (`git worktree add` refuses an existing directory).
+//
+// All `Workspace` ops delegate to a `LocalWorkspace` rooted at the worktree
+// path, so the escape guard and the policy gate apply unchanged — and a
+// `commit` advances the worktree's branch head, whose SHA is the "recorded as
+// the worktree's branch head" shape the Engine validates via
+// `lib/implement-analysis.ts:isGitSha`.
+//
+// Pure seam — no runtime dependency on LangGraph or Vercel AI SDK.
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+import { run as spawnRun, type SpawnOptions } from "../../spawn.ts";
+import { resolveDsfHome } from "../../dsf-home.ts";
+import { LocalWorkspace } from "./local.ts";
+import type { PolicyGate } from "../policy-gate.ts";
+import type {
+  CommitResult,
+  FileEntry,
+  Patch,
+  RunResult,
+  Workspace,
+  WorkspaceConfig,
+} from "../workspace.ts";
+
+export interface WorktreeWorkspaceOptions {
+  /** Main repo the worktree is created from. Defaults to `process.cwd()`. */
+  readonly repoDir?: string;
+  /** Root for `.worktrees/`. Defaults to `resolveDsfHome().resolved`. */
+  readonly dsfHome?: string;
+  /** Feature slug, e.g. "vercel-langgraph". */
+  readonly feature: string;
+  /** Ticket number, e.g. "12" (the `<NN>` in `<feature>-<NN>`). */
+  readonly nn: string;
+  /** Base branch the worktree splits from. Defaults to the repo's current branch. */
+  readonly baseBranch?: string;
+  /** Policy gate consulted by the worktree's ops. Defaults to allow-all. */
+  readonly policyGate?: PolicyGate;
+  readonly config?: WorkspaceConfig;
+  /** Subprocess runner override (test seam). Defaults to `spawn.run`. */
+  readonly runner?: (options: SpawnOptions) => Promise<RunResult>;
+}
+
+// Sanitizes a feature slug for use inside a branch name (git branch names may
+// contain `/` but must avoid spaces and control characters).
+function worktreeBranchName(feature: string, nn: string): string {
+  const safe = feature.replace(/[^a-zA-Z0-9._-]+/g, "-");
+  return `dsf/${safe}-${nn}`;
+}
+
+export class WorktreeWorkspace implements Workspace {
+  /** Absolute path of the worktree checkout. */
+  readonly path: string;
+  /** The worktree's branch name (`dsf/<feature>-<nn>`). */
+  readonly branch: string;
+
+  private readonly inner: LocalWorkspace;
+  private readonly repoDir: string;
+  private readonly runner: (options: SpawnOptions) => Promise<RunResult>;
+
+  private constructor(
+    inner: LocalWorkspace,
+    repoDir: string,
+    branch: string,
+    path: string,
+    runner: (options: SpawnOptions) => Promise<RunResult>,
+  ) {
+    this.inner = inner;
+    this.repoDir = repoDir;
+    this.branch = branch;
+    this.path = path;
+    this.runner = runner;
+  }
+
+  /** Creates the per-ticket worktree (or reuses an existing one) and returns
+   *  a workspace rooted inside it. */
+  static async create(options: WorktreeWorkspaceOptions): Promise<WorktreeWorkspace> {
+    const repoDir = resolve(options.repoDir ?? process.cwd());
+    const dsfHome = resolveDsfHome(options.dsfHome).resolved;
+    const branch = worktreeBranchName(options.feature, options.nn);
+    const path = join(dsfHome, ".worktrees", options.feature, options.nn);
+    mkdirSync(dirname(path), { recursive: true });
+    const runner = options.runner ?? spawnRun;
+
+    if (!existsSync(path)) {
+      const args = ["worktree", "add", "-b", branch, path];
+      if (options.baseBranch !== undefined && options.baseBranch.length > 0) {
+        args.push(options.baseBranch);
+      }
+      const result = await runner({ command: "git", args, cwd: repoDir });
+      if (result.exitCode !== 0) {
+        throw new Error(
+          `WorktreeWorkspace: git worktree add failed (exit ${result.exitCode}): ` +
+            result.stderr.slice(0, 500),
+        );
+      }
+    }
+
+    const inner = new LocalWorkspace({
+      cwd: path,
+      runner,
+      policyGate: options.policyGate,
+      config: options.config,
+    });
+    return new WorktreeWorkspace(inner, repoDir, branch, path, runner);
+  }
+
+  /**
+   * Removes the worktree (test + cleanup seam). Not part of the `Workspace`
+   * contract; runs from the main repo because git refuses to remove the
+   * worktree it is currently operating inside.
+   */
+  async remove(): Promise<void> {
+    const result = await this.runner({
+      command: "git",
+      args: ["worktree", "remove", "--force", this.path],
+      cwd: this.repoDir,
+    });
+    if (result.exitCode !== 0) {
+      throw new Error(
+        `WorktreeWorkspace.remove: git worktree remove failed (exit ${result.exitCode}): ` +
+          result.stderr.slice(0, 500),
+      );
+    }
+  }
+
+  // Workspace ops delegate to the worktree-rooted LocalWorkspace.
+  readFile(relPath: string): Promise<string> {
+    return this.inner.readFile(relPath);
+  }
+
+  listFiles(relPath?: string): Promise<readonly FileEntry[]> {
+    return this.inner.listFiles(relPath);
+  }
+
+  searchContent(pattern: string, relPath?: string): Promise<readonly string[]> {
+    return this.inner.searchContent(pattern, relPath);
+  }
+
+  applyPatch(patch: Patch): Promise<void> {
+    return this.inner.applyPatch(patch);
+  }
+
+  run(
+    command: string,
+    args?: readonly string[],
+    env?: Readonly<Record<string, string>>,
+  ): Promise<RunResult> {
+    return this.inner.run(command, args, env);
+  }
+
+  gitDiff(pathspec?: string): Promise<string> {
+    return this.inner.gitDiff(pathspec);
+  }
+
+  commit(message: string): Promise<CommitResult> {
+    return this.inner.commit(message);
+  }
+}

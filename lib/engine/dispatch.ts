@@ -57,7 +57,9 @@ import { run as spawnRun, type SpawnOptions } from "./spawn.ts";
 import { resolveProvider } from "./providers/types.ts";
 import { merge, pickBy, isString } from "remeda";
 import { resolveDsfHome } from "./dsf-home.ts";
-import { LocalWorkspace } from "./seams/workspace/local.ts";
+import { buildDispatchWorkspace } from "./seams/workspace/factory.ts";
+import { defaultPolicyGate } from "./seams/policy-gate.ts";
+import { readDsfConfig } from "./dsf-config.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
 import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
 import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
@@ -159,6 +161,12 @@ export interface RunAgentInput {
   // with the same threadId. Production callers derive this from
   // `<feature>-<NN>`; tests pass a literal.
   threadId?: string;
+  // Per-ticket scope (ticket 12). When `dsf.config.json` `workspace.kind` is
+  // "worktree", the dispatch constructs a `WorktreeWorkspace` at
+  // `<DSF_HOME>/.worktrees/<feature>/<NN>/` for the call so the worker cannot
+  // write outside its ticket's working tree. Production callers derive this
+  // from the ticket path; tests pass a literal.
+  ticketScope?: { readonly feature: string; readonly nn: string };
 }
 
 export interface SpawnResultLike {
@@ -739,13 +747,21 @@ async function runAgentInternal(
     );
   }
 
-  // Ticket 01: construct the call's typed working surface per invocation and
-  // thread it through the dispatch internals. The workspace is rooted at the
-  // worker's `cwd` (falling back to `process.cwd()`), so the worker spawn is
-  // rooted at the workspace path; the per-role tool loops bind to this
-  // workspace in tickets 04-10.
-  const workspace = new LocalWorkspace({
+  // Ticket 01 + 12: construct the call's typed working surface per invocation
+  // and thread it through the dispatch internals. The workspace is rooted at
+  // the worker's `cwd` (falling back to `process.cwd()`), so the worker spawn
+  // is rooted at the workspace path. Ticket 12: the dispatch reads
+  // `dsf.config.json` `workspace.kind` (`local` default / `worktree` per
+  // ticket) and threads the configured policy gate into every workspace op —
+  // `worktree` mode isolates the worker inside a per-ticket git worktree.
+  const cfg = readDsfConfig(cwd ?? process.cwd());
+  const policyGate = defaultPolicyGate(cfg?.policy);
+  const workspace = await buildDispatchWorkspace({
     cwd,
+    dsfHome,
+    workspaceConfig: cfg?.workspace,
+    policyGate,
+    ticketScope: input.ticketScope,
     runner: input.spawner,
   });
   const workerCwd = workspace.path;

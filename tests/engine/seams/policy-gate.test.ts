@@ -4,15 +4,21 @@
 // allow-all default, and the config schema.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 
 import {
   PolicyGateConfigSchema,
   PolicyDeniedError,
   allowAllGate,
+  defaultPolicyGate,
   evaluateVerdict,
+  guard,
   type PolicyGate,
 } from "../../../lib/engine/seams/policy-gate.ts";
+import { LocalWorkspace } from "../../../lib/engine/seams/workspace/local.ts";
 
 test("policy-gate seam: allowAllGate allows every op", () => {
   assert.equal(allowAllGate.allow({ tool: "run", command: "rm -rf /" }), true);
@@ -67,4 +73,106 @@ test("policy-gate seam: PolicyDeniedError carries kind + op for the tool-loop", 
   assert.equal(err.kind, "deny");
   assert.equal(err.op.tool, "run");
   assert.match(err.message, /allowlisted/);
+});
+
+test("policy-gate: defaultPolicyGate denies a non-allowlisted command, allows allowlisted ones", () => {
+  const gate = defaultPolicyGate({
+    allowCommands: ["npm test", "npm run typecheck", "node", "tsx"],
+  });
+  // Allowlisted commands pass, including with extra args.
+  assert.equal(gate.allow({ tool: "run", command: "npm test" }), true);
+  assert.equal(gate.allow({ tool: "run", command: "npm test -- --reporter=dot" }), true);
+  assert.equal(gate.allow({ tool: "run", command: "npm run typecheck" }), true);
+  assert.equal(gate.allow({ tool: "run", command: "node script.ts" }), true);
+  assert.equal(gate.allow({ tool: "run", command: "tsx --test x.test.ts" }), true);
+  // A denied command carries a typed refusal naming the allowlist.
+  const denied = gate.allow({ tool: "run", command: "npm install" });
+  assert.ok(typeof denied === "object" && denied.allow === false);
+  if (typeof denied === "object" && !denied.allow) {
+    assert.equal(denied.kind, "deny");
+    assert.match(denied.reason, /npm install/i);
+  }
+});
+
+test("policy-gate: defaultPolicyGate denies accesses outside allowlisted path prefixes", () => {
+  const gate = defaultPolicyGate({ allowPaths: [".scratch"] });
+  assert.equal(gate.allow({ tool: "apply_patch", path: ".scratch/todo-app/spec.md" }), true);
+  assert.equal(gate.allow({ tool: "read_file", path: ".scratch/vercel-langgraph/issues/12.md" }), true);
+  // A write to /etc/passwd is outside every allowlisted prefix.
+  const denied = gate.allow({ tool: "write_file", path: "/etc/passwd" });
+  assert.ok(typeof denied === "object" && denied.allow === false);
+  if (typeof denied === "object" && !denied.allow) {
+    assert.equal(denied.kind, "deny");
+    assert.match(denied.reason, /etc\/passwd/);
+  }
+});
+
+test("policy-gate: defaultPolicyGate denies oversized outputs and over-long durations", () => {
+  const gate = defaultPolicyGate({ maxOutputBytes: 1_000_000, maxRunDurationMs: 60_000 });
+  const sizeDenied = gate.allow({ tool: "read_file", path: "src/index.ts", sizeBytes: 5_000_000 });
+  assert.ok(typeof sizeDenied === "object" && sizeDenied.allow === false);
+  if (typeof sizeDenied === "object" && !sizeDenied.allow) {
+    assert.match(sizeDenied.reason, /exceeds configured max/);
+  }
+  const durationDenied = gate.allow({ tool: "run", command: "npm test", durationMs: 120_000 });
+  assert.ok(typeof durationDenied === "object" && durationDenied.allow === false);
+  if (typeof durationDenied === "object" && !durationDenied.allow) {
+    assert.match(durationDenied.reason, /exceeds configured max/);
+  }
+  // Under the limits the same ops pass.
+  assert.equal(gate.allow({ tool: "read_file", path: "src/index.ts", sizeBytes: 100 }), true);
+  assert.equal(gate.allow({ tool: "run", command: "npm test", durationMs: 1_000 }), true);
+});
+
+test("policy-gate: an unconfigured default gate is allow-all; a config with only some dimensions leaves the rest open", () => {
+  assert.equal(defaultPolicyGate(undefined).allow({ tool: "run", command: "rm -rf /" }), true);
+  // allowCommands configured, but no path allowlist -> paths unrestricted.
+  const commandsOnly = defaultPolicyGate({ allowCommands: ["npm test"] });
+  assert.equal(commandsOnly.allow({ tool: "run", command: "npm test" }), true);
+  assert.equal(commandsOnly.allow({ tool: "apply_patch", path: "/etc/passwd" }), true);
+});
+
+test("policy-gate: guard wraps a tool execute — deny throws PolicyDeniedError before the body runs", async () => {
+  const gate = defaultPolicyGate({ allowCommands: ["npm test"] });
+  let ran = false;
+  const definition = {
+    name: "run_tests",
+    execute: () => {
+      ran = true;
+      return "ok";
+    },
+  };
+  const execute = guard(gate, definition);
+  // Denied: the underlying execute never runs; a typed PolicyDeniedError surfaces.
+  await assert.rejects(
+    async () => execute({ command: "npm install" }),
+    (err: unknown) => {
+      assert.ok(err instanceof PolicyDeniedError);
+      assert.equal(err.kind, "deny");
+      assert.equal(err.op.tool, "run_tests");
+      assert.equal(err.op.command, "npm install");
+      return true;
+    },
+  );
+  assert.equal(ran, false);
+  // Allowed: falls through to the underlying execute.
+  assert.equal(await execute({ command: "npm test" }), "ok");
+  assert.equal(ran, true);
+});
+
+test("policy-gate: oversized workspace reads are truncated (maxReadBytes)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dsf-policy-truncate-"));
+  try {
+    writeFileSync(join(dir, "big.txt"), "x".repeat(10_000), "utf8");
+    const ws = new LocalWorkspace({
+      cwd: dir,
+      policyGate: defaultPolicyGate(undefined),
+      config: { kind: "local", maxReadBytes: 128 },
+    });
+    const content = await ws.readFile("big.txt");
+    assert.equal(content.length, 128);
+    assert.ok(content.endsWith("x".repeat(60)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

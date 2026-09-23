@@ -13,6 +13,11 @@ import {
   ToolNotWiredError,
   type ToolName,
 } from "../../../lib/engine/seams/tools.ts";
+import {
+  PolicyDeniedError,
+  allowAllGate,
+  defaultPolicyGate,
+} from "../../../lib/engine/seams/policy-gate.ts";
 import { roleTools as mergeRoleTools } from "../../../.opencode/skills/merge/tools-bind.ts";
 import { RoleTooling as MergeTooling } from "../../../.opencode/skills/merge/schemas.ts";
 import { roleTools as triageRoleTools } from "../../../.opencode/skills/triage/tools-bind.ts";
@@ -79,6 +84,40 @@ test("tools: bindTools rejects a name outside the catalog", () => {
     () => bindTools(["bogus"] as unknown as ToolName[]),
     /no tool registered for 'bogus'/,
   );
+});
+
+test("tools: bindTools wraps every execute with a policy gate (ticket 12)", async () => {
+  // With a denying gate the typed PolicyDeniedError fires BEFORE the catalog
+  // stub runs; an allowed call falls through to the (contract-only) stub.
+  const gated = bindTools(["run_tests"], defaultPolicyGate({ allowCommands: ["npm test"] }));
+  const runTests = (gated as unknown as Record<string, { execute: (input: unknown) => unknown }>)[
+    "run_tests"
+  ]!;
+  await assert.rejects(
+    async () => runTests.execute({ command: "npm install" }),
+    (err: unknown) => {
+      assert.ok(err instanceof PolicyDeniedError);
+      assert.equal(err.op.tool, "run_tests");
+      assert.equal(err.op.command, "npm install");
+      return true;
+    },
+  );
+  // Allowed commands fall through to the (contract-only) catalog stub.
+  await assert.rejects(
+    async () => runTests.execute({ command: "npm test" }),
+    ToolNotWiredError,
+  );
+});
+
+test("tools: bindTools defaults to the allow-all gate (existing surface unchanged)", async () => {
+  const bound = bindTools(TOOL_NAMES);
+  // No gate configured -> execute falls through to the contract stub.
+  await assert.rejects(
+    async () =>
+      (bound.read_file as unknown as { execute: (input: unknown) => unknown }).execute({ path: "x" }),
+    ToolNotWiredError,
+  );
+  assert.equal(allowAllGate.allow({ tool: "run", command: "curl http://evil" }), true);
 });
 
 test("tools: role tools-bind modules bind exactly their declared subset", () => {

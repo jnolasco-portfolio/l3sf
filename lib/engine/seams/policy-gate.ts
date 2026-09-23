@@ -99,3 +99,100 @@ export function evaluateVerdict(
     reason: denied.reason ?? `policy gate '${gate.name}' denied ${op.tool}`,
   };
 }
+
+// The default config-driven gate (ticket 12). Built from the `policy` section
+// of `dsf.config.json` (`PolicyGateConfig`): allowlisted `run` command
+// prefixes, allowlisted path prefixes, a max output size, and a max run
+// duration. Each dimension is enforced only when configured — a config that
+// omits `allowCommands` leaves shell commands unrestricted (still routed
+// through `spawn.run`, never a shell). With no config at all the gate is
+// `allowAllGate`, preserving the pre-ticket-12 behaviour for repos without a
+// `policy` section.
+export function defaultPolicyGate(config: PolicyGateConfig | undefined | null): PolicyGate {
+  if (config === undefined || config === null) {
+    return allowAllGate;
+  }
+  const allowCommands = config.allowCommands ?? [];
+  const allowPaths = config.allowPaths ?? [];
+  const maxOutputBytes = config.maxOutputBytes;
+  const maxRunDurationMs = config.maxRunDurationMs;
+
+  return {
+    name: "default-policy",
+    allow: (op) => {
+      if (allowCommands.length > 0 && op.command !== undefined) {
+        if (!allowCommands.some((entry) => commandMatchesPrefix(op.command!, entry))) {
+          return {
+            allow: false,
+            kind: "deny",
+            reason:
+              `command '${op.command}' is not allowlisted ` +
+              `(allowed: ${allowCommands.join(", ")})`,
+          };
+        }
+      }
+      if (allowPaths.length > 0 && op.path !== undefined) {
+        if (!allowPaths.some((entry) => op.path!.startsWith(entry))) {
+          return {
+            allow: false,
+            kind: "deny",
+            reason:
+              `path '${op.path}' is not allowlisted ` +
+              `(allowed prefixes: ${allowPaths.join(", ")})`,
+          };
+        }
+      }
+      if (maxOutputBytes !== undefined && op.sizeBytes !== undefined && op.sizeBytes > maxOutputBytes) {
+        return {
+          allow: false,
+          kind: "deny",
+          reason: `output size ${op.sizeBytes} bytes exceeds configured max ${maxOutputBytes} bytes`,
+        };
+      }
+      if (maxRunDurationMs !== undefined && op.durationMs !== undefined && op.durationMs > maxRunDurationMs) {
+        return {
+          allow: false,
+          kind: "deny",
+          reason: `duration ${op.durationMs}ms exceeds configured max ${maxRunDurationMs}ms`,
+        };
+      }
+      return true;
+    },
+  };
+}
+
+// An allowlist entry matches a command signature when the signature equals the
+// entry or starts with the entry followed by a space — so the entry "npm test"
+// allows "npm test" and "npm test -- --reporter=dot", but not "npm testing".
+function commandMatchesPrefix(signature: string, allowlistEntry: string): boolean {
+  return signature === allowlistEntry || signature.startsWith(`${allowlistEntry} `);
+}
+
+// Wraps a tool's `execute` with a policy gate (ticket 12). The gate is
+// consulted first with a `ToolOp` derived from the tool name and the input
+// record (`path` / `command` fields when present). A deny/ask verdict throws a
+// typed `PolicyDeniedError` before the underlying execute runs; the subgraph's
+// tool-loop (Vercel AI SDK `tool()` error propagation) surfaces the message to
+// the model so the agent can recover instead of retrying the same call forever.
+// An allow verdict falls through to the underlying execute unchanged.
+export function guard(
+  gate: PolicyGate,
+  definition: { readonly name: string; execute: (input: unknown) => unknown },
+): (input: unknown) => Promise<unknown> | unknown {
+  return (input: unknown) => {
+    const record =
+      typeof input === "object" && input !== null
+        ? (input as Record<string, unknown>)
+        : {};
+    const op: ToolOp = {
+      tool: definition.name,
+      ...(typeof record["path"] === "string" ? { path: record["path"] } : {}),
+      ...(typeof record["command"] === "string" ? { command: record["command"] } : {}),
+    };
+    const verdict = evaluateVerdict(gate, op);
+    if (!verdict.allowed) {
+      throw new PolicyDeniedError(op, verdict.kind, verdict.reason);
+    }
+    return definition.execute(input);
+  };
+}
