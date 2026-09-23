@@ -613,3 +613,93 @@ test("replay: dsf dispatch 04 drives the verify LangGraph subgraph and lands T20
     cleanupTempWorktrees();
   }
 });
+// Ticket 09: merge role migrated to deterministic LangGraph subgraph.
+test("replay: dsf dispatch 05 drives the merge LangGraph subgraph and lands T28 (canned merge envelope)", () => {
+  const dir = makeTempWorktree();
+  try {
+    writeTicket(
+      dir,
+      `Status: ready-to-merge\n\n# 05\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[{"artifact_id":"commit-abc123def4567890abc123def4567890abc123de"}],"timestamp":"2026-09-18T12:00:00Z"}\n{"event_id":"e2","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-review-1","event_type":"transition","transition_id":"T18","from_state":"ready-for-review","to_state":"ready-for-verify","actor_type":"agent","actor_id":"dsf-review","reason":"review approved [review_artifact: review-001]","evidence_refs":[{"artifact_id":"review-001"}],"timestamp":"2026-09-18T12:00:01Z"}\n{"event_id":"e3","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-verify-1","event_type":"transition","transition_id":"T20","from_state":"ready-for-verify","to_state":"awaiting-human-decision","actor_type":"agent","actor_id":"dsf-verify","reason":"verification passed [verification_artifact: verification-001]","evidence_refs":[{"artifact_id":"verification-001"}],"timestamp":"2026-09-18T12:00:02Z"}\n{"event_id":"e4","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-answer-1","event_type":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","actor_type":"human","actor_id":"human-answer-gate","reason":"human approves merge [approval: approval-001]","evidence_refs":[{"artifact_id":"approval-001"}],"timestamp":"2026-09-18T12:00:03Z"}\n`,
+      "dsf-v0",
+      "05",
+      "merge-test",
+    );
+    const envelopePath = writeCannedEnvelope(dir, {
+      operation_id: "op-replay-merge-01",
+      ticket_id: ".scratch/dsf-v0/issues/05",
+      agent: "dsf-merge",
+      status: "succeeded",
+      proposed_state: "done",
+      current_state_observed: "ready-to-merge",
+      reason: "merged feat/ticket-05 into main",
+      output_artifacts: [{
+        artifact_id: "merge-def4567890abcdef1234567890abcdef12345678",
+        type: "merge-record",
+        uri: "refs/heads/main",
+        sha: "def4567890abcdef1234567890abcdef12345678",
+        created_at: "2026-09-18T12:00:00Z",
+      }],
+      evidence_refs: [{ artifact_id: "merge-def4567890abcdef1234567890abcdef12345678" }],
+      warnings: [],
+      errors: [],
+      created_at: "2026-09-18T12:00:00Z",
+      kind: "merge",
+      merge_analysis: {
+        result: "merged",
+        source_branch: "feat/ticket-05",
+        target_branch: "main",
+        approved_commit_sha: "abc123def4567890abc123def4567890abc123de",
+        merge_strategy: "merge",
+        guard_checks: [
+          { guard: "target_branch_correct", status: "passed", notes: "target branch is main" },
+          { guard: "approved_commit_current", status: "passed", notes: "approved commit is current" },
+          { guard: "human_merge_approval_valid", status: "passed", notes: "human approval is valid" },
+          { guard: "review_approval_valid", status: "passed", notes: "review approval is valid" },
+          { guard: "verification_evidence_valid", status: "passed", notes: "verification evidence is valid" },
+          { guard: "no_unresolved_blocking_findings", status: "passed", notes: "no unresolved blocking findings" },
+          { guard: "merge_strategy_authorized", status: "passed", notes: "merge strategy is authorized" },
+          { guard: "branch_protection_satisfied", status: "passed", notes: "branch protection satisfied" },
+        ],
+        conflict_detected: false,
+        merge_record: {
+          ticket_id: ".scratch/dsf-v0/issues/05",
+          source_branch: "feat/ticket-05",
+          target_branch: "main",
+          approved_commit_sha: "abc123def4567890abc123def4567890abc123de",
+          merge_commit_sha: "def4567890abcdef1234567890abcdef12345678",
+          merge_strategy: "merge",
+          merged_at: "2026-09-18T12:00:00Z",
+          verification_artifact_id: "verification-001",
+          review_artifact_id: "review-001",
+          human_approval_id: "approval-001",
+        },
+        reason: "merged feat/ticket-05 into main",
+      },
+    });
+    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "05", "--feature=dsf-v0", `--cwd=${dir}`);
+    assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
+    const summary = JSON.parse(result.stdout.trim());
+    assert.equal(summary.kind, "transition");
+    assert.equal(summary.transition_id, "T28");
+    assert.equal(summary.from_state, "ready-to-merge");
+    assert.equal(summary.to_state, "done");
+    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "05-merge-test.md");
+    const after = readFileSync(ticketPath, "utf8");
+    assert.match(after, /^Status: done/m);
+    const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
+    const events = eventsRaw !== undefined
+      ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
+      : [];
+    assert.equal(events.length, 5, `expected 5 audit events (seeded T11+T18+T20+T26 + new T28); got ${events.length}`);
+    const event = events[4] as Record<string, unknown>;
+    assert.equal(event.event_type, "transition");
+    assert.equal(event.transition_id, "T28");
+    assert.equal(event.from_state, "ready-to-merge");
+    assert.equal(event.to_state, "done");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-merge");
+    assertNoWorkflowResidue(dir);
+  } finally {
+    cleanupTempWorktrees();
+  }
+});

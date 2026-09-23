@@ -64,7 +64,8 @@ import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
 import { buildImplementSubgraph } from "./langgraph/subgraphs/implement.ts";
 import { buildReviewSubgraph } from "./langgraph/subgraphs/review.ts";
 import { buildVerifySubgraph } from "./langgraph/subgraphs/verify.ts";
-import { resolveReplayModel } from "./replay-cassette.ts";
+import { buildMergeSubgraph } from "./langgraph/subgraphs/merge.ts";
+import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
 import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
 
@@ -141,6 +142,11 @@ export interface RunAgentInput {
   // model via `lib/ai/provider.ts:getModel(role)`. Tests inject a stub model
   // to drive the subgraph without a network.
   model?: LanguageModel;
+  // Per-call Repository seam override (ticket 09). The deterministic merge
+  // subgraph needs a Repository to run `git merge`. Production callers
+  // leave this undefined and the dispatch primitive resolves the repo
+  // from the workspace; tests inject a stub.
+  repository?: import("./seams/repository.ts").Repository;
 }
 
 export interface SpawnResultLike {
@@ -278,6 +284,9 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   }
   if (input.role === "verify") {
     return runVerifySubgraph(input);
+  }
+  if (input.role === "merge") {
+    return runMergeSubgraph(input);
   }
 
   const cwd = input.cwd;
@@ -491,6 +500,63 @@ async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
       "SPAWN_FAILED",
       "verify",
       "verify subgraph completed without producing an envelope (emit node returned null)",
+    );
+  }
+  return envelope;
+}
+
+async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
+  // Replay fast path: the merge subgraph is deterministic (no LLM), so the
+  // replay cassette is consumed directly as the envelope. This mirrors the
+  // LLM-driven subgraphs' `resolveReplayModel()` path but skips the model
+  // slot entirely (ticket 09).
+  const replayJson = resolveReplayEnvelope();
+  if (replayJson !== null) {
+    try {
+      const parsed = JSON.parse(replayJson);
+      return parsed as Envelope;
+    } catch (err) {
+      throw new DispatchError(
+        "ENVELOPE_EXTRACTION_FAILED",
+        "merge",
+        "replay envelope was malformed JSON",
+        err,
+      );
+    }
+  }
+
+  const cwd = input.cwd ?? process.cwd();
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const prompt = renderPrompt(input, cwd, dsfHome);
+
+  // The merge subgraph is deterministic (spec ID #15; ticket 09) — no model
+  // resolution, no LLM. The Repository seam is wired through the dispatch
+  // verb handler (T27/T28) and injected here; tests inject a stub via
+  // input.repository. If no repository is available, we surface a clear
+  // refusal rather than silently spawning a subprocess.
+  const repository = input.repository;
+  if (repository === undefined) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "merge",
+      "merge subgraph requires a Repository seam (input.repository or a registered factory)",
+    );
+  }
+
+  const graph = buildMergeSubgraph({ repository });
+  const result = await graph.invoke({
+    role: input.role,
+    prompt,
+    cwd,
+    operation_id: randomUUID(),
+  });
+
+  const envelope = result.envelope;
+  if (envelope === null) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "merge",
+      "merge subgraph completed without producing an envelope (emit node returned null)",
     );
   }
   return envelope;

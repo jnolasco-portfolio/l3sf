@@ -21,6 +21,45 @@ export function resolveReplayModel(): LanguageModel | null {
   return null;
 }
 
+// For deterministic roles (merge — ticket 09) the replay cassette must be
+// consumed directly as the envelope, not fed through a model slot. Returns
+// the raw JSON string when DSF_REPLAY_ENVELOPE is set, or null otherwise.
+export function resolveReplayEnvelope(): string | null {
+  const singlePath = process.env["DSF_REPLAY_ENVELOPE"];
+  if (singlePath !== undefined && singlePath.trim().length > 0) {
+    return readFileSync(singlePath, "utf8").trim();
+  }
+  // Script-based replay: advance the cursor and return the next dispatchable
+  // envelope as raw JSON (mirrors `makeScriptReplayModel` but without wrapping
+  // it in `<agent_result>` for the model slot).
+  const scriptPath = process.env["REPLAY_SCRIPT"];
+  if (scriptPath !== undefined && scriptPath.trim().length > 0) {
+    return consumeScriptEnvelope(scriptPath);
+  }
+  return null;
+}
+
+function consumeScriptEnvelope(scriptPath: string): string | null {
+  const script = JSON.parse(readFileSync(scriptPath, "utf8"));
+  if (!Array.isArray(script)) return null;
+  const statePath = `${scriptPath}.state`;
+  let cursor = 0;
+  if (existsSync(statePath)) {
+    const parsed = Number.parseInt(readFileSync(statePath, "utf8"), 10);
+    if (Number.isFinite(parsed) && parsed >= 0) cursor = parsed;
+  }
+  let next = -1;
+  for (let i = cursor; i < script.length; i += 1) {
+    if (isDispatchable(script[i])) {
+      next = i;
+      break;
+    }
+  }
+  if (next < 0) return null;
+  writeFileSync(statePath, String(next + 1));
+  return JSON.stringify(script[next]);
+}
+
 function makeScriptReplayModel(scriptPath: string): LanguageModel {
   const script = JSON.parse(readFileSync(scriptPath, "utf8"));
   if (!Array.isArray(script)) {
