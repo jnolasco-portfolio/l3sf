@@ -60,6 +60,7 @@ import { resolveDsfHome } from "./dsf-home.ts";
 import { LocalWorkspace } from "./seams/workspace/local.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
 import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
+import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
 import { resolveReplayModel } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
 import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
@@ -263,6 +264,9 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   if (input.role === "triage") {
     return runTriageSubgraph(input);
   }
+  if (input.role === "refine") {
+    return runRefineSubgraph(input);
+  }
 
   const cwd = input.cwd;
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
@@ -367,6 +371,42 @@ async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
       "SPAWN_FAILED",
       "triage",
       "triage subgraph completed without producing an envelope (emit node returned null)",
+    );
+  }
+  return envelope;
+}
+
+async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
+  const cwd = input.cwd ?? process.cwd();
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const prompt = renderPrompt(input, cwd, dsfHome);
+
+  let model: LanguageModel;
+  try {
+    model = input.model ?? resolveReplayModel() ?? getModel("refine", cwd);
+  } catch (err) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "refine",
+      "refine subgraph could not resolve a model (input.model / replay cassette / getModel)",
+      err,
+    );
+  }
+
+  const graph = buildRefineSubgraph({ model });
+  const result = await graph.invoke({
+    role: input.role,
+    prompt,
+    cwd,
+    operation_id: randomUUID(),
+  });
+
+  const envelope = result.envelope;
+  if (envelope === null) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "refine",
+      "refine subgraph completed without producing an envelope (emit node returned null)",
     );
   }
   return envelope;
