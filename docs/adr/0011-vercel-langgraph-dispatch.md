@@ -7,12 +7,12 @@ status: accepted
 Every workflow role (triage, refine, implement, review, verify, merge, ci) runs
 **in-process** as a LangGraph subgraph driven by the Vercel AI SDK; the
 subprocess-carrier layer (`lib/engine/providers/`, the spawn pipeline, the
-`--auto`/harness-env machinery, and the transient-failure retry loop) is
-deleted. `runAgent({ role, ... })` dispatches by role straight into the
-LangGraph subgraph, which drives its model slot (Vercel AI SDK language model),
-calls typed tools, and returns the canonical Dispatch Envelope. **OpenCode is
-off the runtime**: it survives only as the CLI the human runs `dsf tui`
-through.
+`--auto`/harness-env machinery, and the subprocess transient-failure retry
+loop) is deleted. `runAgent({ role, ... })` dispatches by role straight into
+the LangGraph subgraph, which drives its model slot (Vercel AI SDK language
+model), calls typed tools, and returns the canonical Dispatch Envelope.
+**OpenCode is off the runtime**: it survives only as the CLI the human runs
+`dsf tui` through.
 
 This supersedes the "opencode as CLI worker" framing of ADR-0007 and the
 subprocess retry pattern of ADR-0010. ADR-0009's distribution framing is
@@ -38,10 +38,13 @@ exist:
    `getModel(role)` (ticket 04+). Keeping both meant two "not found" failure
    modes (`OPENCODE_BIN_NOT_FOUND`, `SPAWN_FAILED`-on-binary) for one concept.
 3. **A retry loop around a layer that could not retry.** ADR-0010's backoff
-   loop (`TIMEOUT` / `RATE_LIMITED` / no-envelope retries) existed to cushion
-   LLM flakiness of the *subprocess*; with the subgraph as the driver, model
-   selection and extraction live in `lib/ai` / the replay seams, and the retry
-   policy belongs with them — not in the dispatcher.
+   loop (`TIMEOUT` / `RATE_LIMITED` retries) existed to cushion LLM flakiness
+   of the *subprocess*. With the subgraph as the driver the loop is not
+   deleted — it moved to where the call happens: `lib/engine/langgraph/
+   transient-retry.ts` wraps each subgraph's `plan`/`toolLoop` model call
+   (spec Implementation Decision 10: retries happen *inside* the tool-loop
+   node, not at the subgraph level). What is gone is the dispatcher-level
+   loop; model selection and extraction live in `lib/ai` / the replay seams.
 4. **Workspace construction happened too late.** Carrier-era workspace
    isolation built the worker cwd *at spawn time*; post-ticket-12 the same
    construction (read `dsf.config.json` → policy gate → `LocalWorkspace` or
@@ -118,10 +121,13 @@ with `ROLE_PROMPT_SEARCH_DIRS` bundle-first. `agents/dsf-<role>.md` and the
   `ENVELOPE_EXTRACTION_FAILED` / `ENVELOPE_VALIDATION_FAILED`).
 - **ADR-0009** — its "single-install Harness" framing survives but the install
   ships Engine + LangGraph subgraphs + plain TS services (see Consequences (e)).
-- **ADR-0010** — its subprocess retry loop is retired: `TIMEOUT` is no longer
-  a `DispatchErrorCode`, the backoff loop is deleted, and `RATE_LIMITED`
-  (recognized at extraction) surfaces as a typed refusal without retrying.
-  Model-level resilience is owned by the model/replay seams, not the dispatcher.
+- **ADR-0010** — its *subprocess* retry loop is retired: `TIMEOUT` and
+  `RATE_LIMITED` are no longer `DispatchErrorCode`s. The retry pattern
+  survives where the model call lives: each workflow subgraph wraps its
+  `plan`/`toolLoop` node in `lib/engine/langgraph/transient-retry.ts`
+  (exponential backoff 5s → 10s → 20s, 3 attempts; spec Implementation
+  Decision 10). Model-level resilience beyond retrograde node retries is owned
+  by the model/replay seams, not the dispatcher.
 
 ## Considered options
 
@@ -147,6 +153,11 @@ with `ROLE_PROMPT_SEARCH_DIRS` bundle-first. `agents/dsf-<role>.md` and the
   role's tool loops run.
 - **(d)** Replay determinism improves: the cassette/env replay seams replace
   mock worker binaries, and dispatch-level tests drive the subgraph directly.
+  The pre-migration contract tests were *migrated*, not kept byte-identical:
+  `dispatch.test.ts` / `dispatch-harness.test.ts` / `spawn.test.ts` /
+  `opencode.test.ts` were rewritten or folded into the subgraph-driven suite
+  (see ADR-0011 amendment, 2026-09) to assert the same external CLI-seam
+  contract — envelope in, `Status:` + `## Audit` out — through the new path.
 - **(e)** ADR-0009's "single-install harness" framing is now **"single-install
   Engine + LangGraph subgraphs + plain TS services"**. The install ships
   `bin/`, `lib/`, `lib/engine/langgraph/{prompts,subgraphs}/`, the seam

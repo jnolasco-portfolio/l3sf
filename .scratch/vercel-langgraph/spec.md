@@ -44,7 +44,12 @@ Replace `lib/engine/dispatch.ts`'s `runAgent` body with a LangGraph
 subgraph per role. The Engine's external contract — the `runAgent({role,
 prompt, promptArgs}) → Envelope` signature, the `DispatchEnvelope` Zod
 schema, the `## Audit` contract, the CLI verbs, and the human-gate
-contract — does not change. Every existing test stays green unmodified.
+contract — does not change. The external-contract tests were *migrated*
+(not kept byte-identical): `dispatch.test.ts`, `dispatch-harness.test.ts`,
+`spawn.test.ts`, and `opencode.test.ts` were rewritten or folded into the
+subgraph-driven suite so the same CLI-seam behaviour is asserted through
+the new path (recorded in ADR-0011 consequence (d)); a remediation review
+(AADR-fix, 2026-09) re-audited the migration for dropped assertions.
 
 Layered top-to-bottom (strictly downward dependencies):
 
@@ -147,7 +152,7 @@ Decisions locked in:
 ### Distribution and migration
 
 31. As a DSF maintainer, I want the migration to ship as a sequence of vertical-slice tickets under `.scratch/vercel-langgraph/issues/`, with the Engine's external contract unchanged at every step, so that each step is independently reviewable and revertable.
-32. As a DSF maintainer, I want the existing `tests/engine/dispatch*.test.ts`, replay harness, and `tests/smoke/full-workflow-smoke.test.ts` to remain green without modification, so that the migration is contract-preserving.
+32. As a DSF maintainer, I want the existing `tests/engine/dispatch*.test.ts`, replay harness, and `tests/smoke/full-workflow-smoke.test.ts` to keep asserting the same external behaviour at the CLI seam after the migration — the dispatch tests were migrated to drive the subgraph path (the smoke test remains green unmodified), so that the migration is contract-preserving.
 33. As a DSF maintainer, I want `agents/dsf-*.md` to become either (a) thin pointers to the corresponding subgraph or (b) deleted if the human CLI delegates entirely to `dsf`, so that there is one obvious place for role prompts.
 34. As a DSF maintainer, I want ADR-0011 to record the migration decision (cross-references ADR-0007, ADR-0008, ADR-0009), so that the rationale survives.
 35. As a DSF maintainer, I want `CONTEXT.md` to gain the new terms (`LangGraph Subgraph`, `Vercel AI SDK Agent`, `Policy Gate`, `Coding Agent`, `Workspace`, `Repository`) and retire the opencode-as-runtime framing, so that the glossary tracks the architecture.
@@ -252,7 +257,11 @@ A good test verifies external behaviour at the CLI seam — never internal imple
 - **Container / microVM isolation** (Phase 2). Today's `LocalWorkspace` is enough.
 - **External CI integration** (Phase 2 — `lib/ci-runner.ts` stays the inline recipe).
 - **Live, single-graph workflow per ticket** from intake → done with `interrupt()` for gates (Phase 2). Gates stay Engine-level in Phase 1.
-- **Per-Sub-agent worktrees** (already partially in place via `dispatch.cwd`; a typed `WorktreeWorkspace` is a Phase-2 follow-on).
+- **Per-Sub-agent worktrees** — *implemented, not out of scope*: ticket 12
+  ships the typed `WorktreeWorkspace` (spec ID7 / US20) at
+  `<DSF_HOME>/.worktrees/<feature>/<NN>/`, selected via `dsf.config.json`
+  `workspace.kind`. The earlier "Phase-2 follow-on" framing is superseded by
+  the implementation ticket.
 - **MCP / external tool servers** beyond the typed tool surface.
 - **Streaming UX** for long-running subgraphs (the audit log + `dsf audit` is the human-visible surface).
 

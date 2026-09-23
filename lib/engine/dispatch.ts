@@ -143,10 +143,9 @@ export interface RunAgentInput {
 const ROLE_PROMPT_FILENAME = (role: string): string => `dsf-${role}.md`;
 // Ticket 13 (ADR-0011): the bundled role prompts live in the engine at
 // `lib/engine/langgraph/prompts/` — the only canonical location after the
-// opencode-era `agents/` + `.opencode/agents/` layouts were retired. The
-// legacy dirs stay in the search list as a fallback so forks that still ship
-// the pre-0011 layout keep working.
-const ROLE_PROMPT_SEARCH_DIRS = ["lib/engine/langgraph/prompts", "agents", ".opencode/agents"] as const;
+// opencode-era `agents/` + `.opencode/agents/` layouts were retired
+// (forks that still ship the pre-0011 layout must re-home to the bundle).
+const ROLE_PROMPT_SEARCH_DIRS = ["lib/engine/langgraph/prompts"] as const;
 
 // The role prompt lookup walks up from `DSF_HOME` (the resolved install root;
 // T07) looking for the first directory that contains a `package.json` — the
