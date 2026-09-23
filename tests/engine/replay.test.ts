@@ -703,3 +703,89 @@ test("replay: dsf dispatch 05 drives the merge LangGraph subgraph and lands T28 
     cleanupTempWorktrees();
   }
 });
+// Ticket 10: ci role migrated to deterministic LangGraph subgraph.
+test("replay: dsf dispatch 06 drives the ci LangGraph subgraph and lands T13 (canned ci envelope)", () => {
+  const dir = makeTempWorktree();
+  try {
+    writeTicket(
+      dir,
+      `Status: ready-for-ci\n\n# 06\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/06","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[{"artifact_id":"commit-abc123def4567890abc123def4567890abc123de"}],"timestamp":"2026-09-18T12:00:00Z"}\n`,
+      "dsf-v0",
+      "06",
+      "ci-test",
+    );
+    const envelopePath = writeCannedEnvelope(dir, {
+      operation_id: "op-replay-ci-01",
+      ticket_id: ".scratch/dsf-v0/issues/06",
+      agent: "dsf-orchestrator",
+      status: "succeeded",
+      proposed_state: "ready-for-review",
+      current_state_observed: "ready-for-ci",
+      reason: "ci passed",
+      output_artifacts: [{
+        artifact_id: "ci-build-log-001",
+        type: "build-log",
+        uri: "file:///tmp/build.log",
+        content_sha256: "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+        created_at: "2026-09-18T12:00:00Z",
+      }],
+      evidence_refs: [{ artifact_id: "ci-build-log-001" }],
+      warnings: [],
+      errors: [],
+      created_at: "2026-09-18T12:00:00Z",
+      kind: "ci",
+      ci_analysis: {
+        result: "passed",
+        failure_classification: null,
+        reason: "all 2 steps passed",
+        steps: [
+          {
+            name: "typecheck",
+            command: "npm run typecheck",
+            kind: "static-analysis",
+            ok: true,
+            exit_code: 0,
+            stdout: "",
+            stderr: "",
+            duration_ms: 1000,
+          },
+          {
+            name: "test",
+            command: "npm test",
+            kind: "test",
+            ok: true,
+            exit_code: 0,
+            stdout: "2 passing",
+            stderr: "",
+            duration_ms: 2000,
+          },
+        ],
+      },
+    });
+    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "06", "--feature=dsf-v0", `--cwd=${dir}`);
+    assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
+    const summary = JSON.parse(result.stdout.trim());
+    assert.equal(summary.kind, "transition");
+    assert.equal(summary.transition_id, "T13");
+    assert.equal(summary.from_state, "ready-for-ci");
+    assert.equal(summary.to_state, "ready-for-review");
+    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "06-ci-test.md");
+    const after = readFileSync(ticketPath, "utf8");
+    assert.match(after, /^Status: ready-for-review/m);
+    const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
+    const events = eventsRaw !== undefined
+      ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
+      : [];
+    assert.equal(events.length, 2, `expected 2 audit events (seeded T11 + new T13); got ${events.length}`);
+    const event = events[1] as Record<string, unknown>;
+    assert.equal(event.event_type, "transition");
+    assert.equal(event.transition_id, "T13");
+    assert.equal(event.from_state, "ready-for-ci");
+    assert.equal(event.to_state, "ready-for-review");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-orchestrator");
+    assertNoWorkflowResidue(dir);
+  } finally {
+    cleanupTempWorktrees();
+  }
+});

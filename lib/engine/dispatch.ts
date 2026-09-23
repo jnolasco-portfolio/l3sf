@@ -65,6 +65,7 @@ import { buildImplementSubgraph } from "./langgraph/subgraphs/implement.ts";
 import { buildReviewSubgraph } from "./langgraph/subgraphs/review.ts";
 import { buildVerifySubgraph } from "./langgraph/subgraphs/verify.ts";
 import { buildMergeSubgraph } from "./langgraph/subgraphs/merge.ts";
+import { buildCiSubgraph } from "./langgraph/subgraphs/ci.ts";
 import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
 import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
@@ -287,6 +288,9 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   }
   if (input.role === "merge") {
     return runMergeSubgraph(input);
+  }
+  if (input.role === "ci") {
+    return runCiSubgraph(input);
   }
 
   const cwd = input.cwd;
@@ -557,6 +561,47 @@ async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
       "SPAWN_FAILED",
       "merge",
       "merge subgraph completed without producing an envelope (emit node returned null)",
+    );
+  }
+  return envelope;
+}
+
+async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
+  // Replay fast path: CI is deterministic (no LLM), so the replay cassette
+  // is consumed directly as the envelope (ticket 10).
+  const replayJson = resolveReplayEnvelope();
+  if (replayJson !== null) {
+    try {
+      const parsed = JSON.parse(replayJson);
+      return parsed as Envelope;
+    } catch (err) {
+      throw new DispatchError(
+        "ENVELOPE_EXTRACTION_FAILED",
+        "ci",
+        "replay envelope was malformed JSON",
+        err,
+      );
+    }
+  }
+
+  const cwd = input.cwd ?? process.cwd();
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const prompt = renderPrompt(input, cwd, dsfHome);
+
+  const graph = buildCiSubgraph({ cwd });
+  const result = await graph.invoke({
+    role: input.role,
+    prompt,
+    cwd,
+    operation_id: randomUUID(),
+  });
+
+  const envelope = result.envelope;
+  if (envelope === null) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "ci",
+      "ci subgraph completed without producing an envelope (emit node returned null)",
     );
   }
   return envelope;
