@@ -63,6 +63,7 @@ import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
 import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
 import { buildImplementSubgraph } from "./langgraph/subgraphs/implement.ts";
 import { buildReviewSubgraph } from "./langgraph/subgraphs/review.ts";
+import { buildVerifySubgraph } from "./langgraph/subgraphs/verify.ts";
 import { resolveReplayModel } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
 import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
@@ -275,6 +276,9 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   if (input.role === "review") {
     return runReviewSubgraph(input);
   }
+  if (input.role === "verify") {
+    return runVerifySubgraph(input);
+  }
 
   const cwd = input.cwd;
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
@@ -451,6 +455,42 @@ async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
       "SPAWN_FAILED",
       "review",
       "review subgraph completed without producing an envelope (emit node returned null)",
+    );
+  }
+  return envelope;
+}
+
+async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
+  const cwd = input.cwd ?? process.cwd();
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const prompt = renderPrompt(input, cwd, dsfHome);
+
+  let model: LanguageModel;
+  try {
+    model = input.model ?? resolveReplayModel() ?? getModel("verify", cwd);
+  } catch (err) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "verify",
+      "verify subgraph could not resolve a model (input.model / replay cassette / getModel)",
+      err,
+    );
+  }
+
+  const graph = buildVerifySubgraph({ model });
+  const result = await graph.invoke({
+    role: input.role,
+    prompt,
+    cwd,
+    operation_id: randomUUID(),
+  });
+
+  const envelope = result.envelope;
+  if (envelope === null) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "verify",
+      "verify subgraph completed without producing an envelope (emit node returned null)",
     );
   }
   return envelope;

@@ -530,3 +530,86 @@ test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18
     cleanupTempWorktrees();
   }
 });
+// Ticket 08: verify role migrated to LangGraph subgraph.
+test("replay: dsf dispatch 04 drives the verify LangGraph subgraph and lands T20 (canned verify envelope)", () => {
+  const dir = makeTempWorktree();
+  try {
+    writeTicket(
+      dir,
+      `Status: ready-for-verify\n\n# 04\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/04","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[],"timestamp":"2026-09-18T12:00:00Z"}\n`,
+      "dsf-v0",
+      "04",
+      "verify-test",
+    );
+    const envelopePath = writeCannedEnvelope(dir, {
+      operation_id: "op-replay-verify-01",
+      ticket_id: ".scratch/dsf-v0/issues/04",
+      agent: "dsf-verify",
+      status: "succeeded",
+      proposed_state: "awaiting-human-decision",
+      current_state_observed: "ready-for-verify",
+      reason: "all acceptance criteria passed",
+      output_artifacts: [{
+        artifact_id: "verification-pass-001",
+        type: "verification",
+        uri: "verification/abc123",
+        content_sha256: "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+        created_at: "2026-09-18T12:00:00Z",
+      }],
+      evidence_refs: [{ artifact_id: "verification-pass-001" }],
+      warnings: [],
+      errors: [],
+      created_at: "2026-09-18T12:00:00Z",
+      kind: "verify",
+      verification_analysis: {
+        commit_sha: "abc123def4567890abc123def4567890abc123de",
+        acceptance_criteria_results: [
+          {
+            criterion_id: "AC-001",
+            status: "passed",
+            evidence_refs: [{ artifact_id: "test-run-001" }],
+            notes: "Typecheck passes",
+          },
+          {
+            criterion_id: "AC-002",
+            status: "passed",
+            evidence_refs: [{ artifact_id: "test-run-002" }],
+            notes: "Unit tests pass",
+          },
+        ],
+        commands_run: ["npm run typecheck", "npm test"],
+        environment: {
+          operating_system: "linux",
+          runtime_versions: { node: "22.0.0" },
+          dependency_lock_hash: null,
+        },
+        result: "passed",
+      },
+    });
+    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "04", "--feature=dsf-v0", `--cwd=${dir}`);
+    assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
+    const summary = JSON.parse(result.stdout.trim());
+    assert.equal(summary.kind, "transition");
+    assert.equal(summary.transition_id, "T20");
+    assert.equal(summary.from_state, "ready-for-verify");
+    assert.equal(summary.to_state, "awaiting-human-decision");
+    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "04-verify-test.md");
+    const after = readFileSync(ticketPath, "utf8");
+    assert.match(after, /^Status: awaiting-human-decision/m);
+    const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
+    const events = eventsRaw !== undefined
+      ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
+      : [];
+    assert.equal(events.length, 2, `expected 2 audit events (seeded T11 + new T20); got ${events.length}`);
+    const event = events[1] as Record<string, unknown>;
+    assert.equal(event.event_type, "transition");
+    assert.equal(event.transition_id, "T20");
+    assert.equal(event.from_state, "ready-for-verify");
+    assert.equal(event.to_state, "awaiting-human-decision");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-verify");
+    assertNoWorkflowResidue(dir);
+  } finally {
+    cleanupTempWorktrees();
+  }
+});
