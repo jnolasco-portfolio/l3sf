@@ -20,6 +20,7 @@ import { getModel } from "../../../ai/provider.ts";
 import { TICKET_STATES } from "../../../state-machine.ts";
 import { BaseSubgraphStateSchema, FlattenedEnvelopeSchema } from "../state.ts";
 import type { FlattenedEnvelope } from "../../envelope_impl/transformers.ts";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 // The dispatchable worker roles (spec naming). Mirrors the canonical role
 // list in `lib/engine/providers/types.ts` (`ROLES`) — kept local so the
@@ -65,11 +66,16 @@ export type PlannerSubgraphState = z.infer<typeof PlannerSubgraphStateSchema>;
 export interface PlannerSubgraphOptions {
   // Explicit model override (test seam). Defaults to `getModel("planner")`.
   model?: LanguageModel;
+  // Sqlite checkpointer (ticket 11). When provided, the subgraph is compiled
+  // with `compile({ checkpointer })` so run state persists to Sqlite and a
+  // crashed process can resume from the last checkpoint.
+  checkpointer?: BaseCheckpointSaver;
 }
 
 // Builds (and compiles) the planner subgraph. Tests drive it directly with a
 // fixture prompt and a stub model — no CLI, no network.
 export function buildPlannerSubgraph(options: PlannerSubgraphOptions = {}) {
+  const checkpointer = options.checkpointer;
   const model = options.model ?? getModel("planner");
 
   return new StateGraph({ state: PlannerSubgraphStateSchema })
@@ -89,7 +95,7 @@ export function buildPlannerSubgraph(options: PlannerSubgraphOptions = {}) {
     .addEdge(START, "plan")
     .addEdge("plan", "emit")
     .addEdge("emit", END)
-    .compile();
+    .compile(checkpointer ? { checkpointer } : undefined);
 }
 
 async function runPlanNode(model: LanguageModel, prompt: string): Promise<DispatchPlan> {

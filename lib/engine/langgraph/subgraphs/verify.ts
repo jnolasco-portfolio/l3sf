@@ -24,6 +24,7 @@ import type { AcceptanceCriterionResult } from "../../../verify-analysis.ts";
 import type { Envelope } from "../../envelope.ts";
 import type { ExtractError } from "../../envelope_impl/extractor.ts";
 import type { TransientRetryOptions } from "../transient-retry.ts";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export type VerifySubgraphState = z.infer<typeof VerifySubgraphStateSchema>;
 
@@ -44,6 +45,7 @@ export interface VerifySubgraphOptions {
   tools?: ToolSet;
   retryBudget?: number;
   retryDelayMs?: number;
+  checkpointer?: BaseCheckpointSaver;
 }
 
 const TOOL_LOOP_PROMPT =
@@ -274,7 +276,8 @@ export function buildVerifySubgraph(options: VerifySubgraphOptions = {}) {
   const model = options.model ?? getModel("verify");
   const tools = options.tools ?? roleTools;
   const retryBudget = options.retryBudget ?? 2;
-  const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
+const checkpointer = options.checkpointer;
+    const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
 
   return new StateGraph({ state: VerifySubgraphStateSchema })
     .addNode("plan", (state) => planNode(model, state, retryOptions))
@@ -296,7 +299,7 @@ export function buildVerifySubgraph(options: VerifySubgraphOptions = {}) {
     )
     .addEdge("repair", "toolLoop")
     .addEdge("give_up", END)
-    .compile();
+    .compile(checkpointer ? { checkpointer } : undefined);
 }
 
 function routeAfterEmit(

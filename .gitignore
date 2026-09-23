@@ -18,3 +18,8 @@
 # These files hold no durable design content and must not appear in git.
 /.scratch/**/*.lock
 /.scratch/**/*.tmp
+
+# Run state (Sqlite checkpoints) - never committed
+/.runs/
+/.runs/**/*.db
+/.runs/**/

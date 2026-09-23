@@ -15,6 +15,7 @@ import { BaseSubgraphStateSchema } from "../state.ts";
 import { DispatchEnvelopeSchema, RefineAnalysisSchema } from "../../envelope.ts";
 import { isTransientFailure, withTransientRetry } from "../transient-retry.ts";
 import type { Envelope } from "../../envelope.ts";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export const RefineSubgraphStateSchema = BaseSubgraphStateSchema.extend({
   raw: z.string().nullable(),
@@ -31,6 +32,7 @@ export interface RefineSubgraphOptions {
   tools?: ToolSet;
   retryBudget?: number;
   retryDelayMs?: number;
+  checkpointer?: BaseCheckpointSaver;
 }
 
 const TOOL_LOOP_PROMPT =
@@ -194,7 +196,8 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
   const model = options.model ?? getModel("refine");
   const tools = options.tools ?? roleTools;
   const retryBudget = options.retryBudget ?? 2;
-  const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
+const checkpointer = options.checkpointer;
+    const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
 
   return new StateGraph({ state: RefineSubgraphStateSchema })
     .addNode("plan", (state) => planNode(model, state, retryOptions))
@@ -212,7 +215,7 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
     })
     .addEdge("repair", "toolLoop")
     .addEdge("give_up", END)
-    .compile();
+    .compile(checkpointer ? { checkpointer } : undefined);
 }
 
 function routeAfterEmit(

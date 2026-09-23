@@ -13,6 +13,7 @@ import { isTransientFailure, withTransientRetry } from "../transient-retry.ts";
 import { DispatchEnvelopeSchema } from "../../envelope.ts";
 import type { ExtractError } from "../../envelope_impl/extractor.ts";
 import type { TransientRetryOptions } from "../transient-retry.ts";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export type { Envelope } from "../../envelope.ts";
 export type TriageSubgraphState = z.infer<typeof TriageSubgraphStateSchema>;
@@ -165,12 +166,14 @@ export interface TriageSubgraphOptions {
   tools?: ToolSet;
   retryBudget?: number;
   retryDelayMs?: number;
+  checkpointer?: BaseCheckpointSaver;
 }
 
 export function buildTriageSubgraph(options: TriageSubgraphOptions = {}) {
   const model = options.model ?? getModel("triage");
   const tools = options.tools ?? roleTools;
   const retryBudget = options.retryBudget ?? 2;
+  const checkpointer = options.checkpointer;
   const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
 
   return new StateGraph({ state: TriageSubgraphStateSchema })
@@ -189,7 +192,7 @@ export function buildTriageSubgraph(options: TriageSubgraphOptions = {}) {
     })
     .addEdge("repair", "toolLoop")
     .addEdge("give_up", END)
-    .compile();
+    .compile(checkpointer ? { checkpointer } : undefined);
 }
 
 function routeAfterEmit(state: TriageSubgraphState, retryBudget: number): "end" | "repair" | "give_up" {

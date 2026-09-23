@@ -26,7 +26,7 @@
 //                               verb exits 0.
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { dirname, resolve } from "node:path";
+import { dirname, basename, resolve } from "node:path";
 
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
 import type { AuditEvent } from "../../audit-log.ts";
@@ -39,6 +39,7 @@ import {
 } from "../../ticket-file.ts";
 import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError } from "../dispatch.ts";
+import { threadIdForTicket } from "../langgraph/checkpointer.ts";
 import type { Envelope } from "../envelope.ts";
 import type { Role } from "../providers/types.ts";
 import {
@@ -107,6 +108,14 @@ async function readTicketFromDisk(filePath: string): Promise<ParsedTicket> {
 // worker as `promptArgs`. The shape matches what `agents/dsf-triage.md` reads
 // (`ticket_path`, `feature_slug`, current state) plus an audit tail so the
 // worker sees the recent transitions in addition to its own procedure body.
+// The leading `NN` of a ticket filename (`<NN>-<slug>.md` in the tracker
+// layout `.scratch/<feature>/issues/`). `null` when the filename has no
+// numeric prefix, so callers can fall back to a stable literal.
+function ticketNumberFromPath(ticketPath: string): string | null {
+  const match = /^(\d+)/.exec(basename(ticketPath));
+  return match ? (match[1] ?? null) : null;
+}
+
 export function renderPromptArgs(args: {
   ticket: ParsedTicket;
   feature: string;
@@ -227,6 +236,13 @@ export async function dispatchUnderLock(args: {
         role,
         promptArgs,
         cwd: args.cwd,
+        // Ticket 11: the production dispatch threads the per-ticket threadId
+        // `<feature>-<NN>` (derived from the ticket filename) so LangGraph
+        // persists and resumes each ticket's runs under a stable key.
+        threadId: threadIdForTicket({
+          feature: args.feature,
+          ticketNN: ticketNumberFromPath(ticket.filePath) ?? "unknown",
+        }),
         ...(args.idleTimeoutMs !== undefined ? { idleTimeoutMs: args.idleTimeoutMs } : {}),
       });
     } catch (err) {

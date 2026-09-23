@@ -24,6 +24,7 @@ import {
 } from "../../../merge-analysis.ts";
 import type { Repository, MergeResult } from "../../seams/repository.ts";
 import type { Envelope } from "../../envelope.ts";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export type MergeSubgraphState = z.infer<typeof MergeSubgraphStateSchema>;
 
@@ -58,6 +59,10 @@ export interface MergeSubgraphOptions {
   // permissive guard set (all passed) so the merge proceeds unless
   // `Repository.merge()` reports a conflict.
   guardChecks?: readonly MergeGuardCheck[];
+  // Sqlite checkpointer (ticket 11). When provided, the subgraph is compiled
+  // with `compile({ checkpointer })` so run state persists to Sqlite and a
+  // crashed process can resume from the last checkpoint.
+  checkpointer?: BaseCheckpointSaver;
 }
 
 const DEFAULT_SOURCE_BRANCH = "feat/ticket";
@@ -183,7 +188,8 @@ function emitNode(state: MergeSubgraphState) {
 }
 
 export function buildMergeSubgraph(options: MergeSubgraphOptions = {}) {
-  // The subgraph is deterministic — no model, no tools. The Repository seam
+const checkpointer = options.checkpointer;
+    // The subgraph is deterministic — no model, no tools. The Repository seam
   // is required for production; tests inject a stub.
   if (options.repository === undefined) {
     throw new Error(
@@ -198,5 +204,5 @@ export function buildMergeSubgraph(options: MergeSubgraphOptions = {}) {
     .addEdge(START, "merge")
     .addEdge("merge", "emit")
     .addEdge("emit", END)
-    .compile();
+    .compile(checkpointer ? { checkpointer } : undefined);
 }

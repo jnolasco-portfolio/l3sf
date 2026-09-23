@@ -16,6 +16,7 @@ import { isGitSha } from "../../../implement-analysis.ts";
 import type { Envelope } from "../../envelope.ts";
 import type { ExtractError } from "../../envelope_impl/extractor.ts";
 import type { TransientRetryOptions } from "../transient-retry.ts";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export type ImplementSubgraphState = z.infer<typeof ImplementSubgraphStateSchema>;
 
@@ -35,6 +36,7 @@ export interface ImplementSubgraphOptions {
   tools?: ToolSet;
   retryBudget?: number;
   retryDelayMs?: number;
+  checkpointer?: BaseCheckpointSaver;
 }
 
 const TOOL_LOOP_PROMPT =
@@ -202,7 +204,8 @@ export function buildImplementSubgraph(options: ImplementSubgraphOptions = {}) {
   const retryBudget = options.retryBudget ?? 2;
   const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
 
-  return new StateGraph({ state: ImplementSubgraphStateSchema })
+const checkpointer = options.checkpointer;
+    return new StateGraph({ state: ImplementSubgraphStateSchema })
     .addNode("plan", (state) => planNode(model, state, retryOptions))
     .addNode("toolLoop", (state) => toolLoopNode(model, tools, state, retryOptions))
     .addNode("emit", (state) => emitNode(state))
@@ -222,7 +225,7 @@ export function buildImplementSubgraph(options: ImplementSubgraphOptions = {}) {
     )
     .addEdge("repair", "toolLoop")
     .addEdge("give_up", END)
-    .compile();
+    .compile(checkpointer ? { checkpointer } : undefined);
 }
 
 function routeAfterEmit(

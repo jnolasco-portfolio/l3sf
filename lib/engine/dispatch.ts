@@ -66,6 +66,7 @@ import { buildReviewSubgraph } from "./langgraph/subgraphs/review.ts";
 import { buildVerifySubgraph } from "./langgraph/subgraphs/verify.ts";
 import { buildMergeSubgraph } from "./langgraph/subgraphs/merge.ts";
 import { buildCiSubgraph } from "./langgraph/subgraphs/ci.ts";
+import { buildCheckpointer, type CheckpointerHandle } from "./langgraph/checkpointer.ts";
 import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
 import "./providers/local.ts"; // side-effect: registers the seven role→local bindings
@@ -148,6 +149,16 @@ export interface RunAgentInput {
   // leave this undefined and the dispatch primitive resolves the repo
   // from the workspace; tests inject a stub.
   repository?: import("./seams/repository.ts").Repository;
+  // Per-call Sqlite checkpointer override (ticket 11). Production callers
+  // leave this undefined and the dispatch primitive builds a checkpointer
+  // from <DSF_HOME>/.runs/runs.db via `buildCheckpointer()`. Tests inject a
+  // temp-dir-backed checkpointer.
+  checkpointer?: import("./langgraph/checkpointer.ts").CheckpointerHandle;
+  // Per-call threadId override (ticket 11). LangGraph persists the run
+  // state under this key so a crashed process can resume by re-invoking
+  // with the same threadId. Production callers derive this from
+  // `<feature>-<NN>`; tests pass a literal.
+  threadId?: string;
 }
 
 export interface SpawnResultLike {
@@ -330,6 +341,30 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   throw lastError;
 }
 
+// Ticket 11: build (or reuse) the per-invocation Sqlite checkpointer, run the
+// subgraph, and — when the dispatch primitive built the checkpointer itself —
+// close it afterwards so the Sqlite file lock is released. Caller-injected
+// checkpointers (tests, resumable orchestration) are owned by the caller: the
+// dispatch primitive never closes those.
+async function runWithCheckpointer<T>(
+  input: RunAgentInput,
+  run: (checkpointer: CheckpointerHandle) => Promise<T>,
+): Promise<T> {
+  const ownsCheckpointer = input.checkpointer === undefined;
+  // Root the default checkpointer at the SAME dsfHome the dispatch resolved
+  // (input.dsfHomeOverride or DSF_HOME), so the Sqlite DB always lands at
+  // `<DSF_HOME>/.runs/runs.db` — never at process.cwd().
+  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const checkpointer = input.checkpointer ?? buildCheckpointer({ dsfHome });
+  try {
+    return await run(checkpointer);
+  } finally {
+    if (ownsCheckpointer) {
+      checkpointer.close();
+    }
+  }
+}
+
 // Planner branch: builds the planner subgraph, drives it with the rendered
 // prompt, and returns the flat envelope its emit node produced. The planner
 // is an exerciser, not a worker role — callers pass a `prompt` (there is no
@@ -339,23 +374,28 @@ async function runPlannerSubgraph(input: RunAgentInput): Promise<FlattenedEnvelo
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
   const prompt = renderPrompt(input, cwd, dsfHome);
 
-  const graph = buildPlannerSubgraph({ model: input.model });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildPlannerSubgraph({
+      model: input.model,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `planner-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "planner",
-      "planner subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "planner",
+        "planner subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 // Triage branch (ticket 04): the first workflow role to migrate off the
@@ -382,23 +422,28 @@ async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
-  const graph = buildTriageSubgraph({ model });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildTriageSubgraph({
+      model,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `triage-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "triage",
-      "triage subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "triage",
+        "triage subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
@@ -418,23 +463,28 @@ async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
-  const graph = buildRefineSubgraph({ model });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildRefineSubgraph({
+      model,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `refine-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "refine",
-      "refine subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "refine",
+        "refine subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
@@ -454,23 +504,28 @@ async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
-  const graph = buildReviewSubgraph({ model });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildReviewSubgraph({
+      model,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `review-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "review",
-      "review subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "review",
+        "review subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
@@ -490,23 +545,28 @@ async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
-  const graph = buildVerifySubgraph({ model });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildVerifySubgraph({
+      model,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `verify-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "verify",
-      "verify subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "verify",
+        "verify subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
@@ -547,23 +607,28 @@ async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
-  const graph = buildMergeSubgraph({ repository });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildMergeSubgraph({
+      repository,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `merge-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "merge",
-      "merge subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "merge",
+        "merge subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
@@ -588,23 +653,28 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
   const prompt = renderPrompt(input, cwd, dsfHome);
 
-  const graph = buildCiSubgraph({ cwd });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildCiSubgraph({
+      cwd,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `ci-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "ci",
-      "ci subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "ci",
+        "ci subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
@@ -624,23 +694,28 @@ async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
     );
   }
 
-  const graph = buildImplementSubgraph({ model });
-  const result = await graph.invoke({
-    role: input.role,
-    prompt,
-    cwd,
-    operation_id: randomUUID(),
-  });
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildImplementSubgraph({
+      model,
+      checkpointer: checkpointer.checkpointer,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `implement-default` } });
 
-  const envelope = result.envelope;
-  if (envelope === null) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "implement",
-      "implement subgraph completed without producing an envelope (emit node returned null)",
-    );
-  }
-  return envelope;
+    const envelope = result.envelope;
+    if (envelope === null) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "implement",
+        "implement subgraph completed without producing an envelope (emit node returned null)",
+      );
+    }
+    return envelope;
+  });
 }
 
 async function runAgentInternal(

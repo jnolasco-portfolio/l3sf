@@ -22,6 +22,7 @@ import {
 } from "../../../ci-classification.ts";
 import { runCi, type CiStepDefinition } from "../../../ci-runner.ts";
 import type { Envelope } from "../../envelope.ts";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export type CiSubgraphState = z.infer<typeof CiSubgraphStateSchema>;
 
@@ -38,6 +39,10 @@ export interface CiSubgraphOptions {
   steps?: readonly CiStepDefinition[];
   // Working directory for the CI steps. Defaults to the state's `cwd`.
   cwd?: string;
+  // Sqlite checkpointer (ticket 11). When provided, the subgraph is compiled
+  // with `compile({ checkpointer })` so run state persists to Sqlite and a
+  // crashed process can resume from the last checkpoint.
+  checkpointer?: BaseCheckpointSaver;
 }
 
 async function runNode(
@@ -119,7 +124,8 @@ function emitNode(state: CiSubgraphState) {
 }
 
 export function buildCiSubgraph(options: CiSubgraphOptions = {}) {
-  return new StateGraph({ state: CiSubgraphStateSchema })
+const checkpointer = options.checkpointer;
+    return new StateGraph({ state: CiSubgraphStateSchema })
     .addNode("run", (state) => runNode(options, state))
     .addNode("classify", (state) => classifyNode(state))
     .addNode("emit", (state) => emitNode(state))
@@ -127,5 +133,5 @@ export function buildCiSubgraph(options: CiSubgraphOptions = {}) {
     .addEdge("run", "classify")
     .addEdge("classify", "emit")
     .addEdge("emit", END)
-    .compile();
+    .compile(checkpointer ? { checkpointer } : undefined);
 }
