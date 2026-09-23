@@ -128,3 +128,50 @@ test("ADR-0011: package.json has no dsf.opencodeBin config", () => {
   };
   assert.ok(!pkg.dsf?.opencodeBin, "dsf.opencodeBin must not exist");
 });
+
+// 9. US2 boundary: only lib/engine/langgraph/ may import the Vercel AI SDK
+//    or LangGraph. One documented exception — the tool surface's `tool()`
+//    wrapper (lib/engine/seams/tools.ts) adapts the framework-free catalog
+//    into the SDK objects the subgraphs' ToolLoopAgent consumes. The dispatch
+//    primitive and the replay seam reference the model slot through the ai
+//    layer instead (`ReturnType<typeof getModel>`), never a package import.
+test("ADR-0011/US2: engine outside langgraph/ carries no Vercel AI SDK or LangGraph imports", () => {
+  const banned = ['from "ai"', 'from "@ai-sdk', 'from "@langchain'];
+  const offenders: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (rel === join("lib", "engine", "langgraph")) continue;
+        walk(rel);
+        continue;
+      }
+      if (!entry.name.endsWith(".ts")) continue;
+      // The documented exception: the tool surface's SDK `tool()` wrapper.
+      if (rel === join("lib", "engine", "seams", "tools.ts")) continue;
+      const src = readFileSync(join(ROOT, rel), "utf8");
+      for (const needle of banned) {
+        if (src.includes(needle)) offenders.push(`${rel}: ${needle}`);
+      }
+    }
+  };
+  walk(join("lib", "engine"));
+  assert.deepEqual(offenders, []);
+
+  // Named pins for the two model-slot consumers (clearer failure messages
+  // than the directory walk alone).
+  const dispatch = read("lib/engine/dispatch.ts");
+  assert.ok(
+    !dispatch.includes('from "ai"'),
+    "dispatch must reference the model slot via the ai layer, not import \"ai\"",
+  );
+  const replay = read("lib/engine/replay-cassette.ts");
+  assert.ok(
+    !replay.includes('from "ai"') && !replay.includes('from "@ai-sdk'),
+    "replay-cassette must reference the model slot via the ai layer",
+  );
+  assert.ok(
+    dispatch.includes("ReturnType<typeof getModel>"),
+    "the engine-local model-slot type must be derived from the ai layer's getModel",
+  );
+});

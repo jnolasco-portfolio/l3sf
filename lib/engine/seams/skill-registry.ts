@@ -2,8 +2,10 @@
 // runtime looks skills up from: `defineSkill` creates + registers a
 // `Skill<I,O>`, `loadSkill(name)` reads it back. The six runtime skills are
 // registered with typed contracts and stub execute bodies (see the seam's
-// `stubExecute`) — the concrete bodies land with each role's LangGraph
-// subgraph migration (tickets 04-10).
+// `stubExecute`); at dispatch time `bindSkillExecutors` swaps the stubs for
+// role-subgraph adapters (`lib/engine/langgraph/skill-executors.ts`), so the
+// table always holds a loadable skill and the *wired* registry is what a
+// `skill_run` tool call sees.
 import { z } from "zod";
 
 import { makeSkill, type Skill, type SkillContext } from "./skill.ts";
@@ -65,6 +67,28 @@ export function loadSkill(name: string): Skill<unknown, unknown> {
     throw new SkillNotFoundError(name);
   }
   return skill;
+}
+
+// A skill execute body at the erased width the registry stores. The concrete
+// per-role adapters (`lib/engine/langgraph/skill-executors.ts`) cast to their
+// skill's I/O before invoking.
+export type SkillExecutor = (input: unknown, ctx: SkillContext) => Promise<unknown>;
+
+// Swaps every registered skill's execute body through `executorFor` (return
+// `undefined` to leave a skill on its registered stub). Idempotent by
+// contract: the caller decides whether to guard (dispatch wires once per
+// process via `ensureRuntimeSkillExecutorsWired`).
+export function bindSkillExecutors(
+  executorFor: (name: string) => SkillExecutor | undefined,
+): void {
+  for (const [name, skill] of skillRegistry) {
+    const executor = executorFor(name);
+    if (executor === undefined) continue;
+    const writable = skill as Skill<unknown, unknown> & {
+      execute: SkillExecutor;
+    };
+    writable.execute = executor;
+  }
 }
 
 // Registers every runtime skill. Each contract was built **in-module** by its

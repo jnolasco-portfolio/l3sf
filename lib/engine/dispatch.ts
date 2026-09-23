@@ -36,7 +36,6 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
-import type { LanguageModel } from "ai";
 
 import {
   ENVELOPE_INSTRUCTION,
@@ -45,8 +44,14 @@ import {
 } from "./envelope.ts";
 import { resolveDsfHome } from "./dsf-home.ts";
 import { buildDispatchWorkspace } from "./seams/workspace/factory.ts";
-import { defaultPolicyGate } from "./seams/policy-gate.ts";
+import { defaultPolicyGate, type PolicyGate } from "./seams/policy-gate.ts";
+import { LocalArtifactStore } from "./seams/artifact-store/local.ts";
+import { loadSkill } from "./seams/skill-registry.ts";
+import { ensureRuntimeSkillExecutorsWired } from "./langgraph/skill-executors.ts";
 import { readDsfConfig } from "./dsf-config.ts";
+import type { ArtifactStore } from "./seams/artifact-store.ts";
+import type { ToolDeps } from "./seams/tools.ts";
+import type { Workspace } from "./seams/workspace.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
 import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
 import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
@@ -58,6 +63,13 @@ import { buildCiSubgraph } from "./langgraph/subgraphs/ci.ts";
 import { buildCheckpointer, type CheckpointerHandle } from "./langgraph/checkpointer.ts";
 import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
+
+// The engine-local view of a resolved model slot (spec US2): the concrete v4
+// language model the provider builds (`getModel` in lib/ai). Referenced by
+// inference so this module never imports the Vercel AI SDK — the subgraph
+// builders (lib/engine/langgraph/) are the only engine code that does.
+// Replay-cassette stubs are v4-shaped and match this type.
+type ResolvedRoleModel = ReturnType<typeof getModel>;
 
 export type DispatchErrorCode =
   | "SPAWN_FAILED"
@@ -116,7 +128,7 @@ export interface RunAgentInput {
   // leave this undefined and the subgraph resolves its model via
   // `lib/ai/provider.ts:getModel(role)`. Tests inject a stub model to drive
   // the subgraph without a network (or set a replay cassette).
-  model?: LanguageModel;
+  model?: ResolvedRoleModel;
   // Per-call Repository seam override (ticket 09). The deterministic merge
   // subgraph needs a Repository to run `git merge`. Production callers
   // leave this undefined and the dispatch primitive resolves the repo
@@ -214,6 +226,11 @@ function renderPrompt(
 export async function runAgent(input: RunAgentInput & { role: "planner" }): Promise<FlattenedEnvelope>;
 export async function runAgent(input: RunAgentInput): Promise<Envelope>;
 export async function runAgent(input: RunAgentInput): Promise<Envelope | FlattenedEnvelope> {
+  // Ensure the skill registry's execute bodies are the subgraph adapters
+  // (idempotent) so any `skill_run` tool call composes a live subgraph
+  // instead of the registered stub.
+  ensureRuntimeSkillExecutorsWired();
+
   if (input.role === "planner") {
     return runPlannerSubgraph(input);
   }
@@ -321,7 +338,23 @@ async function runPlannerSubgraph(input: RunAgentInput): Promise<FlattenedEnvelo
 // `spawn.run` (the carrier's per-call `spawner` override was retired with
 // ticket 13). This is the same construction the carrier previously did per
 // spawn, now on the subgraph path.
-async function resolveDispatchWorkerCwd(input: RunAgentInput): Promise<string> {
+//
+// `resolveDispatchSurface` is the one construction point for the whole
+// per-call surface: the workspace instance (previously discarded after
+// reading `.path`), the artifact store rooted at `<DSF_HOME>/.artifacts/`,
+// and the configured policy gate all flow into the subgraph's `toolDeps` so
+// the per-role tool loops execute real Workspace/ArtifactStore bodies.
+export interface DispatchSurface {
+  readonly cwd: string;
+  readonly dsfHome: string;
+  readonly workerCwd: string;
+  readonly workspace: Workspace;
+  readonly artifactStore: ArtifactStore;
+  readonly policyGate: PolicyGate;
+  readonly toolDeps: ToolDeps;
+}
+
+async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSurface> {
   const cwd = input.cwd ?? process.cwd();
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
   const config = readDsfConfig(cwd);
@@ -333,7 +366,22 @@ async function resolveDispatchWorkerCwd(input: RunAgentInput): Promise<string> {
     policyGate,
     ticketScope: input.ticketScope,
   });
-  return workspace.path;
+  const artifactStore = new LocalArtifactStore({ root: join(dsfHome, ".artifacts") });
+  return {
+    cwd,
+    dsfHome,
+    workerCwd: workspace.path,
+    workspace,
+    artifactStore,
+    policyGate,
+    toolDeps: { workspace, artifactStore, skills: { loadSkill } },
+  };
+}
+
+// Back-compat accessor for the deterministic branches (merge/ci) that only
+// need the workspace path for their subgraph `cwd`.
+async function resolveDispatchWorkerCwd(input: RunAgentInput): Promise<string> {
+  return (await resolveDispatchSurface(input)).workerCwd;
 }
 
 // Triage branch (ticket 04): the first workflow role to migrate off the
@@ -344,14 +392,15 @@ async function resolveDispatchWorkerCwd(input: RunAgentInput): Promise<string> {
 // DSF_REPLAY_ENVELOPE) feed the subgraph's model slot instead of a mock
 // worker binary.
 async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
-  const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const workerCwd = await resolveDispatchWorkerCwd(input);
-  const prompt = renderPrompt(input, workerCwd, dsfHome);
+  const surface = await resolveDispatchSurface(input);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
-  let model: LanguageModel;
+  let model: ResolvedRoleModel;
   try {
-    model = input.model ?? resolveReplayModel() ?? getModel("triage", cwd);
+    model =
+      input.model ??
+      (resolveReplayModel() as ResolvedRoleModel | null) ??
+      getModel("triage", surface.cwd);
   } catch (err) {
     throw new DispatchError(
       "SPAWN_FAILED",
@@ -365,11 +414,13 @@ async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
     const graph = buildTriageSubgraph({
       model,
       checkpointer: checkpointer.checkpointer,
+      toolDeps: surface.toolDeps,
+      policyGate: surface.policyGate,
     });
     const result = await graph.invoke({
       role: input.role,
       prompt,
-      cwd: workerCwd,
+      cwd: surface.workerCwd,
       operation_id: randomUUID(),
     }, { configurable: { thread_id: input.threadId ?? `triage-default` } });
 
@@ -386,14 +437,15 @@ async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
-  const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const workerCwd = await resolveDispatchWorkerCwd(input);
-  const prompt = renderPrompt(input, workerCwd, dsfHome);
+  const surface = await resolveDispatchSurface(input);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
-  let model: LanguageModel;
+  let model: ResolvedRoleModel;
   try {
-    model = input.model ?? resolveReplayModel() ?? getModel("refine", cwd);
+    model =
+      input.model ??
+      (resolveReplayModel() as ResolvedRoleModel | null) ??
+      getModel("refine", surface.cwd);
   } catch (err) {
     throw new DispatchError(
       "SPAWN_FAILED",
@@ -407,11 +459,13 @@ async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
     const graph = buildRefineSubgraph({
       model,
       checkpointer: checkpointer.checkpointer,
+      toolDeps: surface.toolDeps,
+      policyGate: surface.policyGate,
     });
     const result = await graph.invoke({
       role: input.role,
       prompt,
-      cwd: workerCwd,
+      cwd: surface.workerCwd,
       operation_id: randomUUID(),
     }, { configurable: { thread_id: input.threadId ?? `refine-default` } });
 
@@ -428,14 +482,15 @@ async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
-  const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const workerCwd = await resolveDispatchWorkerCwd(input);
-  const prompt = renderPrompt(input, workerCwd, dsfHome);
+  const surface = await resolveDispatchSurface(input);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
-  let model: LanguageModel;
+  let model: ResolvedRoleModel;
   try {
-    model = input.model ?? resolveReplayModel() ?? getModel("review", cwd);
+    model =
+      input.model ??
+      (resolveReplayModel() as ResolvedRoleModel | null) ??
+      getModel("review", surface.cwd);
   } catch (err) {
     throw new DispatchError(
       "SPAWN_FAILED",
@@ -449,11 +504,13 @@ async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
     const graph = buildReviewSubgraph({
       model,
       checkpointer: checkpointer.checkpointer,
+      toolDeps: surface.toolDeps,
+      policyGate: surface.policyGate,
     });
     const result = await graph.invoke({
       role: input.role,
       prompt,
-      cwd: workerCwd,
+      cwd: surface.workerCwd,
       operation_id: randomUUID(),
     }, { configurable: { thread_id: input.threadId ?? `review-default` } });
 
@@ -470,14 +527,15 @@ async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
-  const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const workerCwd = await resolveDispatchWorkerCwd(input);
-  const prompt = renderPrompt(input, workerCwd, dsfHome);
+  const surface = await resolveDispatchSurface(input);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
-  let model: LanguageModel;
+  let model: ResolvedRoleModel;
   try {
-    model = input.model ?? resolveReplayModel() ?? getModel("verify", cwd);
+    model =
+      input.model ??
+      (resolveReplayModel() as ResolvedRoleModel | null) ??
+      getModel("verify", surface.cwd);
   } catch (err) {
     throw new DispatchError(
       "SPAWN_FAILED",
@@ -491,11 +549,13 @@ async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
     const graph = buildVerifySubgraph({
       model,
       checkpointer: checkpointer.checkpointer,
+      toolDeps: surface.toolDeps,
+      policyGate: surface.policyGate,
     });
     const result = await graph.invoke({
       role: input.role,
       prompt,
-      cwd: workerCwd,
+      cwd: surface.workerCwd,
       operation_id: randomUUID(),
     }, { configurable: { thread_id: input.threadId ?? `verify-default` } });
 
@@ -622,14 +682,15 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
-  const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const workerCwd = await resolveDispatchWorkerCwd(input);
-  const prompt = renderPrompt(input, workerCwd, dsfHome);
+  const surface = await resolveDispatchSurface(input);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
-  let model: LanguageModel;
+  let model: ResolvedRoleModel;
   try {
-    model = input.model ?? resolveReplayModel() ?? getModel("implement", cwd);
+    model =
+      input.model ??
+      (resolveReplayModel() as ResolvedRoleModel | null) ??
+      getModel("implement", surface.cwd);
   } catch (err) {
     throw new DispatchError(
       "SPAWN_FAILED",
@@ -643,11 +704,13 @@ async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
     const graph = buildImplementSubgraph({
       model,
       checkpointer: checkpointer.checkpointer,
+      toolDeps: surface.toolDeps,
+      policyGate: surface.policyGate,
     });
     const result = await graph.invoke({
       role: input.role,
       prompt,
-      cwd: workerCwd,
+      cwd: surface.workerCwd,
       operation_id: randomUUID(),
     }, { configurable: { thread_id: input.threadId ?? `implement-default` } });
 

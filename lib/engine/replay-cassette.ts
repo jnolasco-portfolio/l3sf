@@ -3,12 +3,20 @@
 // DSF_REPLAY_ENVELOPE (tests/engine/replay-driver.mjs). Once a role
 // migrates to a LangGraph subgraph it never spawns that binary, so the
 // same seams must feed the subgraph's model slot instead: this module
-// turns the canned envelope source into a LanguageModel stub whose
+// turns the canned envelope source into a language-model stub whose
 // output text IS the next canned envelope.
+//
+// The stub's type is derived from `lib/ai/provider.ts:getModel`'s return
+// type by inference — this module never names a Vercel AI SDK package
+// (spec US2: only `lib/engine/langgraph/` may; everything else in the
+// engine references the model slot through the ai layer).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import type { LanguageModel } from "ai";
 
-export function resolveReplayModel(): LanguageModel | null {
+import { getModel } from "../ai/provider.ts";
+
+type ResolvedRoleModel = ReturnType<typeof getModel>;
+
+export function resolveReplayModel(): ResolvedRoleModel | null {
   const scriptPath = process.env["REPLAY_SCRIPT"];
   if (scriptPath !== undefined && scriptPath.trim().length > 0) {
     return makeScriptReplayModel(scriptPath);
@@ -60,7 +68,7 @@ function consumeScriptEnvelope(scriptPath: string): string | null {
   return JSON.stringify(script[next]);
 }
 
-function makeScriptReplayModel(scriptPath: string): LanguageModel {
+function makeScriptReplayModel(scriptPath: string): ResolvedRoleModel {
   const script = JSON.parse(readFileSync(scriptPath, "utf8"));
   if (!Array.isArray(script)) {
     throw new Error(
@@ -90,7 +98,7 @@ function makeScriptReplayModel(scriptPath: string): LanguageModel {
   return makeCassetteModel(JSON.stringify(script[next]));
 }
 
-function makeCassetteModel(json: string): LanguageModel {
+function makeCassetteModel(json: string): ResolvedRoleModel {
   const text = `<agent_result>${json}</agent_result>`;
   const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
   const finishReason = { unified: "stop" as const };
@@ -133,7 +141,7 @@ function makeCassetteModel(json: string): LanguageModel {
         },
       };
     },
-  } as unknown as LanguageModel;
+  } as unknown as ResolvedRoleModel;
 }
 
 function isDispatchable(entry: unknown): boolean {

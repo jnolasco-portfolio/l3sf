@@ -8,12 +8,15 @@ import { z } from "zod";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../.opencode/skills/review/tools-bind.ts";
+import { bindRoleTools } from "../role-tools.ts";
 import { extractEnvelope } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
 import { DispatchEnvelopeSchema, ReviewAnalysisSchema } from "../../envelope.ts";
 import { isTransientFailure, withTransientRetry } from "../transient-retry.ts";
 import { isGitSha } from "../../../implement-analysis.ts";
 import { formatBlockingFindings, hasBlockingFindings } from "../../../review-analysis.ts";
+import type { ToolDeps } from "../../seams/tools.ts";
+import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { Envelope } from "../../envelope.ts";
 import type { ExtractError } from "../../envelope_impl/extractor.ts";
 import type { TransientRetryOptions } from "../transient-retry.ts";
@@ -36,6 +39,11 @@ export const ReviewSubgraphStateSchema = BaseSubgraphStateSchema.extend({
 export interface ReviewSubgraphOptions {
   model?: LanguageModel;
   tools?: ToolSet;
+  /** Per-call seam instances (Workspace/ArtifactStore/SkillRegistry) the
+   *  role's tools close over. Absent → contract-only `roleTools` bindings. */
+  toolDeps?: ToolDeps;
+  /** Policy gate guarding the wired tool executes. */
+  policyGate?: PolicyGate;
   retryBudget?: number;
   retryDelayMs?: number;
   checkpointer?: BaseCheckpointSaver;
@@ -210,7 +218,11 @@ function formatExtractFailure(error: ExtractError): string {
 
 export function buildReviewSubgraph(options: ReviewSubgraphOptions = {}) {
   const model = options.model ?? getModel("review");
-  const tools = options.tools ?? roleTools;
+  const tools =
+    options.tools ??
+    (options.toolDeps !== undefined
+      ? bindRoleTools("review", options.toolDeps, options.policyGate)
+      : roleTools);
   const retryBudget = options.retryBudget ?? 2;
 const checkpointer = options.checkpointer;
     const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };

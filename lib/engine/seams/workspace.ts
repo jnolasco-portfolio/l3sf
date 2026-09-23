@@ -44,6 +44,15 @@ export interface Patch {
   readonly diff: string;
 }
 
+// Optional ref scope for `gitDiff`: diff the working tree (no refs), one ref
+// (that ref vs the working tree), or two refs (base vs head), optionally
+// restricted to a pathspec.
+export interface GitDiffScope {
+  readonly base?: string;
+  readonly head?: string;
+  readonly pathspec?: string;
+}
+
 // Result of a `commit` call: the commit SHA and the files it touched.
 export interface CommitResult {
   readonly sha: string;
@@ -81,8 +90,10 @@ export interface Workspace {
   // paths, sizes, durations — spec ID #17). The worker subprocess is rooted
   // at `this.path` and never inherits an unrestricted shell.
   run(command: string, args?: readonly string[], env?: Readonly<Record<string, string>>): Promise<RunResult>;
-  // `git diff` with an optional pathspec filter. Returns the raw diff.
-  gitDiff(pathspec?: string): Promise<string>;
+  // `git diff` for a scope: working tree (`git diff`), one ref
+  // (`git diff <base>`), or two refs (`git diff <base> <head>`), with an
+  // optional pathspec. Returns the raw diff.
+  gitDiff(scope?: string | GitDiffScope): Promise<string>;
   // Stages and commits the workspace's changes. Returns the commit result.
   commit(message: string): Promise<CommitResult>;
 }

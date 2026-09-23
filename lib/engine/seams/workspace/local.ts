@@ -25,6 +25,7 @@ import {
 import type {
   CommitResult,
   FileEntry,
+  GitDiffScope,
   Patch,
   RunResult,
   Workspace,
@@ -183,10 +184,17 @@ export class LocalWorkspace implements Workspace {
     });
   }
 
-  async gitDiff(pathspec?: string): Promise<string> {
+  async gitDiff(scope?: string | GitDiffScope): Promise<string> {
     this.assertAllowed({ tool: "git_diff" });
     const args = ["diff", "--no-color"];
-    if (pathspec !== undefined) args.push("--", pathspec);
+    if (typeof scope === "string") {
+      if (scope.length > 0) args.push("--", scope);
+    } else if (scope !== undefined) {
+      const { base, head, pathspec } = scope;
+      if (base !== undefined && head !== undefined) args.push(base, head);
+      else if (base !== undefined) args.push(base);
+      if (pathspec !== undefined) args.push("--", pathspec);
+    }
     const result = await this.run("git", args);
     return result.stdout;
   }

@@ -1,17 +1,33 @@
 // The agent-visible tool surface (spec ID #16, #18; ticket 03). Every tool is
 // a `{ description, inputSchema, execute }` triple, named from the canonical
-// list the spec pins. The catalog here is **contract-only**: each execute is a
-// typed stub that throws `ToolNotWiredError` — the Workspace-backed bodies
-// land with the per-role subgraph migrations (tickets 04-10). Nothing in the
-// runtime calls these tools yet; `bindTools` exists so every role subgraph can
-// wrap its declared subset with the Vercel AI SDK `tool()` helper uniformly.
+// list the spec pins. The catalog's *contract* — names, descriptions, input
+// schemas — lives here; `execute` starts as a typed stub that throws
+// `ToolNotWiredError` so a binding cannot silently pretend to work.
+//
+// Wiring: `wiredToolCatalog(deps)` / `wiredTools(declared, deps, gate)` close
+// each execute over the seam instances the dispatch primitive constructs per
+// call — a `Workspace` (Local or Worktree, ticket 12), an `ArtifactStore`
+// (LocalArtifactStore at `<DSF_HOME>/.artifacts/`), and the `SkillRegistry`
+// (`skill_run` composes skills; their `execute` bodies are the role-subgraph
+// adapters installed by `lib/engine/langgraph/skill-executors.ts`). Roles
+// without a `ToolDeps` (tests, subgraph-only callers) keep the contract stubs
+// via `bindTools`.
+//
+// This seam's one deliberate SDK import is the `tool()` wrapper (bottom of
+// this file): the tool surface is defined by the shape the SDK's ToolLoopAgent
+// consumes (spec Implementation Decision 6), so `bindTools`/`wiredTools` adapt
+// the framework-free triples above into the SDK's `Tool` objects. The
+// catalog itself stays SDK-free.
 import { tool, type Tool } from "ai";
 import { z } from "zod";
 
 import { allowAllGate, guard, type PolicyGate } from "./policy-gate.ts";
+import type { ArtifactStore } from "./artifact-store.ts";
+import type { Skill } from "./skill.ts";
+import type { Workspace } from "./workspace.ts";
 
 // Canonical tool names (spec ID #16). The per-role `RoleTooling` lists a
-// subset; `bindTools` wraps each declared name from the catalog.
+// subset; `bindTools`/`wiredTools` wrap each declared name from the catalog.
 export const TOOL_NAMES = [
   "read_file",
   "search_files",
@@ -29,8 +45,6 @@ export const TOOL_NAMES = [
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 // The spec's tool triple (ID #6), plus a `name` so the catalog is keyed.
-// `execute` is deliberately workspace-free here: the real implementations
-// (tickets 04-10) close over a `Workspace`/`Repository`/`SkillRegistry`.
 export interface ToolDefinition {
   name: ToolName;
   description: string;
@@ -38,15 +52,27 @@ export interface ToolDefinition {
   execute: (input: unknown) => Promise<unknown> | unknown;
 }
 
-// Thrown by the contract-only stubs. The migration tickets replace the stubs
-// with workspace-backed executes; catching this class lets tests (and the
-// repair loop) distinguish "tool not migrated yet" from a real tool error.
+// The per-call seam instances a wired execute closes over (built by the
+// dispatch primitive; spec ID #16, #18, #20-23). Without these there is no
+// honest body to bind — `bindTools` stays contract-only.
+export interface ToolDeps {
+  readonly workspace: Workspace;
+  readonly artifactStore: ArtifactStore;
+  readonly skills: {
+    loadSkill(name: string): Skill<unknown, unknown>;
+  };
+}
+
+// Thrown by the contract-only stubs. Tests (and the repair loop) can still
+// distinguish "no ToolDeps supplied for this run" from a real tool error;
+// production dispatches wire every declared tool and never hit this.
 export class ToolNotWiredError extends Error {
   readonly toolName: ToolName;
   constructor(toolName: ToolName) {
     super(
-      `tool '${toolName}' is not wired yet: its Workspace-backed implementation ` +
-        `lands with the per-role subgraph migrations (tickets 04-10)`,
+      `tool '${toolName}' has no ToolDeps for this run: bind a wired catalog ` +
+        `(wiredTools/wiredToolCatalog with a Workspace, ArtifactStore, and SkillRegistry) ` +
+        `instead of the contract-only binding`,
     );
     this.name = "ToolNotWiredError";
     this.toolName = toolName;
@@ -61,7 +87,7 @@ function notWired(toolName: ToolName): (input: unknown) => never {
 
 // The single source of truth the subgraphs bind from. Input schemas are the
 // typed contract the model must fill; the `execute` stubs keep every binding
-// honest until the migration tickets wire real bodies.
+// honest until a `ToolDeps`-backed catalog is supplied for the run.
 export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   read_file: {
     name: "read_file",
@@ -110,16 +136,17 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   },
   inspect_git_diff: {
     name: "inspect_git_diff",
-    description: "Show the git diff between two refs (defaults base to HEAD).",
+    description: "Show the git diff (working tree by default, or between base/head refs), optionally scoped to a pathspec.",
     inputSchema: z.object({
       base: z.string().optional(),
       head: z.string().optional(),
+      pathspec: z.string().optional(),
     }),
     execute: notWired("inspect_git_diff"),
   },
   create_commit: {
     name: "create_commit",
-    description: "Create a git commit with the given message (stages nothing by default).",
+    description: "Stage all changes and create a git commit with the given message (returns the new commit SHA).",
     inputSchema: z.object({ message: z.string().min(1) }),
     execute: notWired("create_commit"),
   },
@@ -146,20 +173,177 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   },
 };
 
+// Splits a command string into `[command, ...args]` on whitespace
+// (run_tests' opt-in). Use is bounded by the policy gate, which only
+// allowlists configured command prefixes.
+function splitCommand(cmd: string): string[] {
+  return cmd.trim().split(/\s+/).filter((t) => t.length > 0);
+}
+
+// A small glob matcher for `search_files` (`*` matches within a segment,
+// `**` crosses segments, `?` matches one character — anchored at both ends).
+function globMatch(pattern: string, path: string): boolean {
+  const normalized = path.replace(/^\.\//, "").replace(/\/+/g, "/");
+  let re = "";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (ch === "*") {
+      if (pattern[i + 1] === "*") {
+        re += ".*";
+        i += 1;
+      } else {
+        re += "[^/]*";
+      }
+    } else if (ch === "?") {
+      re += "[^/]";
+    } else {
+      re += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${re}$`).test(normalized);
+}
+
+// Returns a catalog whose executes close over the supplied seams — the wired
+// counterpart of `TOOL_CATALOG`. Each body is a thin typed wrapper over one
+// Workspace / ArtifactStore / SkillRegistry method (spec Implementation
+// Decision 6); `bindTools`-style policy gating is applied by `wiredTools`.
+export function wiredToolCatalog(
+  deps: ToolDeps,
+): Readonly<Record<ToolName, ToolDefinition>> {
+  const ws = deps.workspace;
+  const store = deps.artifactStore;
+  return {
+    read_file: {
+      ...TOOL_CATALOG.read_file,
+      execute: (input) => ws.readFile((input as { path: string }).path),
+    },
+    search_files: {
+      ...TOOL_CATALOG.search_files,
+      execute: (input) => {
+        const { pattern, path } = input as { pattern: string; path?: string };
+        return ws.listFiles(path).then((entries) =>
+          pattern.length === 0
+            ? entries
+            : entries.filter((e) => globMatch(pattern, e.path)),
+        );
+      },
+    },
+    search_content: {
+      ...TOOL_CATALOG.search_content,
+      execute: (input) => {
+        const { query, path } = input as { query: string; path?: string };
+        return ws.searchContent(query, path);
+      },
+    },
+    apply_patch: {
+      ...TOOL_CATALOG.apply_patch,
+      execute: (input) => {
+        const { path, patch } = input as { path: string; patch: string };
+        return ws.applyPatch({ from: path, to: path, diff: patch });
+      },
+    },
+    run_tests: {
+      ...TOOL_CATALOG.run_tests,
+      execute: (input) => {
+        const { command } = input as { command?: string };
+        const argv = splitCommand(command ?? "npm test");
+        return ws.run(argv[0] ?? "npm", argv.slice(1));
+      },
+    },
+    run_typecheck: {
+      ...TOOL_CATALOG.run_typecheck,
+      execute: () => ws.run("npm", ["run", "typecheck"]),
+    },
+    inspect_git_diff: {
+      ...TOOL_CATALOG.inspect_git_diff,
+      execute: (input) =>
+        ws.gitDiff(input as { base?: string; head?: string; pathspec?: string }),
+    },
+    create_commit: {
+      ...TOOL_CATALOG.create_commit,
+      execute: (input) => ws.commit((input as { message: string }).message),
+    },
+    list_artifacts: {
+      ...TOOL_CATALOG.list_artifacts,
+      execute: async (input) => {
+        const { ticket_id } = input as { ticket_id?: string };
+        const records = await store.list({
+          ...(ticket_id !== undefined ? { ticketId: ticket_id } : {}),
+        });
+        // Summaries only — the byte payload would blow up the model context.
+        return records.map((r) => ({
+          id: r.id,
+          type: r.type,
+          created_at: r.created_at,
+          sha256: r.sha256,
+          ...(r.ticketId !== undefined ? { ticketId: r.ticketId } : {}),
+        }));
+      },
+    },
+    read_artifact: {
+      ...TOOL_CATALOG.read_artifact,
+      execute: async (input) => {
+        const record = await store.get((input as { artifact_id: string }).artifact_id);
+        const content = new TextDecoder().decode(record.bytes);
+        return {
+          id: record.id,
+          type: record.type,
+          created_at: record.created_at,
+          sha256: record.sha256,
+          content,
+        };
+      },
+    },
+    skill_run: {
+      ...TOOL_CATALOG.skill_run,
+      execute: (input) => {
+        const { name, input: skillInput } = input as {
+          name: string;
+          input?: Record<string, unknown>;
+        };
+        const skill = deps.skills.loadSkill(name);
+        return skill.execute(
+          (skillInput ?? {}) as Parameters<typeof skill.execute>[0],
+          { workspace: deps.workspace },
+        );
+      },
+    },
+  };
+}
+
 // Wraps a role's declared tool subset with the Vercel AI SDK `tool()` helper,
-// keyed by tool name, so per-role subgraphs bind a uniform `ToolSet`:
-// `bindTools(RoleTooling.tools)`. Every wrapped execute is guarded by the
-// policy gate (ticket 12): a denied call throws `PolicyDeniedError` before the
-// underlying execute runs, surfacing as a recoverable tool error in the
-// subgraph's tool-loop. Defaults to `allowAllGate` (the pre-ticket-12 tool
-// surface) so existing bindings are unchanged until a gate is configured.
+// keyed by tool name, so per-role subgraphs bind a uniform `ToolSet`. Every
+// wrapped execute is guarded by the policy gate (ticket 12): a denied call
+// throws `PolicyDeniedError` before the underlying execute runs, surfacing as
+// a recoverable tool error in the subgraph's tool-loop. Defaults to
+// `allowAllGate` so existing bindings are unchanged until a gate is
+// configured.
 export function bindTools(
   declared: readonly ToolName[],
   gate: PolicyGate = allowAllGate,
 ): Record<string, Tool> {
+  return bindFrom(declared, TOOL_CATALOG, gate);
+}
+
+// Binds a role's declared subset from the *wired* catalog — the same
+// ToolSet shape as `bindTools`, but each execute closes over the call's
+// real seam instances instead of throwing `ToolNotWiredError`.
+export function wiredTools(
+  declared: readonly ToolName[],
+  deps: ToolDeps,
+  gate: PolicyGate = allowAllGate,
+): Record<string, Tool> {
+  return bindFrom(declared, wiredToolCatalog(deps), gate);
+}
+
+function bindFrom(
+  declared: readonly ToolName[],
+  catalog: Readonly<Record<ToolName, ToolDefinition>>,
+  gate: PolicyGate,
+): Record<string, Tool> {
   const bound: Record<string, Tool> = {};
   for (const name of declared) {
-    const definition = TOOL_CATALOG[name];
+    const definition = catalog[name];
     if (definition === undefined) {
       throw new Error(`bindTools: no tool registered for '${name}'`);
     }

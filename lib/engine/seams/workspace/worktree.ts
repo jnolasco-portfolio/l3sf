@@ -23,6 +23,7 @@ import type { PolicyGate } from "../policy-gate.ts";
 import type {
   CommitResult,
   FileEntry,
+  GitDiffScope,
   Patch,
   RunResult,
   Workspace,
@@ -155,8 +156,8 @@ export class WorktreeWorkspace implements Workspace {
     return this.inner.run(command, args, env);
   }
 
-  gitDiff(pathspec?: string): Promise<string> {
-    return this.inner.gitDiff(pathspec);
+  gitDiff(scope?: string | GitDiffScope): Promise<string> {
+    return this.inner.gitDiff(scope);
   }
 
   commit(message: string): Promise<CommitResult> {

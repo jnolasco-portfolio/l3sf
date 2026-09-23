@@ -10,10 +10,13 @@ import { dirname, join } from "node:path";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../.opencode/skills/refine/tools-bind.ts";
+import { bindRoleTools } from "../role-tools.ts";
 import { extractEnvelope } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
 import { DispatchEnvelopeSchema, RefineAnalysisSchema } from "../../envelope.ts";
 import { isTransientFailure, withTransientRetry } from "../transient-retry.ts";
+import type { ToolDeps } from "../../seams/tools.ts";
+import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { Envelope } from "../../envelope.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
@@ -30,6 +33,11 @@ export type RefineSubgraphState = z.infer<typeof RefineSubgraphStateSchema>;
 export interface RefineSubgraphOptions {
   model?: LanguageModel;
   tools?: ToolSet;
+  /** Per-call seam instances (Workspace/ArtifactStore/SkillRegistry) the
+   *  role's tools close over. Absent → contract-only `roleTools` bindings. */
+  toolDeps?: ToolDeps;
+  /** Policy gate guarding the wired tool executes. */
+  policyGate?: PolicyGate;
   retryBudget?: number;
   retryDelayMs?: number;
   checkpointer?: BaseCheckpointSaver;
@@ -194,7 +202,11 @@ function formatExtractFailure(error: unknown): string {
 
 export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
   const model = options.model ?? getModel("refine");
-  const tools = options.tools ?? roleTools;
+  const tools =
+    options.tools ??
+    (options.toolDeps !== undefined
+      ? bindRoleTools("refine", options.toolDeps, options.policyGate)
+      : roleTools);
   const retryBudget = options.retryBudget ?? 2;
 const checkpointer = options.checkpointer;
     const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };

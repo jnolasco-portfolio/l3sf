@@ -7,10 +7,13 @@ import { z } from "zod";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../.opencode/skills/triage/tools-bind.ts";
+import { bindRoleTools } from "../role-tools.ts";
 import { extractEnvelope } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
 import { isTransientFailure, withTransientRetry } from "../transient-retry.ts";
 import { DispatchEnvelopeSchema } from "../../envelope.ts";
+import type { ToolDeps } from "../../seams/tools.ts";
+import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { ExtractError } from "../../envelope_impl/extractor.ts";
 import type { TransientRetryOptions } from "../transient-retry.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -164,6 +167,12 @@ function formatExtractFailure(error: ExtractError): string {
 export interface TriageSubgraphOptions {
   model?: LanguageModel;
   tools?: ToolSet;
+  /** Per-call seam instances (Workspace/ArtifactStore/SkillRegistry) the
+   *  role's tools close over. Absent → contract-only `roleTools` bindings. */
+  toolDeps?: ToolDeps;
+  /** Policy gate guarding the wired tool executes (workspace ops still
+   *  assert their own gate; this layers the tool-level guard). */
+  policyGate?: PolicyGate;
   retryBudget?: number;
   retryDelayMs?: number;
   checkpointer?: BaseCheckpointSaver;
@@ -171,7 +180,11 @@ export interface TriageSubgraphOptions {
 
 export function buildTriageSubgraph(options: TriageSubgraphOptions = {}) {
   const model = options.model ?? getModel("triage");
-  const tools = options.tools ?? roleTools;
+  const tools =
+    options.tools ??
+    (options.toolDeps !== undefined
+      ? bindRoleTools("triage", options.toolDeps, options.policyGate)
+      : roleTools);
   const retryBudget = options.retryBudget ?? 2;
   const checkpointer = options.checkpointer;
   const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };

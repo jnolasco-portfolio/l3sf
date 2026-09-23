@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../.opencode/skills/verify/tools-bind.ts";
+import { bindRoleTools } from "../role-tools.ts";
 import { extractEnvelope } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
 import { DispatchEnvelopeSchema, VerificationAnalysisSchema } from "../../envelope.ts";
@@ -20,6 +21,8 @@ import {
   formatFailingCriteria,
   unverifiedCriteria,
 } from "../../../verify-analysis.ts";
+import type { ToolDeps } from "../../seams/tools.ts";
+import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { AcceptanceCriterionResult } from "../../../verify-analysis.ts";
 import type { Envelope } from "../../envelope.ts";
 import type { ExtractError } from "../../envelope_impl/extractor.ts";
@@ -43,6 +46,11 @@ export const VerifySubgraphStateSchema = BaseSubgraphStateSchema.extend({
 export interface VerifySubgraphOptions {
   model?: LanguageModel;
   tools?: ToolSet;
+  /** Per-call seam instances (Workspace/ArtifactStore/SkillRegistry) the
+   *  role's tools close over. Absent → contract-only `roleTools` bindings. */
+  toolDeps?: ToolDeps;
+  /** Policy gate guarding the wired tool executes. */
+  policyGate?: PolicyGate;
   retryBudget?: number;
   retryDelayMs?: number;
   checkpointer?: BaseCheckpointSaver;
@@ -274,7 +282,11 @@ function formatExtractFailure(error: ExtractError): string {
 
 export function buildVerifySubgraph(options: VerifySubgraphOptions = {}) {
   const model = options.model ?? getModel("verify");
-  const tools = options.tools ?? roleTools;
+  const tools =
+    options.tools ??
+    (options.toolDeps !== undefined
+      ? bindRoleTools("verify", options.toolDeps, options.policyGate)
+      : roleTools);
   const retryBudget = options.retryBudget ?? 2;
 const checkpointer = options.checkpointer;
     const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };

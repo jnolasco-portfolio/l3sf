@@ -4,7 +4,7 @@
 // `streamText` wrapper) — so tests can drive subgraphs end-to-end without a
 // provider. The exact chunk/result shapes are pinned by the probes in the
 // ticket-02 analysis and by the tests that consume them.
-import type { LanguageModel } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 
 export interface StubModelOptions {
   // Returns the text a `doGenerate` call should "generate" (parseable JSON
@@ -32,7 +32,7 @@ type StubLanguageModelShape = {
 //     `{type:"text-start"|"text-delta"|"text-end", id, delta}` then a
 //     `{type:"finish", finishReason, usage}` chunk — `streamText` aggregates
 //     the deltas into `result.text`.
-export function makeStubModel(options: StubModelOptions = {}): LanguageModel {
+export function makeStubModel(options: StubModelOptions = {}): LanguageModelV4 {
   const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
   const finishReason = { unified: "stop" as const };
   const text = options.generate ?? (() => "{}");
@@ -74,5 +74,5 @@ export function makeStubModel(options: StubModelOptions = {}): LanguageModel {
       };
     },
   };
-  return model as unknown as LanguageModel;
+  return model as unknown as LanguageModelV4;
 }
