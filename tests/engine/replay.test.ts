@@ -397,3 +397,67 @@ test("replay: dsf dispatch 01 drives the triage LangGraph subgraph and lands T02
     cleanupTempWorktrees();
   }
 });
+// Ticket 06: the implement role migrated to a LangGraph subgraph.
+test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands T11 (canned implement envelope)", () => {
+  const dir = makeTempWorktree();
+  try {
+    writeTicket(dir, `Status: ready-to-implement\n\n# 02\n\n## Audit\n`, "dsf-v0", "02", "implement-test");
+    const envelopePath = writeCannedEnvelope(dir, {
+      operation_id: "op-replay-implement-01",
+      ticket_id: ".scratch/dsf-v0/issues/02",
+      agent: "dsf-implement",
+      status: "succeeded",
+      proposed_state: "ready-for-ci",
+      current_state_observed: "ready-to-implement",
+      reason: "valid implementation with one commit and passing tests",
+      output_artifacts: [{
+        artifact_id: "commit-abc123def4567890abc123def4567890abc123de",
+        type: "commit",
+        uri: "refs/heads/implement-test",
+        sha: "abc123def4567890abc123def4567890abc123de",
+        created_at: "2026-09-18T12:00:00Z",
+      }],
+      evidence_refs: [{ artifact_id: "commit-abc123def4567890abc123def4567890abc123de" }],
+      warnings: [],
+      errors: [],
+      created_at: "2026-09-18T12:00:00Z",
+      kind: "implement",
+      implement_analysis: {
+        commit_sha: "abc123def4567890abc123def4567890abc123de",
+        spec_version: "1.0.0",
+        acceptance_criteria_version: "1.0.0",
+        files_changed: ["src/feature.ts"],
+        tests_added: ["tests/feature.test.ts"],
+        known_limitations: ["limited to core logic"],
+        scope_change: false,
+        scope_change_reason: null,
+      },
+    });
+
+    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "02", "--feature=dsf-v0", `--cwd=${dir}`);
+    assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
+    const summary = JSON.parse(result.stdout.trim());
+    assert.equal(summary.kind, "transition");
+    assert.equal(summary.transition_id, "T11");
+    assert.equal(summary.from_state, "ready-to-implement");
+    assert.equal(summary.to_state, "ready-for-ci");
+    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "02-implement-test.md");
+    const after = readFileSync(ticketPath, "utf8");
+    assert.match(after, /^Status: ready-for-ci/m);
+    const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
+    const events = eventsRaw !== undefined
+      ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
+      : [];
+    assert.equal(events.length, 1, `expected 1 audit event; got ${events.length}`);
+    const event = events[0] as Record<string, unknown>;
+    assert.equal(event.event_type, "transition");
+    assert.equal(event.transition_id, "T11");
+    assert.equal(event.from_state, "ready-to-implement");
+    assert.equal(event.to_state, "ready-for-ci");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-implement");
+    assertNoWorkflowResidue(dir);
+  } finally {
+    cleanupTempWorktrees();
+  }
+});
