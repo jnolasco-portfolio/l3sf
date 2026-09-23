@@ -461,3 +461,72 @@ test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands 
     cleanupTempWorktrees();
   }
 });
+// Ticket 07: review role migrated to LangGraph subgraph.
+test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18 (canned review envelope)", () => {
+  const dir = makeTempWorktree();
+  try {
+    writeTicket(dir, `Status: ready-for-review\n\n# 03\n\n## Audit\n`, "dsf-v0", "03", "review-test");
+    const envelopePath = writeCannedEnvelope(dir, {
+      operation_id: "op-replay-review-01",
+      ticket_id: ".scratch/dsf-v0/issues/03",
+      agent: "dsf-review",
+      status: "succeeded",
+      proposed_state: "ready-for-verify",
+      current_state_observed: "ready-for-review",
+      reason: "review approved: zero blocking findings, one informational nit",
+      output_artifacts: [{
+        artifact_id: "review-abc123def4567890abc123def4567890abc123de",
+        type: "review",
+        uri: "refs/heads/review-test",
+        created_at: "2026-09-18T12:00:00Z",
+      }],
+      evidence_refs: [{ artifact_id: "review-abc123def4567890abc123def4567890abc123de" }],
+      warnings: [],
+      errors: [],
+      created_at: "2026-09-18T12:00:00Z",
+      kind: "review",
+      review_analysis: {
+        result: "approved",
+        reviewed_commit_sha: "abc123def4567890abc123def4567890abc123de",
+        findings: [
+          {
+            finding_id: "FIND-001",
+            dimension: "correctness",
+            severity: "informational",
+            file: "src/main.ts",
+            location: "10:5",
+            description: "variable naming could be improved",
+            impact: "low",
+            recommendation: "rename tmp to result",
+          },
+        ],
+        reason: "Implementation is correct and follows best practices",
+      },
+    });
+    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "03", "--feature=dsf-v0", `--cwd=${dir}`);
+    assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
+    const summary = JSON.parse(result.stdout.trim());
+    assert.equal(summary.kind, "transition");
+    assert.equal(summary.transition_id, "T18");
+    assert.equal(summary.from_state, "ready-for-review");
+    assert.equal(summary.to_state, "ready-for-verify");
+    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "03-review-test.md");
+    const after = readFileSync(ticketPath, "utf8");
+    assert.match(after, /^Status: ready-for-verify/m);
+    const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
+    const events = eventsRaw !== undefined
+      ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
+      : [];
+    assert.equal(events.length, 1, `expected 1 audit event; got ${events.length}`);
+    const event = events[0] as Record<string, unknown>;
+    assert.equal(event.event_type, "transition");
+    assert.equal(event.transition_id, "T18");
+    assert.equal(event.from_state, "ready-for-review");
+    assert.equal(event.to_state, "ready-for-verify");
+    assert.equal(event.actor_type, "agent");
+    assert.equal(event.actor_id, "dsf-review");
+    assertNoWorkflowResidue(dir);
+  } finally {
+    cleanupTempWorktrees();
+  }
+});
