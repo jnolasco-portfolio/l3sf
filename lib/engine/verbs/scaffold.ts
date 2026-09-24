@@ -165,12 +165,12 @@ function detectShadow(repoPath: string): string | null {
       }
     }
   }
-  const shadowedSkills = join(repoPath, ".opencode", "skills");
+  const shadowedSkills = join(repoPath, "skills");
   if (existsSync(shadowedSkills)) {
     for (const name of DSF_RUNTIME_SKILL_NAMES) {
       const candidate = join(shadowedSkills, name, "SKILL.md");
       if (existsSync(candidate)) {
-        return `project carries '.opencode/skills/${name}/SKILL.md' which would shadow the harness's runtime skill`;
+        return `project carries 'skills/${name}/SKILL.md' which would shadow the harness's runtime skill`;
       }
     }
   }

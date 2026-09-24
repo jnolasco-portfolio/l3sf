@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { ReviewInputSchema, ReviewOutputSchema, RoleTooling } from "../../../.opencode/skills/review/schemas.ts";
+import { ReviewInputSchema, ReviewOutputSchema, RoleTooling } from "../../../skills/review/schemas.ts";
 import { TOOL_NAMES } from "../../../lib/engine/seams/tools.ts";
 
 const validInput = {

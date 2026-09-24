@@ -1,14 +1,15 @@
 // Refine subgraph tests (ticket 05). Direct subgraph invocation with stub models
-// validates the plan → tool-loop → repair → emit skeleton, spec sidecar writing,
-// missing spec elements handling, give_up envelope, and replay-cassette routing.
+// validates the Phase 2 skeleton (tool-loop → emit), spec-sidecar writing from
+// the typed refine envelope, rejection of malformed / wrong-kind emissions, and
+// dispatch routing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { buildRefineSubgraph } from "../../../lib/engine/langgraph/subgraphs/refine.ts";
-import type { Envelope } from "../../../lib/engine/envelope.ts";
-import { TriageAnalysisSchema } from "../../../lib/engine/envelope.ts";
+import { RefineAnalysisSchema } from "../../../lib/engine/envelope.ts";
 import { AiError } from "../../../lib/ai/errors.ts";
-import { DispatchError } from "../../../lib/engine/dispatch.ts";
 import { runAgent } from "../../../lib/engine/dispatch.ts";
 
 type RefineSubgraphState = {
@@ -16,14 +17,12 @@ type RefineSubgraphState = {
   prompt: string;
   cwd: string;
   operation_id: string;
-  raw: string | null;
-  repair_feedback: string | null;
-  repair_attempts: number;
-  envelope: any; // Envelope | null
+  envelope: any; // DispatchEnvelope | null
   spec_path: string | null;
 };
 
-// Valid refine envelope fixture (mirrors tests/engine/dispatch.test.ts fixture)
+// Valid refine envelope fixture (mirrors tests/engine/dispatch.test.ts fixture).
+// Elements must be SPEC_ELEMENTS members (lib/refine-analysis.ts).
 const VALID_REFINE_ENVELOPE = {
   operation_id: "op-002",
   ticket_id: ".scratch/refine-test/issues/02-refine-summarize.md",
@@ -42,7 +41,7 @@ const VALID_REFINE_ENVELOPE = {
     spec_path: ".scratch/refine-test/issues/02-refine-summarize.md",
     spec_version: "2.0.0",
     acceptance_criteria_version: "2.1.0",
-    elements: ["problem_summary", "resolution_strategy"],
+    elements: ["problem_statement", "testable_acceptance_criteria"],
   },
 };
 
@@ -133,90 +132,111 @@ function makeThrowingModel(opts: { failCalls: number; thenText: string; error: A
 
 // ---- Test suite -------------------------------------------------------------
 
-test("refine subgraph: plan → toolLoop → emit writes spec sidecar and returns valid refine envelope", async () => {
-  const { model, calls } = makeQueueModel([
-    // call 1: plan
-    envelopeJson({ operation_id: "op-plan-1" }),
-    // call 2: toolLoop
-    envelopeJson(VALID_REFINE_ENVELOPE),
-  ]);
-  const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
-  const result = await graph.invoke({
-    role: "refine",
-    prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
-    cwd: "/tmp/dsf-sandbox",
-    operation_id: "op-refine-1",
-  }) as RefineSubgraphState;
+test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a valid refine envelope", async () => {
+  const cwd = "/tmp/dsf-sandbox-refine-test";
+  const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+  try {
+    const { model, calls } = makeQueueModel([envelopeJson(VALID_REFINE_ENVELOPE)]);
+    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
+    const result = await graph.invoke({
+      role: "refine",
+      prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+      cwd,
+      operation_id: "op-refine-1",
+    }) as RefineSubgraphState;
 
-  assert.ok(calls.length >= 2, `expected at least 2 calls, got ${calls.length}`);
-  assert.notStrictEqual(result.envelope, null, "envelope must be present");
-  assert.equal(result.envelope.kind, "refine");
-  assert.ok(typeof result.envelope.operation_id === "string" && result.envelope.operation_id.length > 0);
-  assert.equal(result.envelope.proposed_state, "spec-awaiting-human");
-  assert.equal(result.envelope.refine_analysis.spec_version, "0.0.0-refusal");
-  assert.ok(Array.isArray(result.envelope.refine_analysis.elements));
+    assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+    assert.notStrictEqual(result.envelope, null, "envelope must be present");
+    assert.equal(result.envelope.kind, "refine");
+    assert.equal(result.envelope.operation_id, "op-002");
+    assert.equal(result.envelope.proposed_state, "spec-awaiting-human");
+    assert.equal(result.envelope.refine_analysis.spec_version, "2.0.0");
+    assert.ok(Array.isArray(result.envelope.refine_analysis.elements));
+    assert.ok(
+      RefineAnalysisSchema.safeParse(result.envelope.refine_analysis).success,
+      "refine_analysis must satisfy RefineAnalysisSchema",
+    );
+    // Emit writes the durable spec sidecar (non-blocking).
+    assert.ok(existsSync(sidecarPath), "spec sidecar should be written by emit");
+    const sidecar = (await import("node:fs")).readFileSync(sidecarPath, "utf8");
+    assert.match(sidecar, /# Specification/);
+    assert.match(sidecar, /Spec Version: 2\.0\.0/);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
-test("refine subgraph: repair - malformed envelope triggers one bounded retry and recovers", async () => {
-  // Plan emits empty; toolLoop first emits bad JSON, second emits valid.
-  const { model, calls } = makeQueueModel([
-    "", // plan
-    "{ not valid json", // toolLoop attempt 1
-    envelopeJson(VALID_REFINE_ENVELOPE), // toolLoop attempt 2
-  ]);
-  const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
-  const result = await graph.invoke({
-    role: "refine",
-    prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
-    cwd: "/tmp/dsf-sandbox",
-    operation_id: "op-refine-2",
-  }) as RefineSubgraphState;
+test("refine subgraph: malformed emission is rejected (repair loop removed)", async () => {
+  const cwd = "/tmp/dsf-sandbox-refine-reject";
+  try {
+    const badJson = "{ definitely not an envelope }";
+    const { model } = makeQueueModel([badJson]);
+    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
 
-  assert.ok(calls.length >= 3, `expected at least 3 calls, got ${calls.length}`);
-  assert.notStrictEqual(result.envelope, null);
-  assert.equal(result.envelope.kind, "refine");
-  assert.ok(typeof result.envelope.operation_id === "string" && result.envelope.operation_id.length > 0);
+    await assert.rejects(
+      graph.invoke({
+        role: "refine",
+        prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+        cwd,
+        operation_id: "op-refine-2",
+      }),
+      /No object generated/,
+      "malformed model output must reject the dispatch (no silent repair)",
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
-test("refine subgraph: give_up - exceeding repair budget emits human_decision_required", async () => {
-  // Plan emits bad, toolLoop emits bad three times → attempts 0→1→2→give_up.
-  const badJson = "{ definitely not an envelope }";
-  const { model, calls } = makeQueueModel([
-    badJson, // plan
-    badJson, // toolLoop attempt 1
-    badJson, // toolLoop attempt 2
-    badJson, // toolLoop attempt 3 → after this, attempts=2 (==budget), third fail → give_up
-  ]);
-  const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
-  const result = await graph.invoke({
-    role: "refine",
-    prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
-    cwd: "/tmp/dsf-sandbox",
-    operation_id: "op-refine-3",
-  }) as RefineSubgraphState;
+test("refine subgraph: a non-refine envelope is rejected in emit", async () => {
+  // Output.object accepts any DispatchEnvelope kind; the refine emit node guards
+  // that the tool loop actually returned its own role's kind.
+  const cwd = "/tmp/dsf-sandbox-refine-kind";
+  try {
+    const triageEnvelope = {
+      ...VALID_REFINE_ENVELOPE,
+      kind: "triage",
+      triage_analysis: {
+        classification: {
+          work_type: "feature",
+          urgency: "low",
+          impact: "low",
+          dependencies: [],
+          risks: [],
+        },
+        duplicate_analysis: {
+          is_duplicate: false,
+          candidate_ticket_ids: [],
+          similarity_reason: "n/a",
+          recommended_action: "continue_investigation",
+        },
+      },
+    };
+    const { model } = makeQueueModel([JSON.stringify(triageEnvelope)]);
+    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
 
-  assert.equal(calls.length, 4, "expected plan + 3 toolLoop calls");
-  assert.notStrictEqual(result.envelope, null);
-  assert.equal(result.envelope.kind, "refine");
-  assert.equal(result.envelope.status, "human_decision_required");
-  assert.equal(result.envelope.agent, "dsf-refine");
-  assert.equal(result.envelope.proposed_state, "spec-awaiting-human");
-  assert.equal(result.envelope.refine_analysis.spec_version, "0.0.0-refusal");
+    await assert.rejects(
+      graph.invoke({
+        role: "refine",
+        prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+        cwd,
+        operation_id: "op-refine-3",
+      }),
+      /refine tool loop must return a kind: "refine" envelope/,
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("refine subgraph: runAgent({role:'refine', model}) routing returns Envelope (kind refine)", async () => {
-  const { model, calls } = makeQueueModel([
-    // plan
-    "",
-    // toolLoop
-    envelopeJson(VALID_REFINE_ENVELOPE),
-  ]);
+  const { model, calls } = makeQueueModel([envelopeJson(VALID_REFINE_ENVELOPE)]);
   const envelope = await runAgent({
     role: "refine",
     prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
     model,
   });
-  assert.ok(calls.length >= 2, `expected at least 2 calls, got ${calls.length}`);
+  assert.equal(calls.length, 1);
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "refine");
   assert.ok(typeof envelope.operation_id === "string" && envelope.operation_id.length > 0);

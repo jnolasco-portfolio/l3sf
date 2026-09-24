@@ -39,6 +39,8 @@ const VALID_TRIAGE_ENVELOPE = {
     duplicate_analysis: {
       is_duplicate: false,
       candidate_ticket_ids: [],
+      similarity_reason: "no similar tickets",
+      recommended_action: "continue_investigation",
     },
   },
 } as const;
@@ -111,7 +113,6 @@ test("checkpointer-rebuild: engine rebuilds subgraph input from the ## Audit, ch
     // Drive the subgraph as the engine would after a crash + rebuild:
     // the INPUT is reconstructed from the audit's from-state (needs-triage).
     const { model } = makeQueueModel([
-      envelopeJson({ operation_id: "op-plan-1" }),
       envelopeJson({ operation_id: "op-001" }),
     ]);
     const graph = buildTriageSubgraph({

@@ -39,7 +39,7 @@ You are **read-only**. Tool allowlist — exactly three tools: `read`, `glob`, `
    - `needs-info` (T01) — request is valid but missing essential context.
    - `wontfix` (T03) — request is a duplicate, invalid, or out of scope.
 6. **Set `reason`.** A short human-readable rationale for the proposed state. If you propose `wontfix` because of a duplicate, name the related ticket(s) here so the Orchestrator's duplicate-rationale guard sees them.
-7. **Emit the structured `agent_result` envelope** (see `agents/dsf-orchestrator.md` §"Sub-agent contracts"). Fill the `triage_analysis` field with the classification and duplicate_analysis. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not classify at all (in which case the Orchestrator will route you back).
+7. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` §"Sub-agent contracts"). Fill the `triage_analysis` field with the classification and duplicate_analysis. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not classify at all (in which case the Orchestrator will route you back).
 
 ## Hard rules
 
@@ -51,4 +51,4 @@ You are **read-only**. Tool allowlist — exactly three tools: `read`, `glob`, `
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — not the input ticket path, not files merely read. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 
-You do not write to the ticket file. The Orchestrator writes the ticket based on your `agent_result`. You do not commit, push, or open a PR. You return the envelope and stop.
+You do not write to the ticket file. The Orchestrator writes the ticket based on your returned envelope. You do not commit, push, or open a PR. You return the envelope and stop.

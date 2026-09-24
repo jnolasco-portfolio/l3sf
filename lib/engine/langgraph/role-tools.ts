@@ -12,12 +12,12 @@ import { wiredTools, type ToolDeps } from "../seams/tools.ts";
 import type { PolicyGate } from "../seams/policy-gate.ts";
 import type { ToolName } from "../seams/tools.ts";
 
-import { RoleTooling as TriageTooling } from "../../../.opencode/skills/triage/schemas.ts";
-import { RoleTooling as RefineTooling } from "../../../.opencode/skills/refine/schemas.ts";
-import { RoleTooling as ImplementTooling } from "../../../.opencode/skills/implement/schemas.ts";
-import { RoleTooling as ReviewTooling } from "../../../.opencode/skills/review/schemas.ts";
-import { RoleTooling as VerifyTooling } from "../../../.opencode/skills/verify/schemas.ts";
-import { RoleTooling as MergeTooling } from "../../../.opencode/skills/merge/schemas.ts";
+import { RoleTooling as TriageTooling } from "../../../skills/triage/schemas.ts";
+import { RoleTooling as RefineTooling } from "../../../skills/refine/schemas.ts";
+import { RoleTooling as ImplementTooling } from "../../../skills/implement/schemas.ts";
+import { RoleTooling as ReviewTooling } from "../../../skills/review/schemas.ts";
+import { RoleTooling as VerifyTooling } from "../../../skills/verify/schemas.ts";
+import { RoleTooling as MergeTooling } from "../../../skills/merge/schemas.ts";
 
 export const ROLE_TOOLING: Readonly<Record<Role, { tools: readonly ToolName[] }>> = {
   triage: TriageTooling,

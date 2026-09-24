@@ -23,7 +23,7 @@ authorized to change the canonical ticket state, acting under the audit actor
 `dsf-orchestrator` (ADR-0007).
 
 Until the engine-inverted cut-over (ticket 06), this Role was played by an
-opencode primary agent prompt (retired to `agents/.retired/dsf-orchestrator.md`).
+opencode primary agent prompt (retired to `agents/dsf-orchestrator.md (active agent definition)`).
 The Engine executes the same procedure in TypeScript (`lib/orchestrator-decide.ts`).
 The system-actor sections below name the conceptual roles; each role is shipped
 as a Worker (`agents/dsf-<role>.md`, run by the Engine through the Dispatch

@@ -1,0 +1,28 @@
+# Orchestrator (dsf-orchestrator)
+
+**Primary agent.** Drives tickets through the Phase 1 canonical state machine (`needs-triage` → `done`). Actor identity: `agent: "dsf-orchestrator"`. Not loaded by `ToolLoopAgent` at runtime; the dispatch graph lives in `lib/engine/langgraph/` + `lib/engine/verbs/dispatch.ts`.
+
+## Dispatch graph (subgraph routing by state)
+
+| State | Sub-agent | Skill | Prompt | Transition IDs |
+|---|---|---|---|---|
+| `needs-triage` | `dsf-triage` | `triage` | `prompts/dsf-triage.md` | T01/T02/T03 |
+| `ready-to-spec` | `dsf-refine` | `refine` | `prompts/dsf-refine.md` | T05/T06/T07 |
+| `spec-awaiting-human` | human gate | — | — | T08/T09/T10 |
+| `ready-to-implement` | `dsf-implement` | `implement` | `prompts/dsf-implement.md` | T11/T12 |
+| `ready-for-ci` | inline CI (`lib/ci-runner`) | — | — | T13/T14/T16 |
+| `ready-for-review` | `dsf-review` | `review` | `prompts/dsf-review.md` | T17/T18/T19 |
+| `ready-for-verify` | `dsf-verify` | `verify` | `prompts/dsf-verify.md` | T20/T21/T23 |
+| `ready-to-merge` | `dsf-merge` | `merge` | `prompts/dsf-merge.md` | T28/T29 |
+
+## Sub-agent contracts (envelope validation)
+
+Each dispatch produces `agent_result` validated by `lib/agent-result.ts` via `lib/engine/envelope.ts`. Required slots per sub-agent: `triage_analysis`, `refine_analysis`, `implement_analysis`, `review_analysis`, `verification_analysis`, `merge_analysis`, `ci_analysis`. All must include `operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `evidence_refs[]`, `output_artifacts[]`, `created_at`.
+
+## Skill registry binding
+
+`lib/engine/langgraph/skill-executors.ts`: `SKILL_ROLES` maps `triage`→`triage`, `refine`→`refine`, etc. `bindSkillExecutors()` swaps stub executes for subgraph adapters. Contract-only bindings (`skills/<role>/tools-bind.ts`) via `bindRoleTools()` when `toolDeps` supplied.
+
+## Audit and decision procedure
+
+Every envelope runs 13-step procedure (`lib/orchestrator-decide.ts`). `transition` / `rejection` / `note` events written atomically via `withTicketLock`. Phase 1: 12-state main path (`blocked` deferred).

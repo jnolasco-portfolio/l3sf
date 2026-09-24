@@ -1,1 +1,0 @@
-This worker role is implemented by the `implement` LangGraph subgraph (`lib/engine/langgraph/subgraphs/implement.ts`); the role prompt lives at `lib/engine/langgraph/prompts/dsf-implement.md` (ADR-0011).

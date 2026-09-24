@@ -9,12 +9,12 @@
 import { z } from "zod";
 
 import { makeSkill, type Skill, type SkillContext } from "./skill.ts";
-import { triageSkill } from "../../../.opencode/skills/triage/schemas.ts";
-import { refineSkill } from "../../../.opencode/skills/refine/schemas.ts";
-import { implementSkill } from "../../../.opencode/skills/implement/schemas.ts";
-import { reviewSkill } from "../../../.opencode/skills/review/schemas.ts";
-import { verifySkill } from "../../../.opencode/skills/verify/schemas.ts";
-import { mergeSkill } from "../../../.opencode/skills/merge/schemas.ts";
+import { triageSkill } from "../../../skills/triage/schemas.ts";
+import { refineSkill } from "../../../skills/refine/schemas.ts";
+import { implementSkill } from "../../../skills/implement/schemas.ts";
+import { reviewSkill } from "../../../skills/review/schemas.ts";
+import { verifySkill } from "../../../skills/verify/schemas.ts";
+import { mergeSkill } from "../../../skills/merge/schemas.ts";
 
 export class SkillNotFoundError extends Error {
   readonly skillName: string;

@@ -39,10 +39,10 @@ function writeCannedEnvelope(dir: string, envelope: object): string {
   return path;
 }
 
-// The canned Triage envelope the mock binary emits. Mirrors the schema
-// `lib/engine/envelope.ts` enforces — the dispatch primitive parses it via
-// `extractEnvelope()` (last `<agent_result>` block wins) and the 13-step
-// procedure's `decide()` accepts it as a T02 transition.
+// The canned Triage envelope the replay seam feeds the subgraph's model slot.
+// Mirrors the schema `lib/engine/envelope.ts` enforces — the tool loop's
+// `Output.object({ schema: DispatchEnvelopeSchema })` parses it directly and
+// the 13-step procedure's `decide()` accepts it as a T02 transition.
 function triageAcceptEnvelope(): object {
   return {
     operation_id: "op-replay-triage-1",

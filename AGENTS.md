@@ -11,16 +11,16 @@ Two folders are easy to mix up because both hold opencode-related configuration:
   skills**. Not DSF code. Consumed by upstream skills like `triage` and
   `setup-matt-pocock-skills`. Holds `issue-tracker.md`, `triage-labels.md`,
   `domain.md`.
+- **`agents/`** — **DSF domain**. Active high-level agent definition markdown
+  files (`dsf-orchestrator.md`, `dsf-triage.md`, etc.). Each describes a role's
+  purpose, key behaviors, and references its subgraph, prompt, and skill.
+  These are documentation-only — the runtime agents live in `lib/`.
 - **`skills/`** — **DSF domain**. The DSF runtime-and-fork bundle: the six
   runtime skills (triage, refine, implement, review, verify, merge) plus the
   vendored forks of matt-pocock skills (`setup-matt-pocock-skills`, `to-tickets`).
   `skills/setup-matt-pocock-skills/` carries the DSF fork of matt pocock's
   setup skill (5-role mapping + 13-state reference). Treat all of it as DSF
-  code. (`.opencode/` at the repo root is opencode's own runtime scaffolding;
-  nothing DSF lives under it, and `.opencode/agents/` used to hold a symlink
-  to the primary Orchestrator prompt used by the pre-cut-over bundle. The
-  cut-over retired the primary agent to `agents/.retired/dsf-orchestrator.md`
-  per ADR-0007 and removed the symlink.)
+  code. (`.opencode/` at the repo root holds plugin scaffolding (`dsf-gate`); DSF skills now live in `skills/`).
 
 **Rule of thumb:** if it's DSF-customized, it lives under `skills/` (forks) or
 `agents/`/`lib/`/`bin/` (the runtime bundle). If it configures an upstream

@@ -25,7 +25,7 @@ The TypeScript runtime this repo ships (`bin/dsf.ts` + `lib/`) that owns the Can
 _Avoid_: runtime, CLI, orchestrator-as-prompt.
 
 **Orchestrator**:
-The identity under which the DSF Engine changes Canonical ticket state and records audit events. The pre-cut-over opencode primary agent that used to play this role is retired and archived at `agents/.retired/dsf-orchestrator.md` (ADR-0007).
+The identity under which the DSF Engine changes Canonical ticket state and records audit events. The pre-cut-over opencode primary agent that used to play this role is retired and archived at `agents/dsf-orchestrator.md (active agent definition)` (ADR-0007).
 _Avoid_: coordinator, dispatcher, primary agent.
 
 **Provider**:

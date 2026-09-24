@@ -40,7 +40,7 @@ Tool allowlist — four tools: `read`, `glob`, `grep`, and `bash` (to execute th
 
 ## Output
 
-Emit exactly one `<agent_result>...</agent_result>` JSON block on stdout with `kind: "ci"`, `proposed_state` set to `ready-for-review`, `ready-to-implement`, or `awaiting-human-decision` to match the outcome above, `current_state_observed: "ready-for-ci"`, and a `ci_analysis` block whose `result`, `failure_classification`, `reason`, and `steps` follow the procedure. Attach any CI artifacts (build logs, test reports) to `output_artifacts` and reference them from `evidence_refs`.
+Return your final typed envelope object with `kind: "ci"`, `proposed_state` set to `ready-for-review`, `ready-to-implement`, or `awaiting-human-decision` to match the outcome above, `current_state_observed: "ready-for-ci"`, and a `ci_analysis` block whose `result`, `failure_classification`, `reason`, and `steps` follow the procedure. Attach any CI artifacts (build logs, test reports) to `output_artifacts` and reference them from `evidence_refs`.
 
 ## Hard rules
 

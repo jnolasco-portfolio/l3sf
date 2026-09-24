@@ -1,14 +1,13 @@
 // Triage subgraph tests (ticket 04). Direct subgraph invocation with stub models
-// validates the plan → tool-loop → repair → emit skeleton, transient retry,
-// repair-budget logic, give_up envelope, and replay-cassette routing.
+// validates the Phase 2 skeleton (tool-loop → emit), typed-envelope production
+// via Output.object({ schema: DispatchEnvelopeSchema }), rejection of malformed
+// emissions (the Phase 1 repair/give-up loop was removed), and dispatch routing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { buildTriageSubgraph } from "../../../lib/engine/langgraph/subgraphs/triage.ts";
-import type { Envelope } from "../../../lib/engine/envelope.ts";
 import { TriageAnalysisSchema } from "../../../lib/engine/envelope.ts";
 import { AiError } from "../../../lib/ai/errors.ts";
-import { DispatchError } from "../../../lib/engine/dispatch.ts";
 import { runAgent } from "../../../lib/engine/dispatch.ts";
 
 type TriageSubgraphState = {
@@ -16,10 +15,7 @@ type TriageSubgraphState = {
   prompt: string;
   cwd: string;
   operation_id: string;
-  raw: string | null;
-  repair_feedback: string | null;
-  repair_attempts: number;
-  envelope: any; // Envelope | null
+  envelope: any; // DispatchEnvelope | null
 };
 
 // Shared valid triage envelope fixture (mirrors tests/engine/dispatch.test.ts fixture)
@@ -84,7 +80,8 @@ function makeQueueModel(texts: readonly string[]): { model: any; calls: string[]
       }>({
         start(controller) {
           controller.enqueue({ type: "text-start", id: "t1" });
-          const streamText = texts[callsForStream.length] ?? ""; controller.enqueue({ type: "text-delta", id: "t1", delta: streamText });
+          const streamText = texts[callsForStream.length] ?? "";
+          controller.enqueue({ type: "text-delta", id: "t1", delta: streamText });
           controller.enqueue({ type: "text-end", id: "t1" });
           controller.enqueue({ type: "finish", finishReason: { unified: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } } });
           controller.close();
@@ -141,13 +138,9 @@ function makeThrowingModel(opts: { failCalls: number; thenText: string; error: A
 
 // ---- Test suite -------------------------------------------------------------
 
-test("triage subgraph: plan → toolLoop → emit returns a valid triage envelope", async () => {
-  const { model, calls } = makeQueueModel([
-    // call 1: plan
-    envelopeJson({ operation_id: "op-plan-1" }),
-    // call 2: toolLoop
-    envelopeJson(VALID_TRIAGE_ENVELOPE),
-  ]);
+test("triage subgraph: tool-loop → emit returns a valid typed triage envelope", async () => {
+  // Phase 2: a single tool-loop call produces the typed envelope via Output.object.
+  const { model, calls } = makeQueueModel([envelopeJson(VALID_TRIAGE_ENVELOPE)]);
   const graph = buildTriageSubgraph({ model, retryDelayMs: 0 });
   const result = await graph.invoke({
     role: "triage",
@@ -156,7 +149,7 @@ test("triage subgraph: plan → toolLoop → emit returns a valid triage envelop
     operation_id: "op-triage-1",
   }) as TriageSubgraphState;
 
-  assert.equal(calls.length, 2, "expected plan + toolLoop calls");
+  assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "triage");
   assert.equal(result.envelope.operation_id, "op-001");
@@ -165,58 +158,40 @@ test("triage subgraph: plan → toolLoop → emit returns a valid triage envelop
   assert.ok(TriageAnalysisSchema.safeParse(result.envelope.triage_analysis).success);
 });
 
-test("triage subgraph: repair - a malformed first emission triggers one bounded retry and recovers", async () => {
-  // Plan emits empty string (ignored); toolLoop first emits bad JSON, second emits valid.
-  const { model, calls } = makeQueueModel([
-    "", // plan (call 1)
-    "{ not valid json", // toolLoop attempt 1 (call 2)
-    envelopeJson(VALID_TRIAGE_ENVELOPE), // toolLoop attempt 2 (call 3)
-  ]);
+test("triage subgraph: malformed emission is rejected (repair loop removed)", async () => {
+  // Phase 2: Output.object parses the model text; non-JSON output throws
+  // NoObjectGeneratedError instead of feeding a repair turn.
+  const badJson = "{ definitely not an envelope }";
+  const { model } = makeQueueModel([badJson]);
   const graph = buildTriageSubgraph({ model, retryDelayMs: 0 });
-  const result = await graph.invoke({
-    role: "triage",
-    prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
-    cwd: "/tmp/dsf-sandbox",
-    operation_id: "op-triage-2",
-  }) as TriageSubgraphState;
 
-  assert.equal(calls.length, 3, "expected plan + 2 toolLoop calls (one retry)");
-  assert.notStrictEqual(result.envelope, null);
-  assert.equal(result.envelope.operation_id, "op-001");
-  assert.equal(result.envelope.kind, "triage");
-  assert.equal(result.envelope.proposed_state, "ready-to-spec");
-  // State after final successful emit should have cleared feedback.
-  assert.equal(result.repair_feedback, null);
+  await assert.rejects(
+    graph.invoke({
+      role: "triage",
+      prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
+      cwd: "/tmp/dsf-sandbox",
+      operation_id: "op-triage-2",
+    }),
+    /No object generated/,
+    "malformed model output must reject the dispatch (no silent repair)",
+  );
 });
 
-test("triage subgraph: give_up - exceeding the repair budget emits human_decision_required", async () => {
-  // Plan emits bad, toolLoop emits bad three times → attempts 0→1→2→give_up on third fail.
-  const badJson = "{ definitely not an envelope }";
-  const { model, calls } = makeQueueModel([
-    badJson, // plan (call 1)
-    badJson, // toolLoop attempt 1 (call 2)
-    badJson, // toolLoop attempt 2 (call 3)
-    badJson, // toolLoop attempt 3 (call 4) → after this, attempts=2 (==budget), third fail → give_up
-  ]);
+test("triage subgraph: schema-invalid emission is rejected at the envelope boundary", async () => {
+  // Valid JSON that violates DispatchEnvelopeSchema (e.g. an out-of-union
+  // status) is rejected by Output.object's schema pass, not repaired.
+  const { model } = makeQueueModel([envelopeJson({ status: "sideways" } as any)]);
   const graph = buildTriageSubgraph({ model, retryDelayMs: 0 });
-  const result = await graph.invoke({
-    role: "triage",
-    prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
-    cwd: "/tmp/dsf-sandbox",
-    operation_id: "op-triage-3",
-  }) as TriageSubgraphState;
 
-  assert.equal(calls.length, 4, "expected plan + 3 toolLoop calls");
-  assert.notStrictEqual(result.envelope, null);
-  assert.equal(result.envelope.kind, "triage");
-  assert.equal(result.envelope.status, "human_decision_required");
-  assert.equal(result.envelope.agent, "dsf-triage");
-  assert.equal(result.envelope.proposed_state, null);
-  // The warnings should contain the last feedback.
-  assert.ok(Array.isArray(result.envelope.warnings) && result.envelope.warnings.length > 0);
-  assert.match(result.envelope.warnings[0], /no <agent_result> envelope found in the emission/);
-  assert.equal(result.envelope.triage_analysis.classification.work_type, "chore");
-  assert.equal(result.envelope.triage_analysis.duplicate_analysis.similarity_reason, "no triage analysis was produced");
+  await assert.rejects(
+    graph.invoke({
+      role: "triage",
+      prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
+      cwd: "/tmp/dsf-sandbox",
+      operation_id: "op-triage-3",
+    }),
+    /No object generated/,
+  );
 });
 
 // TODO: flaky due to ToolLoopAgent error handling — tested via transient-retry.ts unit tests
@@ -235,7 +210,7 @@ test.skip("triage subgraph: transient retry - TIMEOUT inside tool loop retries w
   }) as TriageSubgraphState;
 
   assert.notStrictEqual(result.envelope, null);  // retry passes after transient failure
-  assert.ok(calls >= 2, "expected at least 2 model calls (plan + retry)");
+  assert.ok(calls >= 2, "expected at least 2 model calls (retry after TIMEOUT)");
   assert.equal(result.envelope.kind, "triage");
   assert.equal(result.envelope.proposed_state, "ready-to-spec");
 });
@@ -262,18 +237,13 @@ test.skip("triage subgraph: transient retry - RATE_LIMITED inside tool loop retr
 });
 
 test("triage subgraph: runAgent({role:'triage', model}) routing returns Envelope (kind triage)", async () => {
-  const { model, calls } = makeQueueModel([
-    // plan
-    "",
-    // toolLoop
-    envelopeJson(VALID_TRIAGE_ENVELOPE),
-  ]);
+  const { model, calls } = makeQueueModel([envelopeJson(VALID_TRIAGE_ENVELOPE)]);
   const envelope = await runAgent({
     role: "triage",
     prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
     model,
   });
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "triage");
   assert.equal(envelope.operation_id, "op-001");

@@ -41,6 +41,8 @@ const VALID_TRIAGE_ENVELOPE = {
     duplicate_analysis: {
       is_duplicate: false,
       candidate_ticket_ids: [],
+      similarity_reason: "no similar tickets",
+      recommended_action: "continue_investigation",
     },
   },
 } as const;
@@ -97,8 +99,7 @@ test("checkpointer: triage subgraph persists a checkpoint to Sqlite", async () =
 
   try {
     const { model } = makeQueueModel([
-      envelopeJson({ operation_id: "op-plan-1" }),
-      envelopeJson({ operation_id: "op-001" }),
+      envelopeJson(),
     ]);
 
     const graph = buildTriageSubgraph({
@@ -190,7 +191,6 @@ test("checkpointer: different threadIds produce independent runs", async () => {
 
   try {
     const a = makeQueueModel([
-      envelopeJson({ operation_id: "op-plan-A" }),
       envelopeJson({ operation_id: "op-A" }),
     ]);
     const graphA = buildTriageSubgraph({
@@ -205,7 +205,6 @@ test("checkpointer: different threadIds produce independent runs", async () => {
     }, { configurable: { thread_id: "thread-A" } });
 
     const b = makeQueueModel([
-      envelopeJson({ operation_id: "op-plan-B" }),
       envelopeJson({ operation_id: "op-B" }),
     ]);
     const graphB = buildTriageSubgraph({
@@ -222,8 +221,8 @@ test("checkpointer: different threadIds produce independent runs", async () => {
     const envelopeB = (resultB as any).envelope as Envelope;
     assert.ok(envelopeB !== null);
     assert.equal(envelopeB.kind, "triage");
-    // Thread B ran its own model calls (its checkpoint is independent).
-    assert.equal(b.calls.length, 2);
+    // Thread B ran exactly one toolLoop model call (its checkpoint is independent).
+    assert.equal(b.calls.length, 1);
   } finally {
     checkpointer.close();
     rmSync(runsDir, { recursive: true, force: true });
@@ -247,8 +246,7 @@ test("dispatch: runAgent threads threadId into the subgraph checkpoint", async (
   const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
   try {
     const { model } = makeQueueModel([
-      envelopeJson({ operation_id: "op-plan-1" }),
-      envelopeJson({ operation_id: "op-001" }),
+      envelopeJson(),
     ]);
     const envelope = await runAgent({
       role: "triage",
@@ -284,8 +282,7 @@ test("dispatch: runner-built checkpointer is closed after the run", async () => 
   const runsDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-close-"));
   try {
     const { model } = makeQueueModel([
-      envelopeJson({ operation_id: "op-plan-1" }),
-      envelopeJson({ operation_id: "op-001" }),
+      envelopeJson(),
     ]);
     const envelope = await runAgent({
       role: "triage",
@@ -322,8 +319,7 @@ test("checkpointer: checkpointer.close() releases the file lock", async () => {
 
   const first = buildCheckpointer({ dbPath });
   const { model } = makeQueueModel([
-    envelopeJson({ operation_id: "op-plan-1" }),
-    envelopeJson({ operation_id: "op-001" }),
+    envelopeJson(),
   ]);
   const graph1 = buildTriageSubgraph({
     model,

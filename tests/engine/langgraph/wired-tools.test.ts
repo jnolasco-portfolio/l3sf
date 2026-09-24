@@ -134,7 +134,7 @@ test("bindRoleTools applies the policy gate to the wired executes", async () => 
 test("buildTriageSubgraph({ toolDeps }) binds wired tools and runs to an envelope", async () => {
   const root = makeTempGitRepo();
   try {
-    const { model } = makeQueueModel(["", envelopeJson()]);
+    const { model } = makeQueueModel([envelopeJson()]);
     const graph = buildTriageSubgraph({ model, toolDeps: makeDeps(root) });
     const result = (await graph.invoke({
       role: "triage",

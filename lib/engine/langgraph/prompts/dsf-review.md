@@ -42,7 +42,7 @@ Tool allowlist — exactly three read-only tools: `read`, `glob`, and `grep`. Ev
    - `changes_requested` (T17 -> `ready-to-implement`) — one or more blocking findings. The Orchestrator lists the blocking findings in `## Audit`.
    - `human_decision_required` (T19 -> `awaiting-human-decision`) — no blocking findings, but a scope, risk, security, compliance, or design matter needs a human decision. Name it in a finding and in `reason`.
 7. **Fill `review_analysis`.** Give `result`, `reviewed_commit_sha` (the exact SHA from step 1), `findings[]` (every finding with `finding_id`, `dimension`, `severity`, `file`, `location`, `description`, `impact`, `recommendation`), and `reason` (a short summary of the verdict).
-8. **Emit the structured `agent_result` envelope** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Set `agent: "dsf-review"`, `current_state_observed: "ready-for-review"`, `status: "succeeded"` (approved), `"failed"` (changes requested), or `"human_decision_required"`. Put the review report itself in `output_artifacts[]` as `type: "review"` and reference it in `evidence_refs[]`.
+8. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Set `agent: "dsf-review"`, `current_state_observed: "ready-for-review"`, `status: "succeeded"` (approved), `"failed"` (changes requested), or `"human_decision_required"`. Put the review report itself in `output_artifacts[]` as `type: "review"` and reference it in `evidence_refs[]`.
 
 ## Hard rules
 

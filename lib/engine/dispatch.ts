@@ -2,17 +2,21 @@
 // (spec ID #11, #14–#17; ticket 02; ADR-0008 + ADR-0011). `runAgent({ role,
 // promptArgs, ... })` routes the role to its LangGraph subgraph
 // (`lib/engine/langgraph/subgraphs/`), invokes it in-process, and returns the
-// typed `<agent_result>` envelope the subgraph's emit node produced. Every
-// role — planner plus the seven workflow roles (triage, refine, implement,
-// review, verify, merge, ci) — is subgraph-driven; there is no subprocess
-// carrier (the opencode `LocalProvider` and the `--auto` / harness-env spawn
-// surface were retired with ticket 13 / ADR-0011).
+// typed envelope the subgraph's emit node produced. Every role — planner plus
+// the seven workflow roles (triage, refine, implement, review, verify, merge,
+// ci) — is subgraph-driven; there is no subprocess carrier (the opencode
+// `LocalProvider` and the `--auto` / harness-env spawn surface were retired
+// with ticket 13 / ADR-0011).
 //
 // Rendered prompt shape:
 //   <role prompt from lib/engine/langgraph/prompts/dsf-<role>.md (the bundled
 //   role prompt), or the `prompt` override>
-//   + ENVELOPE_INSTRUCTION (one-line; tells the worker to emit the envelope)
 //   + <promptArgs: the rendered context block>
+//
+// Phase 2: the subgraph's tool loop uses `Output.object({ schema:
+// DispatchEnvelopeSchema })`, so the model returns a typed envelope directly —
+// there is no `<agent_result>` text extraction and no envelope-instruction
+// text appended to the prompt.
 //
 // Workspace (ticket 12): each workflow-role branch constructs the call's typed
 // working surface — `LocalWorkspace` rooted at the dispatch `cwd` (default) or
@@ -25,20 +29,25 @@
 //   - SPAWN_FAILED           — the subgraph could not resolve a model, produced
 //                              no envelope, or the role has no registered
 //                              subgraph carrier (unknown role)
-//   - ENVELOPE_EXTRACTION_FAILED — the subgraph's emission had no valid
-//                                  <agent_result>...</agent_result> block
-//                                  (covers both not-found and malformed JSON;
-//                                  the underlying `ExtractError.code` stays
-//                                  available on `cause`)
-//   - ENVELOPE_VALIDATION_FAILED — the JSON parsed but failed Zod validation
-//                                  (the issues stay available on `cause`)
+//   - ENVELOPE_EXTRACTION_FAILED — retained for the deterministic replay path
+//                                  (merge/ci) where a malformed replay JSON is
+//                                  surfaced
+//
+// LLM-driven roles no longer raise extraction/validation codes (Phase 2): the
+// tool-loop node parses the model emission with `Output.object({ schema:
+// DispatchEnvelopeSchema })` and the post-parse contract validators, and any
+// failure throws inside the subgraph. The dispatch verb maps those generic
+// throws to `DISPATCH_FAILED` (see lib/engine/verbs/dispatch.ts). Former codes
+// `ENVELOPE_VALIDATION_FAILED` and `RATE_LIMITED` were pruned in Phase 2 —
+// schema failures surface via the tool-loop throw and rate limiting is handled
+// by `withTransientRetry` at the model-call site (lib/engine/langgraph/
+// transient-retry.ts).
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 
 import {
-  ENVELOPE_INSTRUCTION,
   type Envelope,
   type FlattenedEnvelope,
 } from "./envelope.ts";
@@ -73,16 +82,14 @@ type ResolvedRoleModel = ReturnType<typeof getModel>;
 
 export type DispatchErrorCode =
   | "SPAWN_FAILED"
-  | "ENVELOPE_EXTRACTION_FAILED"
-  | "ENVELOPE_VALIDATION_FAILED"
-  | "RATE_LIMITED";
+  | "ENVELOPE_EXTRACTION_FAILED";
 
 export class DispatchError extends Error {
   readonly code: DispatchErrorCode;
   readonly role: string;
-  // Optional cause chain: a spawn error, an `ExtractError`, or a Zod issue list.
-  // Tests and verb handlers read `cause.code`/`cause.issues` to render a
-  // specific refusal.
+  // Optional cause chain: a spawn error, an `AiError`/`NoOutputGeneratedError`,
+  // or a Zod issue list. Tests and verb handlers read `cause.code`/`cause.issues`
+  // to render a specific refusal.
   override readonly cause?: unknown;
   constructor(
     code: DispatchErrorCode,
@@ -106,14 +113,12 @@ export interface RunAgentInput {
   role: string;
   // Overrides the bundled role prompt (`lib/engine/langgraph/prompts/dsf-<role>.md`).
   // When provided, the dispatch primitive skips the file read and concatenates
-  // this string directly with the envelope instruction + promptArgs. Use
-  // `prompt` to keep a fixture (e.g. canned envelopes) decoupled from the
-  // on-disk prompt file.
+  // this string directly with promptArgs. Use `prompt` to keep a fixture (e.g.
+  // canned envelopes) decoupled from the on-disk prompt file.
   prompt?: string;
   // The rendered context block the Orchestrator hands to the worker (ticket
-  // body, current state, audit trail summary, etc.). Appended after the
-  // envelope instruction. Optional — verb handlers without a context block
-  // pass undefined.
+  // body, current state, audit trail summary, etc.). Appended after the role
+  // prompt. Optional — verb handlers without a context block pass undefined.
   promptArgs?: string;
   // Working directory the dispatch resolves the config from (the ticket's
   // repo). The subgraph itself receives the workspace path (`workspace.path`)
@@ -214,7 +219,7 @@ function renderPrompt(
     input.prompt !== undefined ? input.prompt : readRolePrompt(input.role, cwd, dsfHome);
   const context = input.promptArgs ?? "";
   const trimmedContext = context.trim().length === 0 ? "" : `\n\n${context}`;
-  return `${rolePrompt}\n\n${ENVELOPE_INSTRUCTION}${trimmedContext}`;
+  return `${rolePrompt}${trimmedContext}`;
 }
 
 // The planner branch returns the flat `FlattenedEnvelope` its emit node

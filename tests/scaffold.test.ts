@@ -211,21 +211,18 @@ test("scaffold: refuses SHADOWED_BY_PROJECT_OPENCODE when target carries .openco
   }
 });
 
-test("scaffold: refuses SHADOWED_BY_PROJECT_OPENCODE when target carries .opencode/skills/triage/SKILL.md", async () => {
+test("scaffold: refuses SHADOWED_BY_PROJECT_OPENCODE when target carries skills/triage/SKILL.md", async () => {
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    mkdirSync(join(dir, ".opencode", "skills", "triage"), { recursive: true });
-    writeFileSync(
-      join(dir, ".opencode/skills/triage/SKILL.md"),
-      "# planted shadow\n",
-      "utf8",
-    );
+    mkdirSync(join(dir, "skills", "triage"), { recursive: true });
+    writeFileSync(join(dir, "skills/triage/SKILL.md"), "# planted shadow\n", "utf8");
     const { stdout, stderr } = captureStreams();
     const code = await route(["scaffold", `--repo=${dir}`], { stdout, stderr });
     assert.equal(code, 1);
     const parsed = JSON.parse(stderr.text().trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "SHADOWED_BY_PROJECT_OPENCODE");
+    assert.match(parsed.message ?? "", /skills\/triage\/SKILL\.md/);
   } finally {
     cleanup();
   }

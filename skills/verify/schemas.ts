@@ -1,0 +1,52 @@
+// Typed contract for the verify runtime skill (spec ID #21-23; ticket 03).
+// Sibling of SKILL.md: the markdown view stays the human-readable description;
+// these Zod schemas are what the verify LangGraph subgraph (ticket 08) binds.
+// The runtime consumes these contracts directly: the role subgraph binds
+// `RoleTooling`, and the registered Skill's stub execute is swapped for the
+// role-subgraph adapter at dispatch time (lib/engine/langgraph/skill-executors.ts).
+import { z } from "../../lib/zod.ts";
+
+import { VerificationAnalysisSchema } from "../../lib/engine/envelope_impl/schemas.ts";
+import { makeSkill, stubExecute } from "../../lib/engine/seams/skill.ts";
+import type { ToolName } from "../../lib/engine/seams/tools.ts";
+
+// What a verify invocation operates on: the ticket whose acceptance criteria
+// are run, and the exact reviewed commit the verification is pinned to.
+export const VerifyInputSchema = z.object({
+  ticket_id: z.string().min(1),
+  commit_sha: z.string().min(1),
+});
+
+export type VerifyInput = z.infer<typeof VerifyInputSchema>;
+
+// The output is the `verification_analysis` envelope slot, reused from the
+// canonical envelope schemas so the emit node stamps validated data.
+export const VerifyOutputSchema = VerificationAnalysisSchema;
+
+export type VerifyOutput = z.infer<typeof VerifyOutputSchema>;
+
+// The tool surface this role consumes (names from the canonical list in
+// lib/engine/seams/tools.ts). Verify reads the implementation, runs the
+// acceptance-criteria commands, and inspects the recorded artifacts.
+export const RoleTooling: { tools: readonly ToolName[] } = {
+  tools: [
+    "read_file",
+    "search_files",
+    "search_content",
+    "run_tests",
+    "run_typecheck",
+    "read_artifact",
+  ],
+};
+
+// Data-only registration payload for lib/engine/seams/skill-registry.ts. The
+// `Skill` is built **in-module** so inference resolves the concrete I/O from
+// the local schemas (zod v4 shapes don't infer across module boundaries); the
+// registry registers this value unchanged; the runtime swaps the stub execute
+// for the role-subgraph adapter at dispatch time (lib/engine/langgraph/skill-executors.ts).
+export const verifySkill = makeSkill({
+  name: "verify",
+  inputSchema: VerifyInputSchema,
+  outputSchema: VerifyOutputSchema,
+  execute: stubExecute("verify"),
+});

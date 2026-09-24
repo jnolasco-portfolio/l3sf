@@ -11,11 +11,11 @@
 // subgraph over the skill's typed input.
 //
 // The skill input (`{ ticket_id, request, ... }`) is rendered into the prompt
-// contract the subgraph extractors read (`ticket_path:` / `current_state:`
+// contract the role subgraphs consume (`ticket_path:` / `current_state:`
 // lines, see subgraphs/triage.ts), then `runAgent({ role, prompt })` takes the
 // normal dispatch path — model resolution, replay seams, checkpointer,
 // workspace tool deps. The adapter returns the role's analysis slot from the
-// envelope the subgraph produced.
+// typed envelope the subgraph produced (Phase 2: `Output.object`).
 //
 // Runs in the langgraph layer (it adapts SDK-facing dispatch); the dispatch
 // module is imported lazily inside `execute` so there is no static import
@@ -53,7 +53,7 @@ function workspacePathOf(ctx: SkillContext): string | undefined {
   return undefined;
 }
 
-// Renders the prompt the role subgraph's extractors understand. The
+// Renders the prompt the role subgraph's tool loop receives. The
 // `ticket_path`/`current_state` lines come from the context bag when the
 // caller supplied them, else are derived from the input (`ticket_id`).
 function renderSkillPrompt(role: string, input: Record<string, unknown>, ctx: SkillContext): string {

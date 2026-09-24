@@ -36,37 +36,41 @@ test("ADR-0011: role prompts ship in the engine bundle", () => {
     assert.ok(exists(bundle), `${bundle} must exist`);
     assert.ok(read(bundle).trim().length > 0, `${bundle} must be non-empty`);
   }
-  assert.ok(
-    !exists("agents/dsf-triage.md"),
-    "top-level agents/dsf-*.md must be retired",
-  );
+  assert.ok(exists("agents/dsf-triage.md"), "top-level agents/dsf-*.md must exist (active agent definitions)");
+  assert.ok(read("agents/dsf-triage.md").trim().length > 100, "agent definition must be more than a pointer");
   assert.ok(
     !exists(".opencode/agents"),
     ".opencode/agents/ symlink layout must be deleted",
   );
 });
 
-// 3. The retired agent files are single-line pointers back to the bundle.
-test("ADR-0011: agents/.retired/dsf-<role>.md are single-line pointers", () => {
+// 3. The agent definitions are active, documentation-only bundles.
+test("ADR-0011: agents/dsf-<role>.md are active documentation-only definitions", () => {
   for (const role of WORKFLOW_ROLES) {
-    const pointer = `agents/.retired/dsf-${role}.md`;
-    assert.ok(exists(pointer), `${pointer} must exist`);
-    const lines = read(pointer)
-      .trim()
-      .split("\n")
-      .filter((l) => l.trim().length > 0);
-    assert.equal(lines.length, 1, `${pointer} must be one line`);
+    const def = `agents/dsf-${role}.md`;
+    assert.ok(exists(def), `${def} must exist`);
+    // Each definition is a real role spec, not a single-line pointer back to
+    // the bundle: it names the subgraph and references the bundled prompt.
+    assert.ok(
+      read(def).trim().length > 100,
+      `${def} must be a full definition, not a pointer`,
+    );
     assert.match(
-      lines[0] ?? "",
+      read(def),
       new RegExp(`lib/engine/langgraph/prompts/dsf-${role}\\.md`),
-      `${pointer} must point at the bundled prompt`,
+      `${def} must reference the bundled prompt`,
     );
   }
-  // agents/ holds nothing but the retired pointers.
+  // agents/ holds the active role definitions (incl. the orchestrator router
+  // doc, which is documentation-only and references no dsf-orchestrator prompt
+  // bundle) and nothing else.
   const leftovers = readdirSync(join(ROOT, "agents")).filter(
-    (e) => e !== ".retired",
+    (e) => e !== "dsf-triage.md" && e !== "dsf-refine.md" &&
+      e !== "dsf-implement.md" && e !== "dsf-review.md" &&
+      e !== "dsf-verify.md" && e !== "dsf-merge.md" &&
+      e !== "dsf-ci.md" && e !== "dsf-orchestrator.md",
   );
-  assert.deepEqual(leftovers, [], `agents/ should be empty besides .retired`);
+  assert.deepEqual(leftovers, [], `agents/ should hold only the active role definitions`);
 });
 
 // 4. The harness env shipper is gone from the runtime.

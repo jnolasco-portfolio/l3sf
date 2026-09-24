@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { RefineInputSchema, RefineOutputSchema, RoleTooling } from "../../../.opencode/skills/refine/schemas.ts";
+import { RefineInputSchema, RefineOutputSchema, RoleTooling } from "../../../skills/refine/schemas.ts";
 import { TOOL_NAMES } from "../../../lib/engine/seams/tools.ts";
 
 const validInput = { ticket_id: "t-1", feature: "planner" };
