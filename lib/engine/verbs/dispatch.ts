@@ -134,10 +134,22 @@ export function renderPromptArgs(args: {
     lines.push("(no prior audit events)");
   } else {
     for (const event of [...args.ticket.auditEvents].reverse()) {
+      // Keep the reason's head AND its trailing binding (`[commit: <sha>; ...]`,
+      // `[review: approved; commit <sha>; ...]`, `[verification: ...; commit
+      // <sha>; ...]`). Bindings ride at the END of the reason — a plain head
+      // truncation hides the exact commit the sub-agent must pin, and the model
+      // falls back to an invented SHA (QA sweep 2026-09-25: verify mirrored a
+      // fabricated SHA from review's T18 event instead of the T11 pin). The
+      // head keeps the human-readable verdict; the bridge elides the middle.
+      const reason = event.reason;
+      const shown =
+        reason.length <= 320
+          ? reason
+          : `${reason.slice(0, 160)} … ${reason.slice(-140)}`;
       lines.push(
         `- ${event.event_type} ${event.transition_id || "(no-id)"} ` +
           `${event.from_state} -> ${event.to_state} ` +
-          `at ${event.timestamp} (${event.reason.slice(0, 120)})`,
+          `at ${event.timestamp} (${shown})`,
       );
     }
   }
