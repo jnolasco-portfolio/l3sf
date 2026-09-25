@@ -1,8 +1,11 @@
-# DSF QA E2E Sweep — 2026-09-25 (final)
+# DSF QA E2E Sweep — 2026-09-25 (in progress — paused)
 
 QA replay against `/tmp/qa-todo-app` per the `qa-e2e-dsf` skill, exercising
 the Phase-1 main-path transitions on the 10-ticket dummy todo-app fixture.
 Companion benchmark: `.scratch/dsf-e2e-audit-2026-09-19/`.
+
+**Status:** Paused 2026-09-25T23:25Z due to persistent freellmapi gateway
+rate limit. Resume tomorrow.
 
 ## 1. Bug fixes landed this sweep
 
