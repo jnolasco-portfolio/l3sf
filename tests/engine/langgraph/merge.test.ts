@@ -330,6 +330,171 @@ test("merge subgraph: end-to-end real git repo — conflict routes to T29", asyn
     assert.equal(analysis.result, "human_decision_required");
     assert.equal(analysis.conflict_detected, true);
     assert.equal(analysis.merge_record, null);
+
+    // T29 still requires `merge-record` evidence: the refused merge emits a
+    // write-up artifact (no merge happened, so no SHA).
+    assert.equal(envelope.output_artifacts.length, 1);
+    assert.equal(envelope.output_artifacts[0].type, "merge-record");
+    assert.equal(envelope.output_artifacts[0].sha, undefined);
+    assert.equal(envelope.evidence_refs.length, 1);
+    assert.equal(envelope.evidence_refs[0].artifact_id, envelope.output_artifacts[0].artifact_id);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+// ---- Production wiring tests (2026-09-25 sweep: Repository seam was never
+// resolved on the production path; the dispatch verb left `input.repository`
+// undefined and the merge refused with SPAWN_FAILED) -------------------------
+
+test("merge subgraph: production record context flows into merge_record and the emitted evidence", async () => {
+  const repository = makeStubRepository({
+    merged: true,
+    mergeSha: FIXTURE_MERGE_SHA,
+  });
+  const graph = buildMergeSubgraph({
+    repository,
+    sourceBranch: "feat/todo-app/02",
+    targetBranch: "master",
+    approvedCommitSha: FIXTURE_COMMIT_SHA,
+    ticketId: ".scratch/todo-app/issues/02-clear-done-todos.md",
+    reviewArtifactId: "review-t02-v1",
+    verificationArtifactId: "verification-t02",
+    humanApprovalId: "approval-t02",
+    guardChecks: makeAllPassedGuards(),
+  });
+  const result = await graph.invoke({
+    role: "merge",
+    prompt: "merge todo-app/02",
+    cwd: "/tmp/dsf-sandbox",
+    operation_id: "op-merge-ctx",
+  });
+
+  const envelope = result.envelope as any;
+  const analysis = envelope.merge_analysis as MergeAnalysis;
+  assert.equal(analysis.merge_record!.ticket_id, ".scratch/todo-app/issues/02-clear-done-todos.md");
+  assert.equal(analysis.merge_record!.review_artifact_id, "review-t02-v1");
+  assert.equal(analysis.merge_record!.verification_artifact_id, "verification-t02");
+  assert.equal(analysis.merge_record!.human_approval_id, "approval-t02");
+
+  // The T28 evidence gate resolves the evidence ref against the artifact.
+  const artifactId = `merge-${FIXTURE_MERGE_SHA}`;
+  assert.equal(envelope.output_artifacts.length, 1);
+  assert.equal(envelope.output_artifacts[0].type, "merge-record");
+  assert.equal(envelope.output_artifacts[0].artifact_id, artifactId);
+  assert.equal(envelope.evidence_refs.length, 1);
+  assert.equal(envelope.evidence_refs[0].artifact_id, artifactId);
+  assert.equal(envelope.ticket_id, ".scratch/todo-app/issues/02-clear-done-todos.md");
+});
+
+test("merge subgraph: runAgent without input.repository auto-resolves a GitRepository and derives branches from ticketScope", async () => {
+  const repoDir = mkdtempSync(join(tmpdir(), "dsf-merge-autorepo-"));
+  try {
+    const { writeFileSync } = await import("node:fs");
+    execSync("git init", { cwd: repoDir, stdio: "ignore" });
+    execSync("git config user.email 'test@example.com'", { cwd: repoDir, stdio: "ignore" });
+    execSync("git config user.name 'Test User'", { cwd: repoDir, stdio: "ignore" });
+
+    // Base commit on `master` (the fixture's default branch — no dsf.config.json,
+    // so target falls back to the repo's current branch).
+    writeFileSync(join(repoDir, "README.md"), "# init\n");
+    execSync("git add README.md", { cwd: repoDir, stdio: "ignore" });
+    execSync("git commit -m 'init'", { cwd: repoDir, stdio: "ignore" });
+    execSync("git branch -M master", { cwd: repoDir, stdio: "ignore" });
+
+    // The ticket's implementation branch, named by the passed ticketScope.
+    execSync("git checkout -b feat/todo-app/02", { cwd: repoDir, stdio: "ignore" });
+    writeFileSync(join(repoDir, "feature.ts"), "export const x = 1;\n");
+    execSync("git add feature.ts", { cwd: repoDir, stdio: "ignore" });
+    execSync("git commit -m 'feat: implement clear-done'", { cwd: repoDir, stdio: "ignore" });
+    execSync("git checkout master", { cwd: repoDir, stdio: "ignore" });
+
+    const envelope = await runAgent({
+      role: "merge",
+      prompt: "merge todo-app/02",
+      cwd: repoDir,
+      ticketScope: { feature: "todo-app", nn: "02" },
+      approvedCommitSha: FIXTURE_COMMIT_SHA,
+    });
+
+    assert.equal(envelope.kind, "merge");
+    assert.equal(envelope.status, "succeeded");
+    assert.equal(envelope.proposed_state, "done");
+    const analysis = envelope.merge_analysis as MergeAnalysis;
+    assert.equal(analysis.result, "merged");
+    assert.equal(analysis.source_branch, "feat/todo-app/02");
+    assert.equal(analysis.target_branch, "master");
+    assert.match(analysis.merge_record!.merge_commit_sha, /^[0-9a-f]{40}$/);
+
+    // The git merge actually happened: master now points at a merge commit
+    // (`--no-ff` ⇒ two parents) that equals the recorded sha.
+    const head = execSync("git rev-parse master", { cwd: repoDir }).toString().trim();
+    assert.equal(head, analysis.merge_record!.merge_commit_sha);
+    const parentCount = execSync(`git rev-list --parents -n 1 ${head}`, { cwd: repoDir })
+      .toString().trim().split(/\s+/).length;
+    assert.equal(parentCount, 3, "merge commit must have two parents");
+
+    // The evidence ref resolves against the emitted merge-record artifact.
+    assert.equal(envelope.output_artifacts.length, 1);
+    assert.equal(envelope.output_artifacts[0]!.artifact_id, `merge-${head}`);
+    assert.equal(envelope.evidence_refs[0]!.artifact_id, `merge-${head}`);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("merge subgraph: auto-repo merge conflict routes to T29 and restores the original branch", async () => {
+  const repoDir = mkdtempSync(join(tmpdir(), "dsf-merge-autorepo-conflict-"));
+  try {
+    const { writeFileSync } = await import("node:fs");
+    execSync("git init", { cwd: repoDir, stdio: "ignore" });
+    execSync("git config user.email 'test@example.com'", { cwd: repoDir, stdio: "ignore" });
+    execSync("git config user.name 'Test User'", { cwd: repoDir, stdio: "ignore" });
+
+    writeFileSync(join(repoDir, "shared.txt"), "line 1\nline 2\nline 3\n");
+    execSync("git add shared.txt", { cwd: repoDir, stdio: "ignore" });
+    execSync("git commit -m 'initial'", { cwd: repoDir, stdio: "ignore" });
+    execSync("git branch -M master", { cwd: repoDir, stdio: "ignore" });
+
+    // Feature branch diverges shared.txt; master diverges it in the opposite
+    // direction so the merge really conflicts.
+    execSync("git checkout -b feat/todo-app/02", { cwd: repoDir, stdio: "ignore" });
+    writeFileSync(join(repoDir, "shared.txt"), "line 1 (feature)\nline 2\nline 3\n");
+    execSync("git add shared.txt", { cwd: repoDir, stdio: "ignore" });
+    execSync("git commit -m 'feature change'", { cwd: repoDir, stdio: "ignore" });
+    execSync("git checkout master", { cwd: repoDir, stdio: "ignore" });
+    writeFileSync(join(repoDir, "shared.txt"), "line 1\nline 2 (master)\nline 3\n");
+    execSync("git add shared.txt", { cwd: repoDir, stdio: "ignore" });
+    execSync("git commit -m 'master change'", { cwd: repoDir, stdio: "ignore" });
+
+    const envelope = await runAgent({
+      role: "merge",
+      prompt: "merge conflicting ticket",
+      cwd: repoDir,
+      ticketScope: { feature: "todo-app", nn: "02" },
+      approvedCommitSha: FIXTURE_COMMIT_SHA,
+    });
+
+    assert.equal(envelope.kind, "merge");
+    assert.equal(envelope.status, "human_decision_required");
+    assert.equal(envelope.proposed_state, "awaiting-human-decision");
+    const analysis = envelope.merge_analysis as MergeAnalysis;
+    assert.equal(analysis.result, "human_decision_required");
+    assert.equal(analysis.conflict_detected, true);
+    assert.equal(analysis.merge_record, null);
+
+    // T29 evidence: the refusal write-up artifact is present and referenced.
+    assert.equal(envelope.output_artifacts.length, 1);
+    assert.equal(envelope.output_artifacts[0]!.type, "merge-record");
+    assert.equal(envelope.evidence_refs.length, 1);
+    assert.equal(envelope.evidence_refs[0]!.artifact_id, envelope.output_artifacts[0]!.artifact_id);
+
+    // The repo is restored to the pre-merge branch on the working tree.
+    const branch = execSync("git rev-parse --abbrev-ref HEAD", { cwd: repoDir })
+      .toString().trim();
+    assert.equal(branch, "master");
+    const status = execSync("git status --porcelain", { cwd: repoDir }).toString().trim();
+    assert.equal(status, "", "failed merge must leave a clean working tree");
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
