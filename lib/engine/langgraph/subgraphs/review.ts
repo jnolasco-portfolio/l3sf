@@ -30,7 +30,28 @@ const TOOL_LOOP_PROMPT =
   "CRITICAL: Your envelope must have kind: \"review\" (not \"ci\", not \"triage\").\n" +
   "CRITICAL: The review_analysis.result must be one of: \"approved\", \"changes_requested\", or \"human_decision_required\".\n" +
   "CRITICAL: Include at least one output_artifact of type \"review\" with artifact_id, uri, and content_sha256.\n" +
-  "CRITICAL: Include at least one evidence_ref pointing to that review artifact.";
+  "CRITICAL: Include at least one evidence_ref pointing to that review artifact.\n" +
+  "CRITICAL: review_analysis.reviewed_commit_sha must be the EXACT commit under review — " +
+  "the T11 implementation commit recorded in the ticket's ## Audit (last T11 event's " +
+  "\"[commit: <sha>; ...]\" binding). Use read_file on the ticket_path from the context to " +
+  "read ## Audit before emitting — never invent a SHA.\n" +
+  "CRITICAL: proposed_state must be non-null and must be a legal Phase-1 target from " +
+  "ready-for-review (\"ready-for-verify\" when approved, \"ready-to-implement\" when changes_requested, " +
+  "\"awaiting-human-decision\" when human_decision_required).\n" +
+  "CRITICAL: current_state_observed must be the state you actually observed: \"ready-for-review\".\n\n" +
+  "Your final envelope MUST match this exact shape (fill in the real values):\n" +
+  '{"kind":"review","operation_id":"<operation id>","ticket_id":"<ticket path>",' +
+  '"agent":"dsf-review","status":"succeeded","proposed_state":"ready-for-verify",' +
+  '"current_state_observed":"ready-for-review","reason":"No blocking findings",' +
+  '"output_artifacts":[{"artifact_id":"review-report","type":"review",' +
+  '"uri":"inline://review-report","content_sha256":"review-run","created_at":"<ISO timestamp>"}],' +
+  '"evidence_refs":[{"artifact_id":"review-report"}],"warnings":[],"errors":[],' +
+  '"created_at":"<ISO timestamp>","review_analysis":{' +
+  '"result":"approved","reviewed_commit_sha":"<real 7-40 hex git SHA of the reviewed commit>",' +
+  '"findings":[{"finding_id":"FIND-001","dimension":"correctness","severity":"informational",' +
+  '"file":"src/main.ts","location":"10:5","description":"variable naming could be improved",' +
+  '"impact":"low","recommendation":"rename `tmp` to `result`"}],' +
+  '"reason":"Implementation is correct and follows best practices"}}';
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ReviewSubgraphState, retry: { retryDelayMs?: number }) {
   const agent = new ToolLoopAgent({

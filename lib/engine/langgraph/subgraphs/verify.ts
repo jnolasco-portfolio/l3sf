@@ -27,7 +27,33 @@ export const VerifySubgraphStateSchema = BaseSubgraphStateSchema.extend({
 const TOOL_LOOP_PROMPT =
   "Verify the implementation commit against the acceptance criteria. Run the " +
   "criterion commands (run_tests, run_typecheck, read_artifact), record per-" +
-  "criterion status (passed | failed | not_run | blocked), and return your final typed envelope.";
+  "criterion status (passed | failed | not_run | blocked), and return your final typed envelope.\n\n" +
+  "CRITICAL: Your envelope must have kind: \"verify\" (not \"review\", not \"ci\").\n" +
+  "CRITICAL: verification_analysis.result must match the criterion statuses: " +
+  "\"passed\" requires every acceptance_criteria_results entry to be \"passed\"; " +
+  "\"failed\" requires at least one \"failed\" entry; \"blocked\" requires no \"failed\" " +
+  "entry and at least one \"not_run\" or \"blocked\" entry.\n" +
+  "CRITICAL: verification_analysis.commit_sha must be the EXACT commit recorded in the " +
+  "ticket's ## Audit (the last T11 event's \"[commit: <sha>; ...]\" binding). Use read_file " +
+  "on the ticket_path from the context to read ## Audit before emitting — never invent a SHA. " +
+  "The engine rejects any other tree (exact-commit pin).\n" +
+  "CRITICAL: proposed_state must be non-null and must be a legal Phase-1 target from " +
+  "ready-for-verify (\"awaiting-human-decision\" when result is \"passed\" or \"blocked\", " +
+  "\"ready-to-implement\" when result is \"failed\").\n" +
+  "CRITICAL: current_state_observed must be the state you actually observed: \"ready-for-verify\".\n\n" +
+  "Your final envelope MUST match this exact shape (fill in the real values):\n" +
+  '{"kind":"verify","operation_id":"<operation id>","ticket_id":"<ticket path>",' +
+  '"agent":"dsf-verify","status":"succeeded","proposed_state":"awaiting-human-decision",' +
+  '"current_state_observed":"ready-for-verify","reason":"All acceptance criteria passed",' +
+  '"output_artifacts":[{"artifact_id":"verification-report","type":"verification",' +
+  '"uri":"inline://verification-report","content_sha256":"verify-run","created_at":"<ISO timestamp>"}],' +
+  '"evidence_refs":[{"artifact_id":"verification-report"}],"warnings":[],"errors":[],' +
+  '"created_at":"<ISO timestamp>","verification_analysis":{' +
+  '"commit_sha":"<real 7-40 hex git SHA of the verified commit>",' +
+  '"acceptance_criteria_results":[{"criterion_id":"AC-001","status":"passed",' +
+  '"evidence_refs":[{"artifact_id":"test-run-001"}],"notes":"Test command exited 0"}],' +
+  '"commands_run":["npm test"],"environment":{"operating_system":"linux",' +
+  '"runtime_versions":{"node":"22.0.0"},"dependency_lock_hash":null},"result":"passed"}}';
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifySubgraphState, retry: { retryDelayMs?: number }) {
   const agent = new ToolLoopAgent({
