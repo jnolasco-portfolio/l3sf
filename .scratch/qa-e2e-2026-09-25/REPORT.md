@@ -13,11 +13,13 @@ Companion benchmark: `.scratch/dsf-e2e-audit-2026-09-19/`.
 | BUG-20 analog | `lib/engine/langgraph/subgraphs/review.ts` | missing `review_analysis` → `buildReviewAnalysis` fallback; kind/status auto-correct | review envelope now parses and reaches the review-contract gate on ticket 05 (previously hard `$: review_analysis must be an object` fail) |
 | NEW (this sweep) | `lib/engine/langgraph/subgraphs/refine.ts` | kind auto-correct in emit used to produce an invalid envelope (`kind: "refine"` without `refine_analysis`); now injects a valid `buildRefineAnalysis` when flipping kind | refine.test.ts kind test flipped red→green; T06 (ticket 03) ran |
 | Test glue | `tests/engine/langgraph/{review,refine,verify}.test.ts` | flipped stale "wrong-kind is rejected" tests to assert auto-correction (BUG-10 contract); added failed-status and fallback-contract tests | 27/27 active tests pass |
+| NEW (merge seam, this sweep) | `lib/engine/seams/repository/local.ts` (new) + `dispatch.ts`/`subgraphs/merge.ts`/`verbs/dispatch.ts` | the merge role could never run on the production path: `runMergeSubgraph` threw `SPAWN_FAILED` unless a Repository was injected and none existed. Now auto-built from the dispatch surface (source `feat/<feature>/<NN>` from ticketScope; target = config `workspace.baseBranch` → repo current branch, fixing `main`-default bypass on `master` repos), and the merge envelope always emits a `merge-record` artifact + resolving evidence ref (`merge-<sha>` merged / `merge-refusal-<op>` refused) with proof ids pinned from the ticket's audit trail (T11 commit, last T18/T20/T26 artifacts) so the T28/T29 evidence gates resolve | T20/T26/T28 ran end-to-end on ticket 02 (real merge SHA `80744ba`); T29 refusal exercised in CLI test; merge tests 10/10 + CLI 2/2 |
 
-All landed in commit `ffb1d2d` (7 files). `implement.test.ts` + `verify.test.ts`
-were previously at 14/14; the expanded set is now 33 tests (27 active, 6
-pre-existing skips) across implement/refine/review/verify, plus the wider
-engine suites: dispatch/router/replay/envelope 79/79, seams 66/66,
+All landed in commit `ffb1d2d` (7 files) and this sweep's seam fix in
+`2ed8680` (engine) + `428d9f8` (tests). `implement.test.ts` +
+`verify.test.ts` were previously at 14/14; the expanded set is now 33 tests
+(27 active, 6 pre-existing skips) across implement/refine/review/verify, plus
+the wider engine suites: dispatch/router/replay/envelope 79/79, seams 66/66,
 verbs+misc 83/83, other langgraph 51/51 — no regressions.
 
 ## 2. Transition matrix (T01–T32)
@@ -45,21 +47,22 @@ Legend: ✅ exercised (ticket), ⛔ phase-1 deferred/excluded (ADR-0005), ⬜ no
 | T17 | ready-for-review → ready-to-implement | — | ⬜ no changes-requested outcome achieved |
 | T18 | ready-for-review → ready-for-verify | 02, 05 | ✅ review contract enforced |
 | T19 | ready-for-review → awaiting-human-decision | — | ⬜ |
-| T20 | ready-for-verify → awaiting-human-decision (pass) | — | ⬜ verify blocked by model fidelity (below) |
-| T21 | ready-for-verify → ready-to-implement (fail) | — | ⬜ configured; model claimed `passed` wrongly |
+| T20 | ready-for-verify → awaiting-human-decision (pass) | 02 | ✅ verify passed on `dots3-note-preview` (all criteria passed) |
+| T21 | ready-for-verify → ready-to-implement (fail) | — | ⬜ configured; default model claimed `passed` wrongly |
 | T22 | ready-for-verify → blocked | — | ⛔ deferred (ADR-0005) |
 | T23 | ready-for-verify → awaiting-human-decision (blocked env) | — | ⬜ |
 | T24 | awaiting-human-decision → ready-to-implement | 01, 06 | ✅ deterministic `answer-gate --decision=iterate` |
 | T25 | awaiting-human-decision → ready-to-spec | 03 | ✅ deterministic `--decision=approve_scope_change` |
-| T26 | awaiting-human-decision → ready-to-merge | — | ⬜ needs review+verify evidence; verify never passed |
+| T26 | awaiting-human-decision → ready-to-merge | 02 | ✅ deterministic `answer-gate --decision=ship` after T18+T20 evidence |
 | T27 | awaiting-human-decision → wontfix | — | ⬜ no ticket left at gate after T24/T25 |
-| T28 | ready-to-merge → done | — | ⬜ downstream of T20+T26 |
-| T29 | ready-to-merge → awaiting-human-decision | — | ⬜ |
+| T28 | ready-to-merge → done | 02 | ✅ `dispatch 02` merged `feat/todo-app/02` into `master` (80744ba), all 8 guards passed |
+| T29 | ready-to-merge → awaiting-human-decision | — (CLI test) | ✅ refusal path (no mergeable content) emits merge-refusal record; engine test only |
 | T30 | ready-to-merge → blocked | — | ⛔ deferred (ADR-0005) |
 | T31/T32 | — | — | ⛔ excluded |
 
-**11 of 27 phase-1 transitions exercised** (T02, T06, T08, T11, T12, T13,
-T18, T24, T25, plus T01/T03 as engine-gated rejections). The remaining ⬜
+**15 of 27 phase-1 transitions exercised** (T02, T06, T08, T11, T12, T13,
+T18, T20, T24, T25, T26, T28, plus T01/T03 as engine-gated rejections and
+T29 via CLI engine test). The remaining ⬜
 rows need force-action ticket variants (missing-spec, security, CI-fail,
 blocked-env …) that the 10-ticket todo-app fixture does not produce
 naturally — the same gap class the 2026-09-19 audit reported.
@@ -68,7 +71,7 @@ naturally — the same gap class the 2026-09-19 audit reported.
 
 ```
 01-add-list-todos     ready-to-implement   (T12 → T24)
-02-clear-done-todos   ready-for-verify     (T11 → T13 → T18)
+02-clear-done-todos   done                 (T11 → T13 → T18 → T20 → T26 → T28)
 03-error-handling     spec-awaiting-human  (T12 → T25 → T06)
 04-ambiguous          ready-for-verify     (blocked: model fidelity)
 05-duplicate          ready-for-verify     (T18)
@@ -112,18 +115,24 @@ The lever is the prompt/model, not the engine.
   object`. Test coverage grew from 14/14 to 27/27 active with review/refine
   auto-correction coverage, plus the refine emit-invalid-envelope defect
   found and fixed.
+- Merge seam (this session): the production merge path was dead code (no
+  Repository registered, merge-record evidence missing). Closed with a
+  git-backed `GitRepository`, branch derivation, and artifact/evidence
+  emission; the full T20→T26→T28 happy path now runs on the fixture.
 - New vs audit: the audit's repair-loop era is gone (ADR-0012); today's
   refused dispatches are all intentional gates, each attributable to a
   specific engine check by message text (table above).
 
 ## 6. Recommendations
 
-1. **Model/proxy fix for the sweep blocker (not an engine change).** Route
-   DSF through a stronger structured-output model, or harden the role
-   prompts with an exact valid envelope example for verify/review (the
-   CRITICAL prompt notes already landed for implement/refine-review).
+1. **Model/proxy fix for the remaining sweep blocker (not an engine change).**
+   Route DSF through a stronger structured-output model, or harden the role
+   prompts with an exact valid envelope example for verify/review (R2: the
+   exact-envelope prompt hardening landed in `48da325`/`352baa8`; the default
+   `agnes-2.5-flash` path still fails parse, while the happy path goes through
+   on `dots3-note-preview`).
 2. **Force-action ticket variants** to close T01/T03/T05/T14/T16/T17/T19/
-   T20/T21/T23/T26/T27/T28/T29 (the QA skill's per-transition fixture
-   tickets), mirroring the audit's approach.
-3. **T26/T28 happy path** (ship → merge → done) is one verify-pass away on
-   ticket 02 — retry `dispatch 02` after the model path is fixed.
+   T21/T23/T27 (the QA skill's per-transition fixture tickets), mirroring the
+   audit's approach.
+3. **T29 fixture ticket** — the merge-refusal path is covered by engine tests
+   only; a force-action variant would put T29 back on the fixture matrix.
