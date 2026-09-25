@@ -59,6 +59,14 @@ export interface MergeSubgraphOptions {
   // permissive guard set (all passed) so the merge proceeds unless
   // `Repository.merge()` reports a conflict.
   guardChecks?: readonly MergeGuardCheck[];
+  // Production merge-record context (wired by the dispatch verb from the
+  // ticket's audit trail): the ticket id and the proof artifacts the T28 gate
+  // resolves back to the last T18/T20/T26 events. Omitted in tests — the
+  // record falls back to placeholders.
+  ticketId?: string;
+  reviewArtifactId?: string;
+  verificationArtifactId?: string;
+  humanApprovalId?: string;
   // Sqlite checkpointer (ticket 11). When provided, the subgraph is compiled
   // with `compile({ checkpointer })` so run state persists to Sqlite and a
   // crashed process can resume from the last checkpoint.
@@ -119,16 +127,16 @@ async function mergeNode(
   let mergeRecord: MergeRecord | null = null;
   if (!stopped && mergeResult.merged && mergeResult.sha && approvedCommitSha) {
     mergeRecord = {
-      ticket_id: "unknown",
+      ticket_id: options.ticketId ?? "unknown",
       source_branch: sourceBranch,
       target_branch: targetBranch,
       approved_commit_sha: approvedCommitSha,
       merge_commit_sha: mergeResult.sha,
       merge_strategy: mergeStrategy,
       merged_at: new Date().toISOString(),
-      verification_artifact_id: "verification-unknown",
-      review_artifact_id: "review-unknown",
-      human_approval_id: "approval-unknown",
+      verification_artifact_id: options.verificationArtifactId ?? "verification-unknown",
+      review_artifact_id: options.reviewArtifactId ?? "review-unknown",
+      human_approval_id: options.humanApprovalId ?? "approval-unknown",
     };
   }
 
@@ -168,16 +176,44 @@ function emitNode(state: MergeSubgraphState) {
   }
   const status = analysis.result === "merged" ? "succeeded" : "human_decision_required";
   const proposedState = analysis.result === "merged" ? "done" : "awaiting-human-decision";
+  const record = analysis.merge_record;
+
+  // The T28/T29 evidence gates require a `merge-record` output artifact and a
+  // resolving evidence ref (ticket 21 / orchestrator-decide step 5). The
+  // merged path pins the artifact to the real merge SHA (`merge-<sha>`, the
+  // same spelling the RecordArtifactSchema preprocess fills for LLM emissions);
+  // the refused path documents the stop (`merge-refusal-<operation_id>`) since
+  // T29 requires merge-record evidence even though no merge happened.
+  const artifactId =
+    record !== null ? `merge-${record.merge_commit_sha}` : `merge-refusal-${state.operation_id}`;
+  const mergeArtifact =
+    record !== null
+      ? {
+          artifact_id: artifactId,
+          type: "merge-record" as const,
+          uri: `refs/heads/${record.target_branch}`,
+          sha: record.merge_commit_sha,
+          content_sha256: record.merge_commit_sha,
+          created_at: record.merged_at,
+        }
+      : {
+          artifact_id: artifactId,
+          type: "merge-record" as const,
+          uri: `refs/heads/${analysis.target_branch}`,
+          description: analysis.reason,
+          created_at: new Date().toISOString(),
+        };
+
   const envelope: Envelope = {
     operation_id: state.operation_id,
-    ticket_id: "unknown",
+    ticket_id: record?.ticket_id ?? "unknown",
     agent: "dsf-merge",
     status,
     proposed_state: proposedState,
     current_state_observed: "ready-to-merge",
     reason: analysis.reason,
-    output_artifacts: [],
-    evidence_refs: [],
+    output_artifacts: [mergeArtifact],
+    evidence_refs: [{ artifact_id: artifactId }],
     warnings: [],
     errors: [],
     created_at: new Date().toISOString(),

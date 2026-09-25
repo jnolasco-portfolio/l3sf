@@ -37,6 +37,12 @@ import {
   writeTicketAtomically,
   type ParsedTicket,
 } from "../../ticket-file.ts";
+import { implementationCommitFromAudit } from "../../verify-analysis.ts";
+import {
+  mergeApprovalFromAudit,
+  reviewApprovalFromAudit,
+  verificationPassFromAudit,
+} from "../../merge-analysis.ts";
 import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError } from "../dispatch.ts";
 import { threadIdForTicket } from "../langgraph/checkpointer.ts";
@@ -245,6 +251,30 @@ export async function dispatchUnderLock(args: {
     const timestamp = new Date().toISOString();
     const actor = actorForRole(role);
 
+    // Merge-role context (ticket 09; 2026-09-25 sweep fix): the deterministic
+    // merge subgraph pins the T28 audit bindings from the ticket's own audit
+    // trail — the T11 implementation commit the human approval referenced, and
+    // the review/verification/approval artifact ids from the last T18/T20/T26
+    // events — so the merge record carries the real proof ids instead of
+    // placeholders and the step-9i gate can resolve them. Every other role
+    // ignores these fields.
+    const mergeCtx =
+      role === "merge"
+        ? {
+            approvedCommitSha:
+              implementationCommitFromAudit(ticket.auditEvents) ?? undefined,
+            mergeRecordCtx: {
+              ticket_id: ticket.filePath,
+              review_artifact_id:
+                reviewApprovalFromAudit(ticket.auditEvents) ?? "review-unknown",
+              verification_artifact_id:
+                verificationPassFromAudit(ticket.auditEvents) ?? "verification-unknown",
+              human_approval_id:
+                mergeApprovalFromAudit(ticket.auditEvents) ?? "approval-unknown",
+            },
+          }
+        : {};
+
     let envelope: Envelope;
     try {
       envelope = await runAgent({
@@ -262,6 +292,7 @@ export async function dispatchUnderLock(args: {
         // `workspace.kind: "worktree"` config isolates the worker inside
         // `<DSF_HOME>/.worktrees/<feature>/<NN>/`.
         ticketScope: { feature: args.feature, nn: ticketNN },
+        ...mergeCtx,
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);

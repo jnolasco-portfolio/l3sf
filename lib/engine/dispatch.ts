@@ -61,6 +61,8 @@ import { readDsfConfig } from "./dsf-config.ts";
 import type { ArtifactStore } from "./seams/artifact-store.ts";
 import type { ToolDeps } from "./seams/tools.ts";
 import type { Workspace } from "./seams/workspace.ts";
+import { GitRepository } from "./seams/repository/local.ts";
+import type { MergeStrategy } from "../merge-analysis.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
 import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
 import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
@@ -139,6 +141,27 @@ export interface RunAgentInput {
   // leave this undefined and the dispatch primitive resolves the repo
   // from the workspace; tests inject a stub.
   repository?: import("./seams/repository.ts").Repository;
+  // Merge-role-only branch context (ticket 09). When undefined, the merge
+  // branch derives the source from `ticketScope` (`feat/<feature>/<NN>`) and
+  // lets the Repository fall back to the configured/current branch as target.
+  sourceBranch?: string;
+  targetBranch?: string;
+  // The commit the human merge approval references — the implementation
+  // commit recorded by the ticket's last T11 event. Production callers (the
+  // dispatch verb) pass the audit-derived pin; tests pass a literal.
+  approvedCommitSha?: string;
+  // The authorized merge strategy. Defaults to `merge`.
+  mergeStrategy?: MergeStrategy;
+  // Merge-record context for the T28 audit binding. Production callers (the
+  // dispatch verb) pass the artifact ids resolved from the ticket's audit
+  // trail (last T18/T20/T26 events) so the merge record carries the real
+  // approval evidence; tests omit it and the record falls back to placeholders.
+  mergeRecordCtx?: {
+    readonly ticket_id: string;
+    readonly review_artifact_id: string;
+    readonly verification_artifact_id: string;
+    readonly human_approval_id: string;
+  };
   // Per-call Sqlite checkpointer override (ticket 11). Production callers
   // leave this undefined and the dispatch primitive builds a checkpointer
   // from <DSF_HOME>/.runs/runs.db via `buildCheckpointer()`. Tests inject a
@@ -354,6 +377,10 @@ export interface DispatchSurface {
   readonly dsfHome: string;
   readonly workerCwd: string;
   readonly workspace: Workspace;
+  // The configured base branch (from `dsf.config.json` `workspace.baseBranch`).
+  // `undefined` when unconfigured — the Repository falls back to the repo's
+  // current branch, then `main`.
+  readonly baseBranch: string | undefined;
   readonly artifactStore: ArtifactStore;
   readonly policyGate: PolicyGate;
   readonly toolDeps: ToolDeps;
@@ -377,6 +404,7 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
     dsfHome,
     workerCwd: workspace.path,
     workspace,
+    baseBranch: config?.workspace?.baseBranch,
     artifactStore,
     policyGate,
     toolDeps: { workspace, artifactStore, skills: { loadSkill } },
@@ -596,34 +624,61 @@ async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
     }
   }
 
-  const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const workerCwd = await resolveDispatchWorkerCwd(input);
-  const prompt = renderPrompt(input, workerCwd, dsfHome);
+  const surface = await resolveDispatchSurface(input);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
   // The merge subgraph is deterministic (spec ID #15; ticket 09) — no model
-  // resolution, no LLM. The Repository seam is wired through the dispatch
-  // verb handler (T27/T28) and injected here; tests inject a stub via
-  // input.repository. If no repository is available, we surface a clear
-  // refusal rather than silently spawning a subprocess.
-  const repository = input.repository;
-  if (repository === undefined) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "merge",
-      "merge subgraph requires a Repository seam (input.repository or a registered factory)",
-    );
+  // resolution, no LLM. Production callers (the dispatch verb) leave
+  // `input.repository` undefined and the primitive resolves a real git-backed
+  // `GitRepository` rooted at the ticket's workspace; tests inject a stub via
+  // `input.repository`. The 2026-09-25 sweep found the repo seam was never
+  // wired on the production path — this resolution closes that gap (T28/T29).
+  const repository =
+    input.repository ??
+    new GitRepository({
+      cwd: surface.workerCwd,
+      baseBranch: surface.baseBranch,
+    });
+
+  // Branch context: per-ticket derivation over the shallow defaults. The
+  // source branch is the ticket's implementation branch (`feat/<feature>/<NN>`
+  // from `ticketScope`, falling back to the subgraph default `feat/ticket`).
+  // The target branch must be resolved HERE (config base branch, else the
+  // repo's current branch): the merge subgraph defaults to `main` when no
+  // target is passed, which would bypass `GitRepository`'s own current-branch
+  // fallback and fail on repos whose default branch is not `main` (the
+  // sweep's fixture uses `master`).
+  const sourceBranch =
+    input.sourceBranch ??
+    (input.ticketScope !== undefined
+      ? `feat/${input.ticketScope.feature}/${input.ticketScope.nn}`
+      : undefined);
+  let targetBranch = input.targetBranch;
+  if (targetBranch === undefined) {
+    const current =
+      repository instanceof GitRepository
+        ? await repository.currentBranch()
+        : undefined;
+    targetBranch = surface.baseBranch ?? current ?? undefined;
   }
 
   return runWithCheckpointer(input, async (checkpointer) => {
     const graph = buildMergeSubgraph({
       repository,
       checkpointer: checkpointer.checkpointer,
+      sourceBranch: sourceBranch ?? undefined,
+      targetBranch: targetBranch ?? undefined,
+      approvedCommitSha: input.approvedCommitSha ?? undefined,
+      mergeStrategy: input.mergeStrategy ?? undefined,
+      ticketId: input.mergeRecordCtx?.ticket_id,
+      reviewArtifactId: input.mergeRecordCtx?.review_artifact_id,
+      verificationArtifactId: input.mergeRecordCtx?.verification_artifact_id,
+      humanApprovalId: input.mergeRecordCtx?.human_approval_id,
     });
     const result = await graph.invoke({
       role: input.role,
       prompt,
-      cwd: workerCwd,
+      cwd: surface.workerCwd,
       operation_id: randomUUID(),
     }, { configurable: { thread_id: input.threadId ?? `merge-default` } });
 
