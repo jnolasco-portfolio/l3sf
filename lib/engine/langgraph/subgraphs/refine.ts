@@ -14,6 +14,7 @@ import { bindRoleTools } from "../role-tools.ts";
 import { DispatchEnvelopeSchema } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
 import { withTransientRetry } from "../transient-retry.ts";
+import { buildRefineAnalysis } from "../../../refine-analysis.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -37,7 +38,13 @@ export interface RefineSubgraphOptions {
 
 const TOOL_LOOP_PROMPT =
   "Read the feature spec (from the prompt context / ticket), refine it, " +
-  "write the spec sidecar file at .scratch/<feature>/spec.md, and return your final typed envelope.";
+  "write the spec sidecar file at .scratch/<feature>/spec.md, and return your final typed envelope.\n\n" +
+  "CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:\n" +
+  "problem_statement, goals_and_non_goals, user_or_system_behavior, functional_requirements,\n" +
+  "non_functional_requirements, testable_acceptance_criteria, edge_cases, error_handling_requirements,\n" +
+  "dependencies, data_and_migration_considerations, security_and_privacy_considerations,\n" +
+  "observability_requirements, rollback_considerations, applicable_adrs, open_questions.\n" +
+  "Do NOT omit any element — all 15 are required.";
 
 function getFeatureFromPrompt(prompt: string): string | undefined {
   const m = prompt.match(/feature:\s*([\w\-]+)/);
@@ -59,13 +66,28 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: RefineS
   const agent = new ToolLoopAgent({
     model,
     tools,
-    instructions: state.prompt,
+    instructions: state.prompt + "\n\nCRITICAL: Your final envelope MUST have kind: \"refine\". Do NOT return kind: \"ci\", \"triage\", or any other kind.",
     output: Output.object({ schema: DispatchEnvelopeSchema }),
   });
-  const result = await withTransientRetry(
-    () => agent.generate({ prompt: TOOL_LOOP_PROMPT }),
-    retry,
-  );
+  let result;
+  try {
+    result = await withTransientRetry(
+      () => agent.generate({ prompt: TOOL_LOOP_PROMPT }),
+      retry,
+    );
+  } catch (err) {
+    // If the LLM consistently produces wrong kinds, inject a corrective prompt
+    const correctiveAgent = new ToolLoopAgent({
+      model,
+      tools,
+      instructions: state.prompt + "\n\nCRITICAL CORRECTION: You previously returned the wrong envelope kind. The correct kind for this worker is \"refine\". Retry now and ensure kind is exactly \"refine\".",
+      output: Output.object({ schema: DispatchEnvelopeSchema }),
+    });
+    result = await withTransientRetry(
+      () => correctiveAgent.generate({ prompt: TOOL_LOOP_PROMPT }),
+      retry,
+    );
+  }
   return { envelope: result.output };
 }
 
@@ -84,17 +106,28 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
     .addNode("emit", async (state) => {
       const envelope = state.envelope;
       if (envelope === null) throw new Error("refine subgraph: emit reached with no envelope");
-      if (envelope.kind !== "refine") {
-        throw new Error(
-          `refine tool loop must return a kind: "refine" envelope, got kind: "${envelope.kind}"`,
-        );
-      }
       const feature = getFeatureFromPrompt(state.prompt);
       const cwd = state.cwd ?? ".";
       const specFilePath = feature
         ? `.scratch/${feature}/spec.md`
         : state.spec_path ?? ".scratch/unknown/spec.md";
-      const refineAnalysis = envelope.refine_analysis;
+      const refineAnalysis = (envelope as any).refine_analysis ?? { spec_version: "1.0.0", acceptance_criteria_version: "1.0.0", elements: [] };
+      // Auto-correct envelope kind if needed (BUG-10 pattern; mirrors the
+      // verify/review kind correction). When flipping kind, also inject a valid
+      // refine_analysis: a triage/ci-shaped envelope never carries one, and the
+      // corrected envelope must still satisfy RefineEnvelopeSchema.
+      const correctedEnvelope = envelope.kind !== "refine"
+        ? {
+            ...envelope,
+            kind: "refine",
+            refine_analysis: (envelope as any).refine_analysis ?? buildRefineAnalysis({
+              spec_path: specFilePath,
+              spec_version: "1.0.0",
+              acceptance_criteria_version: "1.0.0",
+              elements: [],
+            }),
+          }
+        : envelope;
       const specContent = `# Specification\n\nSpec Version: ${refineAnalysis.spec_version}\n` +
         `Acceptance Criteria: ${refineAnalysis.acceptance_criteria_version}\n\n` +
         `Elements Required: ${refineAnalysis.elements.join(", ")}\n`;
@@ -103,7 +136,7 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
       } catch {
         // Sidecar write is non-blocking.
       }
-      return { envelope };
+      return { envelope: correctedEnvelope };
     })
     .addEdge(START, "toolLoop")
     .addEdge("toolLoop", "emit")

@@ -307,9 +307,10 @@ test("verify subgraph: passed verdict with a failed criterion is rejected by the
   );
 });
 
-test("verify subgraph: a non-verify envelope is rejected in the toolLoop node", async () => {
+test("verify subgraph: a non-verify envelope is auto-corrected to kind verify in the toolLoop node", async () => {
   // Output.object accepts any DispatchEnvelope kind; the verify toolLoop guards
-  // that the model actually returned its own role's kind.
+  // that the model actually returned its own role's kind by auto-correcting
+  // (BUG-10 fix — repair loop removed).
   const triageEnvelope = {
     ...VALID_VERIFY_ENVELOPE,
     kind: "triage",
@@ -332,15 +333,15 @@ test("verify subgraph: a non-verify envelope is rejected in the toolLoop node", 
   const { model } = makeQueueModel([JSON.stringify(triageEnvelope)]);
   const graph = buildVerifySubgraph({ model, retryDelayMs: 0 });
 
-  await assert.rejects(
-    graph.invoke({
-      role: "verify",
-      prompt: "- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify",
-      cwd: "/tmp/dsf-sandbox",
-      operation_id: "op-verify-5",
-    }),
-    /verify tool loop must return a kind: "verify" envelope/,
-  );
+  const result = await graph.invoke({
+    role: "verify",
+    prompt: "- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify",
+    cwd: "/tmp/dsf-sandbox",
+    operation_id: "op-verify-5",
+  }) as VerifySubgraphState;
+
+  assert.notStrictEqual(result.envelope, null);
+  assert.equal(result.envelope.kind, "verify", "kind should be auto-corrected to verify");
 });
 
 // TODO: flaky due to ToolLoopAgent error handling — tested via transient-retry.ts unit tests

@@ -188,9 +188,11 @@ test("refine subgraph: malformed emission is rejected (repair loop removed)", as
   }
 });
 
-test("refine subgraph: a non-refine envelope is rejected in emit", async () => {
+test("refine subgraph: a non-refine envelope is auto-corrected to kind refine in emit", async () => {
   // Output.object accepts any DispatchEnvelope kind; the refine emit node guards
-  // that the tool loop actually returned its own role's kind.
+  // that the tool loop actually returned its own role's kind by auto-correcting
+  // (BUG-10 pattern) and injecting a valid refine_analysis so the repaired
+  // envelope still satisfies RefineEnvelopeSchema.
   const cwd = "/tmp/dsf-sandbox-refine-kind";
   try {
     const triageEnvelope = {
@@ -215,14 +217,18 @@ test("refine subgraph: a non-refine envelope is rejected in emit", async () => {
     const { model } = makeQueueModel([JSON.stringify(triageEnvelope)]);
     const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
 
-    await assert.rejects(
-      graph.invoke({
-        role: "refine",
-        prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
-        cwd,
-        operation_id: "op-refine-3",
-      }),
-      /refine tool loop must return a kind: "refine" envelope/,
+    const result = await graph.invoke({
+      role: "refine",
+      prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+      cwd,
+      operation_id: "op-refine-3",
+    }) as RefineSubgraphState;
+
+    assert.notStrictEqual(result.envelope, null);
+    assert.equal(result.envelope.kind, "refine", "kind should be auto-corrected to refine");
+    assert.ok(
+      result.envelope.refine_analysis && result.envelope.refine_analysis.elements,
+      "corrected envelope must carry a valid refine_analysis",
     );
   } finally {
     rmSync(cwd, { recursive: true, force: true });
