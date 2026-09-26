@@ -12,8 +12,9 @@
 //     `ready-to-implement` via T14.
 //   - `CI_HUMAN_CLASSIFICATIONS` — infrastructure/policy failures that no
 //     implementation pass can fix while staying in scope; these advance the
-//     ticket to `awaiting-human-decision` via T16 (the Phase 1 stand-in for the
-//     deferred `blocked` state, per ADR-0005 and ticket 06 item 10).
+//     ticket to `blocked` via T15 (Phase 2: infrastructure failures now land
+//     in the `blocked` state rather than the Phase 1 `awaiting-human-decision`
+//     substitute, per ADR-0005).
 //   - `classifyCiSteps` — the deterministic classifier: when all steps pass the
 //     result is `passed`; otherwise the FIRST failing step's `kind` decides the
 //     classification, except unspawnable commands (and missing commands, exit
@@ -46,14 +47,19 @@ export const CI_RETRY_CLASSIFICATIONS: readonly CiFailureClassification[] = [
 ];
 
 // Failures that cannot be fixed by an in-scope implementation pass: they are
-// environmental, policy, or indeterminate. They route to `awaiting-human-decision`
-// (T16) in Phase 1 — the ticket explicitly substitutes this state for the
-// deferred `blocked` transition (ticket 06 item 10).
-export const CI_HUMAN_CLASSIFICATIONS: readonly CiFailureClassification[] = [
-  "security/compliance",
+// environmental, policy, or indeterminate. They route to `blocked` (T15) in
+// Phase 2. Phase 1 routed these to `awaiting-human-decision` (T16) as the
+// stand-in for the deferred `blocked` transition.
+export const CI_BLOCKED_CLASSIFICATIONS: readonly CiFailureClassification[] = [
   "infrastructure",
   "dependency",
   "flaky/indeterminate",
+];
+
+// Failures that require a human decision but do not block the ticket:
+// security/compliance issues stay in the main flow via T16.
+export const CI_HUMAN_CLASSIFICATIONS: readonly CiFailureClassification[] = [
+  "security/compliance",
 ];
 
 // One executed CI step. `kind` is the classification a failure of this step is
@@ -118,6 +124,14 @@ export function isRetryableCiFailure(
   );
 }
 
+export function isBlockedCiFailure(
+  classification: CiFailureClassification,
+): boolean {
+  return (CI_BLOCKED_CLASSIFICATIONS as readonly string[]).includes(
+    classification,
+  );
+}
+
 export function isHumanDecisionCiFailure(
   classification: CiFailureClassification,
 ): boolean {
@@ -127,11 +141,15 @@ export function isHumanDecisionCiFailure(
 }
 
 // The routing the Orchestrator applies: a retryable failure returns the ticket
-// to the Implement Sub-agent (T14), any other failure needs a human (T16).
+// to the Implement Sub-agent (T14), an infrastructure/dependency/flake failure
+// blocks the ticket (T15), and a security/compliance failure asks for a human
+// decision (T16).
 export function ciFailureTransition(
   classification: CiFailureClassification,
-): "T14" | "T16" {
-  return isRetryableCiFailure(classification) ? "T14" : "T16";
+): "T14" | "T15" | "T16" {
+  if (isRetryableCiFailure(classification)) return "T14";
+  if (isBlockedCiFailure(classification)) return "T15";
+  return "T16";
 }
 
 // True when the classification is a legal routing partner for the transition.
@@ -142,6 +160,7 @@ export function classificationFitsTransition(
   transitionId: string,
 ): boolean {
   if (transitionId === "T14") return isRetryableCiFailure(classification);
+  if (transitionId === "T15") return isBlockedCiFailure(classification);
   if (transitionId === "T16") return isHumanDecisionCiFailure(classification);
   return false;
 }
