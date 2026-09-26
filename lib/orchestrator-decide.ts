@@ -87,6 +87,8 @@ export const TRANSITION_POLICY: Record<TransitionId, TransitionPolicy> = {
   T28: { requiresEvidence: true, evidenceArtifactTypes: ["merge-record"], requiresHumanApproval: false },
   T29: { requiresEvidence: true, evidenceArtifactTypes: ["merge-record"], requiresHumanApproval: false },
   T30: { requiresEvidence: true, evidenceArtifactTypes: [], requiresHumanApproval: false },
+  T31: { requiresEvidence: true, evidenceArtifactTypes: [], requiresHumanApproval: false },
+  T32: { requiresEvidence: false, evidenceArtifactTypes: [], requiresHumanApproval: false },
 };
 
 // Step 9d decision-by-transition table (hoisted to module scope; it is pure
