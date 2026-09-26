@@ -21,6 +21,10 @@ Two folders are easy to mix up because both hold opencode-related configuration:
   `skills/setup-matt-pocock-skills/` carries the DSF fork of matt pocock's
   setup skill (5-role mapping + 13-state reference). Treat all of it as DSF
   code. (`.opencode/` at the repo root holds plugin scaffolding (`dsf-gate`); DSF skills now live in `skills/`).
+  Note that CI runs **inline** (`lib/ci-runner.ts` + `lib/ci-classification.ts`)
+  rather than via a `skills/ci/` folder, but the `dsf-ci` sub-agent is
+  fully fleshed out in `agents/dsf-ci.md` (subgraph, prompt, envelope
+  contract) and routed to by the orchestrator's dispatch table.
 
 **Rule of thumb:** if it's DSF-customized, it lives under `skills/` (forks) or
 `agents/`/`lib/`/`bin/` (the runtime bundle). If it configures an upstream
@@ -32,12 +36,22 @@ contract:
 1. **Upstream matt pocock `triage` roles** — `needs-triage`, `needs-info`,
    `ready-for-agent`, `ready-for-human`, `wontfix`. The strings `triage`
    writes into `**Status:**` lines. Defined in `docs/agents/triage-labels.md`.
-2. **DSF triage phase states** — 5 of the 13 `TICKET_STATES` (`needs-triage`,
-   `needs-info`, `ready-to-spec`, `spec-awaiting-human`, `wontfix`).
-   The triage phase operates only on these. The DSF-customized fork maps
-   the 5 upstream roles onto these 5 states.
+2. **DSF triage role-mapping surface** — the 5 `TICKET_STATES` values that
+   line up with the 5 upstream roles (`needs-triage`, `needs-info`,
+   `ready-to-spec`, `spec-awaiting-human`, `wontfix`). The DSF-customized
+   fork in `skills/setup-matt-pocock-skills/triage-labels.md` maps each
+   upstream role onto exactly one of these states. Note this is a
+   *mapping surface*, not a proposal vocabulary: the `dsf-triage` sub-agent
+   itself proposes only **three** states from this surface — `needs-info`
+   (T01), `ready-to-spec` (T02), `wontfix` (T03). `needs-triage` is the
+   entry state intake sets; `spec-awaiting-human` is the post-refinement
+   gate, not a triage output.
 3. **DSF Canonical ticket states** — 13 names in `lib/state-machine.ts`
-   `TICKET_STATES`. Engine-owned; full workflow vocabulary.
+   `TICKET_STATES`. Engine-owned; the full workflow vocabulary. The 13th
+   state, `blocked`, is canonical but Phase-2-deferred per ADR-0005: every
+   transition into it (T04, T15, T22, T30, T31, T32) is `phase1: false`,
+   so Phase 1 routes the failures those transitions would have caught
+   into `awaiting-human-decision` instead.
 
 Conflations to avoid:
 
@@ -45,8 +59,12 @@ Conflations to avoid:
   not write them as `**Status:**` values when you mean a DSF transition.
 - `ready-to-implement` and `awaiting-human-decision` (DSF) are not upstream
   triage roles. Do not invent them in the upstream role vocabulary.
-- The triage phase operates on 5 states, not 13. The other 8 DSF states
-  are not proposed by triage.
+- Triage proposes 3 outcomes, not 5. Of the 5 states in the role-mapping
+  surface, `needs-info`, `ready-to-spec`, and `wontfix` are the only ones
+  triage ever sets; `needs-triage` and `spec-awaiting-human` are not
+  triage outputs.
+- `blocked` is a canonical state but is unreachable in Phase 1. If you
+  see it on a Phase 1 ticket, the state machine has been bypassed.
 - Both folders above have a `triage-labels.md`. They live in different
   domains and serve different purposes; do not point one at the other.
 

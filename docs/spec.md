@@ -1,14 +1,17 @@
 # Dark Software Factory Specification
 
-> **Superseded in part (engine-inverted cut-over, ticket 06).** The post-inversion
-> architecture is specified in `.scratch/engine-inversion/spec.md`, and ADR-0007
-> (TypeScript workflow engine) + ADR-0008 (dispatch envelope) codify the cut-over.
-> This document remains authoritative for the parts the Engine now enforces: the
-> Human-in-the-Loop Workflow, the Canonical State Machine + transition table, the
-> audit-log contract, and the artifact/evidence rules. The sections that described
-> the opencode Orchestrator prompt as the controller — "Role" and "Orchestrator
-> Decision Procedure" — are retained as history of the procedure the Engine
-> executes in TypeScript.
+> **Post-inversion, post-LangGraph.** The DSF Engine (`dsf` CLI at `bin/dsf.ts`
+> + `lib/`) owns the canonical state machine and the audit log. ADR-0007 records
+> the TypeScript workflow engine; ADR-0008 records the dispatch envelope;
+> ADR-0011 supersedes the opencode-as-CLI-worker carrier and codifies the
+> in-process LangGraph subgraph dispatch. The engine-inversion spec is preserved
+> at `.scratch/engine-inversion/spec.md` for historical reference (the work it
+> drove is recorded in the 7 closed issues under `.scratch/engine-inversion/issues/`
+> and the ADRs above). This document is authoritative for the Human-in-the-Loop
+> Workflow, the Canonical State Machine + transition table, the audit-log
+> contract, and the artifact/evidence rules. The "Role" and "Orchestrator
+> Decision Procedure" sections describe the Engine — the procedure the opencode
+> Orchestrator prompt once played is now a pure function in `lib/orchestrator-decide.ts`.
 
 This document is the **authoritative specification** for the Dark Software Factory (DSF). It supersedes the prior `spec-draft.md` at the repo root (reconciled per ticket 06; the prior draft is preserved at `.scratch/conversational/spec-draft.md` for historical reference). Per-ticket implementation details live in `agents/`, `lib/`, `skills/`, and `tests/`; per-decision rationale lives in `docs/adr/`. This document states what DSF is, not why each decision was made — for rationale, follow the cross-references.
 
@@ -23,14 +26,15 @@ authorized to change the canonical ticket state, acting under the audit actor
 `dsf-orchestrator` (ADR-0007).
 
 Until the engine-inverted cut-over (ticket 06), this Role was played by an
-opencode primary agent prompt (retired to `agents/dsf-orchestrator.md (active agent definition)`).
+opencode primary agent prompt (retired to `agents/dsf-orchestrator.md`).
 The Engine executes the same procedure in TypeScript (`lib/orchestrator-decide.ts`).
 The system-actor sections below name the conceptual roles; each role is shipped
-as a Worker (`agents/dsf-<role>.md`, run by the Engine through the Dispatch
-Primitive — `dsf dispatch <verb>`, which runs `opencode run --agent dsf-<role>`
-feeding it a validated Dispatch Envelope — ADR-0008). Workers perform work,
-produce evidence, and propose transitions; humans make consequential decisions
-at defined control points.
+as a Worker (`agents/dsf-<role>.md`, dispatched in-process by the Engine through
+the Dispatch Primitive — `runAgent({ role, ... })` in `lib/engine/dispatch.ts`,
+which drives a LangGraph subgraph via the Vercel AI SDK and returns a typed
+Dispatch Envelope per ADR-0008 / ADR-0011). Workers perform work, produce
+evidence, and propose transitions; humans make consequential decisions at
+defined control points.
 
 ## Available agents and system actors
 
@@ -66,7 +70,7 @@ Provides explicit decisions at the refinement gate, merge gate, and other human-
 
 Builds the implementation and runs required static checks, automated tests, security checks, and other configured validation. The CI System may propose transitions but may not change the canonical ticket state.
 
-**Phase 1 note (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over):** DSF does not ship the CI System as a peer Worker entry above; per ADR-0005, CI runs inline through the Engine at the `ready-for-ci` gate. `dsf dispatch` routes the ticket to the `ci` role (`roleForState`), the Ci Worker (`agents/dsf-ci.md`) executes the inline recipe — whose steps `lib/ci-runner.ts` pins and `lib/ci-classification.ts` classifies — against the T11 implementation commit, and returns a `ci_analysis` envelope routing T13 (pass) / T14 (retry) / T16 (human decision). The `ci` role's audit actor is `dsf-orchestrator` (an engine-shell concern; ADR-0008). External CI integration is Phase 2. The CI System described above is the conceptual actor; in Phase 1 the Engine is its carrier.
+**Phase 1 note (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over and ADR-0011):** DSF does not ship the CI System as a peer Worker entry above; per ADR-0005, CI runs inline through the Engine at the `ready-for-ci` gate. The `dsf` Engine routes the ticket to the `ci` role (`roleForState`); the `ci` LangGraph subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe — whose steps `lib/ci-runner.ts` pins and `lib/ci-classification.ts` classifies — against the T11 implementation commit, and returns a `ci_analysis` envelope routing T13 (pass) / T14 (retry) / T16 (human decision). The `ci` role's audit actor is `dsf-orchestrator` (an engine-shell concern; ADR-0008). External CI integration is Phase 2. The CI System described above is the conceptual actor; in Phase 1 the Engine is its carrier.
 
 ---
 
@@ -534,7 +538,7 @@ The CI System must:
 - Associate results with the exact implementation commit
 - Produce reproducible logs and reports
 
-**Phase 1 carrier (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over):** CI runs through the same dispatch seam as every other transition: `dsf dispatch` hands the `ready-for-ci` ticket to the `ci` role, and the Ci Worker executes the inline recipe (the `lib/ci-runner.ts` steps) against the exact T11 commit, recording `test-report` + `build-log` artifacts. The result is a `ci_analysis` block on a `ci` dispatch envelope (ADR-0008) routed to T13/T14/T16 under the audit actor `dsf-orchestrator`. External CI integration is Phase 2.
+**Phase 1 carrier (reconciled per ticket 06 row 2; updated for ADR-0011):** CI runs through the same dispatch seam as every other transition: the `dsf` Engine hands the `ready-for-ci` ticket to the `ci` role, and the `ci` LangGraph subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe (the `lib/ci-runner.ts` steps) against the exact T11 commit, recording `test-report` + `build-log` artifacts. The result is a `ci_analysis` block on a `ci` dispatch envelope (ADR-0008) routed to T13/T14/T16 under the audit actor `dsf-orchestrator`. External CI integration is Phase 2.
 
 CI failures must be classified as:
 
@@ -795,6 +799,7 @@ The Orchestrator must prefer pausing in `awaiting-human-decision` (Phase 1) or `
 
 # Document history
 
+- **v0.4 (this file, 2026-09-24)** — consolidation pass: engine-inversion spec retired as historical reference. Banner and Role section updated to reflect the in-process LangGraph subgraph carrier (ADR-0011). Phase 1 CI notes updated to point at the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) instead of the retired `agents/dsf-ci.md` worker file. No semantic changes to the workflow, state machine, audit log, or invariants.
 - **v0.3 (this file, 2026-09-18)** — cut-over supersession (ticket 06). Top banner
   marks the post-inversion truth (`.scratch/engine-inversion/spec.md`, ADR-0007/0008).
   Role section rewritten for the engine-inverted architecture; Phase 1 CI notes

@@ -7,7 +7,7 @@ transitions; the `dsf` CLI Engine records them in an append-only
 `## Audit`; humans make the consequential decisions at two gates.
 
 - `CONTEXT.md` — domain glossary
-- `docs/spec.md` — authoritative specification (states, transitions T01–T32, audit contract)
+- `docs/spec.md` — authoritative specification (v0.4; states, transitions T01–T32, audit contract). The engine-inversion spec is preserved at `.scratch/engine-inversion/spec.md` for historical reference.
 - `docs/adr/0009-single-install-harness.md` — the single-install distribution decision
 - `docs/adr/0011-vercel-langgraph-dispatch.md` — in-process dispatch (LangGraph subgraphs; no worker runtime)
 
@@ -33,6 +33,18 @@ blocks on a human decision.
 
 ---
 
+## Recent changes
+
+- **v0.4 spec consolidation (2026-09-24).** `docs/spec.md` now reflects the
+  in-process LangGraph subgraph dispatch (ADR-0011) end to end; the
+  `.scratch/engine-inversion/spec.md` is preserved as historical reference
+  for the 7 closed issues + ADR-0007/0008.
+- **Skill directory cleanup.** The stale `.opencode/skills/` source tree
+  has been removed; runtime skills live at `skills/<role>/` and are the
+  only location imported from `lib/`, `tests/`, and `bin/`.
+
+---
+
 ## 1. Install the Harness (one time per machine)
 
 ```sh
@@ -42,9 +54,12 @@ npm install
 ```
 
 The Engine ships the CLI, the seven bundled role prompts, the LangGraph
-subgraphs, the seam services, the DSF-runtime skills, and the `dsf tui`
-support — everything DSF needs. The clone directory is `DSF_HOME`; the
-Engine resolves it from `bin/dsf.ts`'s `import.meta.url` at startup.
+subgraphs, the seam services, the DSF-runtime skills (`skills/<role>/`:
+`triage`, `refine`, `implement`, `review`, `verify`, `merge`, plus the
+vendored forks `setup-matt-pocock-skills/` and `to-tickets/`), and the
+`dsf tui` support — everything DSF needs. The clone directory is
+`DSF_HOME`; the Engine resolves it from `bin/dsf.ts`'s `import.meta.url`
+at startup.
 
 Expose `dsf` on `PATH` (optional):
 
