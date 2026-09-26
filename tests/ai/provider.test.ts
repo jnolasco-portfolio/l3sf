@@ -4,6 +4,14 @@
 // precedence (DSF_MODEL env > dsf.config.json per-role > top-level > per-role
 // default) is pinned here; subgraph wiring is covered by the planner and
 // provider tests elsewhere.
+//
+// Note: Phase 2 flipped DEFAULT_PROVIDER from "anthropic" to "openai" and
+// DEFAULT_MODEL_ID from "anthropic/claude-sonnet-4-5" to
+// "openai/agnes-2.5-flash". Tests that construct a LanguageModel without an
+// explicit anthropic/ prefix therefore require DSF_OPENAI_BASE_URL /
+// DSF_OPENAI_API_KEY to be set (see the `before` hook below) so the OpenAI
+// provider can be instantiated. The tests inspect `provider` and `modelId`
+// only — they never call `doGenerate`, so stub values are safe.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +28,9 @@ import { AiError, isAiError } from "../../lib/ai/errors.ts";
 
 // Snapshot the ambient DSF_MODEL so tests never depend on the shell env.
 const ambientDsfModel = process.env.DSF_MODEL;
+// Snapshot ambient OpenAI env vars so we restore them after each test.
+const ambientOpenaiBaseUrl = process.env.DSF_OPENAI_BASE_URL;
+const ambientOpenaiApiKey = process.env.DSF_OPENAI_API_KEY;
 
 function cleanup(dir: string): void {
   rmSync(dir, { recursive: true, force: true });
@@ -37,19 +48,39 @@ function makeConfigDir(config: Record<string, unknown>): string {
   return dir;
 }
 
+// Stub OpenAI env vars so the openai provider can construct without a live
+// gateway. Tests only inspect `provider` / `modelId` — they never call
+// `doGenerate`. Restore after each test.
+test.beforeEach(() => {
+  process.env.DSF_OPENAI_BASE_URL = "http://localhost:9/v1";
+  process.env.DSF_OPENAI_API_KEY = "stub";
+});
+
 test.afterEach(() => {
+  // Restore DSF_MODEL (snapshotted at module load).
   if (ambientDsfModel === undefined) {
     delete process.env.DSF_MODEL;
   } else {
     process.env.DSF_MODEL = ambientDsfModel;
+  }
+  // Restore OpenAI env vars.
+  if (ambientOpenaiBaseUrl === undefined) {
+    delete process.env.DSF_OPENAI_BASE_URL;
+  } else {
+    process.env.DSF_OPENAI_BASE_URL = ambientOpenaiBaseUrl;
+  }
+  if (ambientOpenaiApiKey === undefined) {
+    delete process.env.DSF_OPENAI_API_KEY;
+  } else {
+    process.env.DSF_OPENAI_API_KEY = ambientOpenaiApiKey;
   }
 });
 
 test("getModel: returns a configured LanguageModel", () => {
   const model = getModel();
   assert.equal(typeof model.doGenerate, "function");
-  assert.equal(model.provider, "anthropic.messages");
-  assert.equal(model.modelId, "claude-sonnet-4-5");
+  assert.equal(model.provider, "openai.chat");
+  assert.equal(model.modelId, "agnes-2.5-flash");
 });
 
 test("getModel: DSF_MODEL env wins and names provider + modelId", () => {
@@ -62,7 +93,7 @@ test("getModel: DSF_MODEL env wins and names provider + modelId", () => {
 test("getModel: a bare DSF_MODEL id (no provider slash) resolves on the default provider", () => {
   process.env.DSF_MODEL = "claude-sonnet-4-5";
   const model = getModel();
-  assert.equal(model.provider, "anthropic.messages");
+  assert.equal(model.provider, "openai.chat");
   assert.equal(model.modelId, "claude-sonnet-4-5");
 });
 
@@ -73,7 +104,9 @@ test("getModel: per-role dsf.config.json model beats the default", () => {
     assert.equal(model.provider, "anthropic.messages");
     assert.equal(model.modelId, "claude-haiku-4-5");
     // A different role falls through to the shared default.
-    assert.equal(getModel("triage", dir).modelId, "claude-sonnet-4-5");
+    const fallback = getModel("triage", dir);
+    assert.equal(fallback.provider, "openai.chat");
+    assert.equal(fallback.modelId, "agnes-2.5-flash");
   } finally {
     cleanup(dir);
   }
