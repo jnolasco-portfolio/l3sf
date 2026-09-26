@@ -18,6 +18,11 @@ import {
   isTicketState,
   type TicketState,
 } from "./state-machine.ts";
+import {
+  parseFrontmatter,
+  validateFrontmatter,
+  type TicketFrontmatter,
+} from "./ticket-frontmatter.ts";
 
 const STATUS_LINE_PATTERN = /^Status:\s*([^\r\n]*?)\s*$/m;
 const AUDIT_HEADING_PATTERN = /^##\s+Audit\s*$/m;
@@ -27,12 +32,18 @@ export interface ParsedTicket {
   status: TicketState;
   body: string;
   auditEvents: AuditEvent[];
+  // Phase 2: frontmatter fields for blocked state and stale-evidence tracking
+  evidenceSha: string | null;
+  evidenceRecordedAt: string | null;
 }
 
 export interface TicketDraft {
   status: TicketState;
   body: string;
   auditEvents: AuditEvent[];
+  // Phase 2: frontmatter fields
+  evidenceSha?: string | null;
+  evidenceRecordedAt?: string | null;
 }
 
 export class TicketParseError extends Error {
@@ -118,6 +129,17 @@ export function parseTicketContent(
     );
   }
 
+  // Parse frontmatter for Phase 2 fields
+  let evidenceSha: string | null = null;
+  let evidenceRecordedAt: string | null = null;
+  try {
+    const fm = parseFrontmatter(content);
+    evidenceSha = fm.evidence_sha;
+    evidenceRecordedAt = fm.evidence_recorded_at;
+  } catch {
+    // Ignore frontmatter parse errors; use defaults
+  }
+
   const { body, auditSection } = splitTicketSections(content);
   const parsed = parseAuditLog(auditSection);
   if (!parsed.ok) {
@@ -132,6 +154,8 @@ export function parseTicketContent(
     status: statusValue,
     body,
     auditEvents: parsed.events,
+    evidenceSha,
+    evidenceRecordedAt,
   };
 }
 
@@ -148,7 +172,6 @@ function serializeTicket(draft: TicketDraft): string {
   }
   return parts.join("\n");
 }
-
 export async function writeTicketAtomically(
   filePath: string,
   draft: TicketDraft,
@@ -258,6 +281,8 @@ export async function appendAuditEventToTicket(
       status: current.status,
       body: current.body,
       auditEvents: [...current.auditEvents, event],
+      evidenceSha: current.evidenceSha,
+      evidenceRecordedAt: current.evidenceRecordedAt,
     };
     await writeTicketAtomically(filePath, draft);
     return { ...current, auditEvents: draft.auditEvents };
@@ -283,6 +308,8 @@ export async function appendAuditEventToTicketLocked(
     status: current.status,
     body: current.body,
     auditEvents: [...current.auditEvents, event],
+    evidenceSha: current.evidenceSha,
+    evidenceRecordedAt: current.evidenceRecordedAt,
   };
   await writeTicketAtomically(filePath, draft);
   return { ...current, auditEvents: draft.auditEvents };

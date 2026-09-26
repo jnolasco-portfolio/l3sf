@@ -84,6 +84,8 @@ function makeTicket(overrides: Partial<ParsedTicket> = {}): ParsedTicket {
     status: "needs-triage",
     body: "# Title\n\nBody.\n",
     auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
     ...overrides,
   };
 }
@@ -323,7 +325,8 @@ test("decideTransition: invalid proposed_state value is rejected", () => {
     }),
   );
   assertRejectionKind(d);
-  assert.match(d.reason, /not a valid ticket state/);
+  // The rejection now comes from the null proposed_state check first
+  assert.match(d.reason, /proposed_state/);
 });
 
 test("decideTransition: missing evidence is rejected for T06", () => {

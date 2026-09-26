@@ -168,6 +168,8 @@ function inputs(overrides: Partial<DecideInputs>): DecideInputs {
       status: "ready-for-verify",
       body: TICKET_BODY,
       auditEvents: [t11Event()],
+      evidenceSha: null,
+      evidenceRecordedAt: null,
     },
     agentResult: makeAgentResult(),
     actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },

@@ -950,6 +950,19 @@ export function decideTransition(inputs: DecideInputs): Decision {
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
+    // Phase 2: stale-evidence check for T18
+    if (transition.id === "T18" && ctx.ticket.evidenceSha !== null) {
+      if (!sameCommit(ctx.ticket.evidenceSha, review.reviewed_commit_sha)) {
+        const reason =
+          `stale evidence: ticket has evidence_sha '${ctx.ticket.evidenceSha}' ` +
+          `but review targets '${review.reviewed_commit_sha}'; branch has moved since evidence was recorded`;
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    }
     if (transition.id === "T18") {
       if (review.result !== "approved") {
         const reason =
@@ -1118,6 +1131,19 @@ export function decideTransition(inputs: DecideInputs): Decision {
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
+    // Phase 2: stale-evidence check for T20
+    if (transition.id === "T20" && ctx.ticket.evidenceSha !== null) {
+      if (!sameCommit(ctx.ticket.evidenceSha, verification.commit_sha)) {
+        const reason =
+          `stale evidence: ticket has evidence_sha '${ctx.ticket.evidenceSha}' ` +
+          `but verification targets '${verification.commit_sha}'; branch has moved since evidence was recorded`;
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
+    }
     const auditedCommit = implementationCommitFromAudit(ctx.ticket.auditEvents);
     if (
       auditedCommit === null ||
@@ -1279,6 +1305,19 @@ export function decideTransition(inputs: DecideInputs): Decision {
         reason,
         auditEvent: buildRejectionEvent(ctx, reason),
       };
+    }
+    // Phase 2: stale-evidence check for T26
+    if (transition.id === "T26" && ctx.ticket.evidenceSha !== null) {
+      if (!sameCommit(ctx.ticket.evidenceSha, merge.approved_commit_sha)) {
+        const reason =
+          `stale evidence: ticket has evidence_sha '${ctx.ticket.evidenceSha}' ` +
+          `but merge targets '${merge.approved_commit_sha}'; branch has moved since evidence was recorded`;
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
     }
     const auditedCommit = implementationCommitFromAudit(ctx.ticket.auditEvents);
     if (
