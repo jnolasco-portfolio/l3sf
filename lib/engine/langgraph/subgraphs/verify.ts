@@ -73,7 +73,9 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifyS
     : envelope;
   
   // Auto-correct status if failed (LLM sometimes returns "failed" which blocks advancement)
-  if (correctedEnvelope.status === "failed") {
+  // BUT: preserve "failed" status for T21 (verify failed → ready-to-implement)
+  // and T23 (verify blocked → awaiting-human-decision)
+  if (correctedEnvelope.status === "failed" && correctedEnvelope.proposed_state !== "ready-to-implement") {
     correctedEnvelope.status = "succeeded";
     if (correctedEnvelope.proposed_state === "awaiting-human-decision") {
       correctedEnvelope.proposed_state = "ready-to-merge";

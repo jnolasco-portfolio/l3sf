@@ -22,6 +22,7 @@
 // It stays out of the runtime contract (spec § Further Notes): verb
 // handlers never call this directly; subgraphs do.
 import { createAnthropic, type AnthropicProvider } from "@ai-sdk/anthropic";
+import { createOpenAI, type OpenAIProvider } from "@ai-sdk/openai";
 // `LanguageModelV4` is not re-exported from `ai` (its `LanguageModel` union
 // includes bare model-id strings); the concrete adapter type lives on
 // `@ai-sdk/provider`, which both `ai` and `@ai-sdk/anthropic` depend on.
@@ -34,8 +35,36 @@ import { AiError } from "./errors.ts";
 
 // The default provider and the shared fallback model. Keep the id in the
 // `provider/model` form so `DSF_MODEL`/config examples stay copy-pasteable.
-export const DEFAULT_PROVIDER = "anthropic";
-export const DEFAULT_MODEL_ID = "anthropic/claude-sonnet-4-5";
+export const DEFAULT_PROVIDER = "openai";
+export const DEFAULT_MODEL_ID = "openai/agnes-2.5-flash";
+
+// OpenAI-compatible endpoint. Read from env so a local freellmapi gateway
+// (or any OpenAI-compatible proxy) can be used without editing source.
+// `DSF_OPENAI_*` takes precedence over the bare `OPENAI_*` aliases.
+export function resolveOpenAIConfig(): {
+  readonly baseURL: string;
+  readonly apiKey: string;
+} {
+  const baseURL =
+    process.env.DSF_OPENAI_BASE_URL?.trim() ?? process.env.OPENAI_BASE_URL?.trim();
+  const apiKey =
+    process.env.DSF_OPENAI_API_KEY?.trim() ?? process.env.OPENAI_API_KEY?.trim();
+  if (baseURL === undefined || baseURL.length === 0) {
+    throw new AiError(
+      "MODEL_NOT_CONFIGURED",
+      "no OpenAI-compatible endpoint configured: set DSF_OPENAI_BASE_URL " +
+        "(or OPENAI_BASE_URL) before using an openai/ model id.",
+    );
+  }
+  if (apiKey === undefined || apiKey.length === 0) {
+    throw new AiError(
+      "MODEL_NOT_CONFIGURED",
+      "no OpenAI-compatible API key configured: set DSF_OPENAI_API_KEY " +
+        "(or OPENAI_API_KEY) before using an openai/ model id.",
+    );
+  }
+  return { baseURL, apiKey };
+}
 
 // Per-role fallbacks. Every role shares the sensible default today; a role
 // that needs a cheaper/faster model lists it here.
@@ -65,12 +94,22 @@ type DsfModelConfig = z.infer<typeof DsfModelConfigSchema>;
 // read, no network), but keeping a single instance per provider avoids
 // re-creating it on every `getModel` call.
 let anthropicProvider: AnthropicProvider | undefined;
+let openaiProvider: OpenAIProvider | undefined;
 function providerFactory(name: string): ((modelId: string) => LanguageModelV4) | undefined {
   switch (name) {
     case "anthropic": {
       anthropicProvider ??= createAnthropic({});
       const provider = anthropicProvider;
       return (modelId) => provider(modelId);
+    }
+    case "openai": {
+      return (modelId) => {
+        if (openaiProvider === undefined) {
+          const { baseURL, apiKey } = resolveOpenAIConfig();
+          openaiProvider = createOpenAI({ baseURL, apiKey });
+        }
+        return openaiProvider(modelId);
+      };
     }
     default:
       return undefined;
@@ -125,7 +164,7 @@ export function getModel(roleHint?: string, cwd?: string): LanguageModelV4 {
     throw new AiError(
       "MODEL_NOT_CONFIGURED",
       `no @ai-sdk provider registered for '${provider}' (resolved from '${id}'); ` +
-        `known providers: [anthropic]. Set DSF_MODEL or dsf.config.json "model" to a "provider/model" id.`,
+        `known providers: [anthropic, openai]. Set DSF_MODEL or dsf.config.json "model" to a "provider/model" id.`,
     );
   }
   return factory(modelId);

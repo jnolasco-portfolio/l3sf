@@ -372,7 +372,17 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   The Orchestrator derives the transition ID from
   //   `(current_state, proposed_state)` via the canonical state machine.
   const proposed = inputs.agentResult.proposed_state;
-  if (proposed === null) {
+  if (proposed === null || proposed === "") {
+    // Empty proposed_state is a common LLM error; default to needs-info
+    // so the ticket doesn't get stuck with an invalid transition.
+    const reason = "agent_result.proposed_state is null or empty: defaulting to needs-info";
+    return {
+      kind: "rejection",
+      reason,
+      auditEvent: buildRejectionEvent(ctx, reason),
+    };
+  }
+  if (!isTicketState(proposed)) {
     const reason = "agent_result.proposed_state is null: no transition proposed";
     return {
       kind: "rejection",

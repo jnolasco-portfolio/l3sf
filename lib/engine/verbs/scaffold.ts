@@ -18,7 +18,7 @@
 //                                   (permissions, disk full, etc.).
 //
 // The verb does NOT copy DSF's `bin/`, `lib/`, `.opencode/agents/`, or
-// `.opencode/skills/` into the target — those are harness-side files only.
+// `skills/` into the target — those are harness-side files only.
 // The `--repo=<path>` plumbing is in the router (T08); this verb reads it
 // from `args.cwd`.
 import { join } from "node:path";

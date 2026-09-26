@@ -30,7 +30,8 @@ export const TriageSubgraphStateSchema = BaseSubgraphStateSchema.extend({
  */
 const TOOL_LOOP_USER_PROMPT =
   "Verify the triage analysis against the ticket using your tools, then " +
-  "return your final typed envelope object.";
+  "return your final typed envelope object.\n\n" +
+  "CRITICAL: proposed_state must be exactly one of: \"needs-info\", \"ready-to-spec\", or \"wontfix\". Never return an empty string.";
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: TriageSubgraphState, retry: { retryDelayMs?: number }) {
   const agent = new ToolLoopAgent({

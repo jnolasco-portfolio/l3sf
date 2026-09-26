@@ -73,7 +73,9 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ReviewS
   // Auto-correct status if failed (LLM sometimes returns "failed" which blocks advancement)
   // A "failed" status can only transition to ready-to-implement or needs-info
   // For review, we want to allow advancement, so change failed to succeeded
-  if (correctedEnvelope.status === "failed") {
+  // BUT: preserve "failed" status for T17 (changes_requested → ready-to-implement)
+  // and T19 (human_decision_required → awaiting-human-decision)
+  if (correctedEnvelope.status === "failed" && correctedEnvelope.proposed_state !== "ready-to-implement") {
     correctedEnvelope.status = "succeeded";
     // Also ensure proposed_state allows advancement
     if (correctedEnvelope.proposed_state === "awaiting-human-decision") {
