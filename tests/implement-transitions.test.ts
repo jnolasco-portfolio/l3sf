@@ -381,7 +381,7 @@ test("smoke: inline CI fails with a reproducible test failure (T14) -> ready-to-
   }
 });
 
-test("smoke: inline CI cannot spawn a step (T16 infrastructure) -> awaiting-human-decision", async () => {
+test("smoke: inline CI cannot spawn a step (T15 infrastructure) -> blocked", async () => {
   resetCounter();
   const dir = makeTempDir();
   try {
@@ -420,8 +420,8 @@ test("smoke: inline CI cannot spawn a step (T16 infrastructure) -> awaiting-huma
     const ciResult = makeAgentResult({
       operation_id: "op-ci-003",
       agent: "dsf-orchestrator",
-      status: "human_decision_required",
-      proposed_state: "awaiting-human-decision",
+      status: "failed",
+      proposed_state: "blocked",
       current_state_observed: "ready-for-ci",
       reason: "CI could not run: required tool is missing",
       output_artifacts: [buildLogArtifact],
@@ -436,16 +436,19 @@ test("smoke: inline CI cannot spawn a step (T16 infrastructure) -> awaiting-huma
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
+    if (decision.kind === "rejection") {
+      console.error("DECISION REJECTION:", decision.reason);
+    }
     assert.equal(decision.kind, "transition");
     if (decision.kind !== "transition") return;
-    assert.equal(decision.transitionId, "T16");
-    assert.equal(decision.toState, "awaiting-human-decision");
+    assert.equal(decision.transitionId, "T15");
+    assert.equal(decision.toState, "blocked");
     assert.match(decision.auditEvent.reason, /ci_failure: infrastructure/);
     await recordDecision(ticketPath, decision);
 
     const after = await readTicket(ticketPath);
-    assert.equal(after.status, "awaiting-human-decision");
-    // The classification must land in the audit chain (ticket 06 item 10).
+    assert.equal(after.status, "blocked");
+    // The classification must land in the audit chain.
     assert.match(after.auditEvents[0]?.reason ?? "", /infrastructure/);
   } finally {
     cleanup();

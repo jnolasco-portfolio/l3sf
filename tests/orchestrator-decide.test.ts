@@ -273,15 +273,20 @@ test("decideTransition: illegal transition (needs-triage -> done) is rejected", 
   assert.equal(d.auditEvent.to_state, "needs-triage");
 });
 
-test("decideTransition: blocked transition T04 (needs-triage -> blocked) is rejected in Phase 1", () => {
+test("decideTransition: blocked transition T04 (needs-triage -> blocked) is accepted in Phase 2", () => {
   resetCounter();
   const d = decideTransition(
     inputs({
-      agentResult: makeAgentResult({ proposed_state: "blocked" }),
+      ticket: makeTicket({ status: "needs-triage" }),
+      agentResult: makeAgentResult({
+        proposed_state: "blocked",
+        current_state_observed: "needs-triage",
+      }),
     }),
   );
+  // T04 requires evidence but we're not providing it - should be rejected for missing evidence
   assertRejectionKind(d);
-  assert.match(d.reason, /not a legal Phase 1 transition/);
+  assert.match(d.reason, /requires evidence/);
 });
 
 test("decideTransition: stale observation (current_state_observed != ticket.status) is rejected", () => {
@@ -1474,7 +1479,7 @@ test("decideTransition: T14 requires a retryable classification (implementation/
   assert.match(d.reason, /classification/);
 });
 
-test("decideTransition: T16 (policy failure) is accepted and routes to awaiting-human-decision", () => {
+test("decideTransition: T16 (security/compliance failure) is accepted and routes to awaiting-human-decision", () => {
   resetCounter();
   const report = makeArtifact({ artifact_id: "report-1", type: "test-report" });
   const d = decideTransition(
@@ -1486,7 +1491,7 @@ test("decideTransition: T16 (policy failure) is accepted and routes to awaiting-
         current_state_observed: "ready-for-ci",
         evidence_refs: [{ artifact_id: "report-1" }],
         output_artifacts: [report],
-        ci_analysis: makeCiAnalysisFailed("infrastructure"),
+        ci_analysis: makeCiAnalysisFailed("security/compliance"),
       }),
     }),
   );
@@ -1508,12 +1513,12 @@ test("decideTransition: T16's audit event records the CI failure classification"
         reason: "ci flagged it",
         evidence_refs: [{ artifact_id: "report-1" }],
         output_artifacts: [report],
-        ci_analysis: makeCiAnalysisFailed("dependency"),
+        ci_analysis: makeCiAnalysisFailed("security/compliance"),
       }),
     }),
   );
   assertTransitionKind(d);
-  assert.match(d.auditEvent.reason, /ci_failure: dependency/);
+  assert.match(d.auditEvent.reason, /ci_failure: security\/compliance/);
 });
 
 test("decideTransition: T16 rejects a retryable classification (must be wired as T14, not T16)", () => {

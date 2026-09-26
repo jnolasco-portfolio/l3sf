@@ -5,6 +5,7 @@ import {
   CI_RESULTS,
   CI_FAILURE_CLASSIFICATIONS,
   CI_RETRY_CLASSIFICATIONS,
+  CI_BLOCKED_CLASSIFICATIONS,
   CI_HUMAN_CLASSIFICATIONS,
   buildCiAnalysis,
   ciFailureTransition,
@@ -12,6 +13,7 @@ import {
   classifyCiSteps,
   isCiFailureClassification,
   isCiResult,
+  isBlockedCiFailure,
   isHumanDecisionCiFailure,
   isRetryableCiFailure,
   recommendCiAnalysis,
@@ -59,24 +61,25 @@ test("CI_RETRY_CLASSIFICATIONS are the reproducible failures an Implement pass c
   );
 });
 
-test("CI_HUMAN_CLASSIFICATIONS are the infrastructure/policy failures a human must decide", () => {
+test("CI_HUMAN_CLASSIFICATIONS are the security/compliance failures a human must decide", () => {
   assert.deepEqual(
     [...CI_HUMAN_CLASSIFICATIONS],
-    ["security/compliance", "infrastructure", "dependency", "flaky/indeterminate"],
+    ["security/compliance"],
   );
 });
 
-test("RETRY and HUMAN classifications partition the full taxonomy", () => {
+test("RETRY, BLOCKED, and HUMAN classifications partition the full taxonomy", () => {
   const retry = new Set(CI_RETRY_CLASSIFICATIONS);
+  const blocked = new Set(CI_BLOCKED_CLASSIFICATIONS);
   const human = new Set(CI_HUMAN_CLASSIFICATIONS);
   for (const c of CI_FAILURE_CLASSIFICATIONS) {
     assert.equal(
-      retry.has(c) !== human.has(c),
-      true,
+      (retry.has(c) ? 1 : 0) + (blocked.has(c) ? 1 : 0) + (human.has(c) ? 1 : 0),
+      1,
       `${c} must be in exactly one routing class`,
     );
   }
-  assert.equal(retry.size + human.size, CI_FAILURE_CLASSIFICATIONS.length);
+  assert.equal(retry.size + blocked.size + human.size, CI_FAILURE_CLASSIFICATIONS.length);
 });
 
 test("isCiResult and isCiFailureClassification are type guards", () => {
@@ -97,23 +100,23 @@ test("isRetryableCiFailure returns true for retryable categories only", () => {
   assert.equal(isRetryableCiFailure("dependency"), false);
 });
 
-test("isHumanDecisionCiFailure returns true for policy categories only", () => {
-  assert.equal(isHumanDecisionCiFailure("infrastructure"), true);
-  assert.equal(isHumanDecisionCiFailure("dependency"), true);
+test("isHumanDecisionCiFailure returns true for security/compliance only", () => {
+  assert.equal(isHumanDecisionCiFailure("infrastructure"), false);
+  assert.equal(isHumanDecisionCiFailure("dependency"), false);
   assert.equal(isHumanDecisionCiFailure("security/compliance"), true);
-  assert.equal(isHumanDecisionCiFailure("flaky/indeterminate"), true);
+  assert.equal(isHumanDecisionCiFailure("flaky/indeterminate"), false);
   assert.equal(isHumanDecisionCiFailure("implementation"), false);
   assert.equal(isHumanDecisionCiFailure("test"), false);
 });
 
-test("ciFailureTransition maps retryable failures to T14 and policy failures to T16", () => {
+test("ciFailureTransition maps retryable failures to T14, infrastructure to T15, and security to T16", () => {
   assert.equal(ciFailureTransition("implementation"), "T14");
   assert.equal(ciFailureTransition("test"), "T14");
   assert.equal(ciFailureTransition("static-analysis"), "T14");
-  assert.equal(ciFailureTransition("infrastructure"), "T16");
-  assert.equal(ciFailureTransition("dependency"), "T16");
+  assert.equal(ciFailureTransition("infrastructure"), "T15");
+  assert.equal(ciFailureTransition("dependency"), "T15");
   assert.equal(ciFailureTransition("security/compliance"), "T16");
-  assert.equal(ciFailureTransition("flaky/indeterminate"), "T16");
+  assert.equal(ciFailureTransition("flaky/indeterminate"), "T15");
 });
 
 test("classificationFitsTransition accepts only the routing-consistent pair", () => {
@@ -122,9 +125,12 @@ test("classificationFitsTransition accepts only the routing-consistent pair", ()
   assert.equal(classificationFitsTransition("static-analysis", "T14"), true);
   assert.equal(classificationFitsTransition("infrastructure", "T14"), false);
   assert.equal(classificationFitsTransition("dependency", "T14"), false);
-  assert.equal(classificationFitsTransition("infrastructure", "T16"), true);
+  assert.equal(classificationFitsTransition("infrastructure", "T15"), true);
+  assert.equal(classificationFitsTransition("dependency", "T15"), true);
+  assert.equal(classificationFitsTransition("flaky/indeterminate", "T15"), true);
+  assert.equal(classificationFitsTransition("infrastructure", "T16"), false);
   assert.equal(classificationFitsTransition("security/compliance", "T16"), true);
-  assert.equal(classificationFitsTransition("flaky/indeterminate", "T16"), true);
+  assert.equal(classificationFitsTransition("flaky/indeterminate", "T16"), false);
   assert.equal(classificationFitsTransition("implementation", "T16"), false);
   assert.equal(classificationFitsTransition("test", "T16"), false);
   assert.equal(classificationFitsTransition("test", "T13"), false);
@@ -247,7 +253,7 @@ test("classifyCiSteps: env-class detection in stdout (not just stderr) is infras
   assert.equal(c.classification, "infrastructure");
 });
 
-test("classifyCiSteps: env-class override routes to T16 (human-decision), not T14 (retry) (ticket 26)", () => {
+test("classifyCiSteps: env-class override routes to T15 (blocked), not T14 (retry) (ticket 26)", () => {
   const c = classifyCiSteps([
     step({
       kind: "static-analysis",
@@ -257,8 +263,8 @@ test("classifyCiSteps: env-class override routes to T16 (human-decision), not T1
     }),
   ]);
   assert.equal(c.classification, "infrastructure");
-  // T16 path: the orchestrator routes to awaiting-human-decision.
-  assert.equal(ciFailureTransition(c.classification!), "T16");
+  // T15 path: infrastructure failures route to blocked in Phase 2.
+  assert.equal(ciFailureTransition(c.classification!), "T15");
 });
 
 test("classifyCiSteps: real code errors are NOT env-class — static-analysis steps still route T14 (ticket 26)", () => {

@@ -112,13 +112,13 @@ test("TRANSITIONS: every transition's from/to is a known ticket state", () => {
   }
 });
 
-test("TRANSITIONS: Phase 2 transitions (those whose to or from is blocked) are marked !phase1", () => {
+test("TRANSITIONS: Phase 2 transitions T04/T15/T22/T30 are marked phase1", () => {
   const blockedInvolved = TRANSITIONS.filter(
     (t) => t.to === "blocked" || t.from === "blocked",
   );
   assert.ok(blockedInvolved.length > 0);
   for (const t of blockedInvolved) {
-    assert.equal(t.phase1, false, `transition ${t.id} involves blocked but is marked phase1`);
+    assert.equal(t.phase1, true, `transition ${t.id} involves blocked but is NOT marked phase1`);
   }
 });
 
@@ -161,28 +161,28 @@ test("findTransitionByFromTo: returns null for non-existent pair", () => {
   assert.equal(t, null);
 });
 
-test("findLegalTransition: phase1Only=true excludes blocked transitions", () => {
+test("findLegalTransition: phase1Only includes blocked transitions in Phase 2", () => {
   const t = findTransitionByFromTo("needs-triage", "blocked");
-  assert.ok(t !== null, "test setup: T04 should exist as a non-phase1 transition");
-  assert.equal(findLegalTransition("needs-triage", "blocked", true), null);
+  assert.ok(t !== null, "test setup: T04 should exist as a phase1 transition");
+  assert.equal(findLegalTransition("needs-triage", "blocked", true).id, "T04");
 });
 
-test("findLegalTransition: phase1Only=false includes blocked transitions", () => {
-  const t = findLegalTransition("needs-triage", "blocked", false);
+test("findLegalTransition: phase1Only includes blocked transitions", () => {
+  const t = findLegalTransition("needs-triage", "blocked", true);
   assert.ok(t !== null);
-  assert.equal(t.phase1, false);
+  assert.equal(t.phase1, true);
 });
 
-test("legalTransitionsFrom: only Phase 1 transitions from needs-triage", () => {
+test("legalTransitionsFrom: Phase 1 transitions from needs-triage include blocked", () => {
   const ts = legalTransitionsFrom("needs-triage", true);
   const ids = ts.map((t) => t.id);
-  assert.deepEqual(ids.sort(), ["T01", "T02", "T03"]);
+  assert.deepEqual(ids.sort(), ["T01", "T02", "T03", "T04"]);
 });
 
-test("legalTransitionsFrom: only Phase 1 transitions from ready-to-merge", () => {
+test("legalTransitionsFrom: Phase 1 transitions from ready-to-merge include blocked", () => {
   const ts = legalTransitionsFrom("ready-to-merge", true);
   const ids = ts.map((t) => t.id);
-  assert.deepEqual(ids.sort(), ["T28", "T29"]);
+  assert.deepEqual(ids.sort(), ["T28", "T29", "T30"]);
 });
 
 test("legalTransitionsFrom: Phase 2 view from needs-triage includes blocked transitions", () => {

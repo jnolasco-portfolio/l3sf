@@ -235,7 +235,7 @@ function transitionReason(
     .with({ id: "T12", impl: P.not(null) }, ({ impl }) => {
       return `${base} [scope_change: ${impl.scope_change_reason}]`;
     })
-    .with({ id: P.union("T13", "T14", "T16"), ci: P.not(null) }, ({ id, ci }) => {
+    .with({ id: P.union("T13", "T14", "T15", "T16"), ci: P.not(null) }, ({ id, ci }) => {
       const headline = id === "T13" ? "ci_result: passed" : `ci_failure: ${ci.failure_classification}`;
       return `${base} [${headline}; ${ci.reason}]`;
     })
@@ -506,12 +506,14 @@ export function decideTransition(inputs: DecideInputs): Decision {
 
   // Step 7: confirm no unresolved blocking findings.
   //   Phase 1 proxy: if agent_result.status === 'failed', the transition must
-  //   target one of the failure-return states (ready-to-implement, needs-info).
-  //   Phase 2 will inspect the agent's review_finding records directly.
+  //   target one of the failure-return states (ready-to-implement, needs-info,
+  //   or blocked). Phase 2 adds `blocked` as a valid target for infrastructure
+  //   failures (T15).
   if (
     inputs.agentResult.status === "failed" &&
     transition.to !== "ready-to-implement" &&
-    transition.to !== "needs-info"
+    transition.to !== "needs-info" &&
+    transition.to !== "blocked"
   ) {
     const reason =
       `agent_result.status is 'failed' but transition ${transition.id} ` +
