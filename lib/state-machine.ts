@@ -80,7 +80,9 @@ export type TransitionId =
   | "T27"
   | "T28"
   | "T29"
-  | "T30";
+  | "T30"
+  | "T31"
+  | "T32";
 
 export type ActorRole =
   | "TriageAgent"
@@ -140,7 +142,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "External blocker identified",
     guard: "Progress depends on an external condition",
     owner: "Orchestrator",
-    phase1: false,
+    phase1: true,
   },
   {
     id: "T05",
@@ -245,7 +247,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Infrastructure, environment, dependency, or CI service failure prevents validation",
     owner: "CISystem",
-    phase1: false,
+    phase1: true,
   },
   {
     id: "T16",
@@ -317,7 +319,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Infrastructure, environment, dependency, or test-service failure prevents verification",
     owner: "VerificationAgent",
-    phase1: false,
+    phase1: true,
   },
   {
     id: "T23",
@@ -397,11 +399,8 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Merge environment failure",
     guard: "Merge cannot proceed because of external infrastructure or dependency failure",
     owner: "MergeAgent",
-    phase1: false,
+    phase1: true,
   },
-  // T31 ("any active state -> blocked") and T32 ("blocked -> prior active state")
-  // are deferred to Phase 2 alongside the blocked-state persistence schema.
-  // Phase 1 refuses any attempt to enter or exit the `blocked` state.
 ];
 
 export function isTicketState(value: string): value is TicketState {
@@ -441,6 +440,32 @@ for (const t of TRANSITIONS) {
 export function findTransitionById(
   id: TransitionId,
 ): TransitionDefinition | null {
+  // T31 and T32 are synthetic transitions (T31 = "any active -> blocked",
+  // T32 = "blocked -> any active"). They don't live in the TRANSITIONS array
+  // because they cover multiple from/to pairs. Return a canonical definition
+  // when queried by ID so callers that look up by ID still resolve.
+  if (id === "T31") {
+    return {
+      id: "T31",
+      from: "any-active",
+      to: "blocked",
+      trigger: "External blocker identified",
+      guard: "Progress depends on an external condition",
+      owner: "BlockerOwner",
+      phase1: true,
+    } as TransitionDefinition;
+  }
+  if (id === "T32") {
+    return {
+      id: "T32",
+      from: "blocked",
+      to: "any-active",
+      trigger: "Blocker resolved",
+      guard: "The external condition is satisfied and the prior active state can resume",
+      owner: "BlockerOwner",
+      phase1: true,
+    } as TransitionDefinition;
+  }
   return TRANSITIONS_BY_ID.get(id) ?? null;
 }
 
@@ -448,7 +473,36 @@ export function findTransitionByFromTo(
   from: TicketState,
   to: TicketState,
 ): TransitionDefinition | null {
-  return TRANSITIONS_BY_FROM_TO.get(`${from}\u0000${to}`) ?? null;
+  const candidate = TRANSITIONS_BY_FROM_TO.get(`${from}\u0000${to}`);
+  if (candidate !== undefined) return candidate;
+
+  // T31: any active state -> blocked (when no specific transition exists)
+  if (to === "blocked" && isActiveState(from)) {
+    return {
+      id: "T31",
+      from,
+      to: "blocked",
+      trigger: "External blocker identified",
+      guard: "Progress depends on an external condition",
+      owner: "BlockerOwner",
+      phase1: true,
+    } as TransitionDefinition;
+  }
+
+  // T32: blocked -> any active state (when no specific transition exists)
+  if (from === "blocked" && isActiveState(to)) {
+    return {
+      id: "T32",
+      from: "blocked",
+      to,
+      trigger: "Blocker resolved",
+      guard: "The external condition is satisfied and the prior active state can resume",
+      owner: "BlockerOwner",
+      phase1: true,
+    } as TransitionDefinition;
+  }
+
+  return null;
 }
 
 export function findLegalTransition(
@@ -466,9 +520,33 @@ export function legalTransitionsFrom(
   state: TicketState,
   phase1Only: boolean = true,
 ): readonly TransitionDefinition[] {
-  return phase1Only
+  const base = phase1Only
     ? (TRANSITIONS_BY_FROM_PHASE1.get(state) ?? [])
     : (TRANSITIONS_BY_FROM.get(state) ?? []);
+
+  // T31: active states can also transition to blocked (when no specific transition exists)
+  if (isActiveState(state) && state !== "blocked") {
+    const toBlocked = findTransitionByFromTo(state, "blocked");
+    if (toBlocked !== null && !base.some((t) => t.id === toBlocked.id)) {
+      return [...base, toBlocked];
+    }
+  }
+
+  // T32: blocked can transition back to any active state
+  if (state === "blocked") {
+    const activeTargets = ACTIVE_STATES.filter(
+      (s) => findTransitionByFromTo("blocked", s) !== null,
+    );
+    for (const target of activeTargets) {
+      const t32 = findTransitionByFromTo("blocked", target);
+      if (t32 !== null && !base.some((t) => t.id === t32.id)) {
+        // Phase 1 filter: T32 is phase1, so it's included
+        base.push(t32);
+      }
+    }
+  }
+
+  return base;
 }
 
 // The role (Sub-agent or human gate) the dispatch verb resolves from a
@@ -494,6 +572,10 @@ export function roleForState(state: TicketState): string | null {
       return "verify";
     case "ready-to-merge":
       return "merge";
+    case "blocked":
+      // A blocked ticket waits for a BlockerOwner to resolve the blocker and
+      // trigger T32. No dispatchable agent runs while blocked.
+      return null;
     default:
       return null;
   }

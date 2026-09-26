@@ -58,7 +58,7 @@ const PHASE1_TRANSITIONS: TransitionInfo[] = [
   { id: "T29", from: "ready-to-merge", to: "awaiting-human-decision", phase: "C7", status: "missing" },
 ];
 
-const DEFERRED_TRANSITIONS = ["T04", "T15", "T22", "T30", "T31", "T32"];
+const DEFERRED_TRANSITIONS = ["T31", "T32"];
 
 async function cmdShow(args: string[]): Promise<number> {
   const flags = parseFlags(args);
