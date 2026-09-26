@@ -173,7 +173,7 @@ The lifecycle below is a human-readable summary. The formal state names and tran
 
 **State Machine:** Dark Software Factory (DSF)
 **Work item:** User story, feature, change request, or defect
-**Version:** 0.2
+**Version:** 0.5
 **Process owner:** Software Factory / Engineering Operations
 
 ## States
@@ -227,7 +227,7 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | --- | --- | --- | --- | --- | --- | --- |
 | T01 | `needs-triage` | Missing information identified | Essential context is absent | `needs-info` | Triage Agent | 1 |
 | T02 | `needs-triage` | Item accepted for specification | Request is valid, understood, and in scope | `ready-to-spec` | Triage Agent | 1 |
-| T03 | `needs-triage` | Item rejected | Request is a duplicate, invalid, or out of scope | `wontfix` | Orchestrator after Maintainer recommendation | 1 |
+| T03 | `needs-triage` | Item rejected | Request is a duplicate, invalid, or out of scope | `wontfix` | Triage Agent proposes; Orchestrator records | 1 |
 | T04 | `needs-triage` | External blocker identified | Progress depends on an external condition | `blocked` | Orchestrator after Maintainer recommendation | **2 (ADR-0005)** |
 | T05 | `needs-info` | Required information received | Information is sufficient to reassess the request | `needs-triage` | Orchestrator | 1 |
 | T06 | `ready-to-spec` | Specification session completed | Durable specification, testable acceptance criteria, and applicable ADRs are documented | `spec-awaiting-human` | Ticket Refinement Agent proposes; Orchestrator records | 1 |
@@ -247,7 +247,9 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | T20 | `ready-for-verify` | Behavioral verification passes | Acceptance criteria are satisfied and reproducible verification evidence is recorded for the current commit | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
 | T21 | `ready-for-verify` | Behavioral verification fails | One or more acceptance criteria are not satisfied | `ready-to-implement` | Verification Agent proposes; Orchestrator records | 1 |
 | T22 | `ready-for-verify` | Verification cannot run | Infrastructure, environment, dependency, or test-service failure prevents verification | `blocked` | Verification Agent proposes; Orchestrator records | **2 (ADR-0005)** |
-| T23 | `ready-for-verify` | Human decision required | Verification reveals a security, privacy, compliance, migration, data-loss, scope, or product decision | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
+| T23 | `ready-for-verify` | Verification environment failure | `verification_analysis.result: "blocked"` — an environment or dependency failure prevents verifying the criteria (Phase 1 substitute for the deferred T22 `blocked` state) | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
+
+**T20 vs T23 routing note (reconciled per QA E2E 2026-09-26).** Both T20 and T23 map `ready-for-verify → awaiting-human-decision`. The from-to lookup returns T20 first; the engine resolves the correct ID from `verification_analysis.result`: `passed` → T20, `blocked` → T23. A `failed` result routes T21 (back to `ready-to-implement`). The `status` field on the envelope also matters: T20 requires `succeeded`, T21 requires `failed`, T23 requires `human_decision_required`.
 | T24 | `awaiting-human-decision` | Human requests implementation changes | The decision identifies additional work within the approved scope | `ready-to-implement` | Human Approver proposes; Orchestrator records | 1 |
 | T25 | `awaiting-human-decision` | Scope change identified | Requested changes exceed the approved scope or alter approved acceptance criteria | `ready-to-spec` | Human Approver proposes; Orchestrator records | 1 |
 | T26 | `awaiting-human-decision` | Human approves merge | Review and verification evidence are complete, current, and associated with the approved commit; explicit merge approval is recorded | `ready-to-merge` | Human Approver proposes; Orchestrator records | 1 |
@@ -338,6 +340,16 @@ agent_result:
 - `duplicate_analysis` — populated by `agent === "dsf-triage"` on T03 (wontfix-as-duplicate) proposals; carries the candidate ticket ids and similarity reason (`lib/triage-duplicate-detection.ts`).
 
 The Orchestrator must validate the result before recording a transition.
+
+**Status field constraints (reconciled per QA E2E 2026-09-26).** Several transitions enforce a specific `agent_result.status` alongside the `proposed_state`:
+
+| Transition | Required `status` | Why |
+|---|---|---|
+| T12 (implement scope_change) | `human_decision_required` | A scope change is decided by a human, not silently merged |
+| T14 (CI retry) | `failed` | A retryable failure fails the run |
+| T16 (CI security/compliance) | `human_decision_required` | A policy failure asks for a human decision |
+| T17 (review changes_requested) | `failed` | A review that requests changes fails the review |
+| T29 (merge conflict) | `human_decision_required` | A merge stopped by a conflict asks for a human decision |
 
 ### Dispatch primitive — internal shape (ADR-0011)
 
@@ -799,6 +811,7 @@ The Orchestrator must prefer pausing in `awaiting-human-decision` (Phase 1) or `
 
 # Document history
 
+- **v0.5 (this file, 2026-09-26)** — QA E2E reconciliation pass. Corrected T03 owner from "Orchestrator after Maintainer recommendation" to "Triage Agent proposes; Orchestrator records" (T03 is dispatched by `dsf-triage` per `lib/orchestrator-decide.ts`). Added T20-vs-T23 routing note documenting that the from-to lookup returns T20 first and the engine resolves the correct ID from `verification_analysis.result` (`passed` → T20, `blocked` → T23). Added the `agent_result.status` constraint table documenting that T12, T14, T16, T17, and T29 require specific `status` values alongside `proposed_state`.
 - **v0.4 (this file, 2026-09-24)** — consolidation pass: engine-inversion spec retired as historical reference. Banner and Role section updated to reflect the in-process LangGraph subgraph carrier (ADR-0011). Phase 1 CI notes updated to point at the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) instead of the retired `agents/dsf-ci.md` worker file. No semantic changes to the workflow, state machine, audit log, or invariants.
 - **v0.3 (this file, 2026-09-18)** — cut-over supersession (ticket 06). Top banner
   marks the post-inversion truth (`.scratch/engine-inversion/spec.md`, ADR-0007/0008).
