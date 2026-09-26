@@ -9,7 +9,7 @@ const CONSUMED = readFileSync(
   "utf8",
 );
 const CUSTOMIZED = readFileSync(
-  new URL("../.opencode/skills/setup-matt-pocock-skills/triage-labels.md", import.meta.url),
+  new URL("../skills/setup-matt-pocock-skills/triage-labels.md", import.meta.url),
   "utf8",
 );
 
