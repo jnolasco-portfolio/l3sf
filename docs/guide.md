@@ -1,0 +1,363 @@
+# DSF adopter guide
+
+This is the long-form reference for the Dark Software Factory. The
+`README.md` is the 2-minute quickstart; come here for the full state
+machine, every verb, every gate decision, and troubleshooting.
+
+## Contents
+
+- [1. Concepts](#1-concepts)
+- [2. Install](#2-install)
+- [3. Scaffold a Target](#3-scaffold-a-target)
+- [4. Intake: getting a ticket into the pipeline](#4-intake-getting-a-ticket-into-the-pipeline)
+- [5. Drive the workflow](#5-drive-the-workflow)
+- [6. The state machine](#6-the-state-machine)
+- [7. The two human gates (full)](#7-the-two-human-gates-full)
+- [8. Observability: status, pending, audit](#8-observability-status-pending-audit)
+- [9. needs-info: re-entering after triage/refine asked for context](#9-needs-info-re-entering-after-triage-or-refine-asked-for-context)
+- [10. Troubleshooting](#10-troubleshooting)
+- [11. Migration from ADR-0001 (per-project copy-paste)](#11-migration-from-adr-0001-per-project-copy-paste)
+
+---
+
+## 1. Concepts
+
+**The Harness.** A single-install bundle: the `dsf` CLI, six bundled
+role prompts, LangGraph subgraphs, seam services, DSF-runtime skills
+(`skills/<role>/`), and `dsf tui --scaffold`. Cloned once into a
+`DSF_HOME` directory; resolved at runtime from `bin/dsf.ts`.
+
+**The Engine.** The `dsf` CLI itself. It owns the canonical state
+machine, the append-only `## Audit` log on every ticket, and the
+ticket file (`Status:` + body) on disk. It does not run LLM calls —
+that's the workers' job.
+
+**A Worker.** One of Triage, Refine, Implement, Review, Verify,
+Merge, CI. Each runs **in-process as a LangGraph subgraph** under the
+Engine. `dsf dispatch <NN>` routes the ticket's current state to the
+matching subgraph; the subgraph drives the LLM, does its piece of
+work, and returns a typed Dispatch Envelope proposing a transition.
+The Engine decides whether to accept the proposal, records the audit
+event, and rewrites the ticket.
+
+**Two human gates.** `spec-awaiting-human` (after Refine) and
+`awaiting-human-decision` (after Verify). Both can only be crossed by
+a human via `dsf answer-gate`. Workers refuse at gate states.
+
+**`dsf tui` (without `--scaffold`).** Optional convenience that
+spawns `opencode tui` as a subprocess with `OPENCODE_CONFIG_DIR`
+pointing at the harness's bundled agents/skills. Opencode is **not**
+part of the Harness — the binary must be installed separately, or
+`OPENCODE_BIN` must point at it. The workflow verbs work without it.
+
+See ADR-0011 for the in-process dispatch decision.
+
+---
+
+## 2. Install
+
+```sh
+git clone https://github.com/anomalyco/dark-factory.git
+cd dark-factory
+npm install
+```
+
+The clone directory is `DSF_HOME`; the Engine resolves it from
+`bin/dsf.ts`'s `import.meta.url` at startup.
+
+Expose `dsf` on `PATH` (optional):
+
+```sh
+npm link    # or `npm install -g .` from the Engine directory
+```
+
+Verify:
+
+```sh
+dsf boot-check --repo=/path/to/dark-factory
+# {"kind":"ready"}
+```
+
+The Harness dogfoods against its own source repo (`--repo=<DSF_HOME>`
+succeeds at boot-check).
+
+**Environment prerequisites.**
+
+- Node.js + npm (the Engine runs on `tsx`)
+- git (DSF requires a git-managed Target)
+- `opencode` CLI on `PATH` (or `OPENCODE_BIN` set) — only if you
+  intend to use the bare `dsf tui` verb. Workflow verbs do not need
+  opencode.
+
+---
+
+## 3. Scaffold a Target
+
+DSF is one-install, many-targets. The Harness writes a small
+**per-target docs surface** into the Target the first time you
+intake against it, and never copies the Engine itself into the
+Target.
+
+```sh
+cd /path/to/target-repo
+dsf tui --scaffold --repo=$PWD
+```
+
+This writes (idempotently):
+
+- `AGENTS.md` with the `## Agent skills` block
+- `docs/agents/issue-tracker.md`
+- `docs/agents/triage-labels.md`
+- `docs/agents/domain.md`
+
+Nothing else from the Harness lands in the Target. `bin/`, `lib/`,
+`skills/`, `prompts/` all stay in `DSF_HOME`.
+
+---
+
+## 4. Intake: getting a ticket into the pipeline
+
+Three entry points, all converging on the same state
+(`needs-triage`):
+
+**A. One-shot from a prompt string.**
+
+```sh
+dsf run --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
+        --feature=hello-world --repo=$PWD
+```
+
+`dsf run --prompt=-` reads the prompt from stdin.
+
+**B. Intake from an identity file.**
+
+```sh
+cat > /tmp/feature.md <<'EOF'
+# Add a greeting endpoint
+
+Return a canned greeting from GET /greeting.
+EOF
+
+dsf intake --feature=hello-world --identity=/tmp/feature.md
+```
+
+`dsf intake` adopts the request *before* it enters the state machine:
+normalizes the body, stamps `Status: needs-triage`, appends an
+`intake normalized` audit note, then dispatches Triage.
+
+**C. Spec-first flow (the /to-spec + /to-tickets pipeline).**
+
+Both skills are run **by you in your coding CLI** before the Engine
+sees the tickets. They are not Engine verbs.
+
+- `/to-spec` is the **upstream matt pocock skill** (unchanged).
+  Run it on a feature idea; it writes `.scratch/<feature-slug>/spec.md`.
+- `/to-tickets` is the **DSF-customized fork** (`skills/to-tickets/`).
+  It breaks the spec into vertical-slice tickets at
+  `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from
+  `01`, blockers first. The fork's only meaningful change: every
+  ticket is stamped `Status: needs-triage` so it enters the same
+  pipeline as a raw `dsf intake` request.
+
+If you have a spec, jump straight to `/to-tickets`. If you have a
+raw request with no spec yet, either run `/to-spec` first or skip
+both and use entry point A or B.
+
+---
+
+## 5. Drive the workflow
+
+After intake, the ticket is at `needs-triage`. From there:
+
+```sh
+dsf dispatch <NN> --feature=<slug>   # run whichever worker the state resolves to
+dsf resume <NN> --feature=<slug>     # same; convenience that knows the route
+```
+
+Between worker runs, the Engine rewrites the ticket with the next
+state and writes an `## Audit` event. You re-run `dsf resume` (or
+`dsf dispatch`) until the ticket reaches a gate or `done`.
+
+At a gate, `dsf dispatch` refuses with `TICKET_NOT_DISPATCHABLE`
+and writes no audit event. The only way across is `dsf answer-gate`
+(see §7).
+
+Read-only observation:
+
+| Verb | Shows |
+| --- | --- |
+| `dsf status` | every ticket, `Status:` + last audit timestamp |
+| `dsf tickets` | every ticket path/slug + status |
+| `dsf ticket <NN>` | full ticket body |
+| `dsf audit <NN>` | `## Audit` history as line-delimited JSON |
+| `dsf pending` | tickets blocking on a human gate |
+
+All take `--feature=<slug>`. `status`, `tickets`, and `pending`
+also take `--format=json`.
+
+---
+
+## 6. The state machine
+
+13 canonical states in `lib/state-machine.ts` `TICKET_STATES`.
+Phase 1 transitions (the 9 you'll see end-to-end on the happy
+path):
+
+| Step | Transition | State move | Who proposes |
+| --- | --- | --- | --- |
+| T02 | triage accepts | `needs-triage` → `ready-to-spec` | Triage |
+| T06 | spec written | `ready-to-spec` → `spec-awaiting-human` | Refine |
+| **T08** | **refinement approved** | → `ready-to-implement` | **human (gate 1)** |
+| T11 | code committed | → `ready-for-ci` | Implement |
+| T13 | inline CI passes | → `ready-for-review` | CI |
+| T18 | review approved | → `ready-for-verify` | Review |
+| T20 | verification passes | → `awaiting-human-decision` | Verify |
+| **T26** | **merge approved** | → `ready-to-merge` | **human (gate 2)** |
+| T28 | merged | → `done` | Merge |
+
+The other 4 states (`needs-info`, `wontfix`, `done`, plus the
+canonical-but-Phase-1-deferred `blocked` per ADR-0005) are reachable
+through other transitions; see `docs/spec.md` for the full T01–T32
+table.
+
+---
+
+## 7. The two human gates (full)
+
+> Agents produce evidence and recommendations; humans make consequential decisions.
+
+**Gate 1 — refinement approval (`spec-awaiting-human`).**
+
+Refine has written the spec and stamped its version. The approval
+is **bound to the exact spec/criteria versions** Refine emitted —
+changing either is a new transition.
+
+```sh
+dsf answer-gate 01 --feature=hello-world \
+  --decision=approve_refinement \
+  --spec-version=<from-ticket> \
+  --acceptance-criteria-version=<from-ticket>
+```
+
+Decisions:
+
+| Decision | Result |
+| --- | --- |
+| `approve_refinement` | `spec-awaiting-human` → `ready-to-implement` (requires `--spec-version` and `--acceptance-criteria-version`) |
+| `request_changes` | → `ready-to-spec` (Refine re-runs) |
+| `reject` | → `wontfix` |
+
+**Gate 2 — merge decision (`awaiting-human-decision`).**
+
+```sh
+dsf answer-gate 01 --feature=hello-world --decision=ship
+```
+
+Decisions:
+
+| Decision | Result |
+| --- | --- |
+| `ship` | → `ready-to-merge` (Merge runs, lands at `done`) |
+| `iterate` / `request_changes` | → `ready-to-implement` (Implement re-runs) |
+| `approve_scope_change` | → `ready-to-spec` (Refine re-runs against new scope) |
+| `kill` | → `wontfix` |
+| `roll_back` | → `ready-to-implement` (re-runs against the prior commit) |
+
+---
+
+## 8. Observability: status, pending, audit
+
+```sh
+dsf status --feature=hello-world
+dsf pending --approvals              # tickets at spec-awaiting-human or ready-to-merge
+dsf pending --questions              # tickets at awaiting-human-decision escalations
+dsf audit 01 --feature=hello-world   # full line-delimited JSON audit trail
+```
+
+Every `## Audit` event records actor, timestamp, transition id,
+rationale, and evidence. Approvals are bound to the exact
+spec/criteria/commit they name — re-running with different values
+is a new audit event, not a silent overwrite.
+
+---
+
+## 9. needs-info: re-entering after triage or refine asked for context
+
+If Triage or Refine decided they didn't have enough context, the
+ticket is at `needs-info` and the question is recorded under
+`## Comments`. Phase 1 ships no verb that leaves `needs-info`; to
+re-enter, edit the ticket body with your answer, re-stamp
+`Status: needs-triage`, and re-run `dsf dispatch`. The Engine
+treats this as a fresh intake (with the original `## Comments`
+preserved).
+
+---
+
+## 10. Troubleshooting
+
+**`OPENCODE_BIN_NOT_FOUND`**
+
+`dsf tui` (without `--scaffold`) needs opencode. Install on `PATH`
+or set:
+
+```sh
+export OPENCODE_BIN=/path/to/opencode
+```
+
+If you don't intend to use `dsf tui`, drop it from your loop. The
+Engine verbs (`dsf run`, `dsf dispatch`, `dsf resume`,
+`dsf answer-gate`, `dsf status`, …) don't need opencode.
+
+**`not_in_git_repo`**
+
+`dsf` requires a git-managed Target. Run it from inside a git
+worktree, or pass `--repo=<path-to-git-worktree>`.
+
+**`TICKET_NOT_DISPATCHABLE`**
+
+You tried to `dsf dispatch` at a gate state. The Engine refuses
+gate-state dispatch by design. Use `dsf answer-gate` instead.
+
+**`dsf boot-check` returns something other than `{"kind":"ready"}`**
+
+The harness couldn't find its own state. Check that you're running
+`dsf` from inside the cloned directory (or that `DSF_HOME` is
+correctly resolved).
+
+**Audit event missing or `## Audit` empty**
+
+Should not happen on Phase 1 transitions. If it does, file a bug —
+the audit log is the canonical record and every accepted transition
+must produce one.
+
+---
+
+## 11. Migration from ADR-0001 (per-project copy-paste)
+
+Existing adopters that copied the bundle under ADR-0001 can switch
+to the Harness by deleting the DSF-implementation files the Target
+currently carries:
+
+```sh
+cd /path/to/target
+rm -rf bin/ lib/
+rm -rf .opencode/agents/dsf-*.md .opencode/skills/triage .opencode/skills/refine \
+       .opencode/skills/implement .opencode/skills/review .opencode/skills/verify \
+       .opencode/skills/merge
+# Remove the DSF keys from package.json (the `dsf` field, the `dsf` bin
+# entry, and the dsf/tsx/zod devDependencies — keep your own tsx/zod if
+# you depend on them).
+```
+
+Then:
+
+```sh
+dsf tui --scaffold --repo=$PWD     # writes the new per-target docs surface
+dsf run --prompt="..." --feature=hello-world --repo=$PWD   # resume as normal
+```
+
+The Target now carries only the per-target docs surface
+(`AGENTS.md`, `docs/agents/*.md`). The Engine ships the skills,
+the bundled role prompts, the LangGraph subgraphs, and the seam
+services; the Target carries nothing DSF-specific beyond the
+Scaffold.
