@@ -174,7 +174,7 @@ test("resolveModelId: env > config > per-role default", () => {
   }
 });
 
-test("parseModelId: splits provider/model and defaults a bare id to anthropic", () => {
+test("parseModelId: splits provider/model and defaults a bare id to the default provider", () => {
   assert.deepEqual(parseModelId("anthropic/claude-sonnet-4-5"), {
     provider: "anthropic",
     modelId: "claude-sonnet-4-5",
@@ -184,8 +184,9 @@ test("parseModelId: splits provider/model and defaults a bare id to anthropic", 
     provider: "openrouter",
     modelId: "openai/o3",
   });
+  // Bare ids resolve onto the default provider (openai post-Phase 2 cutover).
   assert.deepEqual(parseModelId("claude-sonnet-4-5"), {
-    provider: "anthropic",
+    provider: "openai",
     modelId: "claude-sonnet-4-5",
   });
 });
