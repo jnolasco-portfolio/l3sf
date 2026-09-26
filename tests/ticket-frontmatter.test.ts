@@ -35,14 +35,14 @@ Blocked-At: 2026-09-26T10:00:00Z
 
 test("parseFrontmatter: parses ticket with evidence fields", () => {
   const content = `Status: ready-for-review
-Evidence-Sha: abc1234567890abcdef1234567890abcdef12345678
+Evidence-Sha: abc1234567890abcdef1234567890abcdef1234
 Evidence-Recorded-At: 2026-09-26T09:00:00Z
 
 # Title
 `;
   const fm = parseFrontmatter(content);
   assert.equal(fm.status, "ready-for-review");
-  assert.equal(fm.evidence_sha, "abc1234567890abcdef1234567890abcdef12345678");
+  assert.equal(fm.evidence_sha, "abc1234567890abcdef1234567890abcdef1234");
   assert.equal(fm.evidence_recorded_at, "2026-09-26T09:00:00Z");
 });
 
@@ -110,9 +110,10 @@ test("validateFrontmatter: rejects invalid evidence_sha", () => {
 test("validateFrontmatter: accepts valid evidence fields with valid SHA length", () => {
   const fm = {
     status: "ready-for-review",
-    evidence_sha: "abc1234567890abcdef1234567890abcdef1234567",
+    evidence_sha: "abc1234567890abcdef1234567890abcdef12345",
     evidence_recorded_at: "2026-09-26T10:00:00Z",
   };
+  assert.equal(fm.evidence_sha.length, 40);
   const result = validateFrontmatter(fm);
   assert.equal(result.ok, true);
 });
@@ -145,7 +146,7 @@ test("round-trip: parse -> build -> parse yields same result", () => {
     prior_state: "ready-to-spec",
     blocked_reason: "External blocker",
     blocked_at: "2026-09-26T10:00:00Z",
-    evidence_sha: "abc1234567890abcdef1234567890abcdef12345678",
+    evidence_sha: "abc1234567890abcdef1234567890abcdef1234",
     evidence_recorded_at: "2026-09-26T09:00:00Z",
   };
   const built = buildFrontmatter(original);
