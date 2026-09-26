@@ -246,6 +246,8 @@ function inputs(overrides: Partial<DecideInputs>): DecideInputs {
       status: "ready-to-merge",
       body: TICKET_BODY,
       auditEvents: readyToMergeAudit(),
+      evidenceSha: null,
+      evidenceRecordedAt: null,
     },
     agentResult: makeAgentResult(),
     actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },

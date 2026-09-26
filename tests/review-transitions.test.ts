@@ -133,6 +133,8 @@ function inputs(
       status: "ready-for-review",
       body: TICKET_BODY,
       auditEvents: [],
+      evidenceSha: null,
+      evidenceRecordedAt: null,
     },
     agentResult: makeAgentResult(),
     actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
