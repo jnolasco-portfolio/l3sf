@@ -108,7 +108,7 @@ function providerFactory(name: string): ((modelId: string) => LanguageModelV4) |
           const { baseURL, apiKey } = resolveOpenAIConfig();
           openaiProvider = createOpenAI({ baseURL, apiKey });
         }
-        return openaiProvider(modelId);
+        return openaiProvider.chat(modelId);
       };
     }
     default:
