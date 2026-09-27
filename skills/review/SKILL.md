@@ -7,7 +7,7 @@ description: Evaluate a ready-for-review ticket's implementation diff against th
 
 Take a ticket in `ready-for-review` and evaluate the implementation diff against the twelve-dimension review rubric, then emit a `ReviewAnalysis` block and propose one of T17 (`ready-to-implement`), T18 (`ready-for-verify`), or T19 (`awaiting-human-decision`). The Orchestrator enforces the state machine; this skill is the procedural depth the Review Sub-agent (`agents/dsf-review.md`) loads when it runs.
 
-Adapted from matt-pocock's [code-review](https://github.com/mattpocock/skills) skill to DSF's output contract: review findings tagged with severity and dimension, emitted as `review_finding` records (spec ID #23). The two-axis framing (Standards vs Spec) is preserved and folded into the twelve dimensions below.
+DSF-authored. The two-axis review framing (Standards vs Spec) draws on matt-pocock's [code-review](https://github.com/mattpocock/skills) skill as a reference; this skill's output contract (review findings tagged with severity and dimension, emitted as `review_finding` records per spec ID #23, with the twelve-dimension rubric below replacing the upstream four) is DSF's own.
 
 ## Reference docs
 

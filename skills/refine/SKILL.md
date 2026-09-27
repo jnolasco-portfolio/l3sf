@@ -7,7 +7,7 @@ description: Write a durable, versioned specification at .scratch/<feature>/spec
 
 Take a ticket in `ready-to-spec` and produce a durable, versioned specification at `.scratch/<feature>/spec.md` that a human can approve and an implementer can build against. The Orchestrator enforces the state machine; this skill is the procedural depth the Refine Sub-agent (`agents/dsf-refine.md`) loads when it runs.
 
-Adapted from matt-pocock's [idea-spec](https://github.com/mattpocock/skills) and [user-story-spec](https://github.com/mattpocock/skills) skills to DSF's output contract: a machine-inspectable spec file + a `RefineAnalysis` envelope block, with a human approval gate before implementation begins.
+DSF-authored. The interview patterns draw on matt-pocock's [idea-spec](https://github.com/mattpocock/skills) and [user-story-spec](https://github.com/mattpocock/skills) skills as references; this skill's output contract (a machine-inspectable spec file + a `RefineAnalysis` envelope block, with a human approval gate before implementation begins) is DSF's own.
 
 ## Reference docs
 

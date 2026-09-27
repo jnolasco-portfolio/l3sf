@@ -7,7 +7,7 @@ description: Implement a ready-to-implement ticket with test-first TDD inside th
 
 Take a ticket in `ready-to-implement` and turn the approved specification into a single, test-first implementation commit. The Orchestrator enforces the state machine and runs CI inline after you finish; this skill is the procedural depth the Implement Sub-agent (`agents/dsf-implement.md`) loads when it runs.
 
-Adapted from matt-pocock's [implement](https://github.com/mattpocock/skills) and [tdd](https://github.com/mattpocock/skills) skills to DSF's output contract: one implementation commit + an `ImplementAnalysis` envelope block that the CI gate and the Review Sub-agent hang off.
+DSF-authored. The TDD loop draws on matt-pocock's [implement](https://github.com/mattpocock/skills) and [tdd](https://github.com/mattpocock/skills) skills as references; this skill's output contract (one implementation commit + an `ImplementAnalysis` envelope block that the CI gate and the Review Sub-agent hang off) is DSF's own.
 
 ## Reference docs
 
