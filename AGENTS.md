@@ -94,3 +94,38 @@ DSF Engine.
 
 Single-context layout — one `CONTEXT.md` and `docs/adr/` at the repo root.
 See `docs/agents/domain.md`.
+
+## Development flow
+
+DSF development — work on this repo's own DSF code (`lib/`, `bin/`,
+`agents/`, `skills/`, ADRs, prompts, subgraphs, the seam services) —
+is done with the upstream matt-pocock engineering skills: `/triage`,
+`/refine`, `/implement`, `/review`, `/verify`, `/to-tickets`,
+`/setup-matt-pocock-skills`, etc. Tickets are authored by
+`/to-tickets` in the upstream shape (`Status: ready-for-agent` +
+`## Audit`, per `skills/to-tickets/SKILL.md`) and dispatched through
+the upstream five-role state machine (`needs-triage` →
+`ready-for-agent` → `done`).
+
+Every skill under `skills/` is **target-repo work** — code that DSF
+ships to drive target repos through the state machine. The DSF-runtime
+skills (`skills/triage/`, `skills/refine/`, `skills/implement/`,
+`skills/review/`, `skills/verify/`, `skills/merge/`) are procedural
+depth for the Engine's Sub-agents. The vendored forks
+(`skills/setup-matt-pocock-skills/`, `skills/to-tickets/`) and the
+upstream vendor (`skills/domain-modeling/`) shape the target-repo
+experience. None of them is a tool for developing DSF itself; they
+are developed with the upstream skills, not by loading them.
+
+When adding a new vendored upstream skill to `skills/`, the rule
+applies: the vendoring is itself DSF-internal work — the new skill
+ships to target repos, but the act of vendoring it is a code change
+to `skills/` in this repo and follows the upstream-driven flow.
+
+DSF's `dsf` verb surface is the **runtime that drives target repos**.
+It is not how DSF itself is developed. Loading a DSF-runtime skill or
+running a `dsf <verb>` to author or implement a ticket on this repo
+is a category error.
+
+No hand-authored tickets for DSF-internal work — the ticket is
+published by `/to-tickets`. No `dsf <verb>` for DSF-internal work.
