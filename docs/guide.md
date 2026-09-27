@@ -23,9 +23,9 @@ machine, every verb, every gate decision, and troubleshooting.
 ## 1. Concepts
 
 **The Harness.** A single-install bundle: the `dsf` CLI, six bundled
-role prompts, LangGraph subgraphs, seam services, DSF-runtime skills
-(`skills/<role>/`), and `dsf tui --scaffold`. Cloned once into a
-`DSF_HOME` directory; resolved at runtime from `bin/dsf.ts`.
+role prompts, LangGraph subgraphs, seam services, and DSF-runtime skills
+(`skills/<role>/`). Cloned once into a `DSF_HOME` directory; resolved at
+runtime from `bin/dsf.ts`.
 
 **The Engine.** The `dsf` CLI itself. It owns the canonical state
 machine, the append-only `## Audit` log on every ticket, and the
@@ -44,11 +44,11 @@ event, and rewrites the ticket.
 `awaiting-human-decision` (after Verify). Both can only be crossed by
 a human via `dsf answer-gate`. Workers refuse at gate states.
 
-**`dsf tui` (without `--scaffold`).** Optional convenience that
-spawns `opencode tui` as a subprocess with `OPENCODE_CONFIG_DIR`
-pointing at the harness's bundled agents/skills. Opencode is **not**
-part of the Harness — the binary must be installed separately, or
-`OPENCODE_BIN` must point at it. The workflow verbs work without it.
+**`dsf tui`.** Optional convenience that spawns `opencode tui` as a
+subprocess with `OPENCODE_CONFIG_DIR` pointing at the harness's bundled
+agents/skills. Opencode is **not** part of the Harness — the binary must
+be installed separately, or `OPENCODE_BIN` must point at it. The workflow
+verbs work without it.
 
 See ADR-0011 for the in-process dispatch decision.
 
@@ -93,14 +93,14 @@ succeeds at boot-check).
 
 ## 3. Scaffold a Target
 
-DSF is one-install, many-targets. The Harness writes a small
-**per-target docs surface** into the Target the first time you
-intake against it, and never copies the Engine itself into the
-Target.
+DSF is one-install, many-targets. The Target carries only a small
+**per-target docs surface**, written once per Target by the vendored
+`setup-matt-pocock-skills` skill on your coding CLI. The Engine itself
+never lands in the Target.
 
 ```sh
 cd /path/to/target-repo
-dsf tui --scaffold --repo=$PWD
+/setup-matt-pocock-skills
 ```
 
 This writes (idempotently):
@@ -111,7 +111,9 @@ This writes (idempotently):
 - `docs/agents/domain.md`
 
 Nothing else from the Harness lands in the Target. `bin/`, `lib/`,
-`skills/`, `prompts/` all stay in `DSF_HOME`.
+`skills/`, `prompts/` all stay in `DSF_HOME`. This step replaces the
+retired `dsf tui --scaffold` form; the surface is now written by the
+vendored matt pocock skill on the adopter's coding CLI.
 
 ---
 
@@ -297,8 +299,7 @@ preserved).
 
 **`OPENCODE_BIN_NOT_FOUND`**
 
-`dsf tui` (without `--scaffold`) needs opencode. Install on `PATH`
-or set:
+`dsf tui` needs opencode. Install on `PATH` or set:
 
 ```sh
 export OPENCODE_BIN=/path/to/opencode
@@ -352,7 +353,7 @@ rm -rf .opencode/agents/dsf-*.md .opencode/skills/triage .opencode/skills/refine
 Then:
 
 ```sh
-dsf tui --scaffold --repo=$PWD     # writes the new per-target docs surface
+/setup-matt-pocock-skills           # writes the per-target docs surface
 dsf run --prompt="..." --feature=hello-world --repo=$PWD   # resume as normal
 ```
 

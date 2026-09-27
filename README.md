@@ -41,9 +41,9 @@ npm install
 ```
 
 The Engine ships the CLI, the six bundled role prompts, the LangGraph
-subgraphs, the seam services, the DSF-runtime skills (`skills/<role>/`),
-and `dsf tui --scaffold`. The clone directory is `DSF_HOME`; the Engine
-resolves it from `bin/dsf.ts`'s `import.meta.url` at startup.
+subgraphs, the seam services, and the DSF-runtime skills (`skills/<role>/`).
+The clone directory is `DSF_HOME`; the Engine resolves it from `bin/dsf.ts`'s
+`import.meta.url` at startup.
 
 Expose `dsf` on `PATH` (optional):
 
@@ -66,8 +66,10 @@ succeeds at boot-check).
 ```sh
 cd /path/to/target-repo
 
-# 1. Write the per-target docs surface (idempotent — safe to re-run).
-dsf tui --scaffold --repo=$PWD
+# 1. (in your coding CLI) Write the per-target docs surface: the `AGENTS.md`
+#    `## Agent skills` block plus `docs/agents/{issue-tracker,triage-labels,
+#    domain}.md`. Idempotent — safe to re-run.
+/setup-matt-pocock-skills
 
 # 2. Intake a raw request as a new ticket (ticket 01 under feature
 # `hello-world`). Refine runs, lands the ticket at spec-awaiting-human.
@@ -138,8 +140,8 @@ or `dsf intake --feature=<slug> --identity=<file>`.
 (`dsf run`, `dsf dispatch`, `dsf resume`, `dsf answer-gate`, `dsf status`,
 …) does not require it.
 
-`dsf tui` (without `--scaffold`) is an optional convenience that
-spawns opencode as a subprocess for the human's interactive session,
+`dsf tui` is an optional convenience that spawns opencode as a
+subprocess for the human's interactive session,
 with `OPENCODE_CONFIG_DIR` pointing at the harness's bundled
 agents/skills. It only works if opencode is installed:
 

@@ -113,8 +113,9 @@ function runDsf(...args: string[]): CliResult {
 
 test("boot-check: ready in a project with a tracker doc (exit 0, kind: ready)", () => {
   // Under the harness flow, only the tracker doc is load-bearing. The
-  // scaffold (`AGENTS.md`) is documentation; `dsf scaffold` writes it on
-  // demand, so the absence of `AGENTS.md` no longer refuses boot.
+  // scaffold (`AGENTS.md`) is documentation; the vendored
+  // `setup-matt-pocock-skills` skill writes it on the adopter's coding CLI,
+  // so the absence of `AGENTS.md` no longer refuses boot.
   const dir = makeTempDir();
   try {
     initGitRepoWithFiles(dir, {

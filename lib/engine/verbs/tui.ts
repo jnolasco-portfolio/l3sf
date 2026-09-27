@@ -5,10 +5,10 @@
 // the verb refuses with `not_in_git_repo` before spawning. The verb's exit
 // code matches opencode's.
 //
-// Optional `--scaffold` chains the scaffold verb before the TUI starts
-// (clean first-time-on-target flow). The chain is idempotent: re-running
-// `dsf tui --scaffold` against an already-scaffolded target is a no-op
-// before the TUI launches.
+// The retired `dsf scaffold` verb (and the `dsf tui --scaffold` flag chain)
+// was removed in the ADR-0009 amendment; the per-target docs surface is now
+// written by the vendored `setup-matt-pocock-skills` skill on the adopter's
+// coding CLI before the first verb runs.
 import { spawn } from "node:child_process";
 
 import { resolveDsfHome } from "../dsf-home.ts";
@@ -18,21 +18,6 @@ import type { VerbArgs, VerbHandler } from "../router.ts";
 
 export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   const repoPath = args.cwd;
-  const scaffoldFlag = args.flags["scaffold"];
-
-  // `--scaffold` is a clean first-time-on-target flow. We invoke the
-  // scaffold verb by re-importing its handler; the chain is idempotent.
-  if (scaffoldFlag === true || scaffoldFlag === "true") {
-    const scaffoldModule = await import("./scaffold.ts");
-    const scaffoldCode = await scaffoldModule.handle({
-      positional: [],
-      flags: {},
-      cwd: repoPath,
-      stdout: args.stdout,
-      stderr: args.stderr,
-    });
-    if (scaffoldCode !== 0) return scaffoldCode;
-  }
 
   // Resolve the opencode binary + DSF_HOME; both are required for the TUI
   // spawn. The TUI env carries `OPENCODE_CONFIG_DIR` so the worker sees

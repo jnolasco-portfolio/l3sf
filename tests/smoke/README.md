@@ -6,10 +6,11 @@ The smoke test (`tests/smoke/full-workflow-smoke.test.ts`) drives **one ticket
 from `needs-triage` to `done`** through the real CLI seam (`tsx bin/dsf.ts`) with
 a mock `opencode`. It is the v0 acceptance criterion:
 
-> On a fresh `git clone` of an upstream project that has just been scaffolded
-> (`dsf tui --scaffold` against a bare target), with DSF installed once on the
-> factory machine (`DSF_HOME`), running this smoke test must produce a `done`
-> ticket with a complete, valid `## Audit` history covering every transition.
+> On a fresh `git clone` of an upstream project that has just had the
+> per-target docs surface written (by the vendored `setup-matt-pocock-skills`
+> skill), with DSF installed once on the factory machine (`DSF_HOME`), running
+> this smoke test must produce a `done` ticket with a complete, valid
+> `## Audit` history covering every transition.
 
 The harness flow (ADR-0009) replaces the previous copy-paste acceptance
 criterion: the target carries only the per-target docs surface (`AGENTS.md`,
@@ -95,7 +96,6 @@ Under ADR-0001 (the previous acceptance criterion) the test preloaded
 `.opencode/{agents,skills}/dsf-*` into the target. Under ADR-0009 the test
 does NOT preload those files; the harness flow is the only path. A
 target that carries `.opencode/agents/dsf-triage.md` would shadow the
-Harness's agent prompts, and `dsf scaffold` refuses to scaffold such a
-target (`SHADOWED_BY_PROJECT_OPENCODE`). The Harness ships the agents and
-skills under `<DSF_HOME>/.opencode/`; the target carries only the docs
-surface.
+Harness's agent prompts. The Harness ships the agents and skills under
+`<DSF_HOME>/.opencode/`; the target carries only the docs surface, written
+by the vendored `setup-matt-pocock-skills` skill.

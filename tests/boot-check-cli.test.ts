@@ -115,8 +115,9 @@ function parseStdoutJson(stdout: string): unknown {
 test("CLI: in a fresh git repo with no docs/agents/issue-tracker.md → refused tracker_unconfigured", () => {
   // Under the harness flow (ADR-0009, ticket 09), only `tracker_unconfigured`
   // is a load-bearing boot-check refusal. The previous `missing-scaffold`
-  // refusal code is gone: `dsf scaffold` writes the docs surface on demand,
-  // so the absence of `AGENTS.md` is no longer engine-blocking.
+  // refusal code is gone: the vendored `setup-matt-pocock-skills` skill
+  // writes the docs surface on the adopter's coding CLI, so the absence of
+  // `AGENTS.md` is no longer engine-blocking.
   const repo = makeTempDir();
   try {
     initGitRepo(repo);
@@ -133,7 +134,8 @@ test("CLI: in a fresh git repo with no docs/agents/issue-tracker.md → refused 
 test("CLI: in a git repo with docs/agents/issue-tracker.md declaring Local Markdown → ready (exit 0)", () => {
   // The boot-check now succeeds when the tracker file declares a valid
   // `# Issue tracker:` title. The presence of `AGENTS.md` (or any other
-  // scaffold file) is no longer load-bearing; `dsf scaffold` writes them.
+  // docs-surface file) is no longer load-bearing; the vendored skill
+  // writes them.
   const repo = makeTempDir();
   try {
     initGitRepoWithFiles(repo, {
@@ -148,10 +150,11 @@ test("CLI: in a git repo with docs/agents/issue-tracker.md declaring Local Markd
   }
 });
 
-test("CLI: in a git repo with scaffold but no docs/agents/issue-tracker.md → refused tracker_unconfigured", () => {
-  // Even when the target carries an `AGENTS.md` (the v0 surface), the
-  // boot-check now refuses on the tracker doc alone — the scaffold is
-  // documentation under the harness flow, the tracker is engine input.
+test("CLI: in a git repo with docs surface but no docs/agents/issue-tracker.md → refused tracker_unconfigured", () => {
+  // Even when the target carries an `AGENTS.md` (written by the vendored
+  // setup-matt-pocock-skills skill), the boot-check now refuses on the
+  // tracker doc alone — the rest of the docs surface is documentation
+  // under the harness flow, the tracker is engine input.
   const repo = makeTempDir();
   try {
     initGitRepoWithFiles(repo, {
@@ -194,7 +197,7 @@ test("CLI: outside any git repo → refused with the no-git-repository message",
   // The no-git path now refuses with `tracker_unconfigured` (the only
   // remaining refusal code) and the existing no-git-repository message.
   // The previous `missing-scaffold` code is retired; the engine no longer
-  // distinguishes "no scaffold" from "no git repo" at the CLI seam.
+  // distinguishes "no docs surface" from "no git repo" at the CLI seam.
   const dir = makeTempDir();
   try {
     const result = runCli(dir);

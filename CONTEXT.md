@@ -1,15 +1,15 @@
 # Dark Software Factory
 
-The local-LLM agentic software factory this repo defines; a single-install Engine (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`) that drives one or more Target repos through `dsf scaffold` and `dsf run --prompt`. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
+The local-LLM agentic software factory this repo defines; a single-install Engine (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`) that drives one or more Target repos whose per-target docs surface was written by the vendored `setup-matt-pocock-skills` skill. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
 
 ## Core entities
 
 **Factory**:
-The Dark Software Factory — under the single-install flow (ADR-0009, revised by ADR-0011), the umbrella name for "the Engine pointed at a Target repo". The single-install Engine ships the bundle role prompts, the LangGraph subgraphs, the seam services, the runtime skills, and the `dsf` CLI; the Target repo only carries the per-target docs surface that `dsf scaffold` writes.
+The Dark Software Factory — under the single-install flow (ADR-0009, revised by ADR-0011), the umbrella name for "the Engine pointed at a Target repo". The single-install Engine ships the bundle role prompts, the LangGraph subgraphs, the seam services, the runtime skills, and the `dsf` CLI; the Target repo only carries the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill.
 _Avoid_: pipeline, CI system, copy-pasted bundle.
 
 **Harness**:
-The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`. The install is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface that `dsf scaffold` writes. The Engine resolves the install root from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
+The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`. The install is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill. The Engine resolves the install root from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
 _Avoid_: bundle, package, distribution.
 
 **Target repo**:
@@ -45,7 +45,7 @@ For non-`local` trackers, the local markdown file in this repo that mirrors a re
 _Avoid_: copy, replica, shadow.
 
 **Scaffold**:
-The per-target docs surface that `dsf scaffold` writes (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `.opencode/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
+The per-target docs surface written by the vendored `setup-matt-pocock-skills` skill (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `.opencode/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
 _Avoid_: bundle, copy, install.
 
 ## Workflow concepts
@@ -146,8 +146,9 @@ _Avoid_: triage label (matt-pocock identity claim), status, canonical ticket sta
 
 The canonical "DSF works end-to-end" proof is the end-to-end smoke test at
 `tests/smoke/` (`npm run smoke`): on a fresh `git clone` of an upstream project
-that has just been scaffolded (`dsf tui --scaffold` against a bare target), with
-DSF installed once on the factory machine (`DSF_HOME`), `dsf run --prompt` drives
-one ticket from `needs-triage` to `done` through all six Workers and both human
-gates using canned envelopes, and must produce a `done` ticket with a complete,
-valid `## Audit` history. See `tests/smoke/README.md`.
+that has just had the per-target docs surface written by the vendored
+`setup-matt-pocock-skills` skill, with DSF installed once on the factory
+machine (`DSF_HOME`), `dsf run --prompt` drives one ticket from `needs-triage`
+to `done` through all six Workers and both human gates using canned envelopes,
+and must produce a `done` ticket with a complete, valid `## Audit` history.
+See `tests/smoke/README.md`.

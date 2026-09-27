@@ -9,7 +9,6 @@ import { handle as answerGateHandle } from "./verbs/answer-gate.ts";
 import { handle as resumeHandle } from "./verbs/resume.ts";
 import { handle as intakeHandle } from "./verbs/intake.ts";
 import { handle as bootCheckHandle } from "./verbs/boot-check.ts";
-import { handle as scaffoldHandle } from "./verbs/scaffold.ts";
 import { handle as tuiHandle } from "./verbs/tui.ts";
 import { handle as runHandle } from "./verbs/run.ts";
 
@@ -111,14 +110,6 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "boot-check",
       description: "Run the DSF boot check (scaffold + tracker config)",
       handle: bootCheckHandle,
-    },
-  ],
-  [
-    "scaffold",
-    {
-      name: "scaffold",
-      description: "Write the per-target matt-pocock compatibility surface (AGENTS.md + docs/agents/*.md); refuses on a planted .opencode/dsf-* shadow",
-      handle: scaffoldHandle,
     },
   ],
   [

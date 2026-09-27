@@ -4,26 +4,26 @@ status: accepted
 
 # Distribution: single-install Engine + LangGraph subgraphs + plain TS services
 
-DSF is distributed as a single-install Engine — one machine-local install (`<DSF_HOME>/bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + the seam services + `.opencode/skills/` + `tui` support) — that drives one or more Target repos through `dsf scaffold --repo=<path>` (writes the per-target docs surface: `AGENTS.md` `## Agent skills` block, `docs/agents/{issue-tracker,triage-labels,domain}.md`). Upstream users do not copy DSF's skills, `bin/`, `lib/`, or `package.json` into the Target; the Scaffold writes the only DSF-related surface the Target carries.
+DSF is distributed as a single-install Engine — one machine-local install (`<DSF_HOME>/bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + the seam services + `.opencode/skills/` + `tui` support) — that drives one or more Target repos through the vendored `setup-matt-pocock-skills` skill (writes the per-target docs surface: `AGENTS.md` `## Agent skills` block, `docs/agents/{issue-tracker,triage-labels,domain}.md`). Upstream users do not copy DSF's skills, `bin/`, `lib/`, or `package.json` into the Target; the skill writes the only DSF-related surface the Target carries.
 
 This supersedes ADR-0001 (per-project copy-paste distribution). The original framing — "single-install **Harness**" shipping worker agents and an opencode config (ADR-0009 as written at acceptance, and the opencode-integration acceptances E1/E2/E4) — was superseded by ADR-0011 (ticket 13): the install no longer ships a worker runtime; it ships the Engine + LangGraph subgraphs + plain TS services.
 
 ## Context
 
-ADR-0001 distributed DSF as a copy-pasted bundle that upstream users manually copied into a Target's `.opencode/agents/` and `.opencode/skills/`. That model accumulated drift: every DSF release required a re-copy on every Target, the per-role agent prompts and the DSF-runtime skills drifted across projects, and the Engine (`bin/dsf.ts` + `lib/`) had to live inside every Target's `package.json`. The harness flow collapses the per-Target copy-paste into a one-time-per-machine install + a per-Target two-command flow (`dsf tui --scaffold`, `dsf run --prompt`). Drift evaporates for `skills/`, `bin/`, and `lib/`; one-place upgrade; per-target scaffold refresh is plain text.
+ADR-0001 distributed DSF as a copy-pasted bundle that upstream users manually copied into a Target's `.opencode/agents/` and `.opencode/skills/`. That model accumulated drift: every DSF release required a re-copy on every Target, the per-role agent prompts and the DSF-runtime skills drifted across projects, and the Engine (`bin/dsf.ts` + `lib/`) had to live inside every Target's `package.json`. The harness flow collapses the per-Target copy-paste into a one-time-per-machine install + a per-Target flow: the vendored `setup-matt-pocock-skills` skill (per-target docs surface) followed by `dsf run --prompt` (intake). Drift evaporates for `skills/`, `bin/`, and `lib/`; one-place upgrade; per-target docs refresh is plain text.
 
 ## Decision
 
 DSF is a single install of the Engine. One install per machine. The Engine resolves `DSF_HOME` from `bin/dsf.ts`'s `import.meta.url` (with `realpathSync` for symlinked installs), caches it for the lifetime of the process, and uses it for every path that depends on the install layout (bundled role-prompt lookup, workspaces directory, skills directory). `process.cwd()` retains no role in Engine internals; it survives only as the default value of `--repo` for verbs that accept it.
 
-The Target repo is independent of DSF. The only DSF-related surface the Target carries is the per-target docs surface that `dsf scaffold --repo=<path>` writes:
+The Target repo is independent of DSF. The only DSF-related surface the Target carries is the per-target docs surface that the vendored `setup-matt-pocock-skills` skill writes (see the **Amendment** section below):
 
 - `AGENTS.md` (or `CLAUDE.md` if it already exists) with the `## Agent skills` block per the DSF fork of `setup-matt-pocock-skills`.
 - `docs/agents/issue-tracker.md`
 - `docs/agents/triage-labels.md`
 - `docs/agents/domain.md`
 
-`dsf scaffold` does NOT copy DSF's `bin/`, `lib/`, `skills/`, or modify `package.json`. It runs idempotently and refuses with `shadowed_by_project_opencode` if the Target carries planted `.opencode/agents/dsf-*.md` or matching DSF-runtime skill folders, since those would shadow the install's own surface. (The retired worker-agent layout made this a runtime-concern; with ADR-0011 the refusal is a hygiene guard — a Target carrying the old surface would shadow the human-facing `dsf tui` config.)
+The vendored `setup-matt-pocock-skills` skill does NOT copy DSF's `bin/`, `lib/`, `skills/`, or modify `package.json`. It runs idempotently. The `shadowed_by_project_opencode` refusal was retired with the verb that owned it — see the **Amendment** section below. (The retired worker-agent layout made this a runtime-concern; with ADR-0011 the refusal is no longer needed — a Target carrying the old surface would shadow the human-facing `dsf tui` config, but no DSF verb currently detects it.)
 
 The Engine's bundled role-prompt lookup walks from `DSF_HOME` (resolved once at startup, not `process.cwd()`), bundle-first over `lib/engine/langgraph/prompts/`. The router resolves the verb's effective target to `git rev-parse --show-toplevel` of the `--repo=<path>` (or `process.cwd()` default), and refuses with `not_in_git_repo` when not in a git worktree.
 
@@ -33,6 +33,32 @@ The Dispatch Primitive (ADR-0007 + ADR-0008) is unchanged in *external* shape �
 
 - **Update (migration, ticket 01):** the harness env layer was retired with the carrier migration: the Dispatch Primitive no longer injected `OPENCODE_CONFIG_DIR`, `OPENCODE_PERMISSION`, or `OPENCODE_CONFIG_CONTENT`, and the install no longer required `opencode` on `PATH` for `dsf boot-check`. The default carrier was a configured worker binary (`LocalProvider`); each role moved to its LangGraph subgraph in tickets 04–10.
 - **Update (ticket 13 / ADR-0011):** the worker binary itself is gone. This ADR's "single-install harness" framing is now "single-install Engine + LangGraph subgraphs + plain TS services", and its opencode-integration acceptances (E1/E2/E4) are retired observations — see the section below.
+
+## Amendment: retire `dsf scaffold` and `dsf tui --scaffold`
+
+The `dsf scaffold` verb and the `dsf tui --scaffold` flag chain are retired. The per-target docs surface is now written by the vendored `setup-matt-pocock-skills` skill (lives at `<DSF_HOME>/skills/setup-matt-pocock-skills/`), invoked on the adopter's coding CLI.
+
+**Reason.** File ownership collision. The vendored skill already produced the same four artifacts — `AGENTS.md` `## Agent skills` block, `docs/agents/{issue-tracker,triage-labels,domain}.md` — and `dsf scaffold` duplicated that work without owning anything the skill didn't. Two writers for the same files meant drift risk: the Engine's `TRIAGE_LABELS_CONTENT` (upstream identity vocabulary) and the vendored skill's `triage-labels.md` (DSF fork, 5-state mapping) were already diverging. Removing the verb collapses the writers to one and removes a stale refusal code (`shadowed_by_project_opencode`).
+
+**Surface changes.**
+
+- `lib/engine/verbs/scaffold.ts` deleted.
+- `lib/engine/router.ts` no longer registers the `scaffold` verb.
+- `lib/engine/verbs/tui.ts` no longer chains `scaffold` on `--scaffold`; unknown flags fail at argv parsing.
+- `lib/boot-check.ts` recovery message no longer mentions `dsf scaffold`; it points only at the skill.
+- `tests/scaffold.test.ts` deleted.
+- `docs/agents/{issue-tracker,triage-labels,domain}.md` and the `## Agent skills` block in `AGENTS.md` are now written by the vendored skill alone.
+
+**First-time-on-target recipe (post-amendment).**
+
+```sh
+cd /path/to/target
+git init && git commit --allow-empty -m init
+/setup-matt-pocock-skills          # writes the docs surface (idempotent)
+dsf run --prompt="..." --feature=<slug> --repo=$PWD   # intake
+```
+
+The Engine assumes the docs surface exists on the Target before the first verb runs. `dsf boot-check` refuses with `tracker_unconfigured` otherwise.
 
 ## Opencode-integration acceptance conditions (retired with ADR-0011)
 
@@ -52,7 +78,7 @@ Four opencode behaviors the Harness used to depend on; each was a CI-stable boot
 
 ## Consequences
 
-- Upstream projects no longer accumulate DSF-version drift. `bin/`, `lib/`, `lib/engine/langgraph/`, the seam services, and `skills/` live in one place (the install) and one place upgrades. The Scaffold is plain text the Target commits; a fresh `git clone` of a Target + `dsf tui --scaffold` is a complete bootstrap.
+- Upstream projects no longer accumulate DSF-version drift. `bin/`, `lib/`, `lib/engine/langgraph/`, the seam services, and `skills/` live in one place (the install) and one place upgrades. The per-target docs surface is plain text the Target commits; a fresh `git clone` of a Target + `/setup-matt-pocock-skills` is a complete bootstrap (the Engine's docs surface comes from the skill, not the Engine).
 - The DSF repo is no longer "imported" into other repos; the install is a separate one-way dependency. The Target only carries the per-target docs surface.
 - `DSF_HOME` is the single resolved anchor for every Engine-internal path lookup. `process.cwd()` is no longer the source of truth for bundled role-prompt lookup, the workspaces directory, or the skills directory; it survives only as the default value of `--repo` for verbs that accept it (T08).
 - The opencode-integration acceptances E1/E2/E4 are retired (ADR-0011); E3 (`DSF_HOME` symlink hygiene) remains Engine behavior with a live probe. The retired probes stay on disk as historical fixtures.
