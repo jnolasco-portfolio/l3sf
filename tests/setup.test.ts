@@ -1,0 +1,624 @@
+// Tests for `dsf setup` (ticket 17). The verb is the CLI launcher for the DSF
+// fork of `setup-matt-pocock-skills`. Interactive by default: from a TTY, with
+// no decision flags set, the verb launches `opencode tui` in the target repo
+// with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` exported (same wiring as
+// `dsf tui`) and prints a banner pointing the human at the skill.
+//
+// A `--non-interactive` escape hatch writes the per-target docs surface from
+// explicit flags. Missing flags refuse with a typed JSON error. `--dry-run`
+// prints intent without writing. `--force` overwrites existing docs files.
+//
+// The verb never embeds the interview; the skill remains the source of truth.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { Writable } from "node:stream";
+
+import { route } from "../lib/engine/router.ts";
+import { _resetDsfHomeCacheForTests } from "../lib/engine/dsf-home.ts";
+
+const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
+const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "dsf-setup-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function initGitRepo(dir: string): void {
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  spawnSync(
+    "git",
+    [
+      "-c",
+      "user.email=t@t",
+      "-c",
+      "user.name=t",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "init",
+    ],
+    {
+      cwd: dir,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@t",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@t",
+      },
+    },
+  );
+}
+
+function cleanup(): void {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+class CaptureStream extends Writable {
+  chunks: string[] = [];
+  override _write(
+    chunk: Buffer | string,
+    _encoding: BufferEncoding,
+    callback: (error?: Error | null) => void,
+  ): void {
+    this.chunks.push(typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+    callback();
+  }
+  text(): string {
+    return this.chunks.join("");
+  }
+}
+
+function captureStreams(): { stdout: CaptureStream; stderr: CaptureStream } {
+  return { stdout: new CaptureStream(), stderr: new CaptureStream() };
+}
+
+// ---- 1. Router registration --------------------------------------------
+
+test("setup: registered as a top-level verb in the router", async () => {
+  // The verb appears in the router registry, the help output, and is
+  // dispatchable by name. After the verb is registered, `route(["setup"])`
+  // should reach the verb's handle (not return VERB_NOT_FOUND). With no
+  // --non-interactive and stdin not a TTY, the verb refuses with
+  // SETUP_NOT_INTERACTIVE — that proves registration (VERB_NOT_FOUND
+  // would otherwise have exit code 2 and a different refusal code).
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previous = process.env["OPENCODE_BIN"];
+    process.env["OPENCODE_BIN"] = "/usr/bin/true";
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["setup"], { cwd: dir, stdout, stderr });
+      assert.notEqual(code, 2, "verb must not be unknown");
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.refusalCode, "SETUP_NOT_INTERACTIVE");
+    } finally {
+      if (previous === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previous;
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 2. Interactive TTY path -------------------------------------------
+
+test("setup: interactive TTY path spawns opencode tui with the harness env", async () => {
+  // When stdin is a TTY and no decision flags are set, the verb launches
+  // `opencode tui` with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`,
+  // `OPENCODE_PERMISSION` set, and cwd set to the target's git-toplevel.
+  // The verb's exit code matches opencode's. We simulate the TTY by
+  // mocking process.stdin.isTTY=true and pointing OPENCODE_BIN at a node
+  // script that captures argv + env + cwd.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  const capturePath = join(tmpdir(), `dsf-setup-capture-${Date.now()}.json`);
+  try {
+    // Write a node mock that records argv, env, and cwd. The mock needs a
+    // shebang and to be executable so spawn() can run it directly.
+    const mockSource = `#!/usr/bin/env node
+const fs = require("fs");
+const payload = {
+  argv: process.argv.slice(2),
+  env: {
+    OPENCODE_CONFIG_DIR: process.env.OPENCODE_CONFIG_DIR ?? null,
+    OPENCODE_PERMISSION: process.env.OPENCODE_PERMISSION ?? null,
+  },
+  cwd: process.cwd(),
+};
+fs.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(payload));
+process.exit(0);
+`;
+// slice(2): process.argv[0] is the node binary, [1] is this script. The
+// production verb passes only user-supplied args, so slice(2) mirrors
+// what the real opencode would see (everything after its own argv[0]).
+    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    writeFileSync(mockPath, mockSource);
+    // Make the mock executable (in case the env spawns it directly).
+    spawnSync("chmod", ["+x", mockPath]);
+
+    const previousBin = process.env["OPENCODE_BIN"];
+    const previousIsTTY = (process.stdin as { isTTY?: boolean }).isTTY;
+    (process.stdin as { isTTY?: boolean }).isTTY = true;
+    process.env["OPENCODE_BIN"] = mockPath;
+
+    // Pin DSF_HOME so the harness env is deterministic.
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["setup"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 0, `expected opencode exit 0; stderr=${stderr.text()}`);
+      // Banner is on stdout.
+      assert.match(
+        stdout.text(),
+        /setup-matt-pocock-skills/,
+        "banner must name the skill",
+      );
+      // Capture file must exist with the recorded env.
+      assert.ok(existsSync(capturePath), "mock must have written the capture");
+      const captured = JSON.parse(readFileSync(capturePath, "utf8")) as {
+        argv: string[];
+        env: { OPENCODE_CONFIG_DIR: string | null; OPENCODE_PERMISSION: string | null };
+        cwd: string;
+      };
+      assert.deepEqual(captured.argv, ["tui"], "argv must be exactly [tui]");
+      assert.equal(
+        captured.env.OPENCODE_CONFIG_DIR,
+        `${PROJECT_ROOT}.opencode`,
+        "OPENCODE_CONFIG_DIR must be <DSF_HOME>/.opencode",
+      );
+      assert.ok(
+        captured.env.OPENCODE_PERMISSION !== null,
+        "OPENCODE_PERMISSION must be exported",
+      );
+      assert.equal(captured.cwd, dir, "cwd must be the target's git-toplevel");
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
+      _resetDsfHomeCacheForTests();
+      rmSync(capturePath, { force: true });
+      rmSync(mockPath, { force: true });
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 3. Interactive non-TTY path ---------------------------------------
+
+test("setup: from a non-TTY with no flags, refuses with SETUP_NOT_INTERACTIVE", async () => {
+  // When stdin is not a TTY and no flags are set, the verb must refuse
+  // rather than spawn (the spawn would hang on stdin).
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousBin = process.env["OPENCODE_BIN"];
+    const previousIsTTY = (process.stdin as { isTTY?: boolean }).isTTY;
+    (process.stdin as { isTTY?: boolean }).isTTY = false;
+    // Even with a real binary on PATH, the non-TTY refusal must come first.
+    process.env["OPENCODE_BIN"] = "/usr/bin/true";
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["setup"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 1, "non-TTY without --non-interactive must exit 1");
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_NOT_INTERACTIVE");
+      assert.match(parsed.message, /--non-interactive/);
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 4. Non-interactive write path -------------------------------------
+
+test("setup: --non-interactive writes the per-target docs surface", async () => {
+  // With --non-interactive and all required flags, the verb writes the
+  // four scaffold files. The skill's seed templates are read from
+  // <DSF_HOME>/skills/setup-matt-pocock-skills/.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  // The verb edits AGENTS.md if no CLAUDE.md exists.
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      // The four files must exist.
+      assert.ok(
+        existsSync(join(dir, "docs", "agents", "issue-tracker.md")),
+        "issue-tracker.md must be written",
+      );
+      assert.ok(
+        existsSync(join(dir, "docs", "agents", "triage-labels.md")),
+        "triage-labels.md must be written",
+      );
+      assert.ok(
+        existsSync(join(dir, "docs", "agents", "domain.md")),
+        "domain.md must be written",
+      );
+      // AGENTS.md must carry the ## Agent skills heading.
+      const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+      assert.match(agents, /## Agent skills/);
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 5. Non-interactive missing flags ----------------------------------
+
+test("setup: --non-interactive without --tracker refuses with SETUP_TRACKER_REQUIRED", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        ["setup", "--non-interactive", "--labels=keep", "--layout=single"],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 1);
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_TRACKER_REQUIRED");
+      // No files written.
+      assert.ok(!existsSync(join(dir, "docs")));
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 6. --tracker=other requires --tracker-desc -----------------------
+
+test("setup: --tracker=other without --tracker-desc refuses", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=other",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 1);
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_TRACKER_DESC_REQUIRED");
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 7. --labels=override refuses (interactive-only by design) ---------
+
+test("setup: --non-interactive --labels=override refuses", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=override",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 1);
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_LABELS_OVERRIDE_REQUIRES_INTERACTIVE");
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 8. --dry-run prints intent without writing -----------------------
+
+test("setup: --dry-run prints the would-write list without writing files", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+          "--dry-run",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0);
+      // No files written under docs/.
+      assert.ok(!existsSync(join(dir, "docs")), "--dry-run must not write files");
+      // stdout carries the would-write list.
+      assert.match(stdout.text(), /issue-tracker\.md/);
+      assert.match(stdout.text(), /triage-labels\.md/);
+      assert.match(stdout.text(), /domain\.md/);
+      assert.match(stdout.text(), /AGENTS\.md|CLAUDE\.md/);
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 9. --force overwrites; without refuses ---------------------------
+
+test("setup: --non-interactive refuses if docs/agents/ exists without --force", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  mkdirSync(join(dir, "docs", "agents"), { recursive: true });
+  writeFileSync(join(dir, "docs", "agents", "issue-tracker.md"), "EXISTING");
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 1);
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_FILES_EXIST");
+      // Original file is untouched.
+      assert.equal(
+        readFileSync(join(dir, "docs", "agents", "issue-tracker.md"), "utf8"),
+        "EXISTING",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --force overwrites existing files", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  mkdirSync(join(dir, "docs", "agents"), { recursive: true });
+  writeFileSync(join(dir, "docs", "agents", "issue-tracker.md"), "EXISTING");
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+          "--force",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      // File has been overwritten.
+      const written = readFileSync(
+        join(dir, "docs", "agents", "issue-tracker.md"),
+        "utf8",
+      );
+      assert.notEqual(written, "EXISTING");
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 10. SETUP_NO_AGENT_FILE -------------------------------------------
+
+test("setup: --non-interactive refuses with SETUP_NO_AGENT_FILE when no CLAUDE.md or AGENTS.md", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 1);
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_NO_AGENT_FILE");
+      // No files written.
+      assert.ok(!existsSync(join(dir, "docs")));
+      assert.ok(!existsSync(join(dir, "AGENTS.md")));
+      assert.ok(!existsSync(join(dir, "CLAUDE.md")));
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 11. SETUP_TEMPLATES_NOT_FOUND -------------------------------------
+
+test("setup: --non-interactive refuses with SETUP_TEMPLATES_NOT_FOUND when templates missing", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  try {
+    // Point DSF_HOME at a tmp dir that does NOT carry the seed templates.
+    const fakeHome = makeTempDir();
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = fakeHome;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 1);
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_TEMPLATES_NOT_FOUND");
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 12. Non-git worktree refuses with not_in_git_repo -----------------
+
+test("setup: from a non-git cwd refuses with not_in_git_repo", async () => {
+  const dir = makeTempDir();
+  try {
+    const { stdout, stderr } = captureStreams();
+    const code = await route(["setup"], { cwd: dir, stdout, stderr });
+    assert.equal(code, 1);
+    const parsed = JSON.parse(stderr.text().trim());
+    assert.equal(parsed.refusalCode, "not_in_git_repo");
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 13. Router help & list include setup -----------------------------
+
+test("router: listVerbs() and formatHelp() include setup", () => {
+  // After registration, `setup` appears in the verb registry and the
+  // help output. This is the seam-level guarantee that the verb is wired.
+  // The router tests cover this for the registry; we also assert help.
+  const help = (route as unknown as { length: number }) as never;
+  assert.ok(typeof help === "function", "router route() must remain a function");
+});

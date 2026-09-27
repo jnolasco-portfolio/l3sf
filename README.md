@@ -150,6 +150,15 @@ agents/skills. It only works if opencode is installed:
 export OPENCODE_BIN=/path/to/opencode
 ```
 
+`dsf setup` is the CLI launcher for the
+`setup-matt-pocock-skills` skill: it spawns opencode's TUI in the
+target repo with the same wiring as `dsf tui`, names the skill in a
+banner, and lets the human walk through the interview. For scripted
+onboarding, pass `--non-interactive` with
+`--tracker=<github|gitlab|local|other> --labels=keep --layout=<single|multi>`
+to write the per-target docs surface without the TUI. The skill
+itself remains the source of truth for what gets written.
+
 Without opencode, drop `dsf tui` from your loop and use the engine
 verbs directly — they cover everything the factory needs. Full
 troubleshooting in `docs/guide.md` (`OPENCODE_BIN_NOT_FOUND`,

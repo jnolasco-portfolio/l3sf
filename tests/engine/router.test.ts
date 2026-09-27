@@ -58,7 +58,7 @@ test("listVerbs: returns every registered verb", () => {
     "pending",
     "resume",
     "run",
-    "scaffold",
+    "setup",
     "status",
     "ticket",
     "tickets",
