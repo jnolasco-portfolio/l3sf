@@ -109,6 +109,25 @@ export const HUMAN_GATE_DECISIONS = [
 
 export type HumanGateDecision = (typeof HUMAN_GATE_DECISIONS)[number];
 
+// One-line description for every HUMAN_GATE_DECISIONS entry. Consumed by
+// `dsf answer-gate`'s interactive decision menu (ticket 19) — each menu
+// row is `<decision> → <target_state>` followed by the description, so
+// the human can pick without consulting external docs. Adding a new
+// decision requires extending this map AND `DECISION_ROUTES` in
+// `lib/engine/verbs/answer-gate.ts`; the menu auto-picks it up via
+// `routeFor`'s filter.
+export const HUMAN_GATE_DECISION_DESCRIPTIONS: Record<HumanGateDecision, string> = {
+  approve_refinement: "approve the spec as written — implementation proceeds",
+  request_changes: "ask the spec author for revisions",
+  reject: "reject the proposal — close without implementation",
+  approve_scope_change: "approve the implementer's scope change and re-spec",
+  roll_back: "abandon the implementer's work and restart from scratch",
+  ship: "approve verification and merge the change",
+  iterate: "ask the implementer to revise and resubmit",
+  kill: "abandon the work entirely",
+  free_form_decision: "record a free-form human decision (T24 default)",
+};
+
 export function isHumanGateDecision(v: unknown): v is HumanGateDecision {
   return (HUMAN_GATE_DECISIONS as readonly unknown[]).includes(v);
 }

@@ -66,6 +66,8 @@ import {
   writeRefusal,
 } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
+import { provideDecisionViaMenu } from "./answer-gate-menu.ts";
+import { createInterface, type Interface as RLInterface } from "node:readline/promises";
 
 const ACTOR: DecisionActor = {
   actorType: "human",
@@ -391,6 +393,56 @@ async function answerGateUnderLock(args: {
 
 // Verb entry point -------------------------------------------------------------
 
+// Production wrapper around `provideDecisionViaMenu` that wires
+// `node:readline/promises` for the TTY path and passes `null` (EOF)
+// directly for the non-TTY path. The menu helper itself does no I/O,
+// so this is the only place that touches the live `process.stdin`.
+async function runMenu(args: {
+  state: TicketState;
+  isTTY: boolean;
+  stdout: import("./answer-gate-menu.ts").MenuWritable;
+  stderr: import("./answer-gate-menu.ts").MenuWritable;
+}): Promise<HumanGateDecision | null> {
+  // The non-TTY path needs no readLine — the helper returns null
+  // immediately after writing the menu.
+  if (!args.isTTY) {
+    return await provideDecisionViaMenu({
+      state: args.state,
+      isTTY: false,
+      stdout: args.stdout,
+      stderr: args.stderr,
+      readLine: async () => null,
+    });
+  }
+  // The readline interface expects a `Writable`-compatible output;
+  // our MenuWritable duck type satisfies the minimal interface it
+  // requires. The cast is local and the menu helper doesn't touch
+  // rl.output directly.
+  const rl: RLInterface = createInterface({
+    input: process.stdin,
+    output: args.stdout as unknown as NodeJS.WritableStream,
+  });
+  try {
+    return await provideDecisionViaMenu({
+      state: args.state,
+      isTTY: true,
+      stdout: args.stdout,
+      stderr: args.stderr,
+      readLine: async () => {
+        try {
+          const line = await rl.question("");
+          return line;
+        } catch {
+          // EOF / closed stdin / abort.
+          return null;
+        }
+      },
+    });
+  } finally {
+    rl.close();
+  }
+}
+
 export const handle: VerbHandler = async (
   args: VerbArgs,
 ): Promise<number> => {
@@ -410,8 +462,14 @@ export const handle: VerbHandler = async (
     typeof featureFlag === "string" && featureFlag.length > 0 ? featureFlag : "";
 
   const decisionRaw = args.flags["decision"];
-  const decision = parseDecision(decisionRaw);
-  if (decision === null) {
+  let decision = parseDecision(decisionRaw);
+
+  // --decision missing — defer validation; we'll either render the
+  // menu (TTY) or print the legal decisions (non-TTY) below, after the
+  // ticket lookup so the menu can be filtered by the current state.
+  if (decision === null && decisionRaw !== undefined) {
+    // --decision was supplied but not in the vocabulary — refuse
+    // immediately without consulting the ticket.
     const validList = HUMAN_GATE_DECISIONS.join(", ");
     writeRefusal(args.stderr, {
       kind: "refused",
@@ -462,6 +520,42 @@ export const handle: VerbHandler = async (
         message: `ticket '${nn}' exists in multiple features (${features}); pass --feature=<slug> to disambiguate`,
       });
       return 1;
+    }
+
+    // --decision was omitted: render the menu (TTY) or print the legal
+    // decisions (non-TTY) so the human can re-run with --decision=<X>.
+    // The menu reads stdin synchronously and the lookup above already
+    // validated the ticket exists, so any failure here is a user-input
+    // issue, not a ticket-state issue. No audit event is recorded —
+    // the human hasn't chosen anything yet.
+    if (decision === null) {
+      const ticketContent = await readFile(lookup.entry.absolutePath, "utf8");
+      const parsed = parseTicketContent(lookup.entry.absolutePath, ticketContent);
+      const ticketState = parsed.status;
+      const isTTY =
+        typeof (process.stdin as { isTTY?: boolean }).isTTY === "boolean"
+          ? (process.stdin as { isTTY?: boolean }).isTTY === true
+          : false;
+      const picked = await runMenu({
+        state: ticketState,
+        isTTY,
+        stdout: args.stdout,
+        stderr: args.stderr,
+      });
+      if (picked === null) {
+        const refusalCode = isTTY ? "NO_DECISION_EOF" : "NO_DECISION_NON_INTERACTIVE";
+        const message = isTTY
+          ? `no decision selected on stdin; pass --decision=<X> to record one`
+          : `no TTY available and --decision was not supplied; pass --decision=<X> ` +
+            `(legal decisions for '${ticketState}' were listed above)`;
+        writeRefusal(args.stderr, {
+          kind: "refused",
+          refusalCode,
+          message,
+        });
+        return 1;
+      }
+      decision = picked;
     }
 
     const outcome = await answerGateUnderLock({
