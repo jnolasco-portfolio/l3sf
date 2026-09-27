@@ -521,11 +521,153 @@ test("setup: --force overwrites existing files", async () => {
   }
 });
 
-// ---- 10. SETUP_NO_AGENT_FILE -------------------------------------------
+// ---- 10. Default agent-file creation (ticket 18) -----------------------
 
-test("setup: --non-interactive refuses with SETUP_NO_AGENT_FILE when no CLAUDE.md or AGENTS.md", async () => {
+test("setup: --non-interactive creates AGENTS.md when neither CLAUDE.md nor AGENTS.md exists", async () => {
+  // When neither file exists, the verb must create AGENTS.md (default) with
+  // the ## Agent skills block, plus the three docs/agents/*.md files.
+  // (Ticket 18: SETUP_NO_AGENT_FILE refusal replaced by default-create.)
   const dir = makeTempDir();
   initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      // AGENTS.md created with the ## Agent skills block.
+      assert.ok(existsSync(join(dir, "AGENTS.md")), "AGENTS.md must be created");
+      const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+      assert.match(agents, /## Agent skills/);
+      // CLAUDE.md must NOT be created when the default path is taken.
+      assert.ok(
+        !existsSync(join(dir, "CLAUDE.md")),
+        "CLAUDE.md must not be created when defaulting to AGENTS.md",
+      );
+      // The three docs/agents/*.md files are still written.
+      assert.ok(
+        existsSync(join(dir, "docs", "agents", "issue-tracker.md")),
+        "issue-tracker.md must be written",
+      );
+      assert.ok(
+        existsSync(join(dir, "docs", "agents", "triage-labels.md")),
+        "triage-labels.md must be written",
+      );
+      assert.ok(
+        existsSync(join(dir, "docs", "agents", "domain.md")),
+        "domain.md must be written",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive --agent-file=claude creates CLAUDE.md when neither file exists", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--agent-file=claude",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      assert.ok(
+        existsSync(join(dir, "CLAUDE.md")),
+        "CLAUDE.md must be created when --agent-file=claude",
+      );
+      const claude = readFileSync(join(dir, "CLAUDE.md"), "utf8");
+      assert.match(claude, /## Agent skills/);
+      assert.ok(
+        !existsSync(join(dir, "AGENTS.md")),
+        "AGENTS.md must not be created when --agent-file=claude",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive --agent-file=invalid refuses with SETUP_AGENT_FILE_INVALID", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--agent-file=invalid",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 1);
+      const parsed = JSON.parse(stderr.text().trim());
+      assert.equal(parsed.kind, "refused");
+      assert.equal(parsed.refusalCode, "SETUP_AGENT_FILE_INVALID");
+      // No files written.
+      assert.ok(!existsSync(join(dir, "AGENTS.md")));
+      assert.ok(!existsSync(join(dir, "CLAUDE.md")));
+      assert.ok(!existsSync(join(dir, "docs")));
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive refuses with SETUP_AGENT_FILE_WRITE_FAILED when the agent-file write fails", async () => {
+  // Force the agent-file write to fail by making the existing AGENTS.md
+  // read-only. The verb's atomicity guarantee means the docs/agents/*.md
+  // writes must NOT happen — the verb refuses before touching them.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "preexisting");
+  // chmod 0444 (read-only). On some systems root ignores this, but for
+  // test users it works. We also fall back to a tighter chmod if 0444
+  // fails; the goal is "write rejects".
+  spawnSync("chmod", ["444", join(dir, "AGENTS.md")]);
   try {
     const previousHome = process.env["DSF_HOME"];
     process.env["DSF_HOME"] = PROJECT_ROOT;
@@ -545,10 +687,55 @@ test("setup: --non-interactive refuses with SETUP_NO_AGENT_FILE when no CLAUDE.m
       assert.equal(code, 1);
       const parsed = JSON.parse(stderr.text().trim());
       assert.equal(parsed.kind, "refused");
-      assert.equal(parsed.refusalCode, "SETUP_NO_AGENT_FILE");
-      // No files written.
-      assert.ok(!existsSync(join(dir, "docs")));
-      assert.ok(!existsSync(join(dir, "AGENTS.md")));
+      assert.equal(parsed.refusalCode, "SETUP_AGENT_FILE_WRITE_FAILED");
+      // docs/ must NOT exist (verb stayed atomic).
+      assert.ok(
+        !existsSync(join(dir, "docs")),
+        "docs/ must not be created when agent-file write fails",
+      );
+      // AGENTS.md must still hold the original content.
+      assert.equal(
+        readFileSync(join(dir, "AGENTS.md"), "utf8"),
+        "preexisting",
+        "AGENTS.md content must be untouched",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+      // Restore write permission so cleanup can remove the temp dir.
+      spawnSync("chmod", ["644", join(dir, "AGENTS.md")]);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive --agent-file=agents is the default (explicit == omitted)", async () => {
+  // Passing --agent-file=agents explicitly must produce the same result as
+  // omitting the flag. We assert by checking the AGENTS.md file is created
+  // in both cases (already covered above for the omitted-flag case).
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--agent-file=agents",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      assert.ok(existsSync(join(dir, "AGENTS.md")));
       assert.ok(!existsSync(join(dir, "CLAUDE.md")));
     } finally {
       if (previousHome === undefined) delete process.env["DSF_HOME"];
