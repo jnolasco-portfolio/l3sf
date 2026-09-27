@@ -27,6 +27,14 @@ export function resolveDsfHome(override?: string): DsfHomeResolution {
   if (override !== undefined) {
     return { raw: override, resolved: realpathSync(override) };
   }
+  // Honour `DSF_HOME` when set (test seam + scripted runs that need to
+  // pin the install root without `realpath`-walking the binary path).
+  // Production callers leave it unset; the import.meta.url resolution
+  // below is the canonical anchor.
+  const envHome = process.env["DSF_HOME"];
+  if (typeof envHome === "string" && envHome.trim().length > 0) {
+    return { raw: envHome, resolved: realpathSync(envHome) };
+  }
   if (cached !== null) return cached;
   // The engine resolves DSF_HOME from `bin/dsf.ts`'s `import.meta.url`. The
   // entry point is `<DSF_HOME>/bin/dsf.ts`; this module lives at

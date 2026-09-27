@@ -11,6 +11,7 @@ import { handle as intakeHandle } from "./verbs/intake.ts";
 import { handle as bootCheckHandle } from "./verbs/boot-check.ts";
 import { handle as tuiHandle } from "./verbs/tui.ts";
 import { handle as runHandle } from "./verbs/run.ts";
+import { handle as setupHandle } from "./verbs/setup.ts";
 
 export type VerbHandler = (args: VerbArgs) => Promise<number>;
 
@@ -126,6 +127,14 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "run",
       description: "Intake a one-shot prompt and drive the workflow through the first human gate",
       handle: runHandle,
+    },
+  ],
+  [
+    "setup",
+    {
+      name: "setup",
+      description: "Launch opencode tui for the setup-matt-pocock-skills interview, or write the per-target docs surface non-interactively",
+      handle: setupHandle,
     },
   ],
 ]);

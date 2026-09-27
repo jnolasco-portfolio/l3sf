@@ -100,6 +100,17 @@ State stays where humans look; DSF's running parts stay out of the way.
 49. As a DSF maintainer, I want the smoke test rewritten as the v0 acceptance for the harness flow: on a fresh `git clone` of an upstream project, with DSF installed once on the factory machine, `dsf run --prompt` drives one ticket from `needs-triage` to `done` through all six Sub-agents and both human gates, with the same `## Audit` completeness guarantee as today.
 50. As a DSF maintainer, I want the existing v0 acceptance criterion rewritten in `CONTEXT.md` and `tests/smoke/README.md`, so that the source of truth matches the harness flow.
 
+### `dsf setup` (ticket 17)
+
+51. As an adopter, I want a top-level `dsf setup` verb that launches the `setup-matt-pocock-skills` skill in the target repo's opencode TUI (interactive default), so that the per-target docs surface is one command away without leaving the target.
+52. As an adopter, I want `dsf setup` to mirror `dsf tui`'s wiring exactly: `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`, `OPENCODE_PERMISSION` set, `cwd=<target's git-toplevel>`, exit code matches opencode's — so that the interactive flow is identical to a manual TUI launch.
+53. As an adopter, I want `dsf setup` to refuse with `SETUP_NOT_INTERACTIVE` from a non-TTY unless `--non-interactive` is passed, so that piped/CI invocations don't hang on stdin.
+54. As a CI author, I want `--non-interactive --tracker=<github|gitlab|local|other> --labels=keep --layout=<single|multi> [--tracker-desc="..."] [--force] [--dry-run]` to write the same four scaffold files the skill would write, so scripted onboarding is one command.
+55. As a CI author, I want `--labels=override` to be refused in non-interactive mode (the override path is genuinely interactive), so that the verb never silently drops overrides — the human must use the TUI.
+56. As an adopter, I want `dsf setup` to refuse with `SETUP_NO_AGENT_FILE` if neither `CLAUDE.md` nor `AGENTS.md` exists in the target (the verb never creates the agent file from scratch — that's the human's job), so the contract is explicit.
+57. As an adopter, I want `dsf setup` to refuse with `SETUP_TEMPLATES_NOT_FOUND` if the seed templates aren't at `${DSF_HOME}/skills/setup-matt-pocock-skills/`, so bundle defects surface immediately rather than producing partial writes.
+58. As an adopter, I want `dsf setup` to merge the `## Agent skills` block into the existing `AGENTS.md` (or `CLAUDE.md`) without refusing on existing-file collisions, so that running it twice is idempotent on the agent file but still refuses on `docs/agents/*.md` collisions without `--force`.
+
 ## Implementation Decisions
 
 1. **CLI surface is the single primary test seam.** Every acceptance test invokes `dsf <verb> --repo=<path>` as a black-box subprocess and asserts on stdout / stderr / exit code plus the resulting ticket file state. No new test seam is introduced for engine behaviour. The four opencode-integration acceptance conditions (E1–E4 below) require a small auxiliary test surface at the opencode boundary — the only seam addition, driven by the fact that opencode's behaviour under `OPENCODE_CONFIG_DIR` is external-system behaviour, not engine behaviour.
