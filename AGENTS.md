@@ -73,6 +73,26 @@ Conflations to avoid:
 Issues live as markdown files under `.scratch/<feature>/`. See
 `docs/agents/issue-tracker.md`.
 
+### Per-ticket branch parents
+
+The `/implement` skill creates the per-ticket branch `NN-<slug>` with a
+hardcoded `git checkout -b NN-<slug> <integration-branch>`. That command is
+wrong in this repo whenever the ticket declares a blocking edge. Before
+branching, resolve the parent:
+
+1. If the ticket declares `**Blocked by:**` naming `NN`, and branch `NN-<slug>`
+   exists locally and is not already merged into the integration branch, branch
+   off `NN-<slug>`.
+2. Otherwise branch off the integration branch.
+
+Branching a dependent ticket off the integration branch leaves the work it
+depends on absent, so its tests do not compile. Not hypothetical:
+`.scratch/refine-spec-sidecar/` is `01 → 02 → 03`, and ticket 02 edits a
+function that exists only in ticket 01's commit.
+
+Full policy — stacking, merge order, and the record kept in `## Comments` — is
+in `docs/agents/issue-tracker.md` § Branch parents.
+
 ### Triage labels
 
 Five canonical role names from the upstream matt pocock `triage` skill:
