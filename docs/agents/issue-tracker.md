@@ -2,6 +2,13 @@
 
 Issues and specs for this repo live as markdown files in `.scratch/`.
 
+**Integration branch:** master
+
+`/implement` and `/close` both resolve the integration branch from this line.
+It is required here: this repo has no remote, so `origin/HEAD` cannot be
+resolved, and there is no `main` branch, so the `main` fallback would name a
+branch that does not exist.
+
 ## Conventions
 
 - One feature per directory: `.scratch/<feature-slug>/`
