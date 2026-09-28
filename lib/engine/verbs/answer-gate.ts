@@ -253,7 +253,7 @@ function buildRejectionAuditEvent(args: {
   };
 }
 
-async function answerGateUnderLock(args: {
+export async function answerGateUnderLock(args: {
   ticketPath: string;
   decision: HumanGateDecision;
   rationale: string;
