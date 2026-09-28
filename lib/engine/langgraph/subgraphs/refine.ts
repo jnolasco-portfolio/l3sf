@@ -5,7 +5,7 @@
 import { ToolLoopAgent, Output, type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { getModel } from "../../../ai/provider.ts";
@@ -61,6 +61,19 @@ function writeSpecSidecar(
   if (!existsSync(absDir)) mkdirSync(absDir, { recursive: true });
   const fullPath = join(cwd, specPath);
   writeFileSync(fullPath, content, "utf8");
+}
+
+// The spec body the Refine Sub-agent already wrote to disk during the tool
+// loop, or `null` when it wrote nothing (or the file is unreadable). Emit reads
+// this instead of rebuilding the file from the envelope, so the content the
+// sub-agent produced survives.
+function readSpecBody(specPath: string, cwd: string): string | null {
+  try {
+    const content = readFileSync(join(cwd, specPath), "utf8");
+    return content.trim().length > 0 ? content : null;
+  } catch {
+    return null;
+  }
 }
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: RefineSubgraphState, retry: { retryDelayMs?: number }) {
@@ -129,7 +142,11 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
             }),
           }
         : envelope;
-      const specContent = serializeRefineSpec(refineAnalysis);
+      const specContent = serializeRefineSpec({
+        spec_version: refineAnalysis.spec_version,
+        acceptance_criteria_version: refineAnalysis.acceptance_criteria_version,
+        body: readSpecBody(specFilePath, cwd) ?? "",
+      });
       try {
         writeSpecSidecar(specFilePath, specContent, cwd);
       } catch {

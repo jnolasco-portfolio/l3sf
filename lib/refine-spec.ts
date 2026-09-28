@@ -24,6 +24,14 @@ export type RefineSpecParseResult =
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 const HEADING_PATTERN = /^##\s+(.+?)\s*$/gm;
 
+// Drops a leading frontmatter block. Uses the same pattern as the parser, so
+// "what the writer strips" and "what the parser reads" can never disagree.
+function stripFrontmatter(content: string): string {
+  const match = FRONTMATTER_PATTERN.exec(content);
+  if (match === null || match.index !== 0) return content;
+  return content.slice(match[0].length);
+}
+
 const SECTION_HEADING_TO_ELEMENT: Record<string, SpecElement> = Object.fromEntries(
   Object.entries(SPEC_SECTION_HEADINGS).map(([element, heading]) => [
     heading.toLowerCase(),
@@ -130,26 +138,28 @@ export function specMetadataMatches(
 export interface SerializeRefineSpecInput {
   spec_version: string;
   acceptance_criteria_version: string;
-  // The elements the run reported. Each becomes one `## ` section under its
-  // canonical heading, so the file reads back through `parseRefineSpec`.
-  elements: readonly SpecElement[];
+  // The spec body the Refine Sub-agent wrote: the narrative plus its `## `
+  // sections. Pass `""` when the run wrote nothing — the spec then declares
+  // its versions and no sections, which is the honest description of an empty
+  // spec. The writer never invents sections from the envelope's element list,
+  // because a section heading the file does not contain would satisfy the
+  // required-element gate with nothing behind it.
+  body?: string;
 }
 
 // Writes the spec in the format `parseRefineSpec` reads: a `---` frontmatter
-// block carrying both versions, then one `## ` section per reported element.
-// Section bodies are filled in separately; the writer owns the structure only.
+// block carrying both versions, then the sub-agent's body. The frontmatter is
+// the writer's alone — the versions come from the run's envelope, not from
+// whatever the sub-agent wrote — so any frontmatter in `body` is dropped.
 export function serializeRefineSpec(input: SerializeRefineSpecInput): string {
-  const sections = input.elements
-    .map((element) => `## ${SPEC_SECTION_HEADINGS[element]}\n`)
-    .join("\n");
+  const body = stripFrontmatter(input.body ?? "").replace(/^\s*\n/, "").trimEnd();
   return [
     "---",
     `spec_version: "${input.spec_version}"`,
     `acceptance_criteria_version: "${input.acceptance_criteria_version}"`,
     "---",
     "",
-    "# Specification",
+    body,
     "",
-    sections,
   ].join("\n");
 }

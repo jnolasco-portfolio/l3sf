@@ -4,8 +4,9 @@
 // dispatch routing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { tool, type ToolSet } from "ai";
 
 import { buildRefineSubgraph } from "../../../lib/engine/langgraph/subgraphs/refine.ts";
 import { RefineAnalysisSchema } from "../../../lib/engine/envelope.ts";
@@ -13,6 +14,7 @@ import { AiError } from "../../../lib/ai/errors.ts";
 import { runAgent } from "../../../lib/engine/dispatch.ts";
 import { SPEC_ELEMENTS, SPEC_SECTION_HEADINGS } from "../../../lib/refine-analysis.ts";
 import { parseRefineSpec, specMetadataMatches } from "../../../lib/refine-spec.ts";
+import { z } from "../../../lib/zod.ts";
 
 type RefineSubgraphState = {
   role: string;
@@ -53,6 +55,76 @@ function envelopeJson(overrides: Partial<typeof VALID_REFINE_ENVELOPE> = {}): st
 }
 
 // ---- Helper stub models -----------------------------------------------------
+
+// A stub model that writes the spec through the tool loop, then returns the
+// envelope. This is the shape of the real Refine Sub-agent: the content reaches
+// disk during `toolLoop`, before `emit` runs. `specPath` is repo-relative; the
+// tool resolves it against `cwd`.
+function makeSpecWritingModel(opts: {
+  specPath: string;
+  specContent: string;
+  envelope: unknown;
+}): { model: any; callCount: () => number } {
+  let count = 0;
+  const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
+  const model = {
+    specificationVersion: "v4",
+    provider: "stub-spec-writer",
+    modelId: "stub/spec-writer",
+    supportedUrls: {},
+    generateId: () => "stub-id",
+    async doGenerate() {
+      count += 1;
+      if (count === 1) {
+        // The spec is an add-file patch: every line carries a `+` marker.
+        const patch = opts.specContent.split("\n").map((line) => `+${line}`).join("\n");
+        return {
+          content: [
+            {
+              type: "tool-call" as const,
+              toolCallId: "call-1",
+              toolName: "apply_patch",
+              // The provider contract takes the arguments as a JSON string.
+              input: JSON.stringify({ path: opts.specPath, patch }),
+            },
+          ],
+          finishReason: { unified: "tool-calls" as const },
+          usage,
+          warnings: [],
+        };
+      }
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(opts.envelope) }],
+        finishReason: { unified: "stop" as const },
+        usage,
+        warnings: [],
+      };
+    },
+  } as unknown as any;
+  return { model, callCount: () => count };
+}
+
+// Stands in for the wired `apply_patch` catalog tool: enough of the add-file
+// hunk form for the refine sub-agent to put a spec on disk.
+function specWritingTools(cwd: string, patchInputs: unknown[]): ToolSet {
+  return {
+    apply_patch: tool({
+      description: "Apply an exact-match patch (add/edit/delete hunks) to one file.",
+      inputSchema: z.object({ path: z.string().min(1), patch: z.string().min(1) }),
+      execute: async ({ path, patch }: { path: string; patch: string }) => {
+        patchInputs.push({ path, patch });
+        const abs = join(cwd, path);
+        mkdirSync(dirname(abs), { recursive: true });
+        const content = patch
+          .split("\n")
+          .map((line) => (line.startsWith("+") ? line.slice(1) : line))
+          .join("\n");
+        writeFileSync(abs, content, "utf8");
+        return { ok: true };
+      },
+    }),
+  };
+}
 
 function makeQueueModel(texts: readonly string[]): { model: any; calls: string[] } {
   const calls: string[] = [];
@@ -135,20 +207,73 @@ function makeThrowingModel(opts: { failCalls: number; thenText: string; error: A
 
 // ---- Test suite -------------------------------------------------------------
 
+// The spec a Refine Sub-agent is expected to write: frontmatter first (per
+// skills/refine/SKILL.md §3), a title, then one `## ` section per element.
+// `versions` lets a test hand the sub-agent stale frontmatter and check that
+// emit's own versions win.
+function makeSpecBody(opts: {
+  elements: readonly (keyof typeof SPEC_SECTION_HEADINGS)[];
+  specVersion: string;
+  acceptanceCriteriaVersion: string;
+  bodyFor?: (heading: string) => string;
+}): string {
+  const sections = opts.elements
+    .map((element) => {
+      const heading = SPEC_SECTION_HEADINGS[element];
+      const body = opts.bodyFor ? opts.bodyFor(heading) : `Written for ${heading}.`;
+      return `## ${heading}\n\n${body}\n`;
+    })
+    .join("\n");
+  return [
+    "---",
+    `spec_version: "${opts.specVersion}"`,
+    `acceptance_criteria_version: "${opts.acceptanceCriteriaVersion}"`,
+    "---",
+    "",
+    "# Refine Test Feature",
+    "",
+    "The narrative a human reads before approving the spec.",
+    "",
+    sections,
+  ].join("\n");
+}
+
+const SPEC_RELPATH = ".scratch/refine-test/spec.md";
+
+const REFINE_PROMPT =
+  "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec";
+
 test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a valid refine envelope", async () => {
   const cwd = "/tmp/dsf-sandbox-refine-test";
   const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+  // The sub-agent writes the spec, but with a stale spec_version. Emit owns the
+  // frontmatter, so the envelope's versions must be the ones that survive.
+  const specContent = makeSpecBody({
+    elements: SPEC_ELEMENTS,
+    specVersion: "0.0.1",
+    acceptanceCriteriaVersion: "0.0.1",
+  });
   try {
-    const { model, calls } = makeQueueModel([envelopeJson(VALID_REFINE_ENVELOPE)]);
-    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
+    const { model, callCount } = makeSpecWritingModel({
+      specPath: SPEC_RELPATH,
+      specContent,
+      envelope: VALID_REFINE_ENVELOPE,
+    });
+    const patchInputs: unknown[] = [];
+    const graph = buildRefineSubgraph({
+      model,
+      tools: specWritingTools(cwd, patchInputs),
+      retryDelayMs: 0,
+    });
     const result = await graph.invoke({
       role: "refine",
-      prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+      prompt: REFINE_PROMPT,
       cwd,
       operation_id: "op-refine-1",
     }) as RefineSubgraphState;
 
-    assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+    assert.equal(callCount(), 2, "expected one tool call then one envelope");
+    assert.equal(patchInputs.length, 1, "the sub-agent should have written the spec via apply_patch");
     assert.notStrictEqual(result.envelope, null, "envelope must be present");
     assert.equal(result.envelope.kind, "refine");
     assert.equal(result.envelope.operation_id, "op-002");
@@ -189,41 +314,113 @@ test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a 
   }
 });
 
-test("refine subgraph: emit writes a canonical `## ` heading for every element the envelope reported", async () => {
-  // A run that reports a subset of the template gets exactly those sections,
-  // under the canonical heading for each element (lib/refine-analysis.ts).
-  const cwd = "/tmp/dsf-sandbox-refine-partial";
+test("refine subgraph: emit keeps the spec content the sub-agent wrote", async () => {
+  const cwd = "/tmp/dsf-sandbox-refine-content";
   const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
-  const reported = ["problem_statement", "edge_cases", "open_questions"] as const;
+  // A marker string per section, so a clobbering emit is unambiguous.
+  const specContent = makeSpecBody({
+    elements: SPEC_ELEMENTS,
+    specVersion: "2.0.0",
+    acceptanceCriteriaVersion: "2.1.0",
+    bodyFor: (heading) => `MARKER for ${heading}: the real spec prose.`,
+  });
   try {
-    const { model } = makeQueueModel([
-      envelopeJson({
-        refine_analysis: {
-          ...VALID_REFINE_ENVELOPE.refine_analysis,
-          elements: [...reported],
-        },
-      }),
-    ]);
-    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
+    const { model } = makeSpecWritingModel({
+      specPath: SPEC_RELPATH,
+      specContent,
+      envelope: VALID_REFINE_ENVELOPE,
+    });
+    const patchInputs: unknown[] = [];
+    const graph = buildRefineSubgraph({
+      model,
+      tools: specWritingTools(cwd, patchInputs),
+      retryDelayMs: 0,
+    });
     const result = await graph.invoke({
       role: "refine",
-      prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+      prompt: REFINE_PROMPT,
+      cwd,
+      operation_id: "op-refine-content",
+    }) as RefineSubgraphState;
+
+    const sidecar = readFileSync(sidecarPath, "utf8");
+    // Every section body the sub-agent wrote is still there.
+    for (const element of SPEC_ELEMENTS) {
+      const heading = SPEC_SECTION_HEADINGS[element];
+      assert.ok(
+        sidecar.includes(`MARKER for ${heading}`),
+        `emit dropped the content of "${heading}"`,
+      );
+    }
+    // The narrative the human reads survived too.
+    assert.ok(
+      sidecar.includes("The narrative a human reads before approving the spec."),
+      "emit dropped the spec's narrative",
+    );
+    // Content survives without the gate losing track of the versions.
+    const parsed = parseRefineSpec(sidecar);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.equal(
+      specMetadataMatches(result.envelope.refine_analysis, parsed.spec),
+      true,
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("refine subgraph: emit writes a canonical `## ` heading for every section the sub-agent wrote", async () => {
+  // A run that covers a subset of the template gets exactly those sections, and
+  // the parser maps each back to its element via the canonical heading
+  // (lib/refine-analysis.ts).
+  const cwd = "/tmp/dsf-sandbox-refine-partial";
+  const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+  const written = ["problem_statement", "edge_cases", "open_questions"] as const;
+  try {
+    const { model } = makeSpecWritingModel({
+      specPath: SPEC_RELPATH,
+      specContent: makeSpecBody({
+        elements: written,
+        specVersion: "2.0.0",
+        acceptanceCriteriaVersion: "2.1.0",
+        bodyFor: (heading) => `MARKER for ${heading}.`,
+      }),
+      envelope: {
+        ...VALID_REFINE_ENVELOPE,
+        refine_analysis: {
+          ...VALID_REFINE_ENVELOPE.refine_analysis,
+          elements: [...written],
+        },
+      },
+    });
+    const patchInputs: unknown[] = [];
+    const graph = buildRefineSubgraph({
+      model,
+      tools: specWritingTools(cwd, patchInputs),
+      retryDelayMs: 0,
+    });
+    const result = await graph.invoke({
+      role: "refine",
+      prompt: REFINE_PROMPT,
       cwd,
       operation_id: "op-refine-partial",
     }) as RefineSubgraphState;
 
     const sidecar = readFileSync(sidecarPath, "utf8");
-    for (const element of reported) {
+    for (const element of written) {
+      const heading = SPEC_SECTION_HEADINGS[element];
       assert.ok(
-        sidecar.includes(`\n## ${SPEC_SECTION_HEADINGS[element]}\n`),
-        `expected a "## ${SPEC_SECTION_HEADINGS[element]}" section for ${element}`,
+        sidecar.includes(`\n## ${heading}\n`),
+        `expected a "## ${heading}" section for ${element}`,
       );
+      assert.ok(sidecar.includes(`MARKER for ${heading}`), `emit dropped the content of "${heading}"`);
     }
-    // The parser reports exactly the reported elements, and no others.
+    // The parser reports exactly the sections the sub-agent wrote, and no others.
     const parsed = parseRefineSpec(sidecar);
     assert.equal(parsed.ok, true);
     if (!parsed.ok) return;
-    assert.deepEqual(parsed.spec.sections, [...reported]);
+    assert.deepEqual(parsed.spec.sections, [...written]);
     // Versions still round-trip, so the parse succeeds; the gate rejects this
     // run only because it skipped required sections.
     assert.equal(parsed.spec.spec_version, "2.0.0");
@@ -233,6 +430,81 @@ test("refine subgraph: emit writes a canonical `## ` heading for every element t
       false,
       "a run that skipped required sections must not satisfy the metadata gate",
     );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("refine subgraph: a run that wrote no spec content leaves a spec that claims no sections", async () => {
+  // The sub-agent returned an envelope but never wrote the file. Emit must not
+  // fabricate a section list from the envelope's `elements` claim — a spec that
+  // claims 15 sections it does not have would pass the gate and ship empty.
+  const cwd = "/tmp/dsf-sandbox-refine-nocontent";
+  const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+  try {
+    const { model } = makeQueueModel([envelopeJson(VALID_REFINE_ENVELOPE)]);
+    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
+    const result = await graph.invoke({
+      role: "refine",
+      prompt: REFINE_PROMPT,
+      cwd,
+      operation_id: "op-refine-nocontent",
+    }) as RefineSubgraphState;
+
+    const parsed = parseRefineSpec(readFileSync(sidecarPath, "utf8"));
+    assert.equal(parsed.ok, true, "frontmatter must still be written");
+    if (!parsed.ok) return;
+    assert.deepEqual(
+      parsed.spec.sections,
+      [],
+      "no content was written, so the spec must claim no sections",
+    );
+    // The frontmatter still carries the envelope's versions (ticket 01 C1).
+    assert.equal(parsed.spec.spec_version, "2.0.0");
+    assert.equal(parsed.spec.acceptance_criteria_version, "2.1.0");
+    // The envelope's own element claim is not enough to pass the gate.
+    assert.equal(
+      specMetadataMatches(result.envelope.refine_analysis, parsed.spec),
+      false,
+      "an empty spec must not satisfy the metadata gate",
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("refine subgraph: emit leaves the envelope's refine_analysis shape untouched", async () => {
+  // Consumers read spec_path + the two versions + element names. Adding content
+  // to the spec file must not change any of them.
+  const cwd = "/tmp/dsf-sandbox-refine-shape";
+  try {
+    const { model } = makeSpecWritingModel({
+      specPath: SPEC_RELPATH,
+      specContent: makeSpecBody({
+        elements: SPEC_ELEMENTS,
+        specVersion: "2.0.0",
+        acceptanceCriteriaVersion: "2.1.0",
+      }),
+      envelope: VALID_REFINE_ENVELOPE,
+    });
+    const patchInputs: unknown[] = [];
+    const graph = buildRefineSubgraph({
+      model,
+      tools: specWritingTools(cwd, patchInputs),
+      retryDelayMs: 0,
+    });
+    const result = await graph.invoke({
+      role: "refine",
+      prompt: REFINE_PROMPT,
+      cwd,
+      operation_id: "op-refine-shape",
+    }) as RefineSubgraphState;
+
+    assert.deepEqual(
+      Object.keys(result.envelope.refine_analysis).sort(),
+      ["acceptance_criteria_version", "elements", "spec_path", "spec_version"],
+    );
+    assert.deepEqual(result.envelope.refine_analysis.elements, [...SPEC_ELEMENTS]);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
