@@ -249,3 +249,24 @@ test("triage subgraph: runAgent({role:'triage', model}) routing returns Envelope
   assert.equal(envelope.operation_id, "op-001");
   assert.equal(envelope.proposed_state, "ready-to-spec");
 });
+test("triage subgraph: DSF_REPLAY_ENVELOPE as inline JSON string (DSF-001)", async () => {
+  // Regression test for DSF-001: when DSF_REPLAY_ENVELOPE is set to a JSON
+  // string (not a file path), the dispatch should use it directly instead of
+  // throwing ENOENT and falling through to getModel() which may fail.
+  const { model, calls } = makeQueueModel([envelopeJson(VALID_TRIAGE_ENVELOPE)]);
+  const graph = buildTriageSubgraph({ model, retryDelayMs: 0 });
+
+  // Simulate what dispatch.ts does: call resolveReplayModel() before getModel()
+  // The fix should parse the string directly, not try to read it as a file.
+  const inlineEnvelope = envelopeJson(VALID_TRIAGE_ENVELOPE);
+  process.env["DSF_REPLAY_ENVELOPE"] = inlineEnvelope;
+  try {
+    const { resolveReplayModel } = await import("../../../lib/engine/replay-cassette.ts");
+    const replayModel = resolveReplayModel();
+    assert.ok(replayModel !== null, "resolveReplayModel must return a stub when DSF_REPLAY_ENVELOPE is a JSON string");
+    assert.equal((replayModel as any).provider, "replay", "provider must be 'replay'");
+    assert.equal((replayModel as any).modelId, "replay/cassette", "modelId must be 'replay/cassette'");
+  } finally {
+    delete process.env["DSF_REPLAY_ENVELOPE"];
+  }
+});

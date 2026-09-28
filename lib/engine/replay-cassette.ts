@@ -21,10 +21,26 @@ export function resolveReplayModel(): ResolvedRoleModel | null {
   if (scriptPath !== undefined && scriptPath.trim().length > 0) {
     return makeScriptReplayModel(scriptPath);
   }
-  const singlePath = process.env["DSF_REPLAY_ENVELOPE"];
-  if (singlePath !== undefined && singlePath.trim().length > 0) {
-    const json = readFileSync(singlePath, "utf8").trim();
-    return makeCassetteModel(json);
+  const singleValue = process.env["DSF_REPLAY_ENVELOPE"];
+  if (singleValue !== undefined && singleValue.trim().length > 0) {
+    // First, try to parse the value directly as a JSON string (inline envelope).
+    // This enables QA sweeps and tests to inject envelopes without writing
+    // temporary files. If it's not valid JSON, fall through to file-path mode.
+    const trimmed = singleValue.trim();
+    try {
+      JSON.parse(trimmed);
+      // Valid JSON — treat as inline envelope.
+      return makeCassetteModel(trimmed);
+    } catch {
+      // Not valid JSON — try as file path.
+      if (existsSync(singleValue)) {
+        const json = readFileSync(singleValue, "utf8").trim();
+        return makeCassetteModel(json);
+      }
+      // File doesn't exist either — return null so dispatch falls through to
+      // getModel() instead of throwing SPAWN_FAILED.
+      return null;
+    }
   }
   return null;
 }
@@ -33,9 +49,22 @@ export function resolveReplayModel(): ResolvedRoleModel | null {
 // consumed directly as the envelope, not fed through a model slot. Returns
 // the raw JSON string when DSF_REPLAY_ENVELOPE is set, or null otherwise.
 export function resolveReplayEnvelope(): string | null {
-  const singlePath = process.env["DSF_REPLAY_ENVELOPE"];
-  if (singlePath !== undefined && singlePath.trim().length > 0) {
-    return readFileSync(singlePath, "utf8").trim();
+  const singleValue = process.env["DSF_REPLAY_ENVELOPE"];
+  if (singleValue !== undefined && singleValue.trim().length > 0) {
+    // First, try to parse the value directly as a JSON string (inline envelope).
+    const trimmed = singleValue.trim();
+    try {
+      JSON.parse(trimmed);
+      // Valid JSON — treat as inline envelope.
+      return trimmed;
+    } catch {
+      // Not valid JSON — try as file path.
+      if (existsSync(singleValue)) {
+        return readFileSync(singleValue, "utf8").trim();
+      }
+      // File doesn't exist either — return null.
+      return null;
+    }
   }
   // Script-based replay: advance the cursor and return the next dispatchable
   // envelope as raw JSON (mirrors `makeScriptReplayModel` but without wrapping
