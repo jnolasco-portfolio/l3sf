@@ -1,4 +1,4 @@
-// `dsf answer-gate <NN> --decision=<decision> [--feature=<slug>]` — record a
+// `dsf answer-gate <NN> --decision=<decision> [--feature=<slug>] [--gh-repo=<owner/repo>]` — record a
 // human-gate decision and resume the workflow (ticket 04). The verb:
 //
 //   1. Acquires the per-ticket `flock` (ADR-0003) before reading or writing
@@ -67,6 +67,11 @@ import {
 } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 import { provideDecisionViaMenu } from "./answer-gate-menu.ts";
+import {
+  defaultGhShellOut,
+  getGhAnswerGateRuntime,
+  loadTrackerKind,
+} from "./answer-gate-github.ts";
 import { createInterface, type Interface as RLInterface } from "node:readline/promises";
 
 const ACTOR: DecisionActor = {
@@ -452,7 +457,7 @@ export const handle: VerbHandler = async (
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
       message:
-        "usage: dsf answer-gate <NN> --decision=<decision> [--feature=<slug>] [--rationale=<text>]",
+        "usage: dsf answer-gate <NN> --decision=<decision> [--feature=<slug>] [--rationale=<text>] [--gh-repo=<owner/repo>]",
     });
     return 1;
   }
@@ -522,12 +527,46 @@ export const handle: VerbHandler = async (
       return 1;
     }
 
+    // Tracker detection (ticket 22): if the repo's docs/agents/
+    // issue-tracker.md declares `# Issue tracker: GitHub`, the verb
+    // branches into the GH-path runtime. The --gh-repo flag is
+    // required on the GH path; supplied on a local-tracker repo it
+    // refuses (GH_REPO_NOT_APPLICABLE). The flag is parsed early so
+    // the validation runs before any menu / locked-transition work.
+    const ghRepoFlag = args.flags["gh-repo"];
+    const ghRepo =
+      typeof ghRepoFlag === "string" && ghRepoFlag.trim().length > 0
+        ? ghRepoFlag.trim()
+        : "";
+    const trackerKind = await loadTrackerKind(args.cwd);
+    if (trackerKind === "github" && ghRepo === "") {
+      writeRefusal(args.stderr, {
+        kind: "refused",
+        refusalCode: "GH_REPO_REQUIRED",
+        message:
+          "tracker is '# Issue tracker: GitHub'; --gh-repo=<owner/repo> is required to dispatch the GH-path runtime",
+      });
+      return 1;
+    }
+    if (trackerKind !== "github" && ghRepo !== "") {
+      writeRefusal(args.stderr, {
+        kind: "refused",
+        refusalCode: "GH_REPO_NOT_APPLICABLE",
+        message:
+          `tracker is '${trackerKind}' (not GitHub); --gh-repo=<owner/repo> is only valid on the GH-path runtime`,
+      });
+      return 1;
+    }
+    const useGithubRuntime = trackerKind === "github" && ghRepo !== "";
+
     // --decision was omitted: render the menu (TTY) or print the legal
     // decisions (non-TTY) so the human can re-run with --decision=<X>.
     // The menu reads stdin synchronously and the lookup above already
     // validated the ticket exists, so any failure here is a user-input
     // issue, not a ticket-state issue. No audit event is recorded —
-    // the human hasn't chosen anything yet.
+    // the human hasn't chosen anything yet. The menu runs on BOTH
+    // paths: the local verb and the GH-path runtime both require a
+    // pre-resolved decision (ticket 20's runtime refuses without one).
     if (decision === null) {
       const ticketContent = await readFile(lookup.entry.absolutePath, "utf8");
       const parsed = parseTicketContent(lookup.entry.absolutePath, ticketContent);
@@ -556,6 +595,54 @@ export const handle: VerbHandler = async (
         return 1;
       }
       decision = picked;
+    }
+
+    if (useGithubRuntime) {
+      // The GH-path runtime reads Issue context via `gh issue view`,
+      // resolves the local mirror ticket via `gh issue` body metadata,
+      // looks up the PR head SHA via `gh pr view`, runs
+      // `answerGateUnderLock` for the typed transition, then posts
+      // the audit-anchor Issue comment via `postGhIssueComment`. The
+      // runtime's outcome shape mirrors `GateOutcome` plus a
+      // `warnings` field for soft-fail audit-anchor posts.
+      const runtime = getGhAnswerGateRuntime();
+      const issueNumber = Number.parseInt(nn, 10);
+      if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
+        writeRefusal(args.stderr, {
+          kind: "refused",
+          refusalCode: "INVALID_ISSUE_NUMBER",
+          message: `GH-path runtime requires <NN> to be a positive integer issue number; got ${JSON.stringify(nn)}`,
+        });
+        return 1;
+      }
+      const ghResult = await runtime({
+        issueNumber,
+        repo: ghRepo,
+        cwd: args.cwd,
+        feature: lookup.entry.feature,
+        decision,
+        shellOut: defaultGhShellOut,
+      });
+      if (ghResult.kind === "refused") {
+        writeRefusal(args.stderr, {
+          kind: "refused",
+          refusalCode: "GH_RUNTIME_REFUSED",
+          message: ghResult.reason,
+        });
+        return 1;
+      }
+      const payload: Record<string, unknown> = {
+        kind: "transition",
+        transition_id: ghResult.transitionId,
+        from_state: ghResult.fromState,
+        to_state: ghResult.toState,
+        reason: ghResult.reason,
+      };
+      if (ghResult.warnings.length > 0) {
+        payload.warnings = ghResult.warnings;
+      }
+      args.stdout.write(JSON.stringify(payload) + "\n");
+      return 0;
     }
 
     const outcome = await answerGateUnderLock({

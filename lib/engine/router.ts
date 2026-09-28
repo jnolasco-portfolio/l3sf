@@ -85,7 +85,7 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
     "answer-gate",
     {
       name: "answer-gate",
-      description: "Record a human-gate decision on a ticket and resume the workflow (T08–T10, T24–T27); transitions are recorded in ## Audit",
+      description: "Record a human-gate decision on a ticket and resume the workflow (T08–T10, T24–T27); the GH-path runtime posts an audit-anchor Issue comment when docs/agents/issue-tracker.md declares '# Issue tracker: GitHub' and --gh-repo is supplied",
       handle: answerGateHandle,
     },
   ],
