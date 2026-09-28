@@ -20,6 +20,7 @@ import {
   type PrReviewState,
 } from "./repository-gh.ts";
 import type { HumanGateEnvelope } from "../envelope_impl/schemas.ts";
+import { postGhIssueComment } from "./github-tracker-comment.ts";
 
 // Minimal `shellOut` shape the seam needs from the host. Mirrors
 // `intake-fetch.ts: FetchDependencies.shellOut`.
@@ -80,12 +81,6 @@ function prUrlFor(root: string, issueNumber: number): string {
   return `https://github.com/${root}/pull/${issueNumber}`;
 }
 
-// Posix-style single-quote escape for embedding the body in a single
-// shell argument on the `gh issue comment --body '...'` command.
-function shellQuoteBody(body: string): string {
-  return `'${body.replace(/'/g, `'\\''`)}'`;
-}
-
 // The Issue comment body the seam posts. Carries the audit anchor:
 // T-number, decision, spec/AC versions, merge SHA, operation_id, and the
 // PR URL. Kept as plain text so humans can grep it.
@@ -118,22 +113,9 @@ function makeApprovalArtifact(approvalId: string) {
   };
 }
 
-// Async side-effect helpers, each isolated for soft-fail. Returns `true`
-// on success, `false` on swallowed failure. The caller builds the
+// Async side-effect helpers, each isolated for soft-fail. Returns
+// `true` on success, `false` on swallowed failure. The caller builds the
 // warning text from the returned boolean.
-
-async function postIssueComment(
-  options: ProposeT08Options,
-  body: string,
-): Promise<boolean> {
-  const cmd = `gh issue comment --repo ${options.root} ${options.issueNumber} --body ${shellQuoteBody(body)}`;
-  try {
-    await options.shellOut(cmd);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function deleteSpecBranch(
   options: ProposeT08Options,
@@ -253,8 +235,13 @@ export async function proposeT08TransitionFromPrMerged(
   // (and the live `gh` / `git` invocations) observe the same order the
   // human would: comment, then delete.
   const warnings: string[] = [];
-  const commentPosted = await postIssueComment(options, body);
-  if (!commentPosted) {
+  const commentResult = await postGhIssueComment({
+    issueNumber: options.issueNumber,
+    repo: options.root,
+    body,
+    shellOut: options.shellOut,
+  });
+  if (!commentResult.ok) {
     warnings.push(
       `issue comment post failed (T08 audit anchor on ${prUrl}); transition still applies`,
     );

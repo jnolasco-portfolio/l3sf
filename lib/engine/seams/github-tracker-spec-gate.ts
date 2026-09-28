@@ -42,6 +42,7 @@ import { readPrReviewState, type PrReviewRefusal, type PrReviewState } from "./r
 import type { HumanGateApproval } from "../envelope_impl/schemas.ts";
 import type { HumanGateEnvelope } from "../envelope_impl/schemas.ts";
 import type { OutputArtifact } from "../envelope_impl/schemas.ts";
+import { postGhIssueComment } from "./github-tracker-comment.ts";
 
 /** The shellOut contract this seam relies on (matches `readPrReviewState`). */
 export interface GitHubTrackerSpecGateShellOut {
@@ -279,12 +280,20 @@ export async function postT09AuditAnchor(args: {
   body: string;
   shellOut: GitHubTrackerSpecGateShellOut;
 }): Promise<void> {
-  const cmd =
-    `gh issue comment --repo ${args.repo} ${args.issueNumber} --body ${shellEscape(args.body)}`;
-  await args.shellOut(cmd);
+  // Migrated to the shared `postGhIssueComment` seam
+  // (`github-tracker-comment.ts`) — ticket 11. The seam's `strict` mode
+  // preserves the throw-on-failure contract: a `gh` failure propagates
+  // and the dispatch entry retries on the next tick.
+  await postGhIssueComment({
+    issueNumber: args.issueNumber,
+    repo: args.repo,
+    body: args.body,
+    shellOut: args.shellOut,
+    mode: "strict",
+  });
 }
 
-/** Quote a string for a single shell argument (single quotes, escape inner single quotes). */
-function shellEscape(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
-}
+/** (Migration note: ticket 11 migrated the inline `shellEscape` helper
+ *  + the `postT09AuditAnchor` body above to the shared `postGhIssueComment`
+ *  seam in `github-tracker-comment.ts`. The inline shellEscape helper is
+ *  no longer used.) */

@@ -32,6 +32,7 @@
 import { z } from "zod";
 
 import type { HumanGateEnvelope } from "../envelope_impl/schemas.ts";
+import { postGhIssueComment } from "./github-tracker-comment.ts";
 
 // Minimal `shellOut` shape the seam needs from the host. Mirrors
 // `intake-fetch.ts: FetchDependencies.shellOut` and the GitHub-tracker's
@@ -146,9 +147,9 @@ function prUrlFor(repo: string, issueNumber: number): string {
 
 // Posix-style single-quote escape for embedding the body in a single
 // shell argument on the `gh issue comment --body '...'` command.
-function shellQuoteBody(body: string): string {
-  return `'${body.replace(/'/g, `'\\''`)}'`;
-}
+// (Migration note: ticket 11 migrated the inline `shellQuoteBody`
+// helper + the `postIssueComment` wrapper to the shared
+// `postGhIssueComment` seam in `github-tracker-comment.ts`.)
 
 // The Issue comment body the seam posts. Carries the audit anchor:
 // T-number, decision, marker signal, commit SHA, spec/AC versions,
@@ -186,20 +187,8 @@ function makeApprovalArtifact(approvalId: string, createdAt: string) {
   };
 }
 
-// Async side-effect helper, isolated for soft-fail. Returns `true` on
-// success, `false` on swallowed failure.
-async function postIssueComment(
-  options: ProposeT19Options,
-  body: string,
-): Promise<boolean> {
-  const cmd = `gh issue comment --repo ${options.repo} ${options.issueNumber} --body ${shellQuoteBody(body)}`;
-  try {
-    await options.shellOut(cmd);
-    return true;
-  } catch {
-    return false;
-  }
-}
+// Async side-effect helper was migrated to the shared
+// `postGhIssueComment` seam in `github-tracker-comment.ts` (ticket 11).
 
 /**
  * The T19 trigger detector and envelope builder. Reads PR-B review
@@ -270,8 +259,13 @@ export async function dispatchT19FromReviewDecisionRequiredMarker(
   });
 
   const warnings: string[] = [];
-  const commentPosted = await postIssueComment(options, body);
-  if (!commentPosted) {
+  const commentResult = await postGhIssueComment({
+    issueNumber: options.issueNumber,
+    repo: options.repo,
+    body,
+    shellOut: options.shellOut,
+  });
+  if (!commentResult.ok) {
     warnings.push(
       `issue comment post failed (T19 audit anchor on ${prUrl}); transition still applies`,
     );

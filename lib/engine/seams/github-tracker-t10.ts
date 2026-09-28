@@ -49,6 +49,7 @@ import {
 } from "../../orchestrator-decide.ts";
 import { parseTicketContent, writeTicketAtomically } from "../../ticket-file.ts";
 import { decide } from "../../orchestrator-decide.ts";
+import { postGhIssueComment } from "./github-tracker-comment.ts";
 
 /** The shellOut contract this seam relies on (matches `readPrReviewState`). */
 export interface GitHubTrackerT10ShellOut {
@@ -265,15 +266,17 @@ export async function postT10AuditAnchor(args: {
   body: string;
   shellOut: GitHubTrackerT10ShellOut;
 }): Promise<void> {
-  // Single-quoted body; embedded single-quotes are escaped for the
-  // shell so the comment round-trips verbatim. Newlines are passed
-  // through as-is — `gh issue comment` accepts multi-line bodies.
-  const escaped = args.body.replace(/'/g, "'\\''");
-  const cmd =
-    `gh issue comment ${args.issueNumber} ` +
-    `--repo ${args.repo} ` +
-    `--body '${escaped}'`;
-  await args.shellOut(cmd);
+  // Migrated to the shared `postGhIssueComment` seam
+  // (`github-tracker-comment.ts`) — ticket 11. The seam's `strict` mode
+  // preserves the throw-on-failure contract: a `gh` failure propagates
+  // and the dispatch entry surfaces the typed refusal.
+  await postGhIssueComment({
+    issueNumber: args.issueNumber,
+    repo: args.repo,
+    body: args.body,
+    shellOut: args.shellOut,
+    mode: "strict",
+  });
 }
 
 /**
