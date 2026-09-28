@@ -27,6 +27,21 @@ test("parseTrackerKind returns 'other' for an unrecognised tracker kind", () => 
   assert.equal(parseTrackerKind(doc), "other");
 });
 
+test("parseTrackerKind returns 'github' for a docs/agents/issue-tracker.md that declares GitHub", () => {
+  // Mirrors skills/setup-matt-pocock-skills/issue-tracker-github.md:1
+  // (`# Issue tracker: GitHub`). The verb's GH-path branch consumes
+  // this; without it the runtime wiring (ticket 22) cannot decide
+  // whether to dispatch to runProductionAnswerGate or the local
+  // answerGateUnderLock path.
+  const doc = [
+    "# Issue tracker: GitHub",
+    "",
+    "Issues live as GitHub Issues; the GH tracker polls them.",
+    "",
+  ].join("\n");
+  assert.equal(parseTrackerKind(doc), "github");
+});
+
 test("parsePRsFlag returns true when the doc contains 'PRs as a request surface: yes'", () => {
   const doc = [
     "# Issue tracker: Local Markdown",

@@ -6,7 +6,9 @@ const PR_SURFACE_FLAG_PATTERN =
 
 export function parseTrackerKind(doc: string): TrackerKind {
   const firstLine = (doc.split("\n", 1)[0] ?? "").trim();
-  return firstLine === "# Issue tracker: Local Markdown" ? "local" : "other";
+  if (firstLine === "# Issue tracker: Local Markdown") return "local";
+  if (firstLine === "# Issue tracker: GitHub") return "github";
+  return "other";
 }
 
 export function parsePRsFlag(doc: string): boolean | null {
