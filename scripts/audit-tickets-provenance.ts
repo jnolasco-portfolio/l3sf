@@ -1,38 +1,24 @@
 // One-shot provenance audit for `.scratch/<feature>/issues/*.md`
-// (ticket 21). Walks every ticket file, parses it via
-// `parseTicketContent` (the canonical parser), and asserts the
-// ticket matches the `/to-tickets` shape:
+// (ticket 21). Walks every ticket file, parses it via the shared
+// `checkTicket` helper from `lib/tickets-provenance-audit.ts`, and
+// asserts the ticket matches the `/to-tickets` shape.
 //
-//   - `# <NN>: <title>` H1 heading near the top
-//   - `**What to build:**` line
-//   - `**Blocked by:**` line (or "None (can start immediately)")
-//   - `Status: <state>` line
-//   - `- [ ]` or `- [x]` acceptance-criteria checkboxes (≥1)
-//   - `## Audit` heading
-//
-// Tickets with `Status: done` are exempt from the `needs-triage`
-// requirement — they advanced through the state machine to the
-// terminal `done` role. The audit still asserts the OTHER shape
-// checks so a closed ticket that lost its `## Audit` heading is
-// still flagged.
+// The shape-check vocabulary (`SHAPE_CHECKS`), `checkTicket`, and
+// `listMarkdownFiles` all live in `lib/tickets-provenance-audit.ts`
+// so the script and the regression test (ticket 23) consume the same
+// source of truth.
 //
 // Output: a Markdown findings file at
 // `.scratch/cycles/05-to-tickets-provenance-audit.md` plus a per-
 // ticket summary table.
-//
-// Pure types — no runtime dependency on LangGraph or Vercel AI SDK.
-// The script reads files via `node:fs/promises` and writes via
-// `node:fs/promises.writeFile`.
-import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-interface TicketCheckResult {
-  readonly relativePath: string;
-  readonly status: string;
-  readonly nn: string;
-  readonly title: string;
-  readonly failures: readonly string[];
-}
+import {
+  checkTicket,
+  listMarkdownFiles,
+  type TicketCheckResult,
+} from "../lib/tickets-provenance-audit.ts";
 
 const REPO_ROOT = process.cwd();
 const SCRATCH_ROOT = join(REPO_ROOT, ".scratch");
@@ -41,113 +27,6 @@ const OUTPUT_PATH = join(
   "cycles",
   "05-to-tickets-provenance-audit.md",
 );
-
-/** Recursively enumerate every `.md` file under `.scratch/`. */
-async function listMarkdownFiles(root: string): Promise<string[]> {
-  const out: string[] = [];
-  async function visit(dir: string): Promise<void> {
-    let entries: import("node:fs").Dirent[];
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-      throw err;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await visit(full);
-        continue;
-      }
-      if (entry.isFile() && entry.name.endsWith(".md")) {
-        out.push(full);
-      }
-    }
-  }
-  await visit(root);
-  return out;
-}
-
-const SHAPE_CHECKS: ReadonlyArray<{
-  label: string;
-  test: (content: string) => boolean;
-}> = [
-  {
-    label: "h1-heading-numeric-title",
-    test: (c) => /^#\s+\d{2,}[^:\n]*:\s+\S/m.test(c),
-  },
-  {
-    label: "what-to-build-line",
-    test: (c) => /^\*\*What to build:\*\*\s+\S/m.test(c),
-  },
-  {
-    label: "blocked-by-line",
-    test: (c) => /^\*\*Blocked by:\*\*\s+.+/m.test(c),
-  },
-  // Status lines in this repo carry the bold-marked form
-  // `**Status:** <state>` per the close-skill / agent conventions;
-  // the `/to-tickets` template documents the plain `Status: <state>`
-  // form. Accept BOTH.
-  {
-    label: "status-line",
-    test: (c) => /^(?:\*\*)?Status:\*?\*?\s+\S/m.test(c),
-  },
-  {
-    label: "ac-checkboxes",
-    test: (c) => /^- \[[ x]\]\s+\S/m.test(c),
-  },
-  {
-    label: "audit-section",
-    test: (c) => /^##\s+Audit\s*$/m.test(c),
-  },
-];
-
-function titleFromH1(content: string): string {
-  const m = /^#\s+\d{2,}[^:\n]*:\s+(.+?)\s*$/m.exec(content);
-  return m !== null && m[1] !== undefined ? m[1] : "(missing)";
-}
-
-function nnFromH1(content: string): string {
-  const m = /^#\s+(\d{2,})[^:\n]*:/m.exec(content);
-  return m !== null && m[1] !== undefined ? m[1] : "(missing)";
-}
-
-async function checkTicket(absPath: string): Promise<TicketCheckResult> {
-  const relativePath = relative(REPO_ROOT, absPath);
-  let content: string;
-  try {
-    content = await readFile(absPath, "utf8");
-  } catch (err) {
-    return {
-      relativePath,
-      status: "(unreadable)",
-      nn: nnFromH1(""),
-      title: titleFromH1(""),
-      failures: [`read-failed: ${(err as Error).message}`],
-    };
-  }
-
-  const failures: string[] = [];
-  for (const check of SHAPE_CHECKS) {
-    if (!check.test(content)) failures.push(check.label);
-  }
-
-  // Recover the status value from the file (regex-based — accepts the
-  // bold-marked `**Status:** <state>` form, which the canonical
-  // `parseTicketContent` rejects as a "no Status: line" error).
-  const statusMatch = /^(?:\*\*)?Status:\*?\*?\s+([^\r\n]+?)\s*$/m.exec(content);
-  const status = statusMatch !== null && statusMatch[1] !== undefined
-    ? statusMatch[1].trim()
-    : "(missing)";
-
-  return {
-    relativePath,
-    status,
-    nn: nnFromH1(content),
-    title: titleFromH1(content),
-    failures,
-  };
-}
 
 function renderFindingsTable(results: readonly TicketCheckResult[]): string {
   const lines: string[] = [];
@@ -167,7 +46,7 @@ async function main(): Promise<void> {
 
   const results: TicketCheckResult[] = [];
   for (const file of ticketFiles) {
-    results.push(await checkTicket(file));
+    results.push(await checkTicket(file, REPO_ROOT));
   }
   // Sort by relative path for stable output across runs.
   results.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
@@ -226,6 +105,7 @@ async function main(): Promise<void> {
   lines.push("## How this was run");
   lines.push("");
   lines.push(`- Script: \`scripts/audit-tickets-provenance.ts\` (re-runnable; the findings file is regenerated output)`);
+  lines.push(`- Library: \`lib/tickets-provenance-audit.ts\` — exports \`SHAPE_CHECKS\` (the 6-element shape-check table), \`checkTicket\` (per-file predicate), and \`listMarkdownFiles\` (recursive \`.md\` enumerator). The script is a thin CLI wrapper; the regression test at \`tests/tickets-provenance-audit.test.ts\` (ticket 23) consumes the same library, locking the contract against refactors.`);
   lines.push(`- Enumerator: \`listMarkdownFiles('.scratch')\` filtered to \`.md\` files outside the audit's own output path`);
   lines.push("- Per-ticket check: 6 regex assertions (H1 title, what-to-build, blocked-by, status, AC checkboxes, audit section). The canonical `parseTicketContent` is NOT in the audit's hot path because it requires the strict `## Audit` heading (which the canonical parser enforces on every runtime read). The audit is a SHAPE audit, not a parser-acceptance audit; the two diverge when tickets are authored before the canonical parser sees them.");
   lines.push(`- Output: this file, written by the script on each run`);
