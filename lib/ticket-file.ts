@@ -24,7 +24,23 @@ import {
   type TicketFrontmatter,
 } from "./ticket-frontmatter.ts";
 
-const STATUS_LINE_PATTERN = /^Status:\s*([^\r\n]*?)\s*$/m;
+// The Status line comes in two forms. The runtime serializer
+// (`serializeTicket`) writes the plain `Status: <state>`. The upstream
+// `close` skill writes the bolded `**Status:** <state>`, because
+// `docs/agents/triage-labels.md` mandates that form. Both must parse — the
+// bolded form is what every ticket closed through the upstream skills
+// carries, and refusing it breaks `resume`, `answer-gate`, `pending`, and
+// `dispatch` against those tickets.
+//
+// The alternation is strict on purpose: a partially-bolded line
+// (`Status:**` / `**Status:`) is not one of the two supported forms, so it
+// is not a Status line at all and the file is rejected. A lenient `\*?\*?`
+// would silently accept it and then fail later on the state value.
+//
+// The bolded form is transitional: `serializeTicket` emits the plain form,
+// so the first runtime write normalizes a bolded ticket to plain. Nothing
+// is lost in that transition.
+const STATUS_LINE_PATTERN = /^(?:\*\*Status:\*\*|Status:)\s*([^\r\n]*?)\s*$/m;
 const AUDIT_HEADING_PATTERN = /^##\s+Audit\s*$/m;
 
 export interface ParsedTicket {
