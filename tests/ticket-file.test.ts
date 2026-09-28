@@ -65,6 +65,17 @@ Body content here.
 ## Audit
 `;
 
+// The upstream `close` skill writes the bolded `**Status:**` form, because
+// `docs/agents/triage-labels.md` mandates it. The parser must accept both.
+const BOLDED_MINIMAL_TICKET = `**Status:** needs-triage
+
+# Some ticket title
+
+Body content here.
+
+## Audit
+`;
+
 test("readTicket: reads a minimal ticket with no audit events", async () => {
   const dir = makeTempDir();
   try {
@@ -74,6 +85,86 @@ test("readTicket: reads a minimal ticket with no audit events", async () => {
     assert.equal(parsed.status, "needs-triage");
     assert.equal(parsed.auditEvents.length, 0);
     assert.match(parsed.body, /Some ticket title/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: reads the bolded `**Status:**` form the close skill writes", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(path, BOLDED_MINIMAL_TICKET, "utf8");
+    const parsed = await readTicket(path);
+    assert.equal(parsed.status, "needs-triage");
+    assert.equal(parsed.auditEvents.length, 0);
+    assert.match(parsed.body, /Some ticket title/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: the bolded and plain Status forms parse identically", async () => {
+  const dir = makeTempDir();
+  try {
+    const bolded = join(dir, "bolded.md");
+    const plain = join(dir, "plain.md");
+    writeFileSync(bolded, BOLDED_MINIMAL_TICKET, "utf8");
+    writeFileSync(plain, MINIMAL_TICKET, "utf8");
+    const a = await readTicket(bolded);
+    const b = await readTicket(plain);
+    assert.equal(a.status, b.status);
+    assert.equal(a.body, b.body);
+    assert.deepEqual(a.auditEvents, b.auditEvents);
+    // The bolded body must not retain the Status line — the matched line
+    // (markers included) is consumed by `splitTicketSections`.
+    assert.doesNotMatch(a.body, /Status/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: a bolded ticket survives a state transition with its status intact", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    writeFileSync(path, BOLDED_MINIMAL_TICKET, "utf8");
+    const event = makeEvent();
+    const after = await appendAuditEventToTicket(path, event);
+    assert.equal(after.status, "needs-triage");
+    assert.equal(after.auditEvents.length, 1);
+
+    // The rewrite goes through `serializeTicket`, which emits the plain
+    // form. The bolded form is a transitional state: it is accepted on read
+    // and normalized to plain on the first write. No data is lost.
+    const raw = readFileSync(path, "utf8");
+    assert.match(raw, /^Status: needs-triage$/m);
+    assert.doesNotMatch(raw, /^\*\*Status:/m);
+    assert.equal(raw.match(/^Status:/gm)?.length, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("readTicket: rejects a half-bolded Status line rather than accepting it", async () => {
+  const dir = makeTempDir();
+  try {
+    // `Status:**` is not one of the two supported forms. It must be
+    // rejected, not silently read as a status value. Which of the two
+    // TicketParseError messages it produces is not pinned here — both are
+    // clear failures, and the point is only that neither is accepted.
+    for (const line of ["Status:** needs-triage", "**Status: needs-triage"]) {
+      const path = join(dir, "01-x.md");
+      writeFileSync(path, `${line}\n\n## Audit\n`, "utf8");
+      await assert.rejects(
+        () => readTicket(path),
+        (err: unknown) => {
+          assert.ok(err instanceof TicketParseError, `${line} must be rejected`);
+          return true;
+        },
+        `${line} must not parse as a Status line`,
+      );
+    }
   } finally {
     cleanup();
   }
