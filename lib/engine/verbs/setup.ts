@@ -15,7 +15,8 @@
 //   --labels=override in non-interactive    → SETUP_LABELS_OVERRIDE_REQUIRES_INTERACTIVE, exit 1
 //   --labels missing                        → SETUP_LABELS_REQUIRED, exit 1
 //   --layout missing                        → SETUP_LAYOUT_REQUIRED, exit 1
-//   no CLAUDE.md or AGENTS.md               → SETUP_NO_AGENT_FILE, exit 1
+//   --agent-file=<not-claude-or-agents>     → SETUP_AGENT_FILE_INVALID, exit 1
+//   agent-file write fails                  → SETUP_AGENT_FILE_WRITE_FAILED, exit 1
 //   seed templates missing                  → SETUP_TEMPLATES_NOT_FOUND, exit 1
 //   existing docs/agents/*.md without force → SETUP_FILES_EXIST, exit 1
 //   non-git worktree                        → not_in_git_repo, exit 1 (T08)
@@ -66,8 +67,9 @@ function planWrites(args: {
   trackerDesc: string | null;
   labels: Labels;
   layout: Layout;
+  agentFileDefault: "claude" | "agents";
 }): SetupPlan | { refusal: { code: string; message: string } } {
-  const { repo, dsfHome, tracker, trackerDesc, labels, layout } = args;
+  const { repo, dsfHome, tracker, trackerDesc, labels, layout, agentFileDefault } = args;
 
   // Validate --labels=override early: it's interactive-only by design.
   // The non-interactive path always uses the seed mapping. This check
@@ -85,23 +87,16 @@ function planWrites(args: {
   }
 
   // Pick the agent file: CLAUDE.md wins if it already exists; else AGENTS.md.
-  // If neither exists, refuse — the verb never creates the agent file from
-  // scratch (the human should write the surrounding content).
+  // When neither exists, the verb creates the one chosen by `--agent-file`
+  // (default `agents`, mirroring the upstream skill's preference order).
+  // The verb never refuses on "neither exists" in non-interactive mode —
+  // the interactive path's "ask the human" is delegated to the skill.
   const claudePath = join(repo, "CLAUDE.md");
   const agentsPath = join(repo, "AGENTS.md");
   let agentFile: "CLAUDE.md" | "AGENTS.md";
   if (existsSync(claudePath)) agentFile = "CLAUDE.md";
   else if (existsSync(agentsPath)) agentFile = "AGENTS.md";
-  else {
-    return {
-      refusal: {
-        code: "SETUP_NO_AGENT_FILE",
-        message:
-          `Refusing to run: no CLAUDE.md or AGENTS.md at ${repo}. ` +
-          "Create one (the surrounding prose is yours), then re-run.",
-      },
-    };
-  }
+  else agentFile = agentFileDefault === "claude" ? "CLAUDE.md" : "AGENTS.md";
 
   // Resolve seed template paths from <DSF_HOME>/skills/setup-matt-pocock-skills/.
   const skillDir = join(dsfHome, "skills", "setup-matt-pocock-skills");
@@ -267,7 +262,12 @@ function emitDryRun(
 
 // Apply the plan: write each `writes` file (refused if it exists and
 // --force was not passed), then merge the ## Agent skills block into the
-// agent file (always; merging preserves surrounding prose).
+// agent file. To preserve atomicity when the agent-file write fails
+// (read-only file, unwritable parent), we probe the agent-file write
+// FIRST and refuse before touching any docs/agents/*.md file. The merge
+// write is then retried for real — if it still fails, the verb refuses
+// and any docs writes that already happened stay (rare; the probe and
+// the real write use the same code path).
 async function applyPlan(
   args: VerbArgs,
   plan: SetupPlan,
@@ -285,12 +285,37 @@ async function applyPlan(
       return 1;
     }
   }
+  // Probe the agent-file write first. mkdirSync the parent directory
+  // (cheap, idempotent), then attempt a write of the planned content. If
+  // it fails, refuse before touching docs/agents/*.md. The probe IS the
+  // real write when the file doesn't already exist; when it does, the
+  // probe may overwrite the existing file with the merged content, but
+  // we keep that as the final state since the verb's success criterion
+  // is "agent file is correct after applyPlan returns."
+  mkdirSync(join(plan.agentMerge.path, ".."), { recursive: true });
+  let agentWritten = false;
+  try {
+    writeFileSync(plan.agentMerge.path, plan.agentMerge.content);
+    agentWritten = true;
+  } catch (err) {
+    writeRefusal(args.stderr, {
+      kind: "refused",
+      refusalCode: "SETUP_AGENT_FILE_WRITE_FAILED",
+      message:
+        `Refusing to run: failed to write ${plan.agentMerge.path}: ` +
+        (err instanceof Error ? err.message : String(err)),
+    });
+    return 1;
+  }
+  if (!agentWritten) {
+    // Unreachable: writeFileSync either succeeds or throws. The flag is
+    // here to keep TypeScript's control-flow analysis honest.
+    return 1;
+  }
   for (const w of plan.writes) {
     mkdirSync(join(w.path, ".."), { recursive: true });
     writeFileSync(w.path, w.content);
   }
-  mkdirSync(join(plan.agentMerge.path, ".."), { recursive: true });
-  writeFileSync(plan.agentMerge.path, plan.agentMerge.content);
   args.stdout.write(
     JSON.stringify({
       kind: "wrote",
@@ -392,6 +417,25 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     return 1;
   }
 
+  // --agent-file: default `agents` (matching the upstream skill's
+  // preference order). Invalid values refuse; missing flag == `agents`.
+  const agentFileRaw = flags["agent-file"];
+  let agentFileDefault: "claude" | "agents" = "agents";
+  if (agentFileRaw === "claude" || agentFileRaw === "agents") {
+    agentFileDefault = agentFileRaw;
+  } else if (typeof agentFileRaw === "string" && agentFileRaw.length > 0) {
+    writeRefusal(args.stderr, {
+      kind: "refused",
+      refusalCode: "SETUP_AGENT_FILE_INVALID",
+      message:
+        `Refusing to run: --agent-file=<value> must be 'claude' or 'agents'; got '${agentFileRaw}'.`,
+    });
+    return 1;
+  }
+  // Note: bare `--agent-file` (boolean true) and missing flag both default
+  // to 'agents'. We only refuse on a non-empty string that isn't a known
+  // value.
+
   const dsfHome = resolveDsfHome().resolved;
   const planned = planWrites({
     repo: repoPath,
@@ -400,6 +444,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     trackerDesc,
     labels,
     layout,
+    agentFileDefault,
   });
 
   if ("refusal" in planned) {

@@ -107,9 +107,14 @@ State stays where humans look; DSF's running parts stay out of the way.
 53. As an adopter, I want `dsf setup` to refuse with `SETUP_NOT_INTERACTIVE` from a non-TTY unless `--non-interactive` is passed, so that piped/CI invocations don't hang on stdin.
 54. As a CI author, I want `--non-interactive --tracker=<github|gitlab|local|other> --labels=keep --layout=<single|multi> [--tracker-desc="..."] [--force] [--dry-run]` to write the same four scaffold files the skill would write, so scripted onboarding is one command.
 55. As a CI author, I want `--labels=override` to be refused in non-interactive mode (the override path is genuinely interactive), so that the verb never silently drops overrides — the human must use the TUI.
-56. As an adopter, I want `dsf setup` to refuse with `SETUP_NO_AGENT_FILE` if neither `CLAUDE.md` nor `AGENTS.md` exists in the target (the verb never creates the agent file from scratch — that's the human's job), so the contract is explicit.
+56. As an adopter, I want `dsf setup --non-interactive` to create `AGENTS.md` by default when neither `CLAUDE.md` nor `AGENTS.md` exists (matching the upstream skill's preference order), and to honor `--agent-file=claude` when I want the alternative, so non-interactive onboarding is self-contained — no human-authored agent file prerequisite.
 57. As an adopter, I want `dsf setup` to refuse with `SETUP_TEMPLATES_NOT_FOUND` if the seed templates aren't at `${DSF_HOME}/skills/setup-matt-pocock-skills/`, so bundle defects surface immediately rather than producing partial writes.
 58. As an adopter, I want `dsf setup` to merge the `## Agent skills` block into the existing `AGENTS.md` (or `CLAUDE.md`) without refusing on existing-file collisions, so that running it twice is idempotent on the agent file but still refuses on `docs/agents/*.md` collisions without `--force`.
+
+### `dsf setup` refinements (ticket 18)
+
+59. As a CI author, I want `--agent-file=<claude|agents>` to default to `agents` and refuse with `SETUP_AGENT_FILE_INVALID` on any other value, so the flag is explicit but optional.
+60. As a CI author, I want the verb to refuse with `SETUP_AGENT_FILE_WRITE_FAILED` when the agent-file write itself fails (read-only existing file, unwritable parent), and to refuse BEFORE writing any `docs/agents/*.md` file, so the verb's atomicity guarantee holds even on filesystem errors.
 
 ## Implementation Decisions
 
