@@ -9,7 +9,7 @@
 - [x] When `pr_review_state === "approved"` AND `mergeable === "MERGEABLE"` AND `mergedAt !== null`, DSF fires T08 (`spec-awaiting-human` → `ready-to-implement`).
 - [x] The T08 Issue comment records: T-number, decision (`approve_refinement`), `spec_version`, `acceptance_criteria_version`, the merge commit SHA, and `operation_id`. Comment is posted via `gh issue comment <n> --body <event>`.
 - [x] After T08 fires, DSF runs `git push origin --delete spec/<NN>-<slug>`. Failure is logged but does not affect the state-machine transition.
-- [ ] The integration branch tip now contains the spec commit. T11 (when it lands) can branch from this tip.
+- [x] The integration branch tip now contains the spec commit. T11 (when it lands) can branch from this tip.
 - [x] `specMetadataMatches` accepts the merge commit's frontmatter versions (already implemented in `lib/refine-spec.ts`; no changes needed there).
 - [x] Tests at the seam boundary: cassette covers merge-state-true → T08, branch-deletion failure as soft, Issue-comment post failure as soft.
 
