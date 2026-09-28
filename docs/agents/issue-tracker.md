@@ -12,6 +12,29 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Rejected enhancements live in an out-of-scope knowledge base at `.scratch/out-of-scope/<concept>.md` — one file per concept, written only for rejected enhancements, never for already-implemented requests
 - Inspectable evidence (machine-readable snapshots referenced from a ticket — for example, the opencode skill-resolution log proving which copy of a vendored skill wins) lives at `.scratch/<feature-slug>/evidence/<ticket-id>-<descriptor>.{json,md}` and is the canonical artifact for that verification step
 
+## Branch parents
+
+A ticket that cannot be built until another lands says so on a `**Blocked by:**`
+line naming that ticket's number, e.g. `**Blocked by:** 01 — Refine writes a
+spec the engine can parse back`. `None (can start immediately)` means no
+parent.
+
+The per-ticket branch `NN-<slug>` is created from the **blocking ticket's
+branch** when the ticket declares a blocking edge that has not merged yet, and
+from the integration branch otherwise. Branching a dependent ticket off the
+integration branch leaves the work it depends on absent, so its tests do not
+compile and its acceptance criteria cannot be written honestly.
+
+A run of tickets linked by `**Blocked by:**` forms a **stack**, each branch
+parented on the one before it. Merge from the bottom of the stack. Once a
+blocking ticket has merged into the integration branch, later tickets branch
+from the integration branch again and the stack flattens. If a ticket names a
+blocking ticket whose branch does not exist locally, stop and ask rather than
+falling back to the integration branch.
+
+Each ticket records the parent it was created from in its `## Comments` line, so
+the stack is reconstructible from the tickets alone.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
