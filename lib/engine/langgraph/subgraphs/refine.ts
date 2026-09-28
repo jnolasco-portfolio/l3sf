@@ -15,6 +15,7 @@ import { DispatchEnvelopeSchema } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
 import { withTransientRetry } from "../transient-retry.ts";
 import { buildRefineAnalysis } from "../../../refine-analysis.ts";
+import { serializeRefineSpec } from "../../../refine-spec.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -128,9 +129,7 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
             }),
           }
         : envelope;
-      const specContent = `# Specification\n\nSpec Version: ${refineAnalysis.spec_version}\n` +
-        `Acceptance Criteria: ${refineAnalysis.acceptance_criteria_version}\n\n` +
-        `Elements Required: ${refineAnalysis.elements.join(", ")}\n`;
+      const specContent = serializeRefineSpec(refineAnalysis);
       try {
         writeSpecSidecar(specFilePath, specContent, cwd);
       } catch {

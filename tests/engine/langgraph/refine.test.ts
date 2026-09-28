@@ -4,13 +4,15 @@
 // dispatch routing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { buildRefineSubgraph } from "../../../lib/engine/langgraph/subgraphs/refine.ts";
 import { RefineAnalysisSchema } from "../../../lib/engine/envelope.ts";
 import { AiError } from "../../../lib/ai/errors.ts";
 import { runAgent } from "../../../lib/engine/dispatch.ts";
+import { SPEC_ELEMENTS, SPEC_SECTION_HEADINGS } from "../../../lib/refine-analysis.ts";
+import { parseRefineSpec, specMetadataMatches } from "../../../lib/refine-spec.ts";
 
 type RefineSubgraphState = {
   role: string;
@@ -41,7 +43,8 @@ const VALID_REFINE_ENVELOPE = {
     spec_path: ".scratch/refine-test/issues/02-refine-summarize.md",
     spec_version: "2.0.0",
     acceptance_criteria_version: "2.1.0",
-    elements: ["problem_statement", "testable_acceptance_criteria"],
+    // The refine prompt requires all 15 template elements.
+    elements: [...SPEC_ELEMENTS],
   },
 };
 
@@ -158,9 +161,78 @@ test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a 
     );
     // Emit writes the durable spec sidecar (non-blocking).
     assert.ok(existsSync(sidecarPath), "spec sidecar should be written by emit");
-    const sidecar = (await import("node:fs")).readFileSync(sidecarPath, "utf8");
-    assert.match(sidecar, /# Specification/);
-    assert.match(sidecar, /Spec Version: 2\.0\.0/);
+    const sidecar = readFileSync(sidecarPath, "utf8");
+
+    // The sidecar is asserted through the parser, not through its text: the
+    // contract is "the engine can read back what emit wrote", so a cosmetic
+    // reformat stays green and a format change fails.
+    const parsed = parseRefineSpec(sidecar);
+    assert.equal(
+      parsed.ok,
+      true,
+      `emit wrote a spec the engine cannot parse: ${parsed.ok ? "" : JSON.stringify(parsed.issues)}`,
+    );
+    if (!parsed.ok) return;
+    assert.equal(parsed.spec.spec_version, result.envelope.refine_analysis.spec_version);
+    assert.equal(
+      parsed.spec.acceptance_criteria_version,
+      result.envelope.refine_analysis.acceptance_criteria_version,
+    );
+    assert.deepEqual(parsed.spec.sections, [...SPEC_ELEMENTS]);
+    assert.equal(
+      specMetadataMatches(result.envelope.refine_analysis, parsed.spec),
+      true,
+      "the envelope's refine_analysis must match the spec it points at",
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("refine subgraph: emit writes a canonical `## ` heading for every element the envelope reported", async () => {
+  // A run that reports a subset of the template gets exactly those sections,
+  // under the canonical heading for each element (lib/refine-analysis.ts).
+  const cwd = "/tmp/dsf-sandbox-refine-partial";
+  const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+  const reported = ["problem_statement", "edge_cases", "open_questions"] as const;
+  try {
+    const { model } = makeQueueModel([
+      envelopeJson({
+        refine_analysis: {
+          ...VALID_REFINE_ENVELOPE.refine_analysis,
+          elements: [...reported],
+        },
+      }),
+    ]);
+    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
+    const result = await graph.invoke({
+      role: "refine",
+      prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+      cwd,
+      operation_id: "op-refine-partial",
+    }) as RefineSubgraphState;
+
+    const sidecar = readFileSync(sidecarPath, "utf8");
+    for (const element of reported) {
+      assert.ok(
+        sidecar.includes(`\n## ${SPEC_SECTION_HEADINGS[element]}\n`),
+        `expected a "## ${SPEC_SECTION_HEADINGS[element]}" section for ${element}`,
+      );
+    }
+    // The parser reports exactly the reported elements, and no others.
+    const parsed = parseRefineSpec(sidecar);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.deepEqual(parsed.spec.sections, [...reported]);
+    // Versions still round-trip, so the parse succeeds; the gate rejects this
+    // run only because it skipped required sections.
+    assert.equal(parsed.spec.spec_version, "2.0.0");
+    assert.equal(parsed.spec.acceptance_criteria_version, "2.1.0");
+    assert.equal(
+      specMetadataMatches(result.envelope.refine_analysis, parsed.spec),
+      false,
+      "a run that skipped required sections must not satisfy the metadata gate",
+    );
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

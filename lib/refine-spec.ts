@@ -126,3 +126,30 @@ export function specMetadataMatches(
   }
   return missingSpecElementsFromSpec(spec.sections).length === 0;
 }
+
+export interface SerializeRefineSpecInput {
+  spec_version: string;
+  acceptance_criteria_version: string;
+  // The elements the run reported. Each becomes one `## ` section under its
+  // canonical heading, so the file reads back through `parseRefineSpec`.
+  elements: readonly SpecElement[];
+}
+
+// Writes the spec in the format `parseRefineSpec` reads: a `---` frontmatter
+// block carrying both versions, then one `## ` section per reported element.
+// Section bodies are filled in separately; the writer owns the structure only.
+export function serializeRefineSpec(input: SerializeRefineSpecInput): string {
+  const sections = input.elements
+    .map((element) => `## ${SPEC_SECTION_HEADINGS[element]}\n`)
+    .join("\n");
+  return [
+    "---",
+    `spec_version: "${input.spec_version}"`,
+    `acceptance_criteria_version: "${input.acceptance_criteria_version}"`,
+    "---",
+    "",
+    "# Specification",
+    "",
+    sections,
+  ].join("\n");
+}
