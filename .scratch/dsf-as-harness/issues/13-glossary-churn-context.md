@@ -14,3 +14,5 @@
 - [ ] `CONTEXT.md` adds an entry for *Scaffold* (the per-target docs surface that `dsf scaffold` writes).
 - [ ] The existing *Factory* glossary entry is rewritten from "per-project copy-pasted bundle" to "the harness pointed at a target repo".
 - [ ] No other glossary entries are changed by this ticket (mass-edit out of scope per the spec).
+
+## Audit

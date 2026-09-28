@@ -14,3 +14,5 @@
 - [ ] `dsf tui` from a non-git cwd refuses with `not_in_git_repo` (no opencode spawn).
 - [ ] The verb never reads or writes `.scratch/<feature>/...`; the audit log is untouched.
 - [ ] Tests at the CLI seam verify the env vars, the cwd, the `--scaffold` chaining, and the no-git refusal.
+
+## Audit

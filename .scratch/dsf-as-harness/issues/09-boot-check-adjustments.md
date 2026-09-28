@@ -15,3 +15,5 @@
 - [ ] `dsf boot-check --repo=<bare-tmp>` (no scaffold) refuses with `tracker_unconfigured`.
 - [ ] `dsf boot-check --repo=<scaffolded-tmp>` succeeds with `{"kind":"ready"}`.
 - [ ] Tests at the boot-check seam are updated to reflect the reduced refusal-code set.
+
+## Audit

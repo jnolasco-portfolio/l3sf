@@ -14,3 +14,5 @@
 - [ ] `dsf scaffold` against a target that carries `.opencode/agents/dsf-*.md` or `.opencode/skills/{triage,refine,implement,review,verify,merge}/` refuses with `shadowed_by_project_opencode`.
 - [ ] `dsf scaffold` does NOT write `.opencode/agents/*`, `.opencode/skills/*`, `bin/`, `lib/`, or any `package.json` field.
 - [ ] Tests at the CLI seam cover fresh, idempotent, and shadow-refused paths.
+
+## Audit

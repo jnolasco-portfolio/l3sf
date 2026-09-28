@@ -13,3 +13,5 @@ Every verb in the engine reads and writes files relative to its target. Today th
 - [ ] When that resolver returns null, the verb refuses with `not_in_git_repo` (structured refusal code, non-zero exit).
 - [ ] Subdirectory invocation within a git worktree resolves to the worktree toplevel (not the package dir).
 - [ ] Router-level test asserts the defaulting rule and the `not_in_git_repo` refusal at the `route()` entry point.
+
+## Audit

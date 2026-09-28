@@ -17,3 +17,5 @@ The dispatch primitive currently spawns `opencode run --agent dsf-<role> --promp
 - [ ] A worker run against an empty target writes no cwd-relative state (E4 re-confirmed at the dispatch primitive seam).
 - [ ] Existing `DispatchError` codes and shapes are unchanged; the dispatch primitive's existing tests still pass.
 - [ ] A per-spawn audit log line shows the four flag/env values for human inspection.
+
+## Audit

@@ -15,3 +15,5 @@ The v0 acceptance criterion (`CONTEXT.md`'s "v0 acceptance criterion" + `tests/s
 - [ ] `tests/smoke/README.md` is updated to describe the harness-flow acceptance criterion.
 - [ ] The v0 acceptance line in `CONTEXT.md` is updated to match.
 - [ ] The test is runnable as `npm run smoke` and passes on a clean machine.
+
+## Audit

@@ -14,3 +14,5 @@
 - [ ] `dsf run --prompt=-` reads the prompt from stdin (so `echo "..." | dsf run --prompt=-` works).
 - [ ] The resume-from-gate flow resumes by running `dsf resume <NN>` against the same target, no shape change to the gate answers.
 - [ ] Tests cover the intake-driven pathway and the resume-driven pathway; the smoke test (T16) drives the full needs-triage → done path.
+
+## Audit
