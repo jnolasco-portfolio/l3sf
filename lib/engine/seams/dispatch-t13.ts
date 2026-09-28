@@ -46,6 +46,7 @@ import {
 } from "../../ci-classification.ts";
 import type { CiEnvelope, HumanGateEnvelope } from "../envelope_impl/schemas.ts";
 import type { OutputArtifact } from "../envelope_impl/schemas.ts";
+import { postGhIssueComment } from "./github-tracker-comment.ts";
 
 // Minimal `shellOut` shape the seam needs from the host. Mirrors
 // `intake-fetch.ts: FetchDependencies.shellOut` and the GitHub-tracker's
@@ -110,11 +111,9 @@ export type T13TriggerResult =
       readonly transitionId: "T16" | "T15-substitute";
     };
 
-// Posix-style single-quote escape for embedding the body in a single
-// shell argument on the `gh issue comment --body '...'` command.
-function shellQuoteBody(body: string): string {
-  return `'${body.replace(/'/g, `'\\''`)}'`;
-}
+// (Migration note: ticket 11 migrated the inline `shellQuoteBody`
+// helper + the `postIssueComment` wrapper below to the shared
+// `postGhIssueComment` seam in `github-tracker-comment.ts`.)
 
 // Map the route to a human-readable decision label for the audit comment.
 function decisionLabelFor(
@@ -197,21 +196,8 @@ function buildCiOutputArtifacts(createdAt: string): OutputArtifact[] {
   ];
 }
 
-// Async side-effect helper, isolated for soft-fail. Returns `true` on
-// success, `false` on swallowed failure. The caller builds the warning
-// text from the returned boolean.
-async function postIssueComment(
-  options: ProposeT13Options,
-  body: string,
-): Promise<boolean> {
-  const cmd = `gh issue comment --repo ${options.repo} ${options.issueNumber} --body ${shellQuoteBody(body)}`;
-  try {
-    await options.shellOut(cmd);
-    return true;
-  } catch {
-    return false;
-  }
-}
+// Async side-effect helper was migrated to the shared
+// `postGhIssueComment` seam in `github-tracker-comment.ts` (ticket 11).
 
 // Collect the names of every failing step so the T14 audit comment can
 // surface them. The classifier only uses the first failing step for
@@ -260,8 +246,13 @@ export async function dispatchT13FromInlineCi(
       failureReason: analysis.reason,
     });
     const warnings: string[] = [];
-    const ok = await postIssueComment(options, commentBody);
-    if (!ok) {
+    const commentResult = await postGhIssueComment({
+      issueNumber: options.issueNumber,
+      repo: options.repo,
+      body: commentBody,
+      shellOut: options.shellOut,
+    });
+    if (!commentResult.ok) {
       warnings.push(
         `issue comment post failed (T13 audit anchor); transition still applies`,
       );
@@ -288,8 +279,13 @@ export async function dispatchT13FromInlineCi(
       failureReason: analysis.reason,
     });
     const warnings: string[] = [];
-    const ok = await postIssueComment(options, commentBody);
-    if (!ok) {
+    const commentResult = await postGhIssueComment({
+      issueNumber: options.issueNumber,
+      repo: options.repo,
+      body: commentBody,
+      shellOut: options.shellOut,
+    });
+    if (!commentResult.ok) {
       warnings.push(
         `issue comment post failed (T14 audit anchor); transition still applies`,
       );
@@ -322,8 +318,13 @@ export async function dispatchT13FromInlineCi(
     failureReason: analysis.reason,
   });
   const warnings: string[] = [];
-  const ok = await postIssueComment(options, commentBody);
-  if (!ok) {
+  const commentResult = await postGhIssueComment({
+    issueNumber: options.issueNumber,
+    repo: options.repo,
+    body: commentBody,
+    shellOut: options.shellOut,
+  });
+  if (!commentResult.ok) {
     warnings.push(
       `issue comment post failed (${transitionId} audit anchor); transition still applies`,
     );

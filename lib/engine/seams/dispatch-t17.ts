@@ -36,6 +36,7 @@ import {
 } from "./repository-gh.ts";
 import type { HumanGateEnvelope } from "../envelope_impl/schemas.ts";
 import type { OutputArtifact } from "../envelope_impl/schemas.ts";
+import { postGhIssueComment } from "./github-tracker-comment.ts";
 
 // Minimal `shellOut` shape the seam needs from the host. Mirrors
 // `intake-fetch.ts: FetchDependencies.shellOut` and the GitHub-tracker's
@@ -108,9 +109,11 @@ function prUrlFor(repo: string, issueNumber: number): string {
 
 // Posix-style single-quote escape for embedding the body in a single
 // shell argument on the `gh issue comment --body '...'` command.
-function shellQuoteBody(body: string): string {
-  return `'${body.replace(/'/g, `'\\''`)}'`;
-}
+// (Migration note: ticket 11 migrated the inline `shellQuoteBody`
+// helper + the `postIssueComment` wrapper to the shared
+// `postGhIssueComment` seam in `github-tracker-comment.ts`. The
+// `deleteImplementationBranch` wrapper below stays inline because the
+// shared seam is `gh issue comment`-only.)
 
 // The Issue comment body the seam posts. Carries the audit anchor:
 // T-number, decision, spec/AC versions, commit SHA, PR review URL, and
@@ -150,19 +153,10 @@ function makeApprovalArtifact(approvalId: string, createdAt: string): OutputArti
 
 // Async side-effect helpers, each isolated for soft-fail. Returns `true`
 // on success, `false` on swallowed failure. The caller builds the
-// warning text from the returned boolean.
-async function postIssueComment(
-  options: ProposeT17Options,
-  body: string,
-): Promise<boolean> {
-  const cmd = `gh issue comment --repo ${options.repo} ${options.issueNumber} --body ${shellQuoteBody(body)}`;
-  try {
-    await options.shellOut(cmd);
-    return true;
-  } catch {
-    return false;
-  }
-}
+// warning text from the returned boolean. The `postIssueComment`
+// wrapper was migrated to the shared `postGhIssueComment` seam in
+// `github-tracker-comment.ts` (ticket 11); the branch-delete wrapper
+// below stays inline because the shared seam is `gh issue comment`-only.
 
 async function deleteImplementationBranch(
   options: ProposeT17Options,
@@ -245,8 +239,13 @@ export async function dispatchT17FromPrChangesRequested(
   });
 
   const warnings: string[] = [];
-  const commentPosted = await postIssueComment(options, body);
-  if (!commentPosted) {
+  const commentResult = await postGhIssueComment({
+    issueNumber: options.issueNumber,
+    repo: options.repo,
+    body,
+    shellOut: options.shellOut,
+  });
+  if (!commentResult.ok) {
     warnings.push(
       `issue comment post failed (T17 audit anchor on ${prUrl}); transition still applies`,
     );
