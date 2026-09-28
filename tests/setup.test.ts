@@ -747,6 +747,155 @@ test("setup: --non-interactive --agent-file=agents is the default (explicit == o
   }
 });
 
+// ---- 10b. Merging into a pre-existing agent file (ticket 18) ------------
+//
+// Ticket 18's criteria claim that a target which already carries an
+// AGENTS.md (or CLAUDE.md) gets the `## Agent skills` block merged in
+// with no behavior change, and that the merge is idempotent. The other
+// tests in this file cover create-fresh, --force overwrite, and
+// write-failure atomicity; none of them run the verb against a target
+// that already has an agent file. These three close that gap.
+
+test("setup: --non-interactive merges the ## Agent skills block into an existing AGENTS.md", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  const original = "# My Project\n\nSome existing prose.\n";
+  writeFileSync(join(dir, "AGENTS.md"), original);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+      // The block was appended, not substituted for the whole file.
+      assert.ok(
+        agents.includes("Some existing prose."),
+        "pre-existing prose must survive the merge",
+      );
+      assert.ok(
+        agents.startsWith(original.trimEnd()),
+        "the merge must append; the original content must not be rewritten",
+      );
+      assert.match(agents, /## Agent skills/);
+      assert.match(agents, /docs\/agents\/issue-tracker\.md/);
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive ignores --agent-file when AGENTS.md already exists", async () => {
+  // Criterion 7: the flag selects the file to create. It must not rename or
+  // divert the write when the default target is already present.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "# My Project\n");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--agent-file=claude",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      assert.ok(
+        !existsSync(join(dir, "CLAUDE.md")),
+        "CLAUDE.md must not be created when AGENTS.md already exists",
+      );
+      assert.match(
+        readFileSync(join(dir, "AGENTS.md"), "utf8"),
+        /## Agent skills/,
+        "the block must be merged into the existing AGENTS.md",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive is idempotent against an existing AGENTS.md (--force, no block duplication)", async () => {
+  // Re-running overwrites docs/agents/*.md only with --force, but the agent
+  // file is always merged. The merge must replace the block, never stack a
+  // second copy of it.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "# My Project\n\nSome existing prose.\n");
+  const args = [
+    "setup",
+    "--non-interactive",
+    "--tracker=github",
+    "--labels=keep",
+    "--layout=single",
+  ];
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      for (const pass of ["first", "second"] as const) {
+        const { stdout, stderr } = captureStreams();
+        const code = await route([...args, "--force"], {
+          cwd: dir,
+          stdout,
+          stderr,
+        });
+        assert.equal(
+          code,
+          0,
+          `expected exit 0 on the ${pass} pass; stderr=${stderr.text()}`,
+        );
+        const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+        const occurrences = agents.match(/^## Agent skills$/gm) ?? [];
+        assert.equal(
+          occurrences.length,
+          1,
+          `the ## Agent skills heading must appear exactly once after the ${pass} pass, found ${occurrences.length}`,
+        );
+        assert.ok(
+          agents.includes("Some existing prose."),
+          `pre-existing prose must survive the ${pass} pass`,
+        );
+      }
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 // ---- 11. SETUP_TEMPLATES_NOT_FOUND -------------------------------------
 
 test("setup: --non-interactive refuses with SETUP_TEMPLATES_NOT_FOUND when templates missing", async () => {
