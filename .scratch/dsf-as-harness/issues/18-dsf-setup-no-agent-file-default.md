@@ -40,5 +40,6 @@ The interactive path is unchanged. The skill continues to ask the human which fi
 
 - 2026-09-27T18:12:48Z — branch `18-dsf-setup-no-agent-file-default` created from `master`; commit 7fa463eb786944bd1efbd323b6235c748d41a55e.
 - 2026-09-27T23:35:00Z — closed by `close` skill: commit 7fa463e on branch `18-dsf-setup-no-agent-file-default` merged into `master`. The branch had been left unmerged with all 12 boxes already checked; verified `setup.test.ts` 18/18 and the full suite 1088/0/8 on the merge result before closing.
+- 2026-09-28T00:20:00Z — coverage gap found and closed. Criterion 8 claimed the CLI-seam tests cover "existing `AGENTS.md` still merges idempotently". No such test existed; the branch that landed this ticket never wrote one, and `close` gate 6 only checks that boxes are ticked, not that their claims hold. Criterion 7's behavioral claim was verified by hand at the time and is now covered by three tests (merge-into-existing, flag-ignored, idempotent-under-`--force`) on branch `18-setup-merge-coverage-gap`. Each was mutation-checked against `mergeAgentSkillsBlock` and the `agentFile` resolution in `lib/engine/verbs/setup.ts`.
 
 ## Audit
