@@ -207,8 +207,9 @@ function makeThrowingModel(opts: { failCalls: number; thenText: string; error: A
 
 // ---- Test suite -------------------------------------------------------------
 
-// The spec a Refine Sub-agent is expected to write: frontmatter first (per
-// skills/refine/SKILL.md §3), a title, then one `## ` section per element.
+// The spec a Refine Sub-agent is expected to write, in the format
+// `lib/refine-spec.ts` documents: frontmatter first, a narrative, then one
+// `## ` section per element.
 // `versions` lets a test hand the sub-agent stale frontmatter and check that
 // emit's own versions win.
 function makeSpecBody(opts: {
@@ -470,6 +471,108 @@ test("refine subgraph: a run that wrote no spec content leaves a spec that claim
     );
   } finally {
     rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+// The writer/parser agreement, pinned as an invariant.
+//
+// This runs the real emit path and reads back the file that path produced,
+// through the real `parseRefineSpec`. Nothing is substituted in between, so the
+// two sides cannot drift: a change to what `serializeRefineSpec` writes, or to
+// what `parseRefineSpec` reads, fails here. Every assertion is on the parse
+// result or the version agreement, never on the file's literal text, so a
+// cosmetic reformat stays green and a contract change does not.
+//
+// The format both sides agree on is described once, in `lib/refine-spec.ts`.
+test("refine subgraph: the spec the emit path writes is the spec the parser reads", async () => {
+  // Case (a): the sub-agent wrote spec content. Its frontmatter is stale on
+  // purpose — emit owns the frontmatter, so the parse must yield the
+  // envelope's versions, not the ones the sub-agent typed.
+  {
+    const cwd = "/tmp/dsf-sandbox-refine-contract-write";
+    const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+    try {
+      const { model } = makeSpecWritingModel({
+        specPath: SPEC_RELPATH,
+        specContent: makeSpecBody({
+          elements: SPEC_ELEMENTS,
+          specVersion: "0.0.1",
+          acceptanceCriteriaVersion: "0.0.1",
+          bodyFor: (heading) => `prose for ${heading}`,
+        }),
+        envelope: VALID_REFINE_ENVELOPE,
+      });
+      const graph = buildRefineSubgraph({
+        model,
+        tools: specWritingTools(cwd, []),
+        retryDelayMs: 0,
+      });
+      const result = await graph.invoke({
+        role: "refine",
+        prompt: REFINE_PROMPT,
+        cwd,
+        operation_id: "op-refine-contract-write",
+      }) as RefineSubgraphState;
+
+      assert.ok(existsSync(sidecarPath), "emit must have written the spec this test parses");
+      const parsed = parseRefineSpec(readFileSync(sidecarPath, "utf8"));
+      assert.equal(
+        parsed.ok,
+        true,
+        `the spec emit wrote did not parse: ${parsed.ok ? "" : JSON.stringify(parsed.issues)}`,
+      );
+      if (!parsed.ok) return;
+      const analysis = result.envelope.refine_analysis;
+      // Version agreement: the file carries the run's versions.
+      assert.equal(parsed.spec.spec_version, analysis.spec_version);
+      assert.equal(parsed.spec.acceptance_criteria_version, analysis.acceptance_criteria_version);
+      // Every section the sub-agent wrote is a section the parser found.
+      assert.deepEqual(parsed.spec.sections, [...SPEC_ELEMENTS]);
+      assert.equal(
+        specMetadataMatches(analysis, parsed.spec),
+        true,
+        "a spec the parser accepted must satisfy the gate that reads it",
+      );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }
+
+  // Case (b): the sub-agent wrote no spec content. The spec must still parse,
+  // still carry the run's versions, and must claim no sections.
+  {
+    const cwd = "/tmp/dsf-sandbox-refine-contract-empty";
+    const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+    try {
+      const { model } = makeQueueModel([envelopeJson(VALID_REFINE_ENVELOPE)]);
+      const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
+      const result = await graph.invoke({
+        role: "refine",
+        prompt: REFINE_PROMPT,
+        cwd,
+        operation_id: "op-refine-contract-empty",
+      }) as RefineSubgraphState;
+
+      assert.ok(existsSync(sidecarPath), "emit must have written the spec this test parses");
+      const parsed = parseRefineSpec(readFileSync(sidecarPath, "utf8"));
+      assert.equal(
+        parsed.ok,
+        true,
+        `an empty run's spec did not parse: ${parsed.ok ? "" : JSON.stringify(parsed.issues)}`,
+      );
+      if (!parsed.ok) return;
+      const analysis = result.envelope.refine_analysis;
+      assert.equal(parsed.spec.spec_version, analysis.spec_version);
+      assert.equal(parsed.spec.acceptance_criteria_version, analysis.acceptance_criteria_version);
+      assert.deepEqual(parsed.spec.sections, [], "no content was written, so no sections are claimed");
+      assert.equal(
+        specMetadataMatches(analysis, parsed.spec),
+        false,
+        "an empty spec must not satisfy the gate that reads it",
+      );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   }
 });
 

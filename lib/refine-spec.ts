@@ -1,3 +1,35 @@
+/**
+ * The refine spec file format, described once. `serializeRefineSpec` writes it,
+ * `parseRefineSpec` reads it, and both go through the patterns below, so a
+ * change to the format has one place to land.
+ *
+ *     ---
+ *     spec_version: "<version>"
+ *     acceptance_criteria_version: "<version>"
+ *     ---
+ *
+ *     # <narrative heading>
+ *
+ *     <prose the human reads before approving>
+ *
+ *     ## <element heading>
+ *
+ *     <prose>
+ *
+ * Two things decide what the file says. `FRONTMATTER_PATTERN` delimits the
+ * leading frontmatter block; everything after it is the body. `HEADING_PATTERN`
+ * then picks the body's `## ` headings, matched case-insensitively against each
+ * element's canonical heading in `SPEC_SECTION_HEADINGS`
+ * (`lib/refine-analysis.ts`). A depth-1 `#` heading is the narrative and is not
+ * a section, and a `##` heading that matches no element is not a section
+ * either. `parseRefineSpec` reports the elements it found in file order;
+ * `missingSpecElementsFromSpec` names the ones the file omits.
+ *
+ * The frontmatter is the writer's alone. `serializeRefineSpec` takes both
+ * versions from the run's envelope and drops any frontmatter in the body it is
+ * handed, so the versions in the file are always the run's and a sub-agent
+ * cannot choose them.
+ */
 import {
   SPEC_ELEMENTS,
   SPEC_SECTION_HEADINGS,
@@ -53,6 +85,10 @@ function readFrontmatterValue(
   return value;
 }
 
+// Reads the format this module's header documents. A file with no leading
+// frontmatter block is rejected outright rather than parsed as an empty spec:
+// the two versions are the run's record of what it was built against, and a
+// spec without them cannot be checked against an envelope.
 export function parseRefineSpec(content: string): RefineSpecParseResult {
   const issues: SpecIssue[] = [];
 
@@ -147,10 +183,12 @@ export interface SerializeRefineSpecInput {
   body?: string;
 }
 
-// Writes the spec in the format `parseRefineSpec` reads: a `---` frontmatter
-// block carrying both versions, then the sub-agent's body. The frontmatter is
-// the writer's alone — the versions come from the run's envelope, not from
-// whatever the sub-agent wrote — so any frontmatter in `body` is dropped.
+// Writes the spec in the format this module's header documents, and which
+// `parseRefineSpec` reads. The body is the narrative plus its `## ` sections
+// as the Refine Sub-agent wrote them; pass `""` when the run wrote nothing, and
+// the spec then declares its versions and no sections. The writer never invents
+// sections from the envelope's element list, because a heading the file does not
+// contain would satisfy the required-element gate with nothing behind it.
 export function serializeRefineSpec(input: SerializeRefineSpecInput): string {
   const body = stripFrontmatter(input.body ?? "").replace(/^\s*\n/, "").trimEnd();
   return [
