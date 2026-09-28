@@ -4,7 +4,7 @@
 
 **Blocked by:** 01-gh-tracker-poll-skeleton
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] When `pr_review_state === "approved"` AND `mergeable === "MERGEABLE"` AND `mergedAt !== null`, DSF fires T08 (`spec-awaiting-human` → `ready-to-implement`).
 - [x] The T08 Issue comment records: T-number, decision (`approve_refinement`), `spec_version`, `acceptance_criteria_version`, the merge commit SHA, and `operation_id`. Comment is posted via `gh issue comment <n> --body <event>`.
@@ -16,5 +16,7 @@
 ## Comments
 
 - 2026-09-27T22:30:00Z — branch `02-gh-tracker-t08-merge` created from `master`; commit d9d30d0.
+- 2026-09-27T22:30:00Z — SHA re-recorded: the branch advanced past `d9d30d0` with `ce1dc39` (record-SHA fixup) and `083d8c2` (check the T11-branchable criterion), so the recorded commit was stale. Branch tip is `083d8c2`.
+- 2026-09-27T23:10:00Z — closed by `close` skill: commit 083d8c2 on branch `02-gh-tracker-t08-merge` merged into `master`.
 
 ## Audit
