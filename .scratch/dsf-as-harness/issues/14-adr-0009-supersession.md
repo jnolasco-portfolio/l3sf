@@ -13,3 +13,5 @@ ADR-0001 ("Distribution: per-project copy-paste") is the current distribution de
 - [ ] `docs/adr/0001-distribution-copy-paste.md` status header is updated to `superseded by ADR-0009`.
 - [ ] `docs/adr/` numbering continues from 0009 (no collisions).
 - [ ] No other ADRs are changed.
+
+## Audit

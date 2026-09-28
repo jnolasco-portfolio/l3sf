@@ -13,3 +13,5 @@ The harness promises "no DSF implementation files in the target repo". A worker 
 - [ ] Asserts `find <tmp> -newer <marker>` returns no entries after the run.
 - [ ] On any new file, the test fails closed with the explicit message: "E4: opencode wrote cwd-relative state to the target repo; the harness leaks DSF implementation files. Mitigation is required before T06 lands. Candidate mitigations: drive opencode via `OPENCODE_DATA_DIR` (or equivalent) to a global data dir, or refuse non-tmp working trees."
 - [ ] T06 cannot land while this test fails; the gate is explicit in T06's blocker list.
+
+## Audit

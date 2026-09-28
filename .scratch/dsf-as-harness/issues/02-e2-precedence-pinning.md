@@ -13,3 +13,5 @@ Opencode merges config from multiple sources in a precedence order documented in
 - [ ] The probe runs `dispatch` with `OPENCODE_CONFIG_CONTENT` carrying the harness's per-role permission block.
 - [ ] Asserts the worker's effective permission set is the harness's, not the planted project's.
 - [ ] On failure, prints the mitigation language and stops the test (this is a design lock-in condition, not a "fix and retry" gate).
+
+## Audit

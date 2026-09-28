@@ -16,3 +16,5 @@
 ## Comments
 
 - 2026-09-27T22:30:00Z — branch `02-gh-tracker-t08-merge` created from `master`; commit d9d30d0.
+
+## Audit

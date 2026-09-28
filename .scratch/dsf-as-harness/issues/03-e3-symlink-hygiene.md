@@ -13,3 +13,5 @@
 - [ ] Re-runs the E1 / E2 probes with the symlink as `DSF_HOME`.
 - [ ] Asserts canonical-path and symlinked-path produce identical role prompts, env var contents, and per-role permission resolution.
 - [ ] On failure, prints the path-mismatch error so the migration to symlink-tolerant lookups is unambiguous.
+
+## Audit

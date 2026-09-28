@@ -15,3 +15,5 @@ The README is the adopter-facing guide. ADR-0001's copy-paste flow produced a fo
 - [ ] A migration hint for existing ADR-0001 adopters points at the cleanup paths (delete `bin/`, `lib/`, the `package.json` edits, and `.opencode/{agents,skills}/dsf-*`).
 - [ ] The "DSF refuses self-hosting" note is removed.
 - [ ] All code-block commands in the README match the actually-shipped verbs (`dsf tui`, `dsf run --prompt`, etc.).
+
+## Audit

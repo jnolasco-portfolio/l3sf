@@ -14,3 +14,5 @@ The engine's role-prompt lookup, `package.json` config lookup, and any path tied
 - [ ] Symlinked `DSF_HOME` resolves to the same paths as a canonical install under the E3 probe.
 - [ ] Engine logs (or per-spawn log line) include the resolved `DSF_HOME` for human inspection.
 - [ ] No engine path lookup walks `process.cwd()` anymore; the only remaining use of cwd is as the default target for `--repo`.
+
+## Audit

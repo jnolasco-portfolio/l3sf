@@ -14,3 +14,5 @@ The dispatch primitive spawns opencode with `--auto`, which auto-approves every 
 - [ ] Triage / Refine / Review / Verify: read-only tools only; `bash: deny`, `edit: deny`, `write: deny`.
 - [ ] All `--auto`-relevant decisions are visible in the diff; no implicit `ask` left in agent files.
 - [ ] No behaviour change at this stage — the audit only locks the frontmatter for the upcoming `--auto` enablement in T06.
+
+## Audit

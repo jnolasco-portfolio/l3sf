@@ -13,3 +13,5 @@
 - [ ] Asserts the worker's response enumerates the six DSF runtime skills (`triage`, `refine`, `implement`, `review`, `verify`, `merge`).
 - [ ] On failure, prints "E1: skill discovery via OPENCODE_CONFIG_DIR did not return the DSF runtime skills; the design falls back to inlined SKILL.md bodies in promptArgs" with the dispatch primitive change required.
 - [ ] The test runs as part of `npm test` and does not require a real LLM in CI (canned opencode output or a stubbed dispatcher).
+
+## Audit
