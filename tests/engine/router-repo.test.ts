@@ -8,7 +8,7 @@
 // `.scratch/` lives at the toplevel.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -176,6 +176,51 @@ test("router: subdirectory invocation in a git worktree resolves to the toplevel
     // tested by the exit code path; deeper coverage lives in the verb
     // unit tests (which run with --cwd= for backward compatibility).
     assert.equal(code, 0, `stderr: ${stderr.text()}`);
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- Setup auto-init ----------------------------------------------------
+
+test("router: setup in a non-git directory auto-inits git", async () => {
+  const dir = makeTempDir();
+  try {
+    const { stdout, stderr } = captureStreams();
+    const code = await route(["setup"], { cwd: dir, stdout, stderr });
+    // The router no longer refuses; it creates .git and passes through.
+    assert.ok(existsSync(join(dir, ".git")), ".git must be auto-created");
+    // From a non-TTY with no flags, setup refuses with SETUP_NOT_INTERACTIVE.
+    assert.equal(code, 1);
+    const parsed = JSON.parse(stderr.text().trim());
+    assert.equal(parsed.refusalCode, "SETUP_NOT_INTERACTIVE");
+  } finally {
+    cleanup();
+  }
+});
+
+test("router: setup --repo=<non-git-dir> auto-inits git", async () => {
+  const dir = makeTempDir();
+  try {
+    const { stdout, stderr } = captureStreams();
+    const code = await route(["setup", `--repo=${dir}`], { stdout, stderr });
+    assert.ok(existsSync(join(dir, ".git")), ".git must be auto-created");
+    assert.equal(code, 1);
+    const parsed = JSON.parse(stderr.text().trim());
+    assert.equal(parsed.refusalCode, "SETUP_NOT_INTERACTIVE");
+  } finally {
+    cleanup();
+  }
+});
+
+test("router: non-setup verbs still refuse in a non-git directory", async () => {
+  const dir = makeTempDir();
+  try {
+    const { stdout, stderr } = captureStreams();
+    const code = await route(["status"], { cwd: dir, stdout, stderr });
+    assert.equal(code, 1);
+    const parsed = JSON.parse(stderr.text().trim());
+    assert.equal(parsed.refusalCode, "not_in_git_repo");
   } finally {
     cleanup();
   }

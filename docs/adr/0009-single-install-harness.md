@@ -25,7 +25,7 @@ The Target repo is independent of DSF. The only DSF-related surface the Target c
 
 The vendored `setup-matt-pocock-skills` skill does NOT copy DSF's `bin/`, `lib/`, `skills/`, or modify `package.json`. It runs idempotently. The `shadowed_by_project_opencode` refusal was retired with the verb that owned it — see the **Amendment** section below. (The retired worker-agent layout made this a runtime-concern; with ADR-0011 the refusal is no longer needed — a Target carrying the old surface would shadow the human-facing `dsf tui` config, but no DSF verb currently detects it.)
 
-The Engine's bundled role-prompt lookup walks from `DSF_HOME` (resolved once at startup, not `process.cwd()`), bundle-first over `lib/engine/langgraph/prompts/`. The router resolves the verb's effective target to `git rev-parse --show-toplevel` of the `--repo=<path>` (or `process.cwd()` default), and refuses with `not_in_git_repo` when not in a git worktree.
+The Engine's bundled role-prompt lookup walks from `DSF_HOME` (resolved once at startup, not `process.cwd()`), bundle-first over `lib/engine/langgraph/prompts/`. The router resolves the verb's effective target to `git rev-parse --show-toplevel` of the `--repo=<path>` (or `process.cwd()` default), and refuses with `not_in_git_repo` when not in a git worktree. `dsf setup` is the exception: it auto-initializes git via `git init` so a user can start from an empty directory; all other verbs still refuse.
 
 The Dispatch Primitive (ADR-0007 + ADR-0008) is unchanged in *external* shape — `runAgent({ role, ... }) → Envelope`, every transition a worker proposes flows through the typed decision procedure — but its *internal* shape is now in-process LangGraph subgraphs per role (ADR-0011): no spawn, no provider registry, no `--auto`, no harness env (`OPENCODE_CONFIG_DIR` / `OPENCODE_PERMISSION` / `OPENCODE_CONFIG_CONTENT`), no worker binary on the runtime path.
 
@@ -53,10 +53,16 @@ The `dsf scaffold` verb and the `dsf tui --scaffold` flag chain are retired. The
 
 ```sh
 cd /path/to/target
-git init && git commit --allow-empty -m init
-/setup-matt-pocock-skills          # writes the docs surface (idempotent)
+dsf setup                      # auto-inits git, writes the docs surface, commits if empty
 dsf run --prompt="..." --feature=<slug> --repo=$PWD   # intake
 ```
+
+`dsf setup` is the only verb that auto-initializes git if none exists. All
+other verbs require the Target to already be a git repo.
+
+For greenfield projects, run `/grill-with-docs` in your coding CLI before
+`dsf setup` to create `CONTEXT.md` and ADRs; the setup verb will preserve
+them.
 
 The Engine assumes the docs surface exists on the Target before the first verb runs. `dsf boot-check` refuses with `tracker_unconfigured` otherwise.
 

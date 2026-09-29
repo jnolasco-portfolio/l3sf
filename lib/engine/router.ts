@@ -1,4 +1,4 @@
-import { resolveGitToplevel } from "../git-toplevel.ts";
+import { ensureGitToplevel, resolveGitToplevel } from "../git-toplevel.ts";
 import { handle as statusHandle } from "./verbs/status.ts";
 import { handle as pendingHandle } from "./verbs/pending.ts";
 import { handle as ticketsHandle } from "./verbs/tickets.ts";
@@ -220,29 +220,37 @@ export interface RouteOptions {
 //   3. `options.cwd` / `process.cwd()`  — implicit default. Resolved to
 //      the git-toplevel; when not inside a git worktree, the router
 //      refuses with `not_in_git_repo` (T08).
+//
+// The `setup` verb is exempt from the non-git refusal: it bootstraps by
+// calling `git init` so users can start from an empty directory. All other
+// verbs still refuse with `not_in_git_repo`.
 function resolveRepoPath(
   flags: Readonly<Record<string, string | boolean>>,
   optionsCwd: string | undefined,
   stderr: NodeJS.WritableStream,
+  verbName: string,
 ): { repo: string; refused: false } | { repo: null; refused: true } {
   const repoFlag = flags["repo"];
   const cwdFlag = flags["cwd"];
   if (typeof repoFlag === "string" && repoFlag.length > 0) {
     // The harness flow's primary flag: resolve to git-toplevel of the path
     // so `.scratch/` lives at the worktree toplevel. Non-git worktrees
-    // refuse with `not_in_git_repo`.
-    const toplevel = resolveGitToplevel(repoFlag);
+    // refuse with `not_in_git_repo` (except `setup`, which bootstraps).
+    const resolver =
+      verbName === "setup" ? ensureGitToplevel : resolveGitToplevel;
+    const toplevel = resolver(repoFlag);
     if (toplevel === null) {
-      stderr.write(
-        JSON.stringify({
-          kind: "refused",
-          refusalCode: "not_in_git_repo",
-          message:
-            `Refusing to run: '${repoFlag}' is not inside a git repository. ` +
+      const msg =
+        verbName === "setup"
+          ? `Refusing to run: '${repoFlag}' is not a valid directory. ` +
+            "Pass an existing directory path and retry."
+          : `Refusing to run: '${repoFlag}' is not inside a git repository. ` +
             "DSF requires a git-managed target so the workflow can be reviewed " +
             "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
-            "commit the target, and retry.",
-        }) + "\n",
+            "commit the target, and retry.";
+      stderr.write(
+        JSON.stringify({ kind: "refused", refusalCode: "not_in_git_repo", message: msg }) +
+          "\n",
       );
       return { repo: null, refused: true };
     }
@@ -261,18 +269,25 @@ function resolveRepoPath(
     typeof optionsCwd === "string" && optionsCwd.length > 0
       ? optionsCwd
       : process.cwd();
-  const toplevel = resolveGitToplevel(rawRepo);
+  const resolver =
+    verbName === "setup" ? ensureGitToplevel : resolveGitToplevel;
+  const toplevel = resolver(rawRepo);
   if (toplevel === null) {
+    const msg =
+      verbName === "setup"
+        ? `Refusing to run: '${rawRepo}' is not a valid directory. ` +
+          "Pass an existing directory path and retry."
+        : `Refusing to run: '${rawRepo}' is not inside a git repository. ` +
+          "DSF requires a git-managed target so the workflow can be reviewed " +
+          "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
+          "commit the target, and retry.";
     stderr.write(
       JSON.stringify({
         kind: "refused",
         refusalCode: "not_in_git_repo",
-        message:
-          `Refusing to run: '${rawRepo}' is not inside a git repository. ` +
-          "DSF requires a git-managed target so the workflow can be reviewed " +
-          "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
-          "commit the target, and retry.",
-      }) + "\n",
+        message: msg,
+      }) +
+        "\n",
     );
     return { repo: null, refused: true };
   }
@@ -318,7 +333,7 @@ export async function route(
     return 2;
   }
 
-  const resolved = resolveRepoPath(parsed.flags, options.cwd, stderr);
+  const resolved = resolveRepoPath(parsed.flags, options.cwd, stderr, verbName);
   if (resolved.refused) {
     return 1;
   }

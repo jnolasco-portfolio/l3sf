@@ -99,6 +99,30 @@ DSF is one-install, many-targets. The Target carries only a small
 skill directly in your coding CLI). The Engine itself never lands
 in the Target.
 
+### Recommended first-time flow
+
+For a greenfield project, follow this sequence:
+
+```sh
+mkdir <mono-repo-name>
+cd <mono-repo-name>
+opencode                       # or claude, coder, etc.
+```
+
+Inside the coding CLI, run `/grill-with-docs`. This skill interviews you
+about your domain, creates `CONTEXT.md` and `docs/adr/`, and hardens your
+ubiquitous language — all before any code is written. When done, exit the
+CLI and run:
+
+```sh
+dsf setup                      # auto-inits git, writes the agent docs surface, commits if empty
+```
+
+`dsf setup` will find an existing `CONTEXT.md` and `docs/adr/` from
+`/grill-with-docs` and leave them untouched. It writes only the DSF
+agent-facing files (`AGENTS.md`, `docs/agents/*`). After setup, the Target
+is ready for intake.
+
 ### Interactive setup (TTY)
 
 ```sh
@@ -106,11 +130,18 @@ cd /path/to/target-repo
 dsf setup
 ```
 
-This spawns `opencode tui` in the target repo with the harness env
-exported, names the `setup-matt-pocock-skills` skill in a banner,
-and lets you walk through the interview. You'll pick your tracker
-(GitHub, GitLab, local, or other), triage-label policy, and context
+`dsf setup` auto-initializes git if the directory is not already a repo
+(`git init`, no refusenik). It then writes the per-target docs surface and,
+if the repo has no prior commits, makes an initial commit (`chore: initial
+commit with dsf scaffold`). This spawns `opencode tui` in the target repo
+with the harness env exported, names the `setup-matt-pocock-skills` skill
+in a banner, and lets you walk through the interview. You'll pick your
+tracker (GitHub, GitLab, local, or other), triage-label policy, and context
 layout.
+
+If `git commit` fails (e.g., missing git user config), the verb refuses
+with `SETUP_AUTO_COMMIT_FAILED`, stages the files for you, and leaves the
+repo in a state where you can configure git and commit manually.
 
 ### Non-interactive setup (CI / scripts)
 
@@ -339,8 +370,10 @@ Engine verbs (`dsf run`, `dsf dispatch`, `dsf resume`,
 
 **`not_in_git_repo`**
 
-`dsf` requires a git-managed Target. Run it from inside a git
-worktree, or pass `--repo=<path-to-git-worktree>`.
+`dsf` requires a git-managed Target. For `dsf setup` this is automatic
+— the verb runs `git init` if none exists. For all other verbs the
+Target must already be a git repo; run from inside the worktree or pass
+`--repo=<path-to-git-worktree>`.
 
 **`TICKET_NOT_DISPATCHABLE`**
 

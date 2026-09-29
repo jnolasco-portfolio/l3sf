@@ -23,7 +23,7 @@
 //   non-TTY without --non-interactive       → SETUP_NOT_INTERACTIVE, exit 1
 //   opencode bin not found                  → OPENCODE_BIN_NOT_FOUND, exit 1
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -268,10 +268,50 @@ function emitDryRun(
 // write is then retried for real — if it still fails, the verb refuses
 // and any docs writes that already happened stay (rare; the probe and
 // the real write use the same code path).
+
+// Auto-commit the staged scaffold when the repo is fresh (no commits yet).
+// If git user config is missing, stage the files, print a helpful refusal,
+// and return 1 so the verb halts before reporting success.
+function autoCommit(repoPath: string, args: VerbArgs): void {
+  const { status, stdout, stderr } = spawnSync(
+    "git",
+    ["rev-list", "--all", "--max-count=1"],
+    { cwd: repoPath },
+  );
+  // Non-zero status or non-empty output means commits already exist.
+  if (
+    status !== 0 ||
+    (stdout as Buffer).toString().trim().length > 0 ||
+    (stderr as Buffer).toString().trim().length > 0
+  )
+    return;
+
+  spawnSync("git", ["add", "."], { cwd: repoPath });
+  const commitResult = spawnSync(
+    "git",
+    ["commit", "-q", "-m", "chore: initial commit with dsf scaffold"],
+    { cwd: repoPath },
+  );
+  if (commitResult.status !== 0) {
+    const msg =
+      ((commitResult.stderr as Buffer)?.toString() ?? "").trim() ||
+      "Failed to run `git commit`. Configure git user.name and user.email, then retry.";
+    writeRefusal(args.stderr, {
+      kind: "refused",
+      refusalCode: "SETUP_AUTO_COMMIT_FAILED",
+      message: msg,
+    });
+    // Stash the files so the user can commit manually.
+    spawnSync("git", ["reset", "--soft", "HEAD"], { cwd: repoPath });
+    throw new Error(msg);
+  }
+}
+
 async function applyPlan(
   args: VerbArgs,
   plan: SetupPlan,
   force: boolean,
+  repoPath: string,
 ): Promise<number> {
   for (const w of plan.writes) {
     if (existsSync(w.path) && !force) {
@@ -316,6 +356,9 @@ async function applyPlan(
     mkdirSync(join(w.path, ".."), { recursive: true });
     writeFileSync(w.path, w.content);
   }
+  // Auto-commit when the target is a fresh git repo with an empty history.
+  // If git user config is missing, stage the files and refuse with a clear message.
+  autoCommit(repoPath, args);
   args.stdout.write(
     JSON.stringify({
       kind: "wrote",
@@ -460,7 +503,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     return emitDryRun(args, planned);
   }
 
-  return await applyPlan(args, planned, force);
+  return await applyPlan(args, planned, force, repoPath);
 };
 
 // Spawn `opencode tui` in the target repo with the harness env exported.

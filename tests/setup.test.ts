@@ -934,17 +934,101 @@ test("setup: --non-interactive refuses with SETUP_TEMPLATES_NOT_FOUND when templ
   }
 });
 
-// ---- 12. Non-git worktree refuses with not_in_git_repo -----------------
+// ---- 12. Setup auto-inits git on a non-git cwd -------------------------
 
-test("setup: from a non-git cwd refuses with not_in_git_repo", async () => {
+test("setup: from a non-git cwd auto-inits the git repo and continues", async () => {
+  // Since the router now calls `ensureGitToplevel` for `setup`, running in a
+  // non-git directory no longer refuses with `not_in_git_repo`. Instead, a
+  // `.git` directory is created and the verb proceeds to its own logic
+  // (which, from a non-TTY with no flags, still refuses with SETUP_NOT_INTERACTIVE).
   const dir = makeTempDir();
   try {
     const { stdout, stderr } = captureStreams();
     const code = await route(["setup"], { cwd: dir, stdout, stderr });
+    // Auto-init creates .git; the verb then hits SETUP_NOT_INTERACTIVE (no TTY).
+    assert.ok(existsSync(join(dir, ".git")), ".git must be created by the auto-init");
     assert.equal(code, 1);
     const parsed = JSON.parse(stderr.text().trim());
-    assert.equal(parsed.refusalCode, "not_in_git_repo");
+    assert.equal(parsed.refusalCode, "SETUP_NOT_INTERACTIVE");
   } finally {
+    cleanup();
+  }
+});
+
+// ---- 14. Auto-commit on a fresh repo -----------------------------------
+
+test("setup: --non-interactive auto-commits on a fresh git repo", async () => {
+  // In a git repo that has been initialized but has no commits, the verb
+  // makes an initial commit containing all scaffolded files. We assert
+  // that `git log` shows exactly one commit with the expected message.
+  const dir = makeTempDir();
+  // git init only — no initial commit.
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  const previousHome = process.env["DSF_HOME"];
+  process.env["DSF_HOME"] = PROJECT_ROOT;
+  _resetDsfHomeCacheForTests();
+  try {
+    const { stdout, stderr } = captureStreams();
+    const code = await route(
+      [
+        "setup",
+        "--non-interactive",
+        "--tracker=github",
+        "--labels=keep",
+        "--layout=single",
+      ],
+      { cwd: dir, stdout, stderr },
+    );
+    assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+    // Verify a commit was made.
+    const log = spawnSync("git", ["log", "--oneline", "-1"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.ok(log.stdout.includes("chore: initial commit with dsf scaffold"),
+      `commit message not found; git log output: ${log.stdout}`);
+  } finally {
+    if (previousHome === undefined) delete process.env["DSF_HOME"];
+    else process.env["DSF_HOME"] = previousHome;
+    _resetDsfHomeCacheForTests();
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive does not auto-commit when commits already exist", async () => {
+  // In a git repo that already has at least one commit, the verb does NOT
+  // make a new auto-commit. We assert the commit count is unchanged.
+  const dir = makeTempDir();
+  initGitRepo(dir); // creates one empty commit
+  // Count commits before running setup.
+  const before = spawnSync("git", ["rev-list", "--count", "HEAD"], {
+    cwd: dir, encoding: "utf8",
+  }).stdout.trim();
+  const previousHome = process.env["DSF_HOME"];
+  process.env["DSF_HOME"] = PROJECT_ROOT;
+  _resetDsfHomeCacheForTests();
+  try {
+    const { stdout, stderr } = captureStreams();
+    const code = await route(
+      [
+        "setup",
+        "--non-interactive",
+        "--tracker=github",
+        "--labels=keep",
+        "--layout=single",
+        "--force",
+      ],
+      { cwd: dir, stdout, stderr },
+    );
+    assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+    const after = spawnSync("git", ["rev-list", "--count", "HEAD"], {
+      cwd: dir, encoding: "utf8",
+    }).stdout.trim();
+    assert.equal(after, before, "commit count must not change when commits already exist");
+  } finally {
+    if (previousHome === undefined) delete process.env["DSF_HOME"];
+    else process.env["DSF_HOME"] = previousHome;
+    _resetDsfHomeCacheForTests();
     cleanup();
   }
 });
