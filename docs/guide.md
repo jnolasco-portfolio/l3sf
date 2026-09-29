@@ -8,7 +8,7 @@ machine, every verb, every gate decision, and troubleshooting.
 
 - [1. Concepts](#1-concepts)
 - [2. Install](#2-install)
-- [3. Scaffold a Target](#3-scaffold-a-target)
+- [3. Setup a Target](#3-setup-a-target)
 - [4. Intake: getting a ticket into the pipeline](#4-intake-getting-a-ticket-into-the-pipeline)
 - [5. Drive the workflow](#5-drive-the-workflow)
 - [6. The state machine](#6-the-state-machine)
@@ -91,17 +91,45 @@ succeeds at boot-check).
 
 ---
 
-## 3. Scaffold a Target
+## 3. Setup a Target
 
 DSF is one-install, many-targets. The Target carries only a small
-**per-target docs surface**, written once per Target by the vendored
-`setup-matt-pocock-skills` skill on your coding CLI. The Engine itself
-never lands in the Target.
+**per-target docs surface**, written once per Target by the
+`dsf setup` verb (or by running the vendored `setup-matt-pocock-skills`
+skill directly in your coding CLI). The Engine itself never lands
+in the Target.
+
+### Interactive setup (TTY)
 
 ```sh
 cd /path/to/target-repo
-/setup-matt-pocock-skills
+dsf setup
 ```
+
+This spawns `opencode tui` in the target repo with the harness env
+exported, names the `setup-matt-pocock-skills` skill in a banner,
+and lets you walk through the interview. You'll pick your tracker
+(GitHub, GitLab, local, or other), triage-label policy, and context
+layout.
+
+### Non-interactive setup (CI / scripts)
+
+```sh
+dsf setup --non-interactive \
+  --tracker=github --labels=keep --layout=single
+```
+
+Other flag combinations:
+
+| Flag | Values | Required? |
+| --- | --- | --- |
+| `--tracker` | `github` / `gitlab` / `local` / `other` | Yes |
+| `--tracker-desc` | Freeform paragraph | Only when `--tracker=other` |
+| `--labels` | `keep` / `override` | Yes |
+| `--layout` | `single` / `multi` | Yes |
+| `--force` | (boolean) | No — skips `SETUP_FILES_EXIST` refusal |
+| `--dry-run` | (boolean) | No — prints would-write list as JSON |
+| `--agent-file` | `agents` / `claude` | No — defaults to `agents` |
 
 This writes (idempotently):
 
@@ -111,9 +139,9 @@ This writes (idempotently):
 - `docs/agents/domain.md`
 
 Nothing else from the Harness lands in the Target. `bin/`, `lib/`,
-`skills/`, `prompts/` all stay in `DSF_HOME`. This step replaces the
-retired `dsf tui --scaffold` form; the surface is now written by the
-vendored matt pocock skill on the adopter's coding CLI.
+`skills/`, `prompts/` all stay in `DSF_HOME`. The retired `dsf tui --scaffold`
+form is gone — `dsf setup` is now the canonical entry point for target
+repos.
 
 ---
 
@@ -299,13 +327,13 @@ preserved).
 
 **`OPENCODE_BIN_NOT_FOUND`**
 
-`dsf tui` needs opencode. Install on `PATH` or set:
+`dsf tui` and `dsf setup` (interactive mode) need opencode. Install on `PATH` or set:
 
 ```sh
 export OPENCODE_BIN=/path/to/opencode
 ```
 
-If you don't intend to use `dsf tui`, drop it from your loop. The
+If you don't intend to use `dsf tui` or `dsf setup`, drop them from your loop. The
 Engine verbs (`dsf run`, `dsf dispatch`, `dsf resume`,
 `dsf answer-gate`, `dsf status`, …) don't need opencode.
 

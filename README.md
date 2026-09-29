@@ -7,10 +7,11 @@ transitions; the `dsf` CLI Engine records them in an append-only
 `## Audit`; humans make the consequential decisions at two gates.
 
 - `CONTEXT.md` — domain glossary
-- `docs/spec.md` — authoritative specification (v0.4; states, transitions T01–T32, audit contract)
-- `docs/guide.md` — adopter guide (install, scaffold, every verb, every gate, troubleshooting)
+- `docs/spec.md` — authoritative specification (v0.5; states, transitions T01–T32, audit contract)
+- `docs/guide.md` — adopter guide (install, setup, every verb, every gate, troubleshooting)
 - `docs/adr/0009-single-install-harness.md` — the single-install distribution decision
 - `docs/adr/0011-vercel-langgraph-dispatch.md` — in-process dispatch (workers run as LangGraph subgraphs)
+- `docs/adr/0012-envelope-output-object.md` — typed envelopes via Output.object (no extraction)
 
 This README is the **2-minute quickstart**. The full reference is in
 `docs/guide.md`.
@@ -19,16 +20,10 @@ This README is the **2-minute quickstart**. The full reference is in
 
 ## Recent changes
 
-- **v0.4 spec consolidation (2026-09-24).** `docs/spec.md` now reflects the
-  in-process LangGraph subgraph dispatch (ADR-0011) end to end; the
-  `.scratch/engine-inversion/spec.md` is preserved as historical reference
-  for the 7 closed issues + ADR-0007/0008.
-- **Skill directory cleanup.** The stale `.opencode/skills/` source tree
-  has been removed; runtime skills live at `skills/<role>/` and are the
-  only location imported from `lib/`, `tests/`, and `bin/`.
-- **README rewritten for first-time adopters.** Long content moved to
-  `docs/guide.md`; the install prerequisite that mentioned `opencode CLI`
-  has been removed (opencode is optional — see "About opencode" below).
+- **v0.6 envelope typed-parse (2026-09-28).** `docs/spec.md` updated to reflect ADR-0012: subgraphs now use `Output.object` for in-process typed envelopes; the text-extraction and repair-loop layers are deleted. Prompts no longer carry `<agent_result>` wrapping instructions.
+- **v0.5 spec reconciliation (2026-09-26).** `docs/spec.md` corrected T20 vs T23 routing (from-to lookup returns T20 first; engine resolves from `verification_analysis.result`) and added the `agent_result.status` constraint table for T12, T14, T16, T17, and T29.
+- **Skill directory cleanup.** The stale `.opencode/skills/` source tree has been removed; runtime skills live at `skills/<role>/` and are the only location imported from `lib/`, `tests/`, and `bin/`.
+- **README rewritten for first-time adopters.** Long content moved to `docs/guide.md`; the install prerequisite that mentioned `opencode CLI` has been removed (opencode is optional — see "About opencode" below).
 
 ---
 
@@ -69,7 +64,7 @@ cd /path/to/target-repo
 # 1. (in your coding CLI) Write the per-target docs surface: the `AGENTS.md`
 #    `## Agent skills` block plus `docs/agents/{issue-tracker,triage-labels,
 #    domain}.md`. Idempotent — safe to re-run.
-/setup-matt-pocock-skills
+dsf setup  # or: /setup-matt-pocock-skills (upstream skill directly)
 
 # 2. Intake a raw request as a new ticket (ticket 01 under feature
 # `hello-world`). Refine runs, lands the ticket at spec-awaiting-human.
@@ -171,7 +166,7 @@ troubleshooting in `docs/guide.md` (`OPENCODE_BIN_NOT_FOUND`,
 `docs/guide.md` covers:
 
 - Full state machine walkthrough (every transition T01–T32 the Engine accepts)
-- Every verb, every flag (`intake`, `run`, `dispatch`, `resume`, `answer-gate`, `status`, `tickets`, `ticket`, `audit`, `pending`, `tui`, `scaffold`, `boot-check`)
+- Every verb, every flag (`intake`, `run`, `dispatch`, `resume`, `answer-gate`, `status`, `tickets`, `ticket`, `audit`, `pending`, `tui`, `setup`, `boot-check`)
 - The two gates in full (every `--decision` value and what it does to state)
 - `needs-info` re-entry procedure
 - Intake flow vs `/to-spec`+`/to-tickets` flow

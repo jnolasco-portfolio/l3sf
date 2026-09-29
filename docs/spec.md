@@ -4,9 +4,10 @@
 > + `lib/`) owns the canonical state machine and the audit log. ADR-0007 records
 > the TypeScript workflow engine; ADR-0008 records the dispatch envelope;
 > ADR-0011 supersedes the opencode-as-CLI-worker carrier and codifies the
-> in-process LangGraph subgraph dispatch. The engine-inversion spec is preserved
-> at `.scratch/engine-inversion/spec.md` for historical reference (the work it
-> drove is recorded in the 7 closed issues under `.scratch/engine-inversion/issues/`
+> in-process LangGraph subgraph dispatch; ADR-0012 supersedes text-envelope
+> extraction in favor of in-process `Output.object` typed-parse. The engine-inversion
+> spec is preserved at `.scratch/engine-inversion/spec.md` for historical reference
+> (the work it drove is recorded in the 7 closed issues under `.scratch/engine-inversion/issues/`
 > and the ADRs above). This document is authoritative for the Human-in-the-Loop
 > Workflow, the Canonical State Machine + transition table, the audit-log
 > contract, and the artifact/evidence rules. The "Role" and "Orchestrator
@@ -351,7 +352,7 @@ The Orchestrator must validate the result before recording a transition.
 | T17 (review changes_requested) | `failed` | A review that requests changes fails the review |
 | T29 (merge conflict) | `human_decision_required` | A merge stopped by a conflict asks for a human decision |
 
-### Dispatch primitive — internal shape (ADR-0011)
+### Dispatch primitive — internal shape (ADR-0011, ADR-0012)
 
 The external contract is unchanged: `dsf <verb>` and `runAgent({ role, ... })`
 → a typed `Envelope` (or a refused transition with no state change). The
@@ -372,9 +373,12 @@ runAgent({ role, cwd, prompt?, promptArgs?, ticketScope?, ... })
           checkpointer,                    // Sqlite, threadId <feature>-<NN>
           cwd: workspacePath })
       → subgraph drives the Vercel AI SDK model with typed `roleTools`
+      → subgraph's toolLoop node calls Output.object({ schema: DispatchEnvelopeSchema })
+      //   — parsed in-process by the SDK; NoObjectGeneratedError throws on
+      //   malformed emission (ADR-0012)
       → subgraph's emit node → canonical Dispatch Envelope
-  → any other role → SPAWN_FAILED refusal: "no LangGraph subgraph carrier
-    registered for role '<role>'"
+  → any other role → SPAWN_FAILED refusal: "no LangGraph subgraph carrier registered
+    for role '<role>'"
 ```
 
 Role prompts are bundled at `lib/engine/langgraph/prompts/dsf-<role>.md`
@@ -811,6 +815,7 @@ The Orchestrator must prefer pausing in `awaiting-human-decision` (Phase 1) or `
 
 # Document history
 
+- **v0.6 (this file, 2026-09-28)** — doc alignment pass. Top banner adds ADR-0012 (typed envelopes via Output.object); dispatch-primitive box updated to reflect the ADR-0012 in-process `Output.object` parse boundary and removal of the text-extraction/repair-loop layers. No semantic changes to the workflow, state machine, audit log, or invariants.
 - **v0.5 (this file, 2026-09-26)** — QA E2E reconciliation pass. Corrected T03 owner from "Orchestrator after Maintainer recommendation" to "Triage Agent proposes; Orchestrator records" (T03 is dispatched by `dsf-triage` per `lib/orchestrator-decide.ts`). Added T20-vs-T23 routing note documenting that the from-to lookup returns T20 first and the engine resolves the correct ID from `verification_analysis.result` (`passed` → T20, `blocked` → T23). Added the `agent_result.status` constraint table documenting that T12, T14, T16, T17, and T29 require specific `status` values alongside `proposed_state`.
 - **v0.4 (this file, 2026-09-24)** — consolidation pass: engine-inversion spec retired as historical reference. Banner and Role section updated to reflect the in-process LangGraph subgraph carrier (ADR-0011). Phase 1 CI notes updated to point at the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) instead of the retired `agents/dsf-ci.md` worker file. No semantic changes to the workflow, state machine, audit log, or invariants.
 - **v0.3 (this file, 2026-09-18)** — cut-over supersession (ticket 06). Top banner
