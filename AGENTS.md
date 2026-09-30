@@ -132,10 +132,10 @@ ships to drive target repos through the state machine. The DSF-runtime
 skills (`skills/triage/`, `skills/refine/`, `skills/implement/`,
 `skills/review/`, `skills/verify/`, `skills/merge/`) are procedural
 depth for the Engine's Sub-agents. The vendored forks
-(`skills/setup-matt-pocock-skills/`, `skills/to-tickets/`) and the
-upstream vendor (`skills/domain-modeling/`) shape the target-repo
-experience. None of them is a tool for developing DSF itself; they
-are developed with the upstream skills, not by loading them.
+(`skills/setup-matt-pocock-skills/`, `skills/to-tickets/`) shape the
+target-repo experience. None of them is a tool for developing DSF
+itself; they are developed with the upstream skills, not by loading
+them.
 
 When adding a new vendored upstream skill to `skills/`, the rule
 applies: the vendoring is itself DSF-internal work — the new skill
