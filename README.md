@@ -40,6 +40,16 @@ subgraphs, the seam services, and the DSF-runtime skills (`skills/<role>/`).
 The clone directory is `DSF_HOME`; the Engine resolves it from `bin/dsf.ts`'s
 `import.meta.url` at startup.
 
+After install, create the opencode skills symlink so `dsf tui` and
+`dsf setup` can surface the DSF runtime skills inside opencode:
+
+```sh
+ln -sfn ${PWD}/skills ${PWD}/.opencode/skills
+```
+
+This is idempotent (`-f` replaces any stale symlink). Repeat it if you ever
+re-clone or reinstall the harness.
+
 Expose `dsf` on `PATH` (optional):
 
 ```sh
@@ -137,8 +147,14 @@ or `dsf intake --feature=<slug> --identity=<file>`.
 
 `dsf tui` is an optional convenience that spawns opencode as a
 subprocess for the human's interactive session,
-with `OPENCODE_CONFIG_DIR` pointing at the harness's bundled
-agents/skills. It only works if opencode is installed:
+with `OPENCODE_CONFIG_DIR` pointing at `<DSF_HOME>/.opencode`.
+The harness ships its six runtime skills at `skills/<role>/` (triage,
+refine, implement, review, verify, merge). Opencode discovers them by
+walking `<DSF_HOME>/.opencode/skills/`; the install step creates a
+symlink from there to `skills/` so opencode sees them without being
+wired into the target repo. If the symlink is missing, opencode starts
+with no DSF skills visible and the human loses `/triage`, `/implement`,
+etc.
 
 ```sh
 # Either install on PATH, or point the engine at the binary:
