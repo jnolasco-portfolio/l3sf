@@ -23,7 +23,7 @@ This skill proposes **exactly three** outcomes, each a canonical state in `TICKE
 | `ready-to-spec` (T02) | `needs-triage` → `ready-to-spec`  | Request is valid, in scope, and complete enough to specify. The Refine flow takes over. |
 | `wontfix` (T03)       | `needs-triage` → `wontfix`        | Duplicate, invalid, out of scope, or already implemented. Record the rationale.      |
 
-The legacy matt-pocock labels `ready-for-agent` and `ready-for-human` **never appear as applied labels**. This skill must not propose either of them. The five-role → DSF-state bridge (`ready-for-agent` → `ready-to-spec`, `ready-for-human` → `spec-awaiting-human`) lives in `skills/setup-matt-pocock-skills/triage-labels.md` and is for the vendored setup/upstream skills; it does not affect this skill.
+The legacy matt-pocock labels `ready-for-agent` and `ready-for-human` **never appear as applied labels**. This skill must not propose either of them. The five-role → DSF-state bridge (`ready-for-agent` → `ready-to-spec`, `ready-for-human` → `spec-awaiting-human`) lives in `skills/dsf-setup-matt-pocock-skills/triage-labels.md` and is for the vendored setup/upstream skills; it does not affect this skill.
 
 Every triaged ticket carries a **classification** alongside its proposed state:
 

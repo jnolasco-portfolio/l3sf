@@ -139,7 +139,7 @@ test("v1.3 cutover: to-tickets fork preserves DSF Canonical ticket shape", () =>
 // ready-for-human → spec-awaiting-human) and the 13-state reference.
 test("v1.3 cutover: setup-matt-pocock-skills preserves DSF triage-labels bridge", () => {
   const text = readFileSync(
-    `${PROJECT_ROOT}/skills/setup-matt-pocock-skills/triage-labels.md`,
+    `${PROJECT_ROOT}/skills/dsf-setup-matt-pocock-skills/triage-labels.md`,
     "utf8",
   );
   assert.match(text, /`ready-for-agent`\s*\|\s*`ready-to-spec`/);
@@ -151,7 +151,7 @@ test("v1.3 cutover: setup-matt-pocock-skills preserves DSF triage-labels bridge"
 // survives the v1.3 rebase.
 test("v1.3 cutover: setup-matt-pocock-skills provenance note survives", () => {
   const text = readFileSync(
-    `${PROJECT_ROOT}/skills/setup-matt-pocock-skills/SKILL.md`,
+    `${PROJECT_ROOT}/skills/dsf-setup-matt-pocock-skills/SKILL.md`,
     "utf8",
   );
   assert.match(

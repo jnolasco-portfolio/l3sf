@@ -9,7 +9,7 @@ const CONSUMED = readFileSync(
   "utf8",
 );
 const CUSTOMIZED = readFileSync(
-  new URL("../skills/setup-matt-pocock-skills/triage-labels.md", import.meta.url),
+  new URL("../skills/dsf-setup-matt-pocock-skills/triage-labels.md", import.meta.url),
   "utf8",
 );
 
@@ -86,7 +86,7 @@ test("triage-labels (consumed): every role has a non-empty meaning", () => {
   }
 });
 
-// --- Customized template: skills/setup-matt-pocock-skills/triage-labels.md ---
+// --- Customized template: skills/dsf-setup-matt-pocock-skills/triage-labels.md ---
 // DSF-specific fork that maps the five roles onto Canonical ticket states and
 // lists the full 13-state vocabulary.
 

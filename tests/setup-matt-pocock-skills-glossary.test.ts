@@ -5,7 +5,7 @@
 // the same rename while preserving the DSF customizations (provenance
 // note, Section B bridge, single-context default).
 //
-// Scoped to `skills/setup-matt-pocock-skills/` — the vendored skill
+// Scoped to `skills/dsf-setup-matt-pocock-skills/` — the vendored skill
 // folder the runtime copies into target repos. The test is a thin grep
 // guard so a future fork drift toward CONTEXT.md fails CI loudly.
 
@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SKILL_DIR = fileURLToPath(
-  new URL("../skills/setup-matt-pocock-skills", import.meta.url),
+  new URL("../skills/dsf-setup-matt-pocock-skills", import.meta.url),
 );
 
 // Recursively collect every text file under the skill folder, excluding

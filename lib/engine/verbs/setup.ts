@@ -55,7 +55,7 @@ interface SetupPlan {
 
 // Interactive banner naming the skill the human should invoke. Single line.
 const INTERACTIVE_BANNER =
-  "dsf setup: launching opencode tui — invoke the setup-matt-pocock-skills skill to scaffold this repo's docs.\n";
+  "dsf setup: launching opencode tui — invoke the dsf-setup-matt-pocock-skills skill to scaffold this repo's docs.\n";
 
 // Resolve the per-target scaffold plan from explicit flags. Refuses with a
 // typed JSON error if any required piece is missing. Returns the list of
@@ -80,7 +80,7 @@ function planWrites(args: {
       refusal: {
         code: "SETUP_LABELS_OVERRIDE_REQUIRES_INTERACTIVE",
         message:
-          "Refusing to run: --labels=override requires the interactive setup-matt-pocock-skills interview. " +
+          "Refusing to run: --labels=override requires the interactive dsf-setup-matt-pocock-skills interview. " +
           "Re-run without --non-interactive and pass --labels=override in the TUI.",
       },
     };
@@ -98,8 +98,8 @@ function planWrites(args: {
   else if (existsSync(agentsPath)) agentFile = "AGENTS.md";
   else agentFile = agentFileDefault === "claude" ? "CLAUDE.md" : "AGENTS.md";
 
-  // Resolve seed template paths from <DSF_HOME>/skills/setup-matt-pocock-skills/.
-  const skillDir = join(dsfHome, "skills", "setup-matt-pocock-skills");
+  // Resolve seed template paths from <DSF_HOME>/skills/dsf-setup-matt-pocock-skills/.
+  const skillDir = join(dsfHome, "skills", "dsf-setup-matt-pocock-skills");
   const writes: Array<{ path: string; source: string; content: string }> = [];
 
   // docs/agents/issue-tracker.md

@@ -36,7 +36,7 @@ The Dispatch Primitive (ADR-0007 + ADR-0008) is unchanged in *external* shape �
 
 ## Amendment: retire `dsf scaffold` and `dsf tui --scaffold`
 
-The `dsf scaffold` verb and the `dsf tui --scaffold` flag chain are retired. The per-target docs surface is now written by the vendored `setup-matt-pocock-skills` skill (lives at `<DSF_HOME>/skills/setup-matt-pocock-skills/`), invoked on the adopter's coding CLI.
+The `dsf scaffold` verb and the `dsf tui --scaffold` flag chain are retired. The per-target docs surface is now written by the vendored `dsf-setup-matt-pocock-skills` skill (lives at `<DSF_HOME>/skills/dsf-setup-matt-pocock-skills/`), invoked on the adopter's coding CLI.
 
 **Reason.** File ownership collision. The vendored skill already produced the same four artifacts — `AGENTS.md` `## Agent skills` block, `docs/agents/{issue-tracker,triage-labels,domain}.md` — and `dsf scaffold` duplicated that work without owning anything the skill didn't. Two writers for the same files meant drift risk: the Engine's `TRIAGE_LABELS_CONTENT` (upstream identity vocabulary) and the vendored skill's `triage-labels.md` (DSF fork, 5-state mapping) were already diverging. Removing the verb collapses the writers to one and removes a stale refusal code (`shadowed_by_project_opencode`).
 

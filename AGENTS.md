@@ -18,7 +18,7 @@ Two folders are easy to mix up because both hold opencode-related configuration:
 - **`skills/`** — **DSF domain**. The DSF runtime-and-fork bundle: the six
   runtime skills (triage, refine, implement, review, verify, merge) plus the
   vendored forks of matt-pocock skills (`setup-matt-pocock-skills`, `to-tickets`).
-  `skills/setup-matt-pocock-skills/` carries the DSF fork of matt pocock's
+  `skills/dsf-setup-matt-pocock-skills/` carries the DSF fork of matt pocock's
   setup skill (5-role mapping + 13-state reference). Treat all of it as DSF
   code. (`.opencode/` at the repo root holds plugin scaffolding (`dsf-gate`); DSF skills now live in `skills/`).
   Note that CI runs **inline** (`lib/ci-runner.ts` + `lib/ci-classification.ts`)
@@ -39,7 +39,7 @@ contract:
 2. **DSF triage role-mapping surface** — the 5 `TICKET_STATES` values that
    line up with the 5 upstream roles (`needs-triage`, `needs-info`,
    `ready-to-spec`, `spec-awaiting-human`, `wontfix`). The DSF-customized
-   fork in `skills/setup-matt-pocock-skills/triage-labels.md` maps each
+   fork in `skills/dsf-setup-matt-pocock-skills/triage-labels.md` maps each
    upstream role onto exactly one of these states. Note this is a
    *mapping surface*, not a proposal vocabulary: the `dsf-triage` sub-agent
    itself proposes only **three** states from this surface — `needs-info`
@@ -168,7 +168,7 @@ These are the strings written to `**Status:**` lines in
 
 - `docs/agents/triage-labels.md` — the consumed upstream config (not DSF
   code)
-- `skills/setup-matt-pocock-skills/triage-labels.md` — the
+- `skills/dsf-setup-matt-pocock-skills/triage-labels.md` — the
   DSF-customized fork (DSF domain; maps the 5 upstream roles onto the
   triage-phase state subset of `TICKET_STATES`)
 
@@ -198,7 +198,7 @@ ships to drive target repos through the state machine. The DSF-runtime
 skills (`skills/dsf-triage/`, `skills/dsf-refine/`, `skills/dsf-implement/`,
 `skills/dsf-review/`, `skills/dsf-verify/`, `skills/dsf-merge/`) are procedural
 depth for the Engine's Sub-agents. The vendored forks
-(`skills/setup-matt-pocock-skills/`, `skills/dsf-to-tickets/`) shape the
+(`skills/dsf-setup-matt-pocock-skills/`, `skills/dsf-to-tickets/`) shape the
 target-repo experience. None of them is a tool for developing DSF
 itself; they are developed with the upstream skills, not by loading
 them.

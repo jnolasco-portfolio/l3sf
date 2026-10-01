@@ -176,7 +176,7 @@ process.exit(0);
       // Banner is on stdout.
       assert.match(
         stdout.text(),
-        /setup-matt-pocock-skills/,
+        /dsf-setup-matt-pocock-skills/,
         "banner must name the skill",
       );
       // Capture file must exist with the recorded env.
@@ -248,7 +248,7 @@ test("setup: from a non-TTY with no flags, refuses with SETUP_NOT_INTERACTIVE", 
 test("setup: --non-interactive writes the per-target docs surface", async () => {
   // With --non-interactive and all required flags, the verb writes the
   // four scaffold files. The skill's seed templates are read from
-  // <DSF_HOME>/skills/setup-matt-pocock-skills/.
+  // <DSF_HOME>/skills/dsf-setup-matt-pocock-skills/.
   const dir = makeTempDir();
   initGitRepo(dir);
   // The verb edits AGENTS.md if no CLAUDE.md exists.

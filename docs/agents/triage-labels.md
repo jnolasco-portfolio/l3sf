@@ -5,7 +5,7 @@ tracked issue. A role is the string written to a `**Status:**` line near the
 top of a file under `.scratch/<feature>/issues/`. The reference for this
 vocabulary in this repo lives at `docs/agents/triage-labels.md`; the upstream
 skill that ships these defaults is at
-`skills/setup-matt-pocock-skills/`.
+`skills/dsf-setup-matt-pocock-skills/`.
 
 | Role              | Meaning                                  |
 | ----------------- | ---------------------------------------- |
