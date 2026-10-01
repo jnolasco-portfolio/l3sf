@@ -213,7 +213,7 @@ sees the tickets. They are not Engine verbs.
 
 - `/to-spec` is the **upstream matt pocock skill** (unchanged).
   Run it on a feature idea; it writes `.scratch/<feature-slug>/spec.md`.
-- `/to-tickets` is the **DSF-customized fork** (`skills/to-tickets/`).
+- `/to-tickets` is the **DSF-customized fork** (`skills/dsf-to-tickets/`).
   It breaks the spec into vertical-slice tickets at
   `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from
   `01`, blockers first. The fork's only meaningful change: every

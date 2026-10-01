@@ -117,7 +117,7 @@ test("v1.3 cutover: git records the rename and content matches byte-for-byte", (
 // shape (Status: needs-triage + ## Audit) on top of upstream v1.3.
 test("v1.3 cutover: to-tickets fork preserves DSF Canonical ticket shape", () => {
   const text = readFileSync(
-    `${PROJECT_ROOT}/skills/to-tickets/SKILL.md`,
+    `${PROJECT_ROOT}/skills/dsf-to-tickets/SKILL.md`,
     "utf8",
   );
   assert.match(text, /^Status: needs-triage\s*$/m);

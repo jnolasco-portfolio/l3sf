@@ -128,7 +128,7 @@ sees the tickets. They are not Engine verbs.
   it on a feature idea; it writes the spec at
   `.scratch/<feature-slug>/spec.md`.
 - **`/to-tickets`** is the **DSF-customized fork** (lives at
-  `skills/to-tickets/`). It breaks the spec into vertical-slice
+  `skills/dsf-to-tickets/`). It breaks the spec into vertical-slice
   tickets at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`,
   numbered from `01`, blockers first. The fork's only meaningful
   change: every ticket is stamped `Status: needs-triage` so it

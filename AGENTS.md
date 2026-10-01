@@ -189,7 +189,7 @@ is done with the upstream matt-pocock engineering skills: `/triage`,
 `/refine`, `/implement`, `/review`, `/verify`, `/to-tickets`,
 `/setup-matt-pocock-skills`, etc. Tickets are authored by
 `/to-tickets` in the upstream shape (`Status: ready-for-agent` +
-`## Audit`, per `skills/to-tickets/SKILL.md`) and dispatched through
+`## Audit`, per `skills/dsf-to-tickets/SKILL.md`) and dispatched through
 the upstream five-role state machine (`needs-triage` →
 `ready-for-agent` → `done`).
 
@@ -198,7 +198,7 @@ ships to drive target repos through the state machine. The DSF-runtime
 skills (`skills/dsf-triage/`, `skills/dsf-refine/`, `skills/dsf-implement/`,
 `skills/dsf-review/`, `skills/dsf-verify/`, `skills/dsf-merge/`) are procedural
 depth for the Engine's Sub-agents. The vendored forks
-(`skills/setup-matt-pocock-skills/`, `skills/to-tickets/`) shape the
+(`skills/setup-matt-pocock-skills/`, `skills/dsf-to-tickets/`) shape the
 target-repo experience. None of them is a tool for developing DSF
 itself; they are developed with the upstream skills, not by loading
 them.

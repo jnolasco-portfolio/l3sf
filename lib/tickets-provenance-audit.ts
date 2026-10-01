@@ -2,7 +2,7 @@
 //
 // `scripts/audit-tickets-provenance.ts` walks every `.scratch/*/issues/*.md`
 // and asserts each ticket matches the `/to-tickets` template shape
-// (`skills/to-tickets/SKILL.md`). This module exposes the audit's pure
+// (`skills/dsf-to-tickets/SKILL.md`). This module exposes the audit's pure
 // shape-check vocabulary + the `checkTicket` reader + the markdown-file
 // enumerator so the script and the regression test (ticket 23) consume the
 // same source of truth.
