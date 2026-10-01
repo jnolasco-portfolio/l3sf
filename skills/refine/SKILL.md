@@ -11,7 +11,7 @@ DSF-authored. The interview patterns draw on matt-pocock's [idea-spec](https://g
 
 ## Reference docs
 
-- `CONTEXT.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
+- `GLOSSARY.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
 - `lib/refine-analysis.ts`: the `RefineAnalysis` schema, the 15-element template (`SPEC_ELEMENTS`), canonical headings (`SPEC_SECTION_HEADINGS`), and the `RefineApproval` human-decision schema — the only shapes the Orchestrator accepts.
 - `lib/refine-spec.ts`: `parseRefineSpec` and `specMetadataMatches` — the parser the Orchestrator runs against the file you write to verify the versions you claim.
 - `docs/adr/0004-git-policy-tracked-specs-gitignored-state.md`: spec files are tracked in git and live under `.scratch/<feature>/spec.md`.
