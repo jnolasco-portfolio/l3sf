@@ -16,7 +16,7 @@ The merge is the last hard contract in the pipeline, so it re-checks the trail r
 
 ## Reference docs
 
-- `CONTEXT.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
+- `GLOSSARY.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
 - `lib/merge-analysis.ts`: the `MergeAnalysis` schema — `result`, `source_branch`, `target_branch`, `approved_commit_sha`, `merge_strategy`, `guard_checks[]`, `conflict_detected`, `merge_record`, `reason`. The only shape the Orchestrator accepts for T28/T29.
 - `lib/verify-analysis.ts`: `implementationCommitFromAudit` — the T11 commit the merge must pin; `sameCommit` — prefix-equality (git short-SHA vs full-SHA) the step-9i gate uses to reject material differences.
 - `lib/implement-analysis.ts`: `isGitSha` — the SHA shape the schema and gate require.
