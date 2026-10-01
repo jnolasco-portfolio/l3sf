@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { ImplementInputSchema, ImplementOutputSchema, RoleTooling } from "../../../skills/implement/schemas.ts";
+import { ImplementInputSchema, ImplementOutputSchema, RoleTooling } from "../../../skills/dsf-implement/schemas.ts";
 import { TOOL_NAMES } from "../../../lib/engine/seams/tools.ts";
 
 const validInput = {

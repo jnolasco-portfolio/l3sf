@@ -48,8 +48,8 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
 // registry registers this value unchanged; the runtime swaps the stub execute
 // for the role-subgraph adapter at dispatch time (lib/engine/langgraph/skill-executors.ts).
 export const implementSkill = makeSkill({
-  name: "implement",
+  name: "dsf-implement",
   inputSchema: ImplementInputSchema,
   outputSchema: ImplementOutputSchema,
-  execute: stubExecute("implement"),
+  execute: stubExecute("dsf-implement"),
 });
