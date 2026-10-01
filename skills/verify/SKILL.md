@@ -17,7 +17,7 @@ From `implement-spec` we keep exact-commit discipline: the ticket tree at the T1
 
 ## Reference docs
 
-- `CONTEXT.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
+- `GLOSSARY.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
 - `lib/verify-analysis.ts`: the `VerificationAnalysis` schema — `commit_sha`, `acceptance_criteria_results[]`, `commands_run[]`, `environment`, `result` (`passed | failed | blocked`). The only shape the Orchestrator accepts for T20/T21/T23.
 - `lib/implement-analysis.ts`: the `ImplementAnalysis` schema whose `commit_sha` (bound into the T11 audit event) is the exact tree you must verify.
 - `docs/adr/0004-git-policy-tracked-specs-gitignored-state.md` and `docs/adr/0005-phase-1-main-path-only.md`: the git policy (what a commit means) and the Phase 1 scope (why an environment failure routes to a human via T23 instead of the deferred T22 `blocked` state).
