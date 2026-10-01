@@ -186,7 +186,11 @@ process.exit(0);
         env: { OPENCODE_CONFIG_DIR: string | null; OPENCODE_PERMISSION: string | null };
         cwd: string;
       };
-      assert.deepEqual(captured.argv, ["tui"], "argv must be exactly [tui]");
+      // The verb spawns opencode with no subcommand: `opencode` opens the
+      // TUI in cwd by default. Passing `tui` as argv[0] crashes some
+      // Bun-bundled opencode builds (ENOENT: chdir '<cwd>' -> 'tui' inside
+      // the binary), so the verb omits it. The mock records argv as empty.
+      assert.deepEqual(captured.argv, [], "argv must be empty (no subcommand)");
       assert.equal(
         captured.env.OPENCODE_CONFIG_DIR,
         `${PROJECT_ROOT}.opencode`,
@@ -197,6 +201,66 @@ process.exit(0);
         "OPENCODE_PERMISSION must be exported",
       );
       assert.equal(captured.cwd, dir, "cwd must be the target's git-toplevel");
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
+      _resetDsfHomeCacheForTests();
+      rmSync(capturePath, { force: true });
+      rmSync(mockPath, { force: true });
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 2b. Child stderr captured and surfaced on non-zero exit -----------
+//
+// When the opencode child exits non-zero with stderr, the verb must surface
+// the exit code and the captured stderr on the parent's stderr so future
+// regressions self-diagnose (rather than the user seeing a raw Bun trace
+// with no signal of where it came from).
+
+test("setup: interactive TTY path surfaces child stderr + exit code on failure", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  const capturePath = join(tmpdir(), `dsf-setup-capture-${Date.now()}.json`);
+  try {
+    // Mock that exits non-zero and writes to stderr.
+    const mockSource = `#!/usr/bin/env node
+process.stderr.write("opencode mock: boom\\n");
+process.exit(3);
+`;
+    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    writeFileSync(mockPath, mockSource);
+    spawnSync("chmod", ["+x", mockPath]);
+
+    const previousBin = process.env["OPENCODE_BIN"];
+    const previousIsTTY = (process.stdin as { isTTY?: boolean }).isTTY;
+    (process.stdin as { isTTY?: boolean }).isTTY = true;
+    process.env["OPENCODE_BIN"] = mockPath;
+
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["setup"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 3, "exit code must match the child's");
+      const errText = stderr.text();
+      assert.ok(
+        errText.includes("opencode exited with code 3"),
+        `stderr must surface the exit code; got: ${errText}`,
+      );
+      assert.ok(
+        errText.includes("opencode mock: boom"),
+        `stderr must include the captured child stderr; got: ${errText}`,
+      );
+      // The banner is still printed on stdout before the spawn.
+      assert.match(stdout.text(), /dsf-setup-matt-pocock-skills/);
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;

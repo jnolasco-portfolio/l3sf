@@ -35,9 +35,16 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   }
   const dsfHome = resolveDsfHome().resolved;
 
-  const child = spawn(opencodeBin, ["tui"], {
+  // Spawn opencode with no subcommand: `opencode` opens the TUI in cwd by
+  // default. Passing `tui` as argv[0] crashes some Bun-bundled opencode
+  // builds (ENOENT: chdir '<cwd>' -> 'tui' inside the binary), so we omit it.
+  const child = spawn(opencodeBin, [], {
     cwd: repoPath,
-    stdio: "inherit",
+    // Inherit stdin/stdout so the TUI can talk to the user's terminal
+    // directly; pipe stderr so we can capture it and surface it on the
+    // parent's stderr when the child exits non-zero (otherwise a failed
+    // spawn looks like a raw trace with no signal of where it came from).
+    stdio: ["inherit", "inherit", "pipe"],
     env: {
       ...process.env,
       OPENCODE_CONFIG_DIR: `${dsfHome}/.opencode`,
@@ -45,7 +52,18 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     },
   });
   return await new Promise<number>((resolve) => {
+    let capturedStderr = "";
+    if (child.stderr) {
+      child.stderr.on("data", (chunk) => {
+        capturedStderr += chunk.toString();
+      });
+    }
     child.on("close", (code) => {
+      if ((code ?? 0) !== 0 && capturedStderr.length > 0) {
+        args.stderr.write(
+          `dsf tui: opencode exited with code ${code}:\n${capturedStderr}\n`,
+        );
+      }
       resolve(code ?? 0);
     });
     child.on("error", (err) => {

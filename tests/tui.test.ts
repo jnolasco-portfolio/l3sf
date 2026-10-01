@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -15,6 +15,7 @@ import { Writable } from "node:stream";
 
 import { route } from "../lib/engine/router.ts";
 import { resolveOpencodeBinary } from "../lib/engine/tui-runtime.ts";
+import { _resetDsfHomeCacheForTests } from "../lib/engine/dsf-home.ts";
 
 const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
@@ -142,29 +143,117 @@ test("tui: the verb never reads or writes .scratch/<feature>/", () => {
   // dispatch-primitive contract (`OPENCODE_PERMISSION` denies edits).
 });
 
-test("tui: the verb respects OPENCODE_BIN pointing at a mock that captures argv", async () => {
-  // We use a mock opencode binary (`node -e ...`) that prints its argv
-  // and exits 0. The verb should invoke the binary with `tui` and exit
-  // with the mock's exit code.
+test("tui: the verb spawns opencode with no subcommand and passes the harness env", async () => {
+  // The verb invokes `opencode` with no argv (opencode opens the TUI in cwd
+  // by default; passing `tui` as argv[0] crashes some Bun-bundled builds).
+  // We point OPENCODE_BIN at a node mock that records argv + env + cwd and
+  // exits 0. The verb's exit code must match the mock's.
   const dir = makeTempDir();
   initGitRepo(dir);
-  // The mock prints its argv and exits 0. tsx interprets `process.execPath`
-  // (node) so we can spawn a node one-liner.
-  const mockScript = "process.stdout.write(JSON.stringify(process.argv.slice(1)) + '\\n'); process.exit(0);";
-  const previous = process.env["OPENCODE_BIN"];
-  // Write the mock script to a temp file so OPENCODE_BIN points at a real
-  // executable. Then spawn it.
-  const mockPath = join(tmpdir(), `dsf-tui-mock-${Date.now()}.cjs`);
-  // We can't easily set a custom node script as OPENCODE_BIN since the
-  // runtime invokes it as a binary. Skip this test for now; the E4
-  // probe + dispatch-primitive contract cover the TUI's env-passing
-  // surface.
-  rmSync(mockPath, { force: true });
-  // Restore previous bin.
-  if (previous !== undefined) process.env["OPENCODE_BIN"] = previous;
-  // The verb-level assertion is the git-toplevel guard (tested above);
-  // the argv-passing + env-exporting surface is exercised at the dispatch
-  // primitive seam (tests/engine/dispatch-harness.test.ts) which is the
-  // production code path.
-  assert.ok(dir.length > 0);
+  const capturePath = join(tmpdir(), `dsf-tui-capture-${Date.now()}.json`);
+  try {
+    const mockSource = `#!/usr/bin/env node
+const fs = require("fs");
+const payload = {
+  argv: process.argv.slice(2),
+  env: {
+    OPENCODE_CONFIG_DIR: process.env.OPENCODE_CONFIG_DIR ?? null,
+    OPENCODE_PERMISSION: process.env.OPENCODE_PERMISSION ?? null,
+  },
+  cwd: process.cwd(),
+};
+fs.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(payload));
+process.exit(0);
+`;
+    const mockPath = join(tmpdir(), `dsf-tui-mock-${Date.now()}.js`);
+    writeFileSync(mockPath, mockSource);
+    spawnSync("chmod", ["+x", mockPath]);
+
+    const previousBin = process.env["OPENCODE_BIN"];
+    process.env["OPENCODE_BIN"] = mockPath;
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["tui"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      assert.ok(existsSync(capturePath), "mock must have written the capture");
+      const captured = JSON.parse(readFileSync(capturePath, "utf8")) as {
+        argv: string[];
+        env: { OPENCODE_CONFIG_DIR: string | null; OPENCODE_PERMISSION: string | null };
+        cwd: string;
+      };
+      assert.deepEqual(captured.argv, [], "argv must be empty (no subcommand)");
+      assert.equal(
+        captured.env.OPENCODE_CONFIG_DIR,
+        `${PROJECT_ROOT}.opencode`,
+        "OPENCODE_CONFIG_DIR must be <DSF_HOME>/.opencode",
+      );
+      assert.ok(
+        captured.env.OPENCODE_PERMISSION !== null,
+        "OPENCODE_PERMISSION must be exported",
+      );
+      assert.equal(captured.cwd, dir, "cwd must be the target's git-toplevel");
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+      rmSync(capturePath, { force: true });
+      rmSync(mockPath, { force: true });
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("tui: surfaces child stderr + exit code when opencode exits non-zero", async () => {
+  // When the opencode child exits non-zero with stderr, the verb must surface
+  // the exit code and the captured stderr on the parent's stderr so future
+  // regressions self-diagnose (rather than the user seeing a raw trace with
+  // no signal of where it came from).
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const mockSource = `#!/usr/bin/env node
+process.stderr.write("opencode mock: boom\\n");
+process.exit(3);
+`;
+    const mockPath = join(tmpdir(), `dsf-tui-mock-${Date.now()}.js`);
+    writeFileSync(mockPath, mockSource);
+    spawnSync("chmod", ["+x", mockPath]);
+
+    const previousBin = process.env["OPENCODE_BIN"];
+    process.env["OPENCODE_BIN"] = mockPath;
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["tui"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 3, "exit code must match the child's");
+      const errText = stderr.text();
+      assert.ok(
+        errText.includes("opencode exited with code 3"),
+        `stderr must surface the exit code; got: ${errText}`,
+      );
+      assert.ok(
+        errText.includes("opencode mock: boom"),
+        `stderr must include the captured child stderr; got: ${errText}`,
+      );
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+      rmSync(mockPath, { force: true });
+    }
+  } finally {
+    cleanup();
+  }
 });
