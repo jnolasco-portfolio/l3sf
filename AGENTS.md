@@ -53,6 +53,40 @@ contract:
    so Phase 1 routes the failures those transitions would have caught
    into `awaiting-human-decision` instead.
 
+## Skills come in two flavors, named the same way
+
+This is the single largest source of conflation in this repo. Read it
+first; the bullet list below is a corollary.
+
+- **Upstream skills** (`mattpocock/skills` v1.3) — `triage`, `implement`,
+  `code-review`, `tdd`, `to-spec`, `to-tickets`, etc. Lives at
+  `skills/engineering/<skill>/SKILL.md` upstream and at `.opencode/skills/`
+  in this repo. Tickets are upstream-shape: `**Status:** ready-for-agent`
+  (or `needs-triage`/`needs-info` for tickets not yet triaged), no
+  `## Audit`, no `spec_version`, no DSF Canonical state names.
+  The upstream `/implement` accepts a `ready-for-agent` ticket directly
+  and emits an upstream-shaped commit.
+
+- **DSF-runtime skills** — `triage`, `refine`, `implement`, `review`,
+  `verify`, `merge`. Lives at `skills/<role>/SKILL.md` and
+  `.opencode/skills/<role>/`. Operates on DSF Canonical tickets:
+  `Status: <TICKET_STATES-name>`, `## Audit` heading required, every
+  acceptance criterion traced to a `spec_version` and an
+  `acceptance_criteria_version`, every transition gated by
+  `lib/state-machine.ts`. The DSF-runtime `/implement` requires
+  `ready-to-implement` and rejects anything else via the state-machine
+  guard; it then emits the `ImplementAnalysis` envelope and the inline
+  CI runs.
+
+The two share names. They do not share contracts, ticket shapes, or
+state machines. The skill the harness loads when you type `/implement`
+(or `/triage`, or any role) depends on which set is on disk and which
+the harness resolves first. **Always confirm which one is loaded before
+acting on a ticket.** A `ready-for-agent` ticket is upstream-shape and
+must be handled by upstream `/implement` (or re-shaped by `dsf intake`
+first); a `ready-to-implement` ticket is DSF-shape and must be handled
+by DSF-runtime `/implement`.
+
 Conflations to avoid:
 
 - `ready-for-agent` and `ready-for-human` (upstream) are not DSF states. Do
@@ -86,6 +120,13 @@ Conflations to avoid:
   `dsf-triage` sub-agent operates on `TICKET_STATES` and only proposes
   three DSF states. They share a name but not a contract; do not point
   one at the other.
+- **`/implement` exists in two implementations, named the same.** Upstream
+  `/implement` accepts a `ready-for-agent` ticket and runs the upstream
+  TDD loop. DSF-runtime `/implement` requires `ready-to-implement` and
+  enforces the full DSF state machine, `ImplementAnalysis` envelope, and
+  inline CI. Never apply one skill's expectations to a ticket in the
+  other's shape. When in doubt, read `SKILL.md`'s opening paragraph
+  before proceeding.
 
 ### Issue tracker
 
@@ -108,6 +149,11 @@ Branching a dependent ticket off the integration branch leaves the work it
 depends on absent, so its tests do not compile. Not hypothetical:
 `.scratch/refine-spec-sidecar/` is `01 → 02 → 03`, and ticket 02 edits a
 function that exists only in ticket 01's commit.
+
+The branch-creation rule above describes the **DSF-runtime** `/implement`.
+The upstream `/implement` does not use this branch scheme at all (it
+operates on worktrees the harness manages). Confirm which `/implement`
+is loaded before applying any branch-creation rule.
 
 Full policy — stacking, merge order, and the record kept in `## Comments` — is
 in `docs/agents/issue-tracker.md` § Branch parents.
