@@ -159,8 +159,8 @@ function planWrites(args: {
       },
     };
   }
-  // Both single and multi-context ship the same seed (CONTEXT.md +
-  // docs/adr/ at the root); the multi-context shape adds a CONTEXT-MAP.md
+  // Both single and multi-context ship the same seed (GLOSSARY.md +
+  // docs/adr/ at the root); the multi-context shape adds a GLOSSARY-MAP.md
   // but that's a follow-on the human authors. For v1 the seed is the
   // single-context template; the layout flag is recorded for future use.
   void layout;
@@ -207,7 +207,7 @@ function buildAgentSkillsBlock(): string {
     "",
     "### Domain docs",
     "",
-    "Single-context layout: one CONTEXT.md and docs/adr/ at the repo root. See `docs/agents/domain.md`.",
+    "Single-context layout: one GLOSSARY.md and docs/adr/ at the repo root. See `docs/agents/domain.md`.",
     "",
   ].join("\n");
 }

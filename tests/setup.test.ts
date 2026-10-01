@@ -1042,3 +1042,52 @@ test("router: listVerbs() and formatHelp() include setup", () => {
   const help = (route as unknown as { length: number }) as never;
   assert.ok(typeof help === "function", "router route() must remain a function");
 });
+
+// ---- 14. Seeded ## Agent skills block uses GLOSSARY.md (ticket 02) ----
+//
+// Ticket 02 cut the verb's seeded block over from CONTEXT.md to GLOSSARY.md.
+// The block is module-internal (not exported), so the public seam is the
+// merged AGENTS.md produced by a real --non-interactive invocation.
+
+test("setup: --non-interactive seeds the AGENTS.md block with GLOSSARY.md (not CONTEXT.md)", async () => {
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=local",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+      assert.match(agents, /## Agent skills/);
+      // The seeded Domain docs line must use the renamed glossary file.
+      assert.match(
+        agents,
+        /Single-context layout: one GLOSSARY\.md and docs\/adr\//,
+      );
+      // The legacy CONTEXT.md reference must no longer appear in the block.
+      assert.doesNotMatch(
+        agents,
+        /Single-context layout: one CONTEXT\.md/,
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
