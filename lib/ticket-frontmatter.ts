@@ -22,6 +22,11 @@ export type FrontmatterField = (typeof FRONTMATTER_FIELDS)[number];
 
 export interface TicketFrontmatter {
   status: string;
+  // Optional fields are declared `?: string | null` for ergonomics in
+  // constructors and tests, but `parseFrontmatter` always returns them as
+  // `string | null` (never `undefined`) — the implementation fills missing
+  // keys with `?? null`. Consumers that need the narrow type should read
+  // through the returned object directly, not through optional chaining.
   prior_state?: string | null;
   blocked_reason?: string | null;
   blocked_at?: string | null;

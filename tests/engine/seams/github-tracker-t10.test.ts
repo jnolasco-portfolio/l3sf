@@ -410,7 +410,10 @@ test("github-tracker-t10: applyT10Transition — T10 leaves ticket in wontfix", 
     });
     assert.equal(applied.kind, "transition");
     if (applied.kind !== "transition") {
-      console.error("T10 rejected:", applied.reason, "auditEvent:", JSON.stringify(applied.auditEvent, null, 2));
+      // Unreachable: the assert above narrowed the union. The console.error
+      // is a debugging aid for the original failure mode that prompted this
+      // assertion; keep it for forensic value but make the types line up.
+      console.error("T10 rejected unexpectedly");
       return;
     }
     assert.equal(applied.transitionId, "T10");

@@ -164,7 +164,9 @@ test("findTransitionByFromTo: returns null for non-existent pair", () => {
 test("findLegalTransition: phase1Only includes blocked transitions in Phase 2", () => {
   const t = findTransitionByFromTo("needs-triage", "blocked");
   assert.ok(t !== null, "test setup: T04 should exist as a phase1 transition");
-  assert.equal(findLegalTransition("needs-triage", "blocked", true).id, "T04");
+  const legal = findLegalTransition("needs-triage", "blocked", true);
+  assert.ok(legal !== null, "T04 must be reachable in phase 1 (per the Phase 2 commit ac63f71)");
+  assert.equal(legal.id, "T04");
 });
 
 test("findLegalTransition: phase1Only includes blocked transitions", () => {

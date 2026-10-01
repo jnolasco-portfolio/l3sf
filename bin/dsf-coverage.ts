@@ -61,10 +61,10 @@ const PHASE1_TRANSITIONS: TransitionInfo[] = [
 const DEFERRED_TRANSITIONS = ["T31", "T32"];
 
 async function cmdShow(args: string[]): Promise<number> {
-  const flags = parseFlags(args);
-  const feature = flags["--feature"] ?? process.env.DSF_FEATURE;
-  const repo = flags["--repo"] ?? process.env.DSF_REPO ?? process.cwd();
-  const json = flags["--json"] ?? false;
+  const { flags, includes } = parseFlags(args);
+  const feature = flags["--feature"] || process.env.DSF_FEATURE;
+  const repo = flags["--repo"] || process.env.DSF_REPO || process.cwd();
+  const json = includes.includes("--json");
 
   if (!feature) {
     process.stderr.write("error: --feature is required (or set DSF_FEATURE)\n");
@@ -90,13 +90,13 @@ async function cmdShow(args: string[]): Promise<number> {
     try {
       const content = await readFile(join(issuesDir, file), "utf8");
       const statusMatch = content.match(/^Status:\s*(\S+)/m);
-      if (statusMatch) {
+      if (statusMatch && statusMatch[1] !== undefined) {
         ticketStates[nn] = statusMatch[1];
       }
 
       // Extract audit events (line-delimited JSON)
       const auditMatch = content.match(/## Audit\s*\n([\s\S]*)$/);
-      if (auditMatch) {
+      if (auditMatch && auditMatch[1] !== undefined) {
         auditEvents[nn] = auditMatch[1].trim().split("\n")
           .filter(Boolean)
           .map(l => { try { return JSON.parse(l); } catch { return null; } })
@@ -118,7 +118,7 @@ async function cmdShow(args: string[]): Promise<number> {
   }
 
   // Update transition statuses
-  const transitions = PHASE1_TRANSITIONS.map(t => ({
+  const transitions: TransitionInfo[] = PHASE1_TRANSITIONS.map(t => ({
     ...t,
     status: exercised.has(t.id) ? "exercised" : (DEFERRED_TRANSITIONS.includes(t.id) ? "deferred" : "missing"),
   }));
@@ -155,8 +155,8 @@ async function cmdShow(args: string[]): Promise<number> {
 }
 
 async function cmdDiff(args: string[]): Promise<number> {
-  const flags = parseFlags(args);
-  const against = flags["--against"] as string;
+  const { flags } = parseFlags(args);
+  const against = flags["--against"] || "";
 
   if (!against) {
     process.stderr.write("usage: dsf coverage diff --against=<baseline-dir>\n");
@@ -198,19 +198,21 @@ async function getBugFiles(dir: string): Promise<{ name: string; path: string }[
   return files.filter(f => f.endsWith(".md")).map(f => ({ name: f, path: join(dir, f) }));
 }
 
-function parseFlags(args: string[]): { [key: string]: string | boolean } {
-  const flags: { [key: string]: string | boolean } = {};
+function parseFlags(args: string[]): { flags: Record<string, string>; includes: string[] } {
+  const flags: Record<string, string> = {};
+  const includes: string[] = [];
   for (const arg of args) {
     if (arg.startsWith("--")) {
       const eq = arg.indexOf("=");
       if (eq > 0) {
         flags[arg.slice(0, eq)] = arg.slice(eq + 1);
       } else {
-        flags[arg] = true;
+        flags[arg] = "";
+        includes.push(arg);
       }
     }
   }
-  return flags;
+  return { flags, includes };
 }
 
 // --- Main ---

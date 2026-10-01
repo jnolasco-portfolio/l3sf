@@ -444,27 +444,34 @@ export function findTransitionById(
   // T32 = "blocked -> any active"). They don't live in the TRANSITIONS array
   // because they cover multiple from/to pairs. Return a canonical definition
   // when queried by ID so callers that look up by ID still resolve.
+  //
+  // The `from`/`to` literals below are representative pairings — the real
+  // from/to values are determined at runtime by `findTransitionByFromTo`,
+  // which returns a properly typed `TransitionDefinition`. The ID-only lookup
+  // path here is for callers that want metadata (trigger/guard/owner) without
+  // knowing the exact states, so the representative literals just need to be
+  // valid `TicketState` values.
   if (id === "T31") {
     return {
       id: "T31",
-      from: "any-active",
+      from: "needs-triage",
       to: "blocked",
       trigger: "External blocker identified",
       guard: "Progress depends on an external condition",
       owner: "BlockerOwner",
       phase1: true,
-    } as TransitionDefinition;
+    };
   }
   if (id === "T32") {
     return {
       id: "T32",
       from: "blocked",
-      to: "any-active",
+      to: "needs-triage",
       trigger: "Blocker resolved",
       guard: "The external condition is satisfied and the prior active state can resume",
       owner: "BlockerOwner",
       phase1: true,
-    } as TransitionDefinition;
+    };
   }
   return TRANSITIONS_BY_ID.get(id) ?? null;
 }
@@ -537,12 +544,18 @@ export function legalTransitionsFrom(
     const activeTargets = ACTIVE_STATES.filter(
       (s) => findTransitionByFromTo("blocked", s) !== null,
     );
+    // Build the appended list immutably rather than mutating `base`, which is
+    // typed as `readonly TransitionDefinition[]`.
+    const additions: TransitionDefinition[] = [];
     for (const target of activeTargets) {
       const t32 = findTransitionByFromTo("blocked", target);
       if (t32 !== null && !base.some((t) => t.id === t32.id)) {
         // Phase 1 filter: T32 is phase1, so it's included
-        base.push(t32);
+        additions.push(t32);
       }
+    }
+    if (additions.length > 0) {
+      return [...base, ...additions];
     }
   }
 

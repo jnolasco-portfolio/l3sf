@@ -150,8 +150,10 @@ export function parseTicketContent(
   let evidenceRecordedAt: string | null = null;
   try {
     const fm = parseFrontmatter(content);
-    evidenceSha = fm.evidence_sha;
-    evidenceRecordedAt = fm.evidence_recorded_at;
+    // `parseFrontmatter` normalizes missing keys to `null`, but the interface
+    // still permits `undefined`; coalesce defensively to keep the slot narrow.
+    evidenceSha = fm.evidence_sha ?? null;
+    evidenceRecordedAt = fm.evidence_recorded_at ?? null;
   } catch {
     // Ignore frontmatter parse errors; use defaults
   }

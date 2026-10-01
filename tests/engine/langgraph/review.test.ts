@@ -353,7 +353,9 @@ test("review subgraph: missing review_analysis fallback output satisfies the rev
   });
   assert.ok(isGitSha(fallback.reviewed_commit_sha), "fallback SHA must pass isGitSha");
   const check = validateReviewAnalysis(fallback);
-  assert.ok(check.ok, `fallback review_analysis must validate: ${JSON.stringify(check.issues)}`);
+  if (!check.ok) {
+    assert.fail(`fallback review_analysis must validate: ${JSON.stringify(check.issues)}`);
+  }
 });
 
 // TODO: flaky due to ToolLoopAgent error handling — tested via transient-retry.ts unit tests

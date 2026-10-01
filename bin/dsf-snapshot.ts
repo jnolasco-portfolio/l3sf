@@ -12,7 +12,7 @@
 //     List available snapshots
 
 import { join, resolve } from "node:path";
-import { readFile, writeFile, readdir, unlink } from "node:fs/promises";
+import { readFile, writeFile, readdir, unlink, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 interface TicketState {
@@ -31,10 +31,10 @@ interface Snapshot {
 }
 
 async function cmdSave(args: string[]): Promise<number> {
-  const flags = parseFlags(args);
-  const name = (flags["--name"] as string) ?? `pre-${new Date().toISOString().replace(/[:.]/g, "-")}`;
-  const feature = flags["--feature"] as string ?? process.env.DSF_FEATURE;
-  const repo = flags["--repo"] as string ?? process.env.DSF_REPO ?? process.cwd();
+  const { flags } = parseFlags(args);
+  const name = flags["--name"] || `pre-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  const feature = flags["--feature"] || process.env.DSF_FEATURE;
+  const repo = flags["--repo"] || process.env.DSF_REPO || process.cwd();
 
   if (!feature) {
     process.stderr.write("error: --feature is required (or set DSF_FEATURE)\n");
@@ -54,8 +54,8 @@ async function cmdSave(args: string[]): Promise<number> {
     const match = file.match(/^(\d+)-(.+)\.md$/);
     if (!match) continue;
 
-    const nn = match[1];
-    const slug = match[2];
+    const nn = match[1] ?? "";
+    const slug = match[2] ?? "";
     const filePath = join(issuesDir, file);
 
     try {
@@ -68,7 +68,9 @@ async function cmdSave(args: string[]): Promise<number> {
         slug,
         path: `.scratch/${feature}/issues/${file}`,
         status: statusMatch?.[1] ?? "unknown",
-        last_audit_timestamp: auditMatch ? extractLastTimestamp(auditMatch[1]) : undefined,
+        last_audit_timestamp: auditMatch && auditMatch[1] !== undefined
+          ? extractLastTimestamp(auditMatch[1])
+          : undefined,
       });
     } catch {
       // skip unreadable files
@@ -99,10 +101,10 @@ async function cmdSave(args: string[]): Promise<number> {
 }
 
 async function cmdRestore(args: string[]): Promise<number> {
-  const flags = parseFlags(args);
-  const name = flags["--name"] as string;
-  const feature = flags["--feature"] as string ?? process.env.DSF_FEATURE;
-  const repo = flags["--repo"] as string ?? process.env.DSF_REPO ?? process.cwd();
+  const { flags } = parseFlags(args);
+  const name = flags["--name"] || "";
+  const feature = flags["--feature"] || process.env.DSF_FEATURE;
+  const repo = flags["--repo"] || process.env.DSF_REPO || process.cwd();
 
   if (!name) {
     process.stderr.write("error: --name is required\n");
@@ -146,9 +148,9 @@ async function cmdRestore(args: string[]): Promise<number> {
 }
 
 async function cmdList(args: string[]): Promise<number> {
-  const flags = parseFlags(args);
-  const feature = flags["--feature"] as string ?? process.env.DSF_FEATURE;
-  const repo = flags["--repo"] as string ?? process.env.DSF_REPO ?? process.cwd();
+  const { flags } = parseFlags(args);
+  const feature = flags["--feature"] || process.env.DSF_FEATURE;
+  const repo = flags["--repo"] || process.env.DSF_REPO || process.cwd();
 
   const snapshotDir = join(repo, ".scratch", "snapshots");
   if (!existsSync(snapshotDir)) {
@@ -185,8 +187,10 @@ async function cmdList(args: string[]): Promise<number> {
 function extractLastTimestamp(auditSection: string): string | undefined {
   const lines = auditSection.trim().split("\n").filter(Boolean);
   for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (line === undefined) continue;
     try {
-      const event = JSON.parse(lines[i]);
+      const event = JSON.parse(line);
       if (event.timestamp) return event.timestamp;
     } catch {
       // skip
@@ -195,19 +199,21 @@ function extractLastTimestamp(auditSection: string): string | undefined {
   return undefined;
 }
 
-function parseFlags(args: string[]): { [key: string]: string | boolean } {
-  const flags: { [key: string]: string | boolean } = {};
+function parseFlags(args: string[]): { flags: Record<string, string>; includes: string[] } {
+  const flags: Record<string, string> = {};
+  const includes: string[] = [];
   for (const arg of args) {
     if (arg.startsWith("--")) {
       const eq = arg.indexOf("=");
       if (eq > 0) {
         flags[arg.slice(0, eq)] = arg.slice(eq + 1);
       } else {
-        flags[arg] = true;
+        flags[arg] = "";
+        includes.push(arg);
       }
     }
   }
-  return flags;
+  return { flags, includes };
 }
 
 // --- Main ---

@@ -22,6 +22,7 @@ import {
   readTicket,
   withTicketLock,
   writeTicketAtomically,
+  type ParsedTicket,
 } from "../lib/ticket-file.ts";
 import type { FlattenedEnvelope, OutputArtifact } from "../lib/engine/envelope.ts";
 import {
@@ -72,10 +73,10 @@ function resetCounter(): void {
 const COMMIT_SHA = "abc1234567890abcdef1234567890abcdef1234";
 const STALE_SHA = "def5678901234abcdef5678901234abcdef56789";
 
-function makeTicket(status: string, extras: { evidenceSha?: string | null; evidenceRecordedAt?: string | null } = {}): ReturnType<typeof readTicket> & { filePath: string; auditEvents: any[] } {
+function makeTicket(status: string, extras: { evidenceSha?: string | null; evidenceRecordedAt?: string | null } = {}): ParsedTicket {
   return {
     filePath: ".scratch/test/issues/01-test.md",
-    status: status as any,
+    status: status as ParsedTicket["status"],
     body: "# Test\n\nBody.\n",
     auditEvents: [],
     evidenceSha: extras.evidenceSha ?? null,
@@ -261,7 +262,7 @@ test("T22: verification infrastructure failure routes to blocked", async () => {
       assert.equal(decision.toState, "blocked");
     } else {
       // Current behavior routes to T23 (awaiting-human-decision)
-      assert.equal(decision.kind, "rejection" ? true : false); // will be T23
+      assert.notEqual(decision.kind, "transition");
     }
   } finally {
     cleanup();

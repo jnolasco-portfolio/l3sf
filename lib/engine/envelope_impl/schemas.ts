@@ -36,6 +36,9 @@ export const ARTIFACT_TYPES = [
   "approval",
   "verification",
   "merge-record",
+  // Free-form explanatory note attached to a decision (e.g. a blocker reason).
+  // Distinct from structured artifact kinds above.
+  "note",
 ] as const;
 
 export const AGENT_RESULT_STATUSES = [

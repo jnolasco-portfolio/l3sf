@@ -18,7 +18,7 @@ import { readFile, writeFile, readdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 import { DispatchEnvelopeSchema } from "../lib/engine/envelope.ts";
-import type { DispatchEnvelope } from "../../lib/engine/envelope.ts";
+import type { DispatchEnvelope } from "../lib/engine/envelope.ts";
 
 interface CassetteListEntry {
   path: string;
@@ -35,9 +35,9 @@ async function cmdGenerate(args: string[]): Promise<number> {
     return 1;
   }
 
-  const flags = parseFlags(args.slice(1));
-  const feature = flags["--feature"] ?? process.env.DSF_FEATURE;
-  const repo = flags["--repo"] ?? process.env.DSF_REPO ?? process.cwd();
+  const { flags } = parseFlags(args.slice(1));
+  const feature = flags["--feature"] || process.env.DSF_FEATURE;
+  const repo = flags["--repo"] || process.env.DSF_REPO || process.cwd();
 
   if (!feature) {
     process.stderr.write("error: --feature is required (or set DSF_FEATURE)\n");
@@ -53,6 +53,10 @@ async function cmdGenerate(args: string[]): Promise<number> {
   }
 
   const ticketFile = tickets[0];
+  if (ticketFile === undefined) {
+    process.stderr.write(`error: no ticket found matching ${nn} in .scratch/${feature}/issues/\n`);
+    return 1;
+  }
   const content = await readFile(ticketFile, "utf8");
   const auditMatch = content.match(/^## Audit\s*\n([\s\S]*?)$/m);
   if (!auditMatch) {
@@ -61,11 +65,17 @@ async function cmdGenerate(args: string[]): Promise<number> {
   }
 
   // Find last successful envelope
+  if (auditMatch[1] === undefined) {
+    process.stderr.write(`error: malformed ## Audit section in ${ticketFile}\n`);
+    return 1;
+  }
   const lines = auditMatch[1].trim().split("\n").filter(Boolean);
-  let lastEnvelope = null;
+  let lastEnvelope: any = null;
   for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (line === undefined) continue;
     try {
-      const event = JSON.parse(lines[i]);
+      const event = JSON.parse(line);
       if (event.event_type === "transition" && event.actor_type === "agent") {
         lastEnvelope = event;
         break;
@@ -80,13 +90,16 @@ async function cmdGenerate(args: string[]): Promise<number> {
     return 1;
   }
 
-  // Extract envelope from audit event
-  const envelope: DispatchEnvelope = {
+  // Extract envelope from audit event. The audit event shape is a projection
+  // of the envelope, not the envelope itself, so we coerce through `unknown`
+  // here — the actual shape validation happens at the consumer (Cassette
+  // replayer), which is the right place to enforce schema.
+  const envelope = {
     operation_id: lastEnvelope.operation_id,
     ticket_id: lastEnvelope.ticket_id,
     agent: lastEnvelope.actor_id,
     status: lastEnvelope.status ?? "succeeded",
-    proposed_state: lastEnvelope.proposed_state,
+    proposed_state: lastEnvelope.proposed_state ?? null,
     current_state_observed: lastEnvelope.from_state,
     reason: lastEnvelope.reason ?? "",
     output_artifacts: lastEnvelope.evidence_refs?.map((ref: any) => ({
@@ -104,10 +117,10 @@ async function cmdGenerate(args: string[]): Promise<number> {
     created_at: lastEnvelope.timestamp ?? new Date().toISOString(),
     kind: lastEnvelope.kind ?? "triage",
     [`${lastEnvelope.kind}_analysis`]: lastEnvelope[`${lastEnvelope.kind}_analysis`] ?? {},
-  };
+  } as unknown as DispatchEnvelope;
 
   // Write cassette
-  const slug = basename(ticketFile).replace(/-\d+-.*$/, "");
+  const slug = basename(ticketFile ?? "").replace(/-\d+-.*$/, "");
   const cassetteDir = join(process.cwd(), "tests", "smoke", "canned-envelopes");
   if (!existsSync(cassetteDir)) {
     await mkdirRecursive(cassetteDir);
@@ -120,15 +133,15 @@ async function cmdGenerate(args: string[]): Promise<number> {
     path: cassettePath,
     nn,
     feature,
-    kind: envelope.kind,
+    envelope_kind: envelope.kind,
   }, null, 2) + "\n");
   return 0;
 }
 
 async function cmdValidate(args: string[]): Promise<number> {
-  const flags = parseFlags(args);
-  const dir = (flags["--dir"] as string) ?? "/tmp";
-  const recursive = (flags.includes as string[]).includes("--recursive");
+  const { flags, includes } = parseFlags(args);
+  const dir = flags["--dir"] || "/tmp";
+  const recursive = includes.includes("--recursive");
 
   const files = recursive
     ? await globRecursive(dir, "*.json")
@@ -170,9 +183,9 @@ async function cmdValidate(args: string[]): Promise<number> {
 }
 
 async function cmdList(args: string[]): Promise<number> {
-  const flags = parseFlags(args);
-  const feature = flags["--feature"] as string ?? process.env.DSF_FEATURE;
-  const dir = flags["--dir"] as string ?? join(process.cwd(), "tests", "smoke", "canned-envelopes");
+  const { flags } = parseFlags(args);
+  const feature = flags["--feature"] || process.env.DSF_FEATURE;
+  const dir = flags["--dir"] || join(process.cwd(), "tests", "smoke", "canned-envelopes");
 
   if (!existsSync(dir)) {
     process.stdout.write(JSON.stringify({ kind: "cassette-list", cassettes: [], count: 0 }) + "\n");
@@ -208,8 +221,8 @@ async function cmdList(args: string[]): Promise<number> {
 
 // --- Helpers ---
 
-function parseFlags(args: string[]): { [key: string]: string | boolean } {
-  const flags: { [key: string]: string | boolean } = {};
+function parseFlags(args: string[]): { flags: Record<string, string>; includes: string[] } {
+  const flags: Record<string, string> = {};
   const includes: string[] = [];
   for (const arg of args) {
     if (arg.startsWith("--")) {
@@ -217,13 +230,12 @@ function parseFlags(args: string[]): { [key: string]: string | boolean } {
       if (eq > 0) {
         flags[arg.slice(0, eq)] = arg.slice(eq + 1);
       } else {
-        flags[arg] = true;
+        flags[arg] = "";
         includes.push(arg);
       }
     }
   }
-  (flags as any).includes = includes;
-  return flags;
+  return { flags, includes };
 }
 
 async function glob(pattern: string): Promise<string[]> {

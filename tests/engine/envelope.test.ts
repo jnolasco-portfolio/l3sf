@@ -898,6 +898,7 @@ test("module surface: ENVELOPE_INSTRUCTION (deprecated, Phase 2) and ARTIFACT_TY
     "commit",
     "diff",
     "merge-record",
+    "note",
     "review",
     "specification",
     "test-report",

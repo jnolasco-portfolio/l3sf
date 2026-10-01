@@ -7,10 +7,6 @@
 import { join, resolve } from "node:path";
 import { writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs";
-import { promisify } from "node:util";
-
-const readFileAsync = promisify(readFile);
 
 interface BugReportArgs {
   error: string;
@@ -94,7 +90,7 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const error = args[0];
+  const error = args[0] ?? "";
   const flags: { [key: string]: string } = {};
 
   for (const arg of args.slice(1)) {
@@ -109,7 +105,7 @@ async function main(): Promise<number> {
   try {
     const filepath = await generateBugReport({
       error,
-      severity: flags.severity as any ?? "medium",
+      severity: (flags.severity as "critical" | "high" | "medium" | "low") ?? "medium",
       feature: flags.feature,
       nn: flags.nn,
       repo: flags.repo,
@@ -122,8 +118,9 @@ async function main(): Promise<number> {
     }, null, 2) + "\n");
 
     return 0;
-  } catch (e: any) {
-    process.stderr.write(`error: ${e.message}\n`);
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : String(e);
+    process.stderr.write(`error: ${message}\n`);
     return 1;
   }
 }
