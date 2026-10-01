@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { getModel } from "../../../ai/provider.ts";
-import { roleTools } from "../../../../skills/refine/tools-bind.ts";
+import { roleTools } from "../../../../skills/dsf-refine/tools-bind.ts";
 import { bindRoleTools } from "../role-tools.ts";
 import { DispatchEnvelopeSchema } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";

@@ -51,7 +51,7 @@ function exec(cmd: string): string {
 
 const RUNTIME_SKILLS = [
   "skills/implement/SKILL.md",
-  "skills/refine/SKILL.md",
+  "skills/dsf-refine/SKILL.md",
   "skills/review/SKILL.md",
   "skills/verify/SKILL.md",
   "skills/merge/SKILL.md",
