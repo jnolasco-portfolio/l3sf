@@ -12,7 +12,7 @@ import { makeSkill, type Skill, type SkillContext } from "./skill.ts";
 import { triageSkill } from "../../../skills/dsf-triage/schemas.ts";
 import { refineSkill } from "../../../skills/dsf-refine/schemas.ts";
 import { implementSkill } from "../../../skills/dsf-implement/schemas.ts";
-import { reviewSkill } from "../../../skills/review/schemas.ts";
+import { reviewSkill } from "../../../skills/dsf-review/schemas.ts";
 import { verifySkill } from "../../../skills/verify/schemas.ts";
 import { mergeSkill } from "../../../skills/merge/schemas.ts";
 

@@ -15,7 +15,7 @@ import type { ToolName } from "../seams/tools.ts";
 import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
 import { RoleTooling as RefineTooling } from "../../../skills/dsf-refine/schemas.ts";
 import { RoleTooling as ImplementTooling } from "../../../skills/dsf-implement/schemas.ts";
-import { RoleTooling as ReviewTooling } from "../../../skills/review/schemas.ts";
+import { RoleTooling as ReviewTooling } from "../../../skills/dsf-review/schemas.ts";
 import { RoleTooling as VerifyTooling } from "../../../skills/verify/schemas.ts";
 import { RoleTooling as MergeTooling } from "../../../skills/merge/schemas.ts";
 

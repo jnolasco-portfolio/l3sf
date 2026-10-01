@@ -196,7 +196,7 @@ the upstream five-role state machine (`needs-triage` →
 Every skill under `skills/` is **target-repo work** — code that DSF
 ships to drive target repos through the state machine. The DSF-runtime
 skills (`skills/dsf-triage/`, `skills/dsf-refine/`, `skills/dsf-implement/`,
-`skills/review/`, `skills/verify/`, `skills/merge/`) are procedural
+`skills/dsf-review/`, `skills/verify/`, `skills/merge/`) are procedural
 depth for the Engine's Sub-agents. The vendored forks
 (`skills/setup-matt-pocock-skills/`, `skills/to-tickets/`) shape the
 target-repo experience. None of them is a tool for developing DSF
