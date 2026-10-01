@@ -11,7 +11,7 @@ DSF-authored. The two-axis review framing (Standards vs Spec) draws on matt-poco
 
 ## Reference docs
 
-- `CONTEXT.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
+- `GLOSSARY.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
 - `lib/review-analysis.ts`: the `ReviewAnalysis` schema — `result` (`approved | changes_requested | human_decision_required`), `reviewed_commit_sha`, `findings[]`, `reason`. The only shape the Orchestrator accepts for T17/T18/T19.
 - `lib/implement-analysis.ts`: the `ImplementAnalysis` schema whose `files_changed`/`tests_added`/`known_limitations` the review must check — the implementer's limitations are a standing review obligation.
 - `docs/adr/0004-git-policy-tracked-specs-gitignored-state.md` and `docs/adr/0005-phase-1-main-path-only.md`: the decisions the review must audit compliance against.
