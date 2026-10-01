@@ -54,7 +54,7 @@ const RUNTIME_SKILLS = [
   "skills/dsf-refine/SKILL.md",
   "skills/dsf-review/SKILL.md",
   "skills/dsf-verify/SKILL.md",
-  "skills/merge/SKILL.md",
+  "skills/dsf-merge/SKILL.md",
   "skills/dsf-triage/SKILL.md",
 ] as const;
 

@@ -39,8 +39,8 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
 // registry registers this value unchanged; the runtime swaps the stub execute
 // for the role-subgraph adapter at dispatch time (lib/engine/langgraph/skill-executors.ts).
 export const mergeSkill = makeSkill({
-  name: "merge",
+  name: "dsf-merge",
   inputSchema: MergeInputSchema,
   outputSchema: MergeOutputSchema,
-  execute: stubExecute("merge"),
+  execute: stubExecute("dsf-merge"),
 });

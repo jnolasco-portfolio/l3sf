@@ -32,7 +32,7 @@ Tool allowlist — four tools: `read`, `glob`, `grep` (to inspect the ticket, th
 ## Procedure
 
 1. **Pin the approved commit and the evidence.** Read the `## Audit` events. The last T11 event names the implementation commit the ticket is built on; the last T18 event names the approved review artifact; the last T20 event names the passing verification artifact; the last T26 event names the human merge approval. The commit you merge must be exactly the T11 commit those approvals reference. The Orchestrator's step-9i gate rejects any other tree.
-2. **Validate every merge guard** (the `merge` DSF-runtime skill, `skills/merge/SKILL.md`). Record one `guard_check` per guard:
+2. **Validate every merge guard** (the `merge` DSF-runtime skill, `skills/dsf-merge/SKILL.md`). Record one `guard_check` per guard:
    - `target_branch_correct` — the ticket merges into the configured target branch.
    - `approved_commit_current` — the tree on the branch you are about to merge equals the T11 implementation commit the `## Audit` trail records (`[commit: <sha>; …]`).
    - `human_merge_approval_valid` — the T26 approval in `## Audit` covers this commit (an approval becomes invalid if evidence changes materially, spec ID #18).

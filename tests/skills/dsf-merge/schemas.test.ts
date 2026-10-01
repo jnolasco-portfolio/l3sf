@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { MergeInputSchema, MergeOutputSchema, RoleTooling } from "../../../skills/merge/schemas.ts";
+import { MergeInputSchema, MergeOutputSchema, RoleTooling } from "../../../skills/dsf-merge/schemas.ts";
 import { TOOL_NAMES } from "../../../lib/engine/seams/tools.ts";
 
 const validInput = {
