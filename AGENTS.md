@@ -67,6 +67,25 @@ Conflations to avoid:
   see it on a Phase 1 ticket, the state machine has been bypassed.
 - Both folders above have a `triage-labels.md`. They live in different
   domains and serve different purposes; do not point one at the other.
+- **Ticket-shape matters.** Tickets emitted by the vendored `/to-tickets`
+  fork ship in the upstream shape (`**Status:** ready-for-agent`, no
+  `## Audit`). They enter the DSF pipeline via `dsf intake`, which
+  re-shapes them into DSF Canonical (`Status: needs-triage` + `## Audit`).
+  Do not write DSF-shape tickets by hand and do not mix the two shapes
+  within a single file.
+- **`/triage` does not run on tickets already at `ready-for-agent`.** That
+  is the upstream triage output: the ticket has been triaged. The next
+  step is `/implement`, not another `/triage` pass. Running `/triage`
+  against a `ready-for-agent` ticket is either a no-op or a wasteful
+  re-evaluation. Conversely, do not skip `/triage` for a `needs-triage`
+  ticket just because it has clear acceptance criteria — triage is the
+  gate that validates agent-readiness, not a passthrough.
+- **The vendored `triage` skill and the DSF-runtime `triage` skill are
+  different.** The upstream `/triage` skill (`skills/triage/SKILL.md`,
+  DSF-authored runtime) operates on the upstream role vocabulary. The
+  `dsf-triage` sub-agent operates on `TICKET_STATES` and only proposes
+  three DSF states. They share a name but not a contract; do not point
+  one at the other.
 
 ### Issue tracker
 
