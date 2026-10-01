@@ -4,7 +4,7 @@
 
 **Subgraph:** `lib/engine/langgraph/subgraphs/triage.ts` — `plan` → `toolLoop` (ToolLoopAgent) → `emit` → repair/give_up.
 
-**Skill (typed contract):** `skills/triage/schemas.ts` + `skills/triage/SKILL.md`.
+**Skill (typed contract):** `skills/dsf-triage/schemas.ts` + `skills/dsf-triage/SKILL.md`.
 **Prompt:** `lib/engine/langgraph/prompts/dsf-triage.md`.
 
 **Key behaviors:** duplicate detection against `.scratch/<feature>/issues/`; proposal of exactly one DSF Canonical state (`needs-info`, `ready-to-spec`, `wontfix`); never writes briefs (refine does); produces `triage_analysis` envelope.

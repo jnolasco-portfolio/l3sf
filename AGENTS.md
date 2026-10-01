@@ -115,11 +115,12 @@ Conflations to avoid:
   ticket just because it has clear acceptance criteria — triage is the
   gate that validates agent-readiness, not a passthrough.
 - **The vendored `triage` skill and the DSF-runtime `triage` skill are
-  different.** The upstream `/triage` skill (`skills/triage/SKILL.md`,
-  DSF-authored runtime) operates on the upstream role vocabulary. The
-  `dsf-triage` sub-agent operates on `TICKET_STATES` and only proposes
-  three DSF states. They share a name but not a contract; do not point
-  one at the other.
+  different.** The upstream `/triage` skill (mattpocock/skills upstream,
+  not bundled in this repo) operates on the upstream role vocabulary.
+  The DSF-runtime `/triage` skill (`skills/dsf-triage/SKILL.md`) is the
+  bundled DSF implementation. The `dsf-triage` sub-agent operates on
+  `TICKET_STATES` and only proposes three DSF states. They share a name
+  but not a contract; do not point one at the other.
 - **`/implement` exists in two implementations, named the same.** Upstream
   `/implement` accepts a `ready-for-agent` ticket and runs the upstream
   TDD loop. DSF-runtime `/implement` requires `ready-to-implement` and
@@ -194,7 +195,7 @@ the upstream five-role state machine (`needs-triage` →
 
 Every skill under `skills/` is **target-repo work** — code that DSF
 ships to drive target repos through the state machine. The DSF-runtime
-skills (`skills/triage/`, `skills/refine/`, `skills/implement/`,
+skills (`skills/dsf-triage/`, `skills/refine/`, `skills/implement/`,
 `skills/review/`, `skills/verify/`, `skills/merge/`) are procedural
 depth for the Engine's Sub-agents. The vendored forks
 (`skills/setup-matt-pocock-skills/`, `skills/to-tickets/`) shape the

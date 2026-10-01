@@ -38,8 +38,8 @@ import { ensureRuntimeSkillExecutorsWired } from "../../../lib/engine/langgraph/
 import { DispatchError } from "../../../lib/engine/dispatch.ts";
 import { roleTools as mergeRoleTools } from "../../../skills/merge/tools-bind.ts";
 import { RoleTooling as MergeTooling } from "../../../skills/merge/schemas.ts";
-import { roleTools as triageRoleTools } from "../../../skills/triage/tools-bind.ts";
-import { RoleTooling as TriageTooling } from "../../../skills/triage/schemas.ts";
+import { roleTools as triageRoleTools } from "../../../skills/dsf-triage/tools-bind.ts";
+import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
 
 test("tools: TOOL_NAMES lists the 11 canonical tool names (spec ID #16)", () => {
   assert.deepEqual([...TOOL_NAMES], [

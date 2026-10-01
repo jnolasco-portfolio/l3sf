@@ -403,7 +403,7 @@ currently carries:
 ```sh
 cd /path/to/target
 rm -rf bin/ lib/
-rm -rf .opencode/agents/dsf-*.md .opencode/skills/triage .opencode/skills/refine \
+rm -rf .opencode/agents/dsf-*.md .opencode/skills/dsf-triage .opencode/skills/refine \
        .opencode/skills/implement .opencode/skills/review .opencode/skills/verify \
        .opencode/skills/merge
 # Remove the DSF keys from package.json (the `dsf` field, the `dsf` bin

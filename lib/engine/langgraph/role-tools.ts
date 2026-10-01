@@ -12,7 +12,7 @@ import { wiredTools, type ToolDeps } from "../seams/tools.ts";
 import type { PolicyGate } from "../seams/policy-gate.ts";
 import type { ToolName } from "../seams/tools.ts";
 
-import { RoleTooling as TriageTooling } from "../../../skills/triage/schemas.ts";
+import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
 import { RoleTooling as RefineTooling } from "../../../skills/refine/schemas.ts";
 import { RoleTooling as ImplementTooling } from "../../../skills/implement/schemas.ts";
 import { RoleTooling as ReviewTooling } from "../../../skills/review/schemas.ts";

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { RoleTooling, TriageInputSchema, TriageOutputSchema } from "../../../skills/triage/schemas.ts";
+import { RoleTooling, TriageInputSchema, TriageOutputSchema } from "../../../skills/dsf-triage/schemas.ts";
 import { TOOL_NAMES } from "../../../lib/engine/seams/tools.ts";
 
 const validInput = { ticket_id: "t-1", request: "Route intake through the triage subgraph" };

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { TICKET_STATES } from "../lib/state-machine.ts";
 
 const SKILL = readFileSync(
-  new URL("../skills/triage/SKILL.md", import.meta.url),
+  new URL("../skills/dsf-triage/SKILL.md", import.meta.url),
   "utf8",
 );
 

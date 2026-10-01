@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 import { makeSkill, type Skill, type SkillContext } from "./skill.ts";
-import { triageSkill } from "../../../skills/triage/schemas.ts";
+import { triageSkill } from "../../../skills/dsf-triage/schemas.ts";
 import { refineSkill } from "../../../skills/refine/schemas.ts";
 import { implementSkill } from "../../../skills/implement/schemas.ts";
 import { reviewSkill } from "../../../skills/review/schemas.ts";

@@ -55,7 +55,7 @@ const RUNTIME_SKILLS = [
   "skills/review/SKILL.md",
   "skills/verify/SKILL.md",
   "skills/merge/SKILL.md",
-  "skills/triage/SKILL.md",
+  "skills/dsf-triage/SKILL.md",
 ] as const;
 
 // Ticket 11 criterion 2: zero CONTEXT-FORMAT.md references in the
