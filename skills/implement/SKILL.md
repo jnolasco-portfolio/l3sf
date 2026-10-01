@@ -11,7 +11,7 @@ DSF-authored. The TDD loop draws on matt-pocock's [implement](https://github.com
 
 ## Reference docs
 
-- `CONTEXT.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
+- `GLOSSARY.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
 - `lib/implement-analysis.ts`: the `ImplementAnalysis` schema — the only shape the Orchestrator accepts for T11/T12.
 - `lib/ci-classification.ts` and `lib/ci-runner.ts`: the inline-CI vocabulary the Orchestrator uses to validate your commit after you return.
 - `docs/adr/0005-phase-1-main-path-only.md`: the inline-CI decision your commit feeds.
