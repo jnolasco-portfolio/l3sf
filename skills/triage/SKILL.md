@@ -42,7 +42,7 @@ This skill **never invokes the grilling or domain-modeling skills**. Sharpening 
 - **Missing essential context (no reproducer for a bug, no clear scope, no acceptance hint)?** Propose `needs-info` with the triage-notes template (below). Be specific — "please provide more info" is not actionable.
 - **Resolving terminology or codifying a domain decision?** Out of scope. Route to `ready-to-spec` (Refine flow) and never invoke the `domain-modeling` skill from triage.
 
-Never call the `grilling` or `domain-modeling` skills. Never edit `CONTEXT.md` or ADRs from triage. Those belong to the Refine flow.
+Never call the `grilling` or `domain-modeling` skills. Never edit `GLOSSARY.md` or ADRs from triage. Those belong to the Refine flow.
 
 ## Out-of-scope knowledge base (rejected enhancements)
 
@@ -96,7 +96,7 @@ Show counts and a one-line summary per item. Let the maintainer pick. A ticket i
 
 The maintainer names a ticket (path or `NN` within a feature directory). Resolve the path, read the ticket file (status, body, comments), then:
 
-1. **Gather context.** Read the full ticket (body, comments, `Status:`, `## Audit`). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary (`CONTEXT.md`) and respect any ADRs in `docs/adr/` that touch the area. Run two checks against the codebase:
+1. **Gather context.** Read the full ticket (body, comments, `Status:`, `## Audit`). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary (`GLOSSARY.md`) and respect any ADRs in `docs/adr/` that touch the area. Run two checks against the codebase:
    - **(a) Redundancy**: search for an existing implementation of the requested behavior by domain concept (not just the request's wording). Report where you looked. If found, it's an **already-implemented** `wontfix` (step 2 below) — no `.out-of-scope/` write.
    - **(b) Prior rejection**: read `.scratch/out-of-scope/*.md` and surface any concept that resembles this request. Offer confirm / reconsider / disagree as above.
 2. **Recommend.** Tell the maintainer your classification (work type, urgency, impact, dependencies, risks) and your proposed state with reasoning, plus a brief codebase summary relevant to the request (including whether it's already implemented or resembles a prior rejection). Wait for direction.
