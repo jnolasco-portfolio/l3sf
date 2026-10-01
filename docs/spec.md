@@ -825,5 +825,5 @@ The Orchestrator must prefer pausing in `awaiting-human-decision` (Phase 1) or `
   "Orchestrator Decision Procedure" reframed as the contract the Engine's pure
   `decide()` in `lib/orchestrator-decide.ts` implements. Workflow / state machine /
   transition table / audit / artifact sections unchanged and still enforced.
-- **v0.2 (this file, 2026-09-17)** — promoted to authoritative. Reconciled against `lib/`, the orchestrator prompt, and CONTEXT.md per ticket 06. ADR-0006 codifies the audit_event empty-state exception for pre-state-machine intake events. T31/T32 and the `blocked`-state persistence contract documented as Phase 2 deferred. CI System marked as the Phase 1 inline recipe (Orchestrator + `lib/ci-runner.ts`) rather than a peer Sub-agent (ADR-0005).
+- **v0.2 (this file, 2026-09-17)** — promoted to authoritative. Reconciled against `lib/`, the orchestrator prompt, and CONTEXT.md (now GLOSSARY.md) per ticket 06. ADR-0006 codifies the audit_event empty-state exception for pre-state-machine intake events. T31/T32 and the `blocked`-state persistence contract documented as Phase 2 deferred. CI System marked as the Phase 1 inline recipe (Orchestrator + `lib/ci-runner.ts`) rather than a peer Sub-agent (ADR-0005).
 - **v0.1 (prior `spec-draft.md`)** — preserved at `.scratch/conversational/spec-draft.md` for historical reference.

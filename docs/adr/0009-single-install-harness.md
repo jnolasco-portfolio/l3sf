@@ -61,7 +61,7 @@ dsf run --prompt="..." --feature=<slug> --repo=$PWD   # intake
 other verbs require the Target to already be a git repo.
 
 For greenfield projects, run `/grill-with-docs` in your coding CLI before
-`dsf setup` to create `CONTEXT.md` and ADRs; the setup verb will preserve
+`dsf setup` to create `GLOSSARY.md` and ADRs; the setup verb will preserve
 them.
 
 The Engine assumes the docs surface exists on the Target before the first verb runs. `dsf boot-check` refuses with `tracker_unconfigured` otherwise.

@@ -110,7 +110,7 @@ opencode                       # or claude, coder, etc.
 ```
 
 Inside the coding CLI, run `/grill-with-docs`. This skill interviews you
-about your domain, creates `CONTEXT.md` and `docs/adr/`, and hardens your
+about your domain, creates `GLOSSARY.md` and `docs/adr/`, and hardens your
 ubiquitous language — all before any code is written. When done, exit the
 CLI and run:
 
@@ -118,7 +118,7 @@ CLI and run:
 dsf setup                      # auto-inits git, writes the agent docs surface, commits if empty
 ```
 
-`dsf setup` will find an existing `CONTEXT.md` and `docs/adr/` from
+`dsf setup` will find an existing `GLOSSARY.md` and `docs/adr/` from
 `/grill-with-docs` and leave them untouched. It writes only the DSF
 agent-facing files (`AGENTS.md`, `docs/agents/*`). After setup, the Target
 is ready for intake.

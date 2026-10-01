@@ -6,7 +6,7 @@ Six Workers (Triage, Refine, Implement, Review, Verify, Merge) propose
 transitions; the `dsf` CLI Engine records them in an append-only
 `## Audit`; humans make the consequential decisions at two gates.
 
-- `CONTEXT.md` — domain glossary
+- `GLOSSARY.md` — domain glossary
 - `docs/spec.md` — authoritative specification (v0.5; states, transitions T01–T32, audit contract)
 - `docs/guide.md` — adopter guide (install, setup, every verb, every gate, troubleshooting)
 - `docs/adr/0009-single-install-harness.md` — the single-install distribution decision
