@@ -1,0 +1,3 @@
+interface:
+  display_name: "Domain Modeling"
+  short_description: "Surface drift findings; never writes GLOSSARY.md or ADRs"
