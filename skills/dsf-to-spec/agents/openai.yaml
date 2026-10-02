@@ -1,0 +1,5 @@
+interface:
+  display_name: "To Spec"
+  short_description: "Turn a conversation into a DSF-shaped ticket at needs-triage"
+policy:
+  allow_implicit_invocation: false
