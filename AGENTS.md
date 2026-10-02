@@ -183,35 +183,53 @@ See `docs/agents/domain.md`.
 
 ## Development flow
 
-DSF development — work on this repo's own DSF code (`lib/`, `bin/`,
-`agents/`, `skills/`, ADRs, prompts, subgraphs, the seam services) —
-is done with the upstream matt-pocock engineering skills: `/triage`,
-`/refine`, `/implement`, `/review`, `/verify`, `/to-tickets`,
-`/setup-matt-pocock-skills`, etc. Tickets are authored by
-`/to-tickets` in the upstream shape (`Status: ready-for-agent` +
-`## Audit`, per `skills/dsf-to-tickets/SKILL.md`) and dispatched through
-the upstream five-role state machine (`needs-triage` →
-`ready-for-agent` → `done`).
+DSF development — work on this repo's own DSF code — splits into two
+scopes:
+
+- **Light scope** (direct commits allowed): `skills/`, `agents/`,
+  `.opencode/plugins/`, `docs/agents/`, `docs/adr/`, and `GLOSSARY.md`.
+  Each commit's message names the change; vendored skills ship a
+  `Provenance:` block in their `SKILL.md`.
+- **Heavy scope** (state-machine required): `lib/`, `bin/`,
+  `lib/engine/langgraph/prompts/`, `lib/engine/langgraph/subgraphs/`,
+  and the seam services. Work goes through the upstream matt-pocock
+  engineering skills: `/to-tickets` publishes tickets (upstream shape:
+  `Status: ready-for-agent` + `## Audit`, per
+  `skills/dsf-to-tickets/SKILL.md`); `/triage`, `/implement`, `/review`,
+  `/verify` dispatch them through the upstream five-role state machine
+  (`needs-triage` → `ready-for-agent` → `done`).
+
+The split was introduced after the `dsf-` prefix disambiguation
+resolved the upstream/DSF skill-name collision: light-scope work is
+the kind the TUI flows through (vendored skills, glossary, ADRs,
+per-skill docs) and is well-bounded; heavy-scope work touches the
+Engine runtime, where a regression is high-cost and the state-machine
+gates earn their overhead.
 
 Every skill under `skills/` is **target-repo work** — code that DSF
 ships to drive target repos through the state machine. The DSF-runtime
 skills (`skills/dsf-triage/`, `skills/dsf-refine/`, `skills/dsf-implement/`,
 `skills/dsf-review/`, `skills/dsf-verify/`, `skills/dsf-merge/`) are procedural
 depth for the Engine's Sub-agents. The vendored forks
-(`skills/dsf-setup-matt-pocock-skills/`, `skills/dsf-to-tickets/`) shape the
+(`skills/dsf-setup-matt-pocock-skills/`, `skills/dsf-to-tickets/`, plus
+the new `dsf-to-spec`, `dsf-grilling`, `dsf-domain-modeling`,
+`dsf-grill-with-docs` from the 2026-10-01 bundle) shape the
 target-repo experience. None of them is a tool for developing DSF
-itself; they are developed with the upstream skills, not by loading
-them.
+itself; they are developed with the upstream skills or via direct
+commits (light scope), not by loading them.
 
-When adding a new vendored upstream skill to `skills/`, the rule
-applies: the vendoring is itself DSF-internal work — the new skill
-ships to target repos, but the act of vendoring it is a code change
-to `skills/` in this repo and follows the upstream-driven flow.
+When adding a new vendored upstream skill to `skills/` (light scope),
+the vendoring is itself DSF-internal work — the new skill ships to
+target repos, but the act of vendoring it is a code change to
+`skills/` in this repo and follows the direct-commit pattern.
 
 DSF's `dsf` verb surface is the **runtime that drives target repos**.
-It is not how DSF itself is developed. Loading a DSF-runtime skill or
-running a `dsf <verb>` to author or implement a ticket on this repo
-is a category error.
+It is not how DSF itself is developed, regardless of scope. Loading a
+DSF-runtime skill or running a `dsf <verb>` to author or implement a
+ticket on this repo is a category error — Engine-on-Engine is
+forbidden.
 
-No hand-authored tickets for DSF-internal work — the ticket is
-published by `/to-tickets`. No `dsf <verb>` for DSF-internal work.
+For light-scope work: direct commits with descriptive messages and
+a `Provenance:` block (where applicable) replace the ticket trail.
+For heavy-scope work: tickets are still authored by `/to-tickets`
+and dispatched through the upstream state machine.
