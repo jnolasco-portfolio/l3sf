@@ -75,8 +75,12 @@ Pattern matching against an LLM emission for indicators like "All models exhaust
 _Avoid_: model exhausted (too specific to openrouter), API error (too vague).
 
 **Dispatch Primitive**:
-The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): a role → LangGraph-subgraph router. `dsf dispatch <verb>` renders the bundled role prompt (plus envelope instruction + context block), routes the role to its subgraph (`lib/engine/langgraph/subgraphs/<role>.ts`), builds the per-ticket Workspace (ticket 12) as the subgraph's `cwd`, drives the subgraph's model slot (Vercel AI SDK, or a replay cassette), and returns the typed envelope its emit node produced. Unknown roles are refused with `SPAWN_FAILED`. There is no spawn, no provider registry, no env injection, no retry loop (ADR-0011).
+The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): a role → LangGraph-subgraph router. `dsf dispatch <verb>` renders the bundled role prompt (plus envelope instruction + context block), routes the role to its subgraph (`lib/engine/langgraph/subgraphs/<role>.ts`), builds the per-ticket Workspace (ticket 12) as the subgraph's `cwd`, drives the subgraph's model slot (Vercel AI SDK, or a replay cassette), and returns the typed envelope its emit node produced. Unknown roles are refused with `SPAWN_FAILED`. There is no spawn, no provider registry, no env injection, no retry loop (ADR-0011). Transition-specific dispatch handlers (`lib/engine/seams/dispatch-t08.ts`, `dispatch-t13.ts`, `dispatch-t17.ts`, `dispatch-t18.ts`, `dispatch-t19.ts`) implement the typed handshake for individual state-machine transitions; the primitive orchestrates their invocation.
 _Avoid_: spawn, driver (overloaded with the test replay driver).
+
+**Skill Registry**:
+The runtime table (`lib/engine/seams/skill-registry.ts`) the Engine loads runtime skills from at dispatch time. `defineSkill` creates and registers a `Skill<I,O>`; `loadSkill(name)` reads it back; `bindSkillExecutors` swaps each registered skill's stub body for a role-subgraph adapter (`lib/engine/langgraph/skill-executors.ts`). Side-effect registration (`registerRuntimeSkills()`) wires the six runtime skills at import. `registerSkill` refuses duplicates; missing names throw `SkillNotFoundError`.
+_Avoid_: skill loader, skill manager.
 
 **LangGraph Subgraph**:
 A per-role state graph (`lib/engine/langgraph/subgraphs/<role>.ts`: plan → tools → emit, with retry budget / give-up paths) built at dispatch time and invoked with the rendered prompt. The subgraph's model slot is a Vercel AI SDK language model (resolvable to a replay cassette for tests). Crash replay re-invokes all nodes; a real resume re-enters on the same threadId via `Command({resume})` (ticket 11).
@@ -86,9 +90,17 @@ _Avoid_: graph (overloaded), workflow (the ticket's state-machine path).
 The model-driving layer under each subgraph (`lib/ai/provider.ts:getModel(role)`): the typed language-model slot that generates the role's turn and emits the `<agent_result>` envelope. Replay cassettes (`DSF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) stand in for the model in tests and CI.
 _Avoid_: LLM, model provider (overloaded with the retired Provider term).
 
+**Replay Cassette**:
+The canned-envelope source (`lib/engine/replay-cassette.ts`) the Engine feeds to a role's subgraph model slot in tests and CI. Activated by `DSF_REPLAY_ENVELOPE` (inline JSON or file path) and `REPLAY_SCRIPT`; otherwise the live model slot is used. The cassette type is derived by inference from `lib/ai/provider.ts:getModel`'s return type, so this module never names a Vercel AI SDK package directly.
+_Avoid_: mock worker, replay harness (legacy; the pre-ADR-0011 subprocess driver).
+
 **Policy Gate**:
 The pure per-role permission evaluation (`lib/engine/harness-gate.ts` + `harness-permissions.ts`): given a role's permission block, whether a tool/command is allowed/denied. Enforced by the Engine's policy-checking seams and shipped as `.opencode/plugins/dsf-gate.ts` into human-facing `dsf tui` sessions. Since ADR-0011 there is no per-spawn `OPENCODE_CONFIG_CONTENT` — the gate is the only enforcement surface.
 _Avoid_: permission check (too narrow), ACL.
+
+**Coding Seam**:
+The typed surface a workflow role's tools operate against (`lib/engine/seams/`): the `Workspace` (filesystem), `Repository` (git), `ArtifactStore` (evidence), `PolicyGate` (permission evaluation), `Skill Registry` (runtime skill table), and the `CodingAgent` itself. Transition-specific dispatch handlers (`dispatch-t08.ts`, `dispatch-t13.ts`, `dispatch-t17.ts`, `dispatch-t18.ts`, `dispatch-t19.ts`) implement the typed handshake for individual state-machine transitions; GitHub-tracker seams (`github-tracker-comment.ts`, `github-tracker-spec-gate.ts`, `github-tracker-t10.ts`, `implement-github-path.ts`, `refine-github-path.ts`, `repository-gh.ts`) carry the tracker-specific surface for non-local targets. Seams are the only place a role touches the world; the Engine owns the implementations and the policy gate enforces per-role permissions.
+_Avoid_: integration boundary, IO layer.
 
 **Workspace**:
 The typed working surface a workflow role's tools operate on (`lib/engine/seams/workspace/`): a `LocalWorkspace` rooted at the Target, or (when `dsf.config.json` says `workspace.kind: "worktree"` with a per-ticket scope) a `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/`. The Dispatch Primitive builds it and passes its path as the subgraph's `cwd` (ticket 12).
@@ -103,8 +115,12 @@ The typed seam for reading and writing execution artifacts (`lib/engine/seams/ar
 _Avoid_: filesystem, disk.
 
 **Verb**:
-One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `dispatch`, `answer-gate`, `resume`, `intake`, `boot-check`, `scaffold`, `tui`, `run`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite.
+One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `dispatch`, `answer-gate`, `resume`, `intake`, `boot-check`, `setup`, `tui`, `run`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite. The retired `scaffold` verb was removed in the ADR-0009 amendment.
 _Avoid_: command (overloaded), action.
+
+**TUI Runtime**:
+The runtime backing the `tui` verb (`lib/engine/verbs/tui.ts` + `lib/engine/tui-runtime.ts`): spawns `opencode` in the target repo with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` so the human-facing session sees the DSF-runtime skills and the `dsf-gate` permission plugin. The binary is resolved by `OPENCODE_BIN` first, then `which opencode` on `PATH`. The TUI never writes `.scratch/` or the audit log; the canonical state remains engine-only. Refuses with `not_in_git_repo` when `process.cwd()` is not in a git worktree and `--repo` is omitted.
+_Avoid_: tui handler, command runner.
 
 **Canonical ticket state**:
 The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage`, and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T29.
