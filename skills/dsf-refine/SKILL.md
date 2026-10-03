@@ -215,6 +215,8 @@ Build the `agent_result` envelope (see `agents/dsf-orchestrator.md` § "Sub-agen
 
   The Engine writes a single `note` audit event recording the body-checklist render (`regenerateAcceptanceChecklist` in `lib/ticket-file.ts`); per-AC refinement events live alongside it in the spec's `## Source notes` appendix for the human reviewer to audit.
 
+- **Per-ticket ADR narrowing (ADR-0018).** After lifting the parent spec's `## Applicable ADRs` and before writing spec.md, narrow the list to the slice's scope: include every parent ADR by default; exclude only when the slice demonstrably does not touch the constraint's domain. Emit a `note` audit event with `action: "applicable_adrs"` carrying `{ adrs: [...], narrowing_rationale: { "ADR-XXXX": "<one-line rationale>" } }`. The Engine renders `**Applicable ADRs:**` from this event at T06 / T09.
+
 You do not write the ticket file. The Orchestrator writes the ticket based on your envelope. You do not commit, push, or open a PR.
 
 ## Hard rules
