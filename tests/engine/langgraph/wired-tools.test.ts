@@ -92,7 +92,7 @@ function makeTempGitRepo(): string {
 test("bindRoleTools binds exactly each role's declared tool subset", () => {
   const expected: Record<string, readonly string[]> = {
     triage: ["read_file", "search_files", "search_content"],
-    refine: ["read_file", "search_files", "search_content", "apply_patch"],
+    refine: ["read_file", "search_files", "search_content", "apply_patch", "skill_run"],
     implement: ["read_file", "search_files", "search_content", "apply_patch", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff"],
     verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact"],

@@ -41,7 +41,7 @@ import { RoleTooling as MergeTooling } from "../../../skills/dsf-merge/schemas.t
 import { roleTools as triageRoleTools } from "../../../skills/dsf-triage/tools-bind.ts";
 import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
 
-test("tools: TOOL_NAMES lists the 11 canonical tool names (spec ID #16)", () => {
+test("tools: TOOL_NAMES lists the 13 canonical tool names (spec ID #16, ADR-0017)", () => {
   assert.deepEqual([...TOOL_NAMES], [
     "read_file",
     "search_files",
@@ -54,6 +54,8 @@ test("tools: TOOL_NAMES lists the 11 canonical tool names (spec ID #16)", () => 
     "list_artifacts",
     "read_artifact",
     "skill_run",
+    "context7_query",
+    "web_search",
   ]);
 });
 
