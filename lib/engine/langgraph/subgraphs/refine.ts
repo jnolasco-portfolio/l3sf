@@ -40,6 +40,13 @@ export interface RefineSubgraphOptions {
 const TOOL_LOOP_PROMPT =
   "Read the feature spec (from the prompt context / ticket), refine it, " +
   "write the spec sidecar file at .scratch/<feature>/spec.md, and return your final typed envelope.\n\n" +
+  "Lift path (ADR-0018): if the ticket body has a ## Spec block with the 18 sections, " +
+  "lift from the body (body-lift). If the ticket body has a **Source:** field, " +
+  "open the file at **Source:** and lift from there (source-pointer-lift). " +
+  "If neither surface is present, propose needs-info (T07).\n\n" +
+  "Research phase (ADR-0017): call skill_run('dsf-research', { ticket_id, feature, " +
+  "sections: [...18 names...] }) and embed the resulting artifact into the matching " +
+  "spec.md sections. Skip when the ticket carries **Research: false**.\n\n" +
   "CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:\n" +
   "problem_statement, proposed_solution, out_of_scope, user_stories,\n" +
   "functional_requirements, non_functional_requirements, testing_strategy,\n" +
