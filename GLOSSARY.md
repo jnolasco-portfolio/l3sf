@@ -160,6 +160,12 @@ _Avoid_: source (overloaded), parent link.
 One of two ways `dsf-refine`'s lift step acquires the 18 sections for spec.md (ADR-0018): `body-lift` (read from the ticket body's `## Spec` block, for to-spec-origin tickets) or `source-pointer-lift` (read from the `**Source:**` parent spec, for to-tickets-origin tickets). Neither surface present → T07 (`needs-info`).
 _Avoid_: lift mode, source path.
 
+
+**Research provenance**:
+The `**Research:**` field on to-tickets-origin tickets (ADR-0018 augmentation). Format: `context7=N queries, web_search=N queries, anchors=N`. Mirrors the changelog provenance string. Surfaces at a glance what the research phase resolved; implementer can glance at the ticket body instead of reading spec.md.
+
+**Resolved libraries**:
+The `**Resolved Libraries:**` field on to-tickets-origin tickets (ADR-0018 augmentation). Comma-separated list of `name@version (context7_id)` pairs, carrying at most 5 research-resolved external libraries; libraries with null `context7_id` are omitted. Mirrors the research-resolved list; the full dependency list lives in spec.md `## External Dependencies`.
 ## Project quality
 
 **Dark**:

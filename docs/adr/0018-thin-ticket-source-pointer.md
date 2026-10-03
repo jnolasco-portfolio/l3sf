@@ -4,7 +4,7 @@ status: accepted
 
 # Thin-ticket + source-pointer model for dsf-to-tickets
 
-`dsf-to-tickets` tickets become thin: title + what-to-build + blocked-by + AC checklist + `**Source:** <parent-spec-path>` + `## Audit`. Refine gains a second lift path (`source-pointer-lift`) that follows `**Source:**` to the parent spec and lifts content from there, alongside the existing `body-lift` path. Triage may read the parent spec via `**Source:**` to inform classification. The T07 refusal rule from ADR-0013 is refined: a ticket without `## Spec` and without `## DSF Supplement` no longer auto-fails if it carries `**Source:**`.
+`dsf-to-tickets` tickets carry `**Source:** <parent-spec-path>` instead of an inline `## Spec` block. Refine gains a second lift path (`source-pointer-lift`) that follows `**Source:**` to the parent spec and lifts content from there, alongside the existing `body-lift` path. Triage may read the parent spec via `**Source:**` to inform classification. The T07 refusal rule from ADR-0013 is refined: a ticket without `## Spec` and without `## DSF Supplement` no longer auto-fails if it carries `**Source:**`.
 
 ## Context
 
@@ -31,66 +31,69 @@ The current `dsf-to-tickets` template (per ADR-0013) inlines a `## Spec` block w
 
 **What to build:** <end-to-end behaviour, not layer-by-layer>
 **Source:** <path-to-parent-spec>
+**Research:** context7=N queries, web_search=N queries, anchors=N
+**Resolved Libraries:** name@version (context7_id), name@version (context7_id)
 **Blocked by:** <blocker numbers/titles or "None (can start immediately)">
 
 Status: needs-triage
 
-- [ ] <AC 1 from parent spec ## Testable Acceptance Criteria>
-- [ ] <AC 2 ...>
-- [ ] <AC 3 ...>
+- [ ] Acceptance criterion 1 (lifted from parent spec ## Testable Acceptance Criteria)
+- [ ] Acceptance criterion 2
+- [ ] Acceptance criterion 3
 
 ## Audit
 ```
 
-The `## Spec` block is omitted. Refine follows `**Source:**` to lift content from the parent spec.
+The `## Spec` block is intentionally absent. Refine follows `**Source:**` to lift the 18 sections from the parent spec at lift time (source-pointer-lift, ADR-0018).
 
-### Refine's two lift paths
+Triage contract expanded: triage may read the parent spec via the `**Source:**` field to inform classification (Triage's RoleTooling already includes read_file; no new tool wiring required).
 
-| Path | Trigger | Source of 18 sections |
-|---|---|---|
-| `body-lift` | Ticket has `## Spec` block with 18 sections | ticket body |
-| `source-pointer-lift` | Ticket has `**Source:**` field | parent spec (read once at lift time) |
+Local ticket template updated to Y-shape; AC checklist content lifted from parent spec's `## Testable Acceptance Criteria`.
 
-The lift procedure becomes:
+**Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-tickets` template's checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and dropped items move to a `### Dropped` subsection.
+- **Changelog is written by refine, not to-tickets (ADR-0015).** `dsf-to-tickets` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md.
 
-1. If `**Source:**` is present: read the parent spec file, lift 18 sections into draft spec.md (one lift, no per-section fold).
-2. Else if `## Spec` block is present with 18 sections: lift from ticket body.
-3. Else: T07 (`needs-info`).
+### Issue template
 
-### T07 refusal rule (refined)
+```markdown
+## Parent
 
-A ticket without `## Spec` and without `## DSF Supplement` no longer auto-fails. It fails only when it also lacks `**Source:**`. The refined refusal rule:
+A reference to the parent issue on the tracker (if the source was an existing issue, otherwise omit this section).
 
-> A ticket reaches T07 (`needs-info`) only when it has neither `## Spec`, nor `## DSF Supplement`, nor `**Source:**`. Hand-written tickets must include one of these surfaces before refine can proceed.
+## What to build
 
-### Triage contract
+The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
 
-Triage reads the ticket body to classify. New capability: if the ticket carries `**Source:**`, triage may read the parent spec to inform classification. Triage's `RoleTooling` already includes `read_file`; no new tool wiring required. Triage emits a `note` audit event when it reads the parent.
+## Acceptance criteria
 
-## Consequences
+- [ ] Criterion 1
+- [ ] Criterion 2
 
-- **`dsf-to-tickets` SKILL.md template** changes from inline-7-stub to thin-body.
-- **`dsf-refine`'s procedure** gains a lift-path branching step.
-- **`dsf-triage`'s procedure** optionally reads the parent via `**Source:**`.
-- **T07 refusal rule refined** to accept `**Source:**` as a valid source surface.
-- **Ticket body size shrinks** for to-tickets-origin tickets (~500 B vs ~3-10 KB).
-- **Single source of truth** for sliced work: the parent spec, not N duplicated ticket bodies.
-- **Per-section provenance markers** in spec.md gain `_(lifted-from-source)_`.
+## Blocked by
 
-## Considered alternatives
+- A reference to each blocking ticket, or "None (can start immediately)".
 
-- **Keep inline 18 sections per ticket.** Rejected: duplicates content; 32% of 128k context window for one feature. Token cost dominates benefit.
-- **Keep 7-stub inline.** Rejected: doesn't match to-spec parity at 18 sections (ADR-0016).
-- **Have to-tickets reference parent at heading level** (e.g., per-section `See parent ## X`). Rejected: partial duplication; smaller models still pattern-match against duplicated prose.
-- **Make to-spec also use source-pointer.** Rejected: to-spec originates from conversation; there is no parent spec to point at.
-- **Thin body but no source pointer** (just AC + title + status). Rejected: refine has no source to lift from; every thin ticket hits T07.
+```
 
-## Future
+### Hard rules
 
-- **Multi-source tickets** (multiple parent specs per ticket). Out of scope.
-- **Per-source provenance markers** for partial lifts (e.g., section A from parent X, section B from parent Y). Out of scope.
-- **Triage's parent-read as a required step** rather than optional. Out of scope for MVP; deferred to Phase 2 review.
+- **Ticket shape**: `Status: needs-triage`. Never any of the upstream triage role labels — triage is the gate.
+- **Y-shape body**: title + what-to-build + `**Source:**` + `**Research:**` + `**Resolved Libraries:**` + blocked-by + AC checklist + `## Audit`. No `## Spec` block inline (ADR-0018).
+- **`**Source:**`** is required** unless the source is the conversation itself; in that case use `**Source:** conversation` and let `dsf-to-spec` cover the rest. To-tickets should always have a real source path.
+- **One ticket per file**: never combine tickets into a single file.
+- **Blockers declared**: every ticket's blocking edges are explicit, never implicit.
+- **AC checklist content**: lifted from the parent spec's `## Testable Acceptance Criteria`. Do not author new criteria; the parent's AC list is the source.
+- **Triage-and-refine consumer**: the ticket's `**Source:**` is input for triage to inform classification (triage may read the parent). Refine uses source-pointer-lift to read the parent and produce spec.md.
 
-## Refines
+### Research augmentation
+
+After refine runs, the ticket body is re-rendered with two additional fields that surface research findings without duplicating the full spec.md content:
+
+- **`**Research:**`** — mirrors the changelog provenance format: `context7=N queries, web_search=N queries, anchors=N`. Same string, same fields. Enables the implementer to verify what research ran at a glance without reading spec.md.
+- **`**Resolved Libraries:**`** — `name@version (context7_id)` per library, comma-separated. The `context7_id` is the canonical context7 path (e.g. `/tanstack/query`). Libraries with null `context7_id` are omitted (they live in spec.md `## External Dependencies` but weren't resolved). Cap at 5 libraries (mirrors the research output cap from ADR-0017).
+
+Both fields are opt-in: they only appear when refine actually ran research (the ticket has a non-empty `ResearchArtifact`). The `**Source:**` field remains required for all to-tickets-origin tickets regardless of research status.
+
+### Supersedes
 
 - **ADR-0013** — T07 refusal rule. A `**Source:**` field is now an acceptable source surface alongside `## Spec` and `## DSF Supplement`.
