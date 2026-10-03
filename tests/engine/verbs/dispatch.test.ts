@@ -106,11 +106,11 @@ acceptance_criteria_version: "1.1.0"
 
 The parser silently mis-handles trailing closing braces in arithmetic.
 
-## Goals and Non-Goals
+## Out of Scope
 
 Goals: a precise error. Non-Goals: new syntax.
 
-## User or System Behavior
+## Solution
 
 A malformed expression is rejected with a positioned diagnostic.
 

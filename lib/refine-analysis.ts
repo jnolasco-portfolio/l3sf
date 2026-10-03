@@ -45,8 +45,8 @@ export type SpecElement = (typeof SPEC_ELEMENTS)[number];
 // must use these headings verbatim so the spec file is machine-inspectable.
 export const SPEC_SECTION_HEADINGS: Record<SpecElement, string> = {
   problem_statement: "Problem Statement",
-  goals_and_non_goals: "Goals and Non-Goals",
-  user_or_system_behavior: "User or System Behavior",
+  goals_and_non_goals: "Out of Scope",
+  user_or_system_behavior: "Solution",
   functional_requirements: "Functional Requirements",
   non_functional_requirements: "Non-Functional Requirements",
   testable_acceptance_criteria: "Testable Acceptance Criteria",

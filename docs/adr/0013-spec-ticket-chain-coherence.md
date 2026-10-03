@@ -1,0 +1,139 @@
+---
+status: accepted
+---
+
+# Spec-ticket chain coherence: lift to-spec content into refine, refuse thin tickets
+
+`dsf-refine` lifts the inline `## Spec` and `## DSF Supplement` blocks written
+by `dsf-to-spec` (and now `dsf-to-tickets`) into the 15-section durable spec
+at `.scratch/<feature>/spec.md` via a structural 7→15 mapping. Tickets that
+reach `ready-to-spec` without a `## Spec` block and without a `## DSF
+Supplement` block are refused with T07 (`needs-info`). Two refine section
+headings are renamed where they 1:1 overlap with to-spec headings: `Goals and
+Non-Goals` → `Out of Scope`, `User or System Behavior` → `Solution`. Machine
+names (`goals_and_non_goals`, `user_or_system_behavior`) are unchanged; the
+15-element contract surface is otherwise untouched.
+
+## Context
+
+The chain `dsf-setup-matt-pocock-skills` → `dsf-grill-with-docs` (optional) →
+`dsf-to-spec` (or `dsf-to-tickets`) → triage → refine → ready-to-implement is
+logically consistent — each step's output is the next step's required input —
+but the to-spec → refine boundary does redundant work and exposes drift
+risk:
+
+- **Redundancy.** `dsf-to-spec` writes 7 inline spec sections + a 3+extras
+  `## DSF Supplement` block in the ticket body. `dsf-refine` discards that
+  content (per its old "Triage-only consumer" hard rule) and re-derives 15
+  sections from the conversation. The to-spec output covers 12 of the 15
+  refine sections almost verbatim; the re-derivation is wasted work.
+- **Drift risk.** Acceptance criteria live in three places: the supplement's
+  `### Acceptance Criteria`, the ticket body's `- [ ]` checklist, and
+  `spec.md` `## Testable Acceptance Criteria`. Implementer's contract is the
+  spec.md list, but the source of truth is split. Out of scope for this ADR;
+  follows naturally from the lift.
+- **No provenance.** When refine discards the to-spec content, the spec.md
+  sections have no upstream. A reviewer auditing "what conversation produced
+  this requirement" cannot trace it.
+- **Ticket shape divergence.** `dsf-to-spec` writes rich inline spec; the
+  `dsf-to-tickets` local template writes only `What to build` + `Blocked by`
+  + acceptance checkboxes. Triage sees very different context for the two
+  sources.
+
+## Decision
+
+Adopt the hard-lift model for MVP. Refine is structurally bound to lift
+to-spec content when present.
+
+**Section mapping (source → spec.md).** The 7 inline sections + 3 always-3
+supplement + 7 surfaced extras map into the 15 refine sections per the table
+in `skills/dsf-refine/SKILL.md` step 2. Mapping is verbatim — refine copies
+the source content as the first draft of each target section, then grounds
+and writes. `Further Notes` is preserved under a `## Source notes` appendix;
+the 15 required sections stay clean.
+
+**Thin-ticket refusal.** When the ticket body has neither a `## Spec` block
+nor a `## DSF Supplement` block, refine returns T07 (`needs-info`)
+immediately. The envelope's `reason` names the missing surface. The chain is
+never silently bypassed.
+
+**`dsf-to-tickets` template.** The local ticket template gains a `## Spec`
+block with 7 stub sections (TBD placeholders or links to the source plan).
+This addresses the shape-divergence problem in the same patch. Tickets from
+`dsf-to-tickets` are no longer thin by the refusal rule, but the maintainer
+remains responsible for filling the stubs.
+
+**Heading renames.** Two refine headings renamed where they 1:1 overlap with
+to-spec inline headings: `Goals and Non-Goals` → `Out of Scope`; `User or
+System Behavior` → `Solution`. Machine names in `SPEC_ELEMENTS` and the
+`SPEC_SECTION_HEADINGS` map are unchanged — only the rendered heading text
+moves. The renames touch `lib/refine-analysis.ts`, the dsf-refine SKILL.md
+template list, and two test fixtures.
+
+## Consequences
+
+- **Faster refine passes** when the ticket came from to-spec or to-tickets:
+  the conversation re-derivation is replaced by a lift.
+- **Single source of truth for the spec** once the lift lands — spec.md is
+  the durable form; the ticket body is the upstream. (G2 — single AC source
+  of truth — is a follow-up.)
+- **Known provenance** for every spec.md section: the section names where it
+  came from in the ticket body, and the `## Source notes` appendix for any
+  `Further Notes` content.
+- **Lift is a new procedural step with bugs.** The section mapping has fold
+  cases (User Stories + Implementation Decisions → Functional Requirements)
+  and fan-out cases (Testing Decisions → NFR + AC) that the Refine Sub-agent
+  must handle honestly. A bad fold is a real failure mode.
+- **`dsf-to-spec` and `dsf-to-tickets` co-evolve with refine's lift.** If
+  the source template changes, refine's mapping table must update in lockstep.
+  The two skills now share a contract surface.
+- **Renames touch downstream consumers by heading text only.** dsf-verify,
+  dsf-review, dsf-implement reference headings by name where they describe
+  behavior; none depend on the two renamed headings.
+
+## Considered alternatives
+
+- **Status quo (refine ignores to-spec).** Rejected: redundant work, drift
+  risk, no provenance. The lift is a structural improvement worth the
+  co-evolution cost.
+- **Soft inheritance (refine consults to-spec, not bound to it).** Strongly
+  considered; deferred. The MVP favors structural consistency so the chain
+  is unambiguous. A future ADR can soften the lift to drafting material:
+  the 15 sections remain the durable form, but refine is free to ignore
+  or rewrite any lifted content. This is a known follow-up; tracked in
+  `## Future` below.
+- **Drop the to-spec inline spec entirely; let refine do everything.**
+  Rejected: triage loses rich classification context; to-spec's value
+  collapses to "it published a ticket." The lift preserves to-spec's role
+  at the chain head.
+- **Unify the dsf-to-spec and dsf-to-tickets ticket bodies in one template.**
+  Out of scope for this ADR. The two skills serve different inputs
+  (conversation vs. plan); a single template would conflate them. The
+  current patch unifies the `## Spec` block across both, which is the
+  minimum-viable shape alignment.
+- **Adopt to-spec's section list as the spec.md structure (rename 4+ refine
+  headings, including fan-in cases).** Rejected: the fan-in renames
+  (`Functional Requirements` ← User Stories + Implementation Decisions) have
+  no clean 1:1 target; renaming would lose the fan-in distinction. Two
+  renames are the maximum that lands cleanly.
+
+## Future
+
+- **Soften the lift.** When MVP consistency pressure relaxes, change the
+  lift from structural to consultative. The 15 sections stay the durable
+  form; refine is no longer bound by the 7→15 mapping. Tickets without
+  inline content stop triggering T07. The lift becomes a drafting aid, not
+  a contract.
+- **Single AC source of truth (G2).** Once the lift lands, the spec.md AC
+  list is the contract. A follow-up ADR makes the ticket body checklist a
+  *render* of the spec.md list, regenerated on every state change, so
+  source and contract cannot drift.
+- **Versioned changelog (G3).** `spec_version` and
+  `acceptance_criteria_version` bump on changes; an approval records the
+  version but not the diff. A `## Changelog` section in `spec.md` (or a
+  per-version diff artifact under `.scratch/<feature>/spec.d/`) makes
+  approvals auditable.
+
+## Supersedes
+
+None. This is a new decision.

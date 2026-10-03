@@ -102,7 +102,7 @@ One ticket per call. If the conversation contains multiple distinct tickets wort
 - **`--non-interactive` strictness**: requires `--feature <name>` and `--conversation <path>`. Fail fast otherwise; no fallback.
 - **No fabricated scope**: TBD when an included section is incomplete; omit when not mentioned.
 - **One ticket per call**: slicing is `dsf-to-tickets`' job.
-- **Triage-only consumer**: the supplement is input for triage classification. `dsf-refine` produces the durable 15-section spec at `.scratch/<feature>/spec.md` and ignores this block.
+- **Triage-and-refine consumer**: the inline `## Spec` and the `## DSF Supplement` are input for triage classification AND for `dsf-refine`'s source content lift. Refine lifts the 7 inline sections + 3 always-3 supplement + 7 surfaced extras into the 15-section durable spec at `.scratch/<feature>/spec.md` via the structural mapping in `skills/dsf-refine/SKILL.md` step 2. The ticket is the upstream; the spec is the durable form.
 
 ## Example
 

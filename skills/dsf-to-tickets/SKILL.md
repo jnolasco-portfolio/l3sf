@@ -82,6 +82,36 @@ Status: needs-triage
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
 
+## Spec
+
+### Problem Statement
+
+TBD — to be filled by the maintainer, or link to the source plan/spec this ticket was sliced from.
+
+### Solution
+
+TBD — see the source plan/spec.
+
+### User Stories
+
+TBD — see the source plan/spec.
+
+### Implementation Decisions
+
+TBD — see the source plan/spec, or "No implementation decisions; this ticket is a vertical slice through the existing design."
+
+### Testing Decisions
+
+TBD — see the source plan/spec, or "Tests live in the same vertical slice; no separate testing strategy."
+
+### Out of Scope
+
+TBD — list the explicit no-s, or "Nothing out of scope beyond the explicit acceptance criteria above."
+
+### Further Notes
+
+TBD — preserve any cross-cutting notes from the source plan/spec, or omit.
+
 ## Audit
 
 </local-ticket-template>

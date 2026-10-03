@@ -39,8 +39,8 @@ You then fill `agent_result.proposed_state` (`spec-awaiting-human` or `needs-inf
 Element (machine name) — canonical `## ` heading:
 
 1. `problem_statement` — **Problem Statement**
-2. `goals_and_non_goals` — **Goals and Non-Goals**
-3. `user_or_system_behavior` — **User or System Behavior**
+2. `goals_and_non_goals` — **Out of Scope**
+3. `user_or_system_behavior` — **Solution**
 4. `functional_requirements` — **Functional Requirements**
 5. `non_functional_requirements` — **Non-Functional Requirements**
 6. `testable_acceptance_criteria` — **Testable Acceptance Criteria**
@@ -62,11 +62,51 @@ Every section must be present, non-empty, and honest. The Orchestrator rejects a
 
 Read the ticket body and every relevant `## Audit` event. The prior Triage classification scopes the work; a prior `request_changes` refusal tells you exactly what the human wants reworked — answer each point by name in the new version.
 
-### 2. Ground the spec in the repo
+### 2. Lift source content from the ticket body
+
+When the ticket body carries a `## Spec` block (written by `dsf-to-spec`) and/or a `## DSF Supplement` block, lift that content into the 15 sections as the first draft. The ticket is the upstream of the spec; the spec is the durable form. Apply the mapping verbatim — the source content is folded into the 15 sections, not paraphrased away.
+
+**Source-present mapping:**
+
+| Source location | → | Spec.md section (machine name) |
+| --- | --- | --- |
+| `## Spec` → `### Problem Statement` | → | `problem_statement` |
+| `## Spec` → `### Out of Scope` | → | `goals_and_non_goals` |
+| `## Spec` → `### Solution` | → | `user_or_system_behavior` |
+| `## Spec` → `### User Stories` + `### Implementation Decisions` | → | `functional_requirements` (fold) |
+| `## Spec` → `### Testing Decisions` | → | `non_functional_requirements` + `testable_acceptance_criteria` (fan-out) |
+| `## DSF Supplement` → `### Acceptance Criteria` | → | `testable_acceptance_criteria` (verify testability) |
+| `## DSF Supplement` → `### Open Questions` | → | `open_questions` |
+| `## DSF Supplement` → `### Dependencies` | → | `dependencies` |
+| `## DSF Supplement` → `### Edge Cases` | → | `edge_cases` |
+| `## DSF Supplement` → `### Error Handling Requirements` | → | `error_handling_requirements` |
+| `## DSF Supplement` → `### Security and Privacy Considerations` | → | `security_and_privacy_considerations` |
+| `## DSF Supplement` → `### Observability Requirements` | → | `observability_requirements` |
+| `## DSF Supplement` → `### Rollback Considerations` | → | `rollback_considerations` |
+| `## DSF Supplement` → `### Applicable ADRs` | → | `applicable_adrs` |
+| `## DSF Supplement` → `### Data and Migration Considerations` | → | `data_and_migration_considerations` |
+| `## Spec` → `### Further Notes` | → | preserved verbatim under `## Source notes` appendix |
+
+**Behavior:**
+
+- For each of the 15 sections, if a source section maps to it, copy the source content into the section as the first draft. Subsequent steps refine that draft.
+- If a source section is present but empty, mark the corresponding target section `TBD — to be derived` and continue.
+- If a source section's content cannot be stated testably (e.g., a `### Acceptance Criteria` entry that does not read as `Given <context>, when <action>, then <observable outcome>`), the entry moves to `open_questions` rather than `testable_acceptance_criteria`; note the relocation in the spec's `## Source notes` appendix.
+- `Further Notes` content is preserved verbatim under a `## Source notes` appendix at the bottom of `spec.md`. The 15 required sections stay clean; the source trail is auditable.
+
+**Source-absent (refuse):**
+
+If the ticket body has **neither** a `## Spec` block **nor** a `## DSF Supplement` block, return T07 (`needs-info`) immediately. Do not derive the 15 sections from the conversation alone. The reason in the envelope must name the missing surface:
+
+> Ticket has no source content to lift. Attach a `## Spec` block (problem statement, solution, user stories, out-of-scope) or a `## DSF Supplement` block (acceptance criteria, dependencies, open questions) before refine can proceed. Tickets from `dsf-to-tickets` include a `## Spec` block in the published template; hand-written tickets must add one.
+
+This rule exists so the spec.md always has a known provenance and the chain (to-spec → refine) is never silently bypassed.
+
+### 3. Ground the spec in the repo
 
 Glob and grep, don't guess. Every functional requirement should map onto a file, module, config surface, or data path that actually exists (or a gap you name explicitly). `applicable_adrs` must name real ADRs under `docs/adr/`.
 
-### 3. Write the file
+### 4. Write the file
 
 Frontmatter first, so versions are machine-readable:
 
@@ -83,16 +123,16 @@ Then a `# <ticket-title>` narrative paragraph and the 15 `## ` sections in templ
 - Bump `acceptance_criteria_version` whenever the acceptance criteria change — independently from `spec_version` (the criteria are the implementation's contract, the spec is the design).
 - Revisions after `request_changes` must bump and must name the requested change in the audit trail.
 
-### 4. Write honest acceptance criteria
+### 5. Write honest acceptance criteria
 
 Each `testable_acceptance_criteria` entry must be verifiable: `Given <context>, when <action>, then <observable outcome>`. If a criterion cannot be stated that way, it belongs in `open_questions`, not in the criteria list. `open_questions` is a first-class section — write named questions with owners or resolution paths, not placeholders.
 
-### 5. Choose a proposed state
+### 6. Choose a proposed state
 
 - `spec-awaiting-human` (T06) — spec complete and honest. The Orchestrator transitions and pauses for human approval.
 - `needs-info` (T07) — essential context is missing and you will not fabricate scope. List the questions in `reason`.
 
-### 6. Emit the envelope
+### 7. Emit the envelope
 
 Build the `agent_result` envelope (see `agents/dsf-orchestrator.md` § "Sub-agent contracts") with:
 
