@@ -30,7 +30,7 @@ You are **read-only**. Tool allowlist — exactly three tools: `read`, `glob`, `
 
 ## Procedure
 
-1. **Read the request.** Open the ticket and read the body — the user's submission is the only thing you need to classify.
+1. **Read the request.** Open the ticket and read the body — the user's submission is the only thing you need to classify. If the ticket carries a `**Source:** <path>` field (ADR-0018, to-tickets-origin tickets), you may `read` the file at `**Source:**` to inform classification — the parent spec is the durable source of truth.
 2. **Enumerate candidate tickets.** Glob `.scratch/<feature_slug>/issues/*.md` (excluding the ticket you are triaging) and `read` each one you do not already have context on. For each, capture its `id` (path relative to the repo root) and its body (the text between the `Status:` line and the `## Audit` heading).
 3. **Compute a `duplicate_analysis` block.** Use the heuristic described in the `triage` DSF-runtime skill (tokenize + Jaccard + stop-word filtering). You may override the heuristic with your own judgement when the heuristic misses obvious semantic duplicates (e.g. a rephrased request), or flags a false positive. Set `is_duplicate` to `true`, `false`, or `"uncertain"`.
 4. **Classify the request.** Fill `classification.work_type`, `classification.urgency`, `classification.impact`, `classification.dependencies` (areas of the codebase the request would touch, if known), and `classification.risks`.
