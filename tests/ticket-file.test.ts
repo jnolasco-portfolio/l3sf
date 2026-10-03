@@ -14,6 +14,7 @@ import { join } from "node:path";
 import {
   TicketParseError,
   appendAuditEventToTicket,
+  extractSourcePath,
   parseTicketContent,
   readTicket,
   ticketLockPath,
@@ -526,4 +527,66 @@ test("mkdirSync helper: produces a usable temp directory", () => {
   } finally {
     cleanup();
   }
+});
+
+// extractSourcePath (ADR-0018): extracts the Source: pointer from a
+// ticket body. Triage may read the parent spec via this field; refine's
+// source-pointer-lift reads the same path.
+
+test("extractSourcePath: returns the path from a plain Source: line", () => {
+  const body = [
+    "# 03: Add OAuth provider field",
+    "",
+    "**What to build:** Add a provider dropdown to user settings.",
+    "**Source:** .scratch/auth-redesign/spec.md",
+    "**Blocked by:** None",
+    "",
+    "Status: needs-triage",
+    "",
+    "- [ ] AC 1",
+    "",
+    "## Audit",
+  ].join("\n");
+  assert.equal(extractSourcePath(body), ".scratch/auth-redesign/spec.md");
+});
+
+test("extractSourcePath: accepts the bolded Source: form", () => {
+  const body = [
+    "**What to build:** ...",
+    "**Source:** .scratch/auth-redesign/spec.md",
+    "**Blocked by:** ...",
+    "",
+    "Status: needs-triage",
+    "",
+    "## Audit",
+  ].join("\n");
+  assert.equal(extractSourcePath(body), ".scratch/auth-redesign/spec.md");
+});
+
+test("extractSourcePath: returns null when no Source: line is present", () => {
+  const body = [
+    "# 04: Add CSV export",
+    "",
+    "**What to build:** A button on the orders dashboard.",
+    "**Blocked by:** None",
+    "",
+    "Status: needs-triage",
+    "",
+    "## Spec",
+    "",
+    "### Problem Statement",
+    "TBD.",
+    "",
+    "## Audit",
+  ].join("\n");
+  assert.equal(extractSourcePath(body), null);
+});
+
+test("extractSourcePath: trims whitespace around the path", () => {
+  const body = [
+    "**Source:**   .scratch/foo/spec.md   ",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  assert.equal(extractSourcePath(body), ".scratch/foo/spec.md");
 });
