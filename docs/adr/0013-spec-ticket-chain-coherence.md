@@ -11,7 +11,8 @@ reach `ready-to-spec` without a `## Spec` block and without a `## DSF
 Supplement` block are refused with T07 (`needs-info`). Two refine section
 headings are renamed where they 1:1 overlap with to-spec headings: `Goals and
 Non-Goals` → `Out of Scope`, `User or System Behavior` → `Solution`. Machine
-names (`goals_and_non_goals`, `user_or_system_behavior`) are unchanged; the
+names are now aligned with their canonical headings:
+`out_of_scope` (was `goals_and_non_goals`), `solution` (was `user_or_system_behavior`).
 15-element contract surface is otherwise untouched.
 
 ## Context
@@ -132,6 +133,7 @@ template list, and two test fixtures.
   section in `spec.md` records per-version changes; `appendChangelogEntry`
   in `lib/refine-spec.ts` handles the format.
 
-## Supersedes
+## Superseded by
 
-None. This is a new decision.
+- **ADR-0016** — 18-section spec template replaces 15-section template. The 7→15 fold is no longer needed; to-spec writes 18 sections inline.
+- **ADR-0018** — thin-ticket + source-pointer model. Refines this ADR's T07 refusal rule to accept `**Source:**` as a valid source surface alongside `## Spec` and `## DSF Supplement`.
