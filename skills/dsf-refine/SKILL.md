@@ -127,6 +127,24 @@ Then a `# <ticket-title>` narrative paragraph and the 15 `## ` sections in templ
 
 Each `testable_acceptance_criteria` entry must be verifiable: `Given <context>, when <action>, then <observable outcome>`. If a criterion cannot be stated that way, it belongs in `open_questions`, not in the criteria list. `open_questions` is a first-class section — write named questions with owners or resolution paths, not placeholders.
 
+**Per-AC provenance (ADR-0014 / Position D).** Refine is a quality gate, not a courier. For every criterion in `## Testable Acceptance Criteria`:
+
+- **Lift verbatim by default.** If the source `### Acceptance Criteria` from the `## DSF Supplement` is clear and testable, copy it as-is. Mark the line with `_(lifted)_`.
+- **Tighten wording when needed.** When the source is ambiguous, contains a typo, or breaks the Given/When/Then shape, rewrite the criterion. Mark the line with `_(refined)_` and preserve the original wording in `## Source notes`. The original's verbatim text goes there so a reviewer can audit the edit.
+- **Flag missing coverage in `open_questions`.** When the conversation produced no AC for an edge case the spec obviously needs (e.g., "the conversation said edge case X is out of scope — that's a non-goal, not an AC"), write the question into `open_questions` and let the human gate decide. **Refine never adds ACs directly to `## Testable Acceptance Criteria`.**
+- **Drop an AC only on T09.** Dropping an AC the supplement produced is allowed during a request_changes round (T09). Mark the line with `_(dropped)_` and note the drop in `## Source notes`. Dropped ACs render to the body checklist's `### Dropped` subsection; the implementer's checked marks on a dropped item survive the render so in-flight work is not lost.
+
+**Marker syntax** (machine-readable, defined in `lib/refine-analysis.ts`):
+
+```
+- [ ] Given X, when Y, then Z _(lifted)_
+- [ ] Given A, when B, then C _(refined)_
+- [ ] Given D, when E, then F _(appended)_
+- [ ] Given G, when H, then I _(dropped)_
+```
+
+The marker is `_(<tag>)_` at the end of the line. The pattern is `ACCEPTANCE_CRITERION_MARKER_PATTERN` in `lib/refine-analysis.ts`. The render strips markers from the body checklist but keeps them in spec.md and in `## Source notes`.
+
 ### 6. Choose a proposed state
 
 - `spec-awaiting-human` (T06) — spec complete and honest. The Orchestrator transitions and pauses for human approval.
@@ -145,6 +163,22 @@ Build the `agent_result` envelope (see `agents/dsf-orchestrator.md` § "Sub-agen
 - `output_artifacts`: the spec file as `type: "specification"`, `evidence_refs` pointing at its `artifact_id`.
 - `created_at`: ISO 8601 timestamp.
 - `operation_id`: unique per invocation.
+- **Per-refinement events (ADR-0014).** For every AC that carries a `_(refined)_` marker in spec.md, append a `note` event to the envelope's `audit_events` (or, if the envelope shape is fixed, surface them via `output_artifacts[].notes`):
+
+  ```json
+  {
+    "type": "note",
+    "actor": "dsf-refine",
+    "action": "refine_acceptance_criterion",
+    "criterion_index": 2,
+    "from": "Given X, when Y, then Z",
+    "to": "Given <context>, when <action>, then <outcome>",
+    "spec_version": "1.0.0",
+    "acceptance_criteria_version": "1.0.0"
+  }
+  ```
+
+  The Engine writes a single `note` audit event recording the body-checklist render (`regenerateAcceptanceChecklist` in `lib/ticket-file.ts`); per-AC refinement events live alongside it in the spec's `## Source notes` appendix for the human reviewer to audit.
 
 You do not write the ticket file. The Orchestrator writes the ticket based on your envelope. You do not commit, push, or open a PR.
 

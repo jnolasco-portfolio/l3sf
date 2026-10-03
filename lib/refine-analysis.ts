@@ -41,6 +41,32 @@ export const SPEC_ELEMENTS = [
 
 export type SpecElement = (typeof SPEC_ELEMENTS)[number];
 
+// Per-AC provenance markers (ADR-0014). Refine writes these inline in
+// `spec.md ## Testable Acceptance Criteria`; the Engine strips them when
+// rendering the ticket body's `- [ ]` checklist. The marker is a stable
+// machine-readable tag, not a free-form word — `parseAcceptanceCriteriaFromSpec`
+// in `lib/ticket-file.ts` reads only these exact strings.
+//
+//   lifted   — verbatim from the `## DSF Supplement ### Acceptance Criteria` block
+//   refined  — refine tightened wording; original lives in `## Source notes`
+//   appended — added by the human during a T09 request_changes round
+//   dropped  — moved to the body checklist's `### Dropped` subsection
+export const ACCEPTANCE_CRITERION_MARKERS = [
+  "lifted",
+  "refined",
+  "appended",
+  "dropped",
+] as const;
+
+export type AcceptanceCriterionMarker =
+  (typeof ACCEPTANCE_CRITERION_MARKERS)[number];
+
+// Inline marker syntax. The pattern matches `_(<marker>)_` (markdown italic
+// with a single-word marker) at the end of an AC line. The pattern is
+// exported so the writer and the parser cannot disagree on the syntax.
+export const ACCEPTANCE_CRITERION_MARKER_PATTERN =
+  / _\((lifted|refined|appended|dropped)\)_$/;
+
 // Canonical `## ` heading for each spec-template element. The Refine Sub-agent
 // must use these headings verbatim so the spec file is machine-inspectable.
 export const SPEC_SECTION_HEADINGS: Record<SpecElement, string> = {

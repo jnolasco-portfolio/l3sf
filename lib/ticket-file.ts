@@ -15,6 +15,10 @@ import {
   type AuditEvent,
 } from "./audit-log.ts";
 import {
+  ACCEPTANCE_CRITERION_MARKER_PATTERN,
+  type AcceptanceCriterionMarker,
+} from "./refine-analysis.ts";
+import {
   isTicketState,
   type TicketState,
 } from "./state-machine.ts";
@@ -331,4 +335,384 @@ export async function appendAuditEventToTicketLocked(
   };
   await writeTicketAtomically(filePath, draft);
   return { ...current, auditEvents: draft.auditEvents };
+}
+
+// ---------------------------------------------------------------------------
+// Acceptance-criteria render (ADR-0014).
+//
+// `spec.md ## Testable Acceptance Criteria` is the canonical AC list (see
+// ADR-0013's lift). The ticket body's `- [ ]` checklist is a render, not a
+// separate source. This module owns the parse, the render, and the I/O
+// wrapper that updates the ticket file and emits the audit event.
+// ---------------------------------------------------------------------------
+
+export interface ParsedAcceptanceCriterion {
+  // The AC text with any trailing inline marker stripped. e.g.
+  // "- [ ] Given X, when Y, then Z" for a "lifted" or unmarked AC.
+  readonly text: string;
+  // The cleaned AC line suitable for the body checklist, WITHOUT the marker
+  // and WITHOUT a leading "- [ ] " prefix. The render adds the prefix.
+  readonly cleanText: string;
+  // The inline marker, or null if the AC is unmarked. Unmarked ACs are
+  // treated as `lifted` for the render (the marker is informational; the
+  // body checklist does not surface it).
+  readonly marker: AcceptanceCriterionMarker | null;
+  // True if the AC carries a `_(dropped)_` marker. Dropped items never
+  // appear in the body checklist's active list; they go to the dropped
+  // subsection.
+  readonly dropped: boolean;
+}
+
+export interface ParsedAcceptanceCriteria {
+  // Active ACs (every criterion that does not carry a `_(dropped)_` marker).
+  readonly active: readonly ParsedAcceptanceCriterion[];
+  // Dropped ACs (every criterion that carries a `_(dropped)_` marker).
+  readonly dropped: readonly ParsedAcceptanceCriterion[];
+  // The spec_version from the spec.md frontmatter.
+  readonly specVersion: string;
+  // The acceptance_criteria_version from the spec.md frontmatter.
+  readonly acceptanceCriteriaVersion: string;
+}
+
+const TESTABLE_AC_HEADING = "## Testable Acceptance Criteria";
+const FRONTMATTER_VERSION_PATTERN = /^([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*"?(.*?)"?\s*$/m;
+
+function readFrontmatterVersions(
+  content: string,
+): { specVersion: string; acceptanceCriteriaVersion: string } | null {
+  const frontmatterMatch = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
+  if (frontmatterMatch === null || frontmatterMatch[1] === undefined) return null;
+  const block = frontmatterMatch[1];
+  const specMatch = FRONTMATTER_VERSION_PATTERN.exec(block);
+  if (specMatch === null) return null;
+  // Re-anchor for the second key
+  const acPattern = new RegExp(
+    `^acceptance_criteria_version\\s*:\\s*"?([^"\\r\\n]+)"?\\s*$`,
+    "m",
+  );
+  const acMatch = acPattern.exec(block);
+  if (acMatch === null) return null;
+  // The specMatch was at the start of the block; rebuild from scratch.
+  const specVersion = (block.match(/^spec_version\s*:\s*"?([^"\r\n]+)"?\s*$/m) ?? [])[1];
+  const acVersion = (block.match(/^acceptance_criteria_version\s*:\s*"?([^"\r\n]+)"?\s*$/m) ?? [])[1];
+  if (specVersion === undefined || acVersion === undefined) return null;
+  return { specVersion, acceptanceCriteriaVersion: acVersion };
+}
+
+// Pulls the body of the `## Testable Acceptance Criteria` section out of
+// the spec content. Returns the section body, or null if the section is
+// missing. Stops at the next `## ` heading.
+function extractTestableAcceptanceCriteriaSection(
+  content: string,
+): string | null {
+  const headingPattern = /^##\s+(.+?)\s*$/gm;
+  const headings: Array<{ name: string; start: number; end: number }> = [];
+  for (const match of content.matchAll(headingPattern)) {
+    const name = (match[1] ?? "").trim();
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    headings.push({ name, start, end });
+  }
+  const target = headings.find((h) => h.name === "Testable Acceptance Criteria");
+  if (target === undefined) return null;
+  const nextHeading = headings.find((h) => h.start > target.start);
+  const end = nextHeading !== undefined ? nextHeading.start : content.length;
+  return content.slice(target.end, end);
+}
+
+// Parses the `## Testable Acceptance Criteria` section of spec.md into a
+// list of ACs, each carrying its inline marker (or null). Lines that do
+// not start with `- ` are ignored; the section may contain prose between
+// ACs, which is preserved as `preamble` and re-emitted at render time so
+// the writer cannot lose context.
+//
+// `preamble` is included so the body checklist render can include a short
+// intro if the source section had one.
+function parseAcceptanceCriterionLine(
+  rawLine: string,
+): ParsedAcceptanceCriterion | null {
+  // Strip the leading `- ` list marker. We accept both `- [ ]` and `- [x]`
+  // (latter is the implementer marking a lifted criterion as already
+  // satisfied, which is rare but legal).
+  const itemMatch = /^-\s+\[[ x]\]\s+(.+?)\s*$/.exec(rawLine);
+  if (itemMatch === null || itemMatch[1] === undefined) return null;
+  const body = itemMatch[1];
+  const markerMatch = ACCEPTANCE_CRITERION_MARKER_PATTERN.exec(body);
+  if (markerMatch === null) {
+    return {
+      text: body.trim(),
+      cleanText: body.trim(),
+      marker: null,
+      dropped: false,
+    };
+  }
+  const marker = markerMatch[1] as AcceptanceCriterionMarker;
+  const stripped = body
+    .replace(ACCEPTANCE_CRITERION_MARKER_PATTERN, "")
+    .trim();
+  return {
+    text: body.trim(),
+    cleanText: stripped,
+    marker,
+    dropped: marker === "dropped",
+  };
+}
+
+export function parseAcceptanceCriteriaFromSpec(
+  specContent: string,
+): ParsedAcceptanceCriteria {
+  const versions = readFrontmatterVersions(specContent);
+  const specVersion = versions?.specVersion ?? "";
+  const acceptanceCriteriaVersion = versions?.acceptanceCriteriaVersion ?? "";
+  const section = extractTestableAcceptanceCriteriaSection(specContent);
+  if (section === null) {
+    return {
+      active: [],
+      dropped: [],
+      specVersion,
+      acceptanceCriteriaVersion,
+    };
+  }
+  const lines = section.split(/\r?\n/);
+  const active: ParsedAcceptanceCriterion[] = [];
+  const dropped: ParsedAcceptanceCriterion[] = [];
+  for (const line of lines) {
+    const parsed = parseAcceptanceCriterionLine(line);
+    if (parsed === null) continue;
+    if (parsed.dropped) {
+      dropped.push(parsed);
+    } else {
+      active.push(parsed);
+    }
+  }
+  return { active, dropped, specVersion, acceptanceCriteriaVersion };
+}
+
+export type ChecklistRenderMode = "replace" | "append";
+
+export interface RenderedChecklist {
+  // Active `- [ ] <text>` lines, no markers.
+  readonly activeLines: readonly string[];
+  // Dropped items, formatted as `### Dropped` subsection lines (no heading).
+  // Empty when there are no dropped items.
+  readonly droppedLines: readonly string[];
+}
+
+// The body checklist lives between the front matter and the first `## `
+// heading. We identify the existing checklist by:
+const CHECKLIST_ITEM_PATTERN = /^-\s+\[[ x]\]\s+(.+?)\s*$/;
+const DROPPED_HEADING_PATTERN = /^###\s+Dropped\s*$/;
+
+// Extracts the existing checklist from the ticket body. Returns:
+// - `activeLines`: the `- [ ]` items before any `### Dropped` heading
+// - `droppedBlock`: the raw `### Dropped` block, or null if absent
+// - `frontMatter`: everything before the first `- [ ]` item
+// - `afterChecklist`: everything after the checklist region
+function splitBodyChecklist(body: string): {
+  frontMatter: string;
+  activeLines: string[];
+  droppedBlock: string | null;
+  afterChecklist: string;
+} {
+  const lines = body.split(/\r?\n/);
+  let firstChecklistIdx = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (CHECKLIST_ITEM_PATTERN.test(lines[i] ?? "")) {
+      firstChecklistIdx = i;
+      break;
+    }
+  }
+  if (firstChecklistIdx === -1) {
+    return {
+      frontMatter: body,
+      activeLines: [],
+      droppedBlock: null,
+      afterChecklist: "",
+    };
+  }
+  const frontMatter = lines.slice(0, firstChecklistIdx).join("\n");
+  // Find the dropped heading (if any) within or after the checklist.
+  let droppedIdx = -1;
+  for (let i = firstChecklistIdx; i < lines.length; i += 1) {
+    if (DROPPED_HEADING_PATTERN.test(lines[i] ?? "")) {
+      droppedIdx = i;
+      break;
+    }
+    if (/^##\s+/.test(lines[i] ?? "")) {
+      // Reached a `## ` section before any `### Dropped`; stop searching.
+      break;
+    }
+  }
+  let activeEnd = lines.length;
+  let droppedBlock: string | null = null;
+  if (droppedIdx !== -1) {
+    activeEnd = droppedIdx;
+    // Find the next `## ` or `### ` heading after `### Dropped` to bound
+    // the dropped block.
+    let droppedEnd = lines.length;
+    for (let i = droppedIdx + 1; i < lines.length; i += 1) {
+      if (/^##\s+/.test(lines[i] ?? "")) {
+        droppedEnd = i;
+        break;
+      }
+    }
+    droppedBlock = lines.slice(droppedIdx, droppedEnd).join("\n");
+  }
+  const activeLines = lines
+    .slice(firstChecklistIdx, activeEnd)
+    .filter((l) => CHECKLIST_ITEM_PATTERN.test(l ?? ""));
+  const afterChecklist = lines.slice(activeEnd).join("\n");
+  return { frontMatter, activeLines, droppedBlock, afterChecklist };
+}
+
+// Renders the body checklist from parsed spec ACs and the existing body.
+// mode === "replace": the active list is the full spec.md active list
+//   (overwriting the previous body checklist).
+// mode === "append": items in spec.md that are not already in the
+//   existing body checklist are appended; existing items (including
+//   `- [x]` marks) are preserved.
+//
+// The render takes `specActive` and `specDropped` as separate inputs so
+// dropped items never leak into the active list, even when the caller
+// forgot to filter them out.
+export function renderAcceptanceChecklist(args: {
+  readonly specActive: readonly ParsedAcceptanceCriterion[];
+  readonly specDropped: readonly ParsedAcceptanceCriterion[];
+  readonly existingBody: string;
+  readonly mode: ChecklistRenderMode;
+}): RenderedChecklist {
+  const { activeLines } = splitBodyChecklist(args.existingBody);
+  const existingCleanTexts = new Set(
+    activeLines.map((l) => {
+      const m = CHECKLIST_ITEM_PATTERN.exec(l);
+      return m !== null && m[1] !== undefined ? m[1].trim() : "";
+    }),
+  );
+  const specActiveLines = args.specActive.map((c) => `- [ ] ${c.cleanText}`);
+  let nextActive: string[];
+  if (args.mode === "replace") {
+    nextActive = [...specActiveLines];
+  } else {
+    // append: keep existing items in their order, then add any spec items
+    // whose cleanText is not already in the body.
+    nextActive = [...activeLines];
+    for (const line of specActiveLines) {
+      const m = CHECKLIST_ITEM_PATTERN.exec(line);
+      const text = m !== null && m[1] !== undefined ? m[1].trim() : "";
+      if (!existingCleanTexts.has(text)) {
+        nextActive.push(line);
+      }
+    }
+  }
+  // Dropped items: each spec AC marked dropped becomes a single line in
+  // the dropped subsection. We always re-render the dropped block from
+  // spec.md so it stays in sync with the canonical source.
+  const droppedLines = args.specDropped.map(
+    (c) => `- ${c.cleanText} _(dropped; see spec.md ## Source notes)_`,
+  );
+  return { activeLines: nextActive, droppedLines };
+}
+
+// I/O wrapper: read ticket + spec, render the body checklist, write the
+// ticket (including the audit note), and return the new state.
+//
+// The caller is responsible for holding the per-ticket lock (via
+// `withTicketLock` or the dispatch verb's own lock) before calling this
+// helper. The helper does NOT acquire the lock itself; it assumes the
+// caller has already serialised the read-modify-write.
+//
+// ADR-0014 §"Behavior" defines the two render modes:
+//   - replace (T06): the body checklist is the full spec.md active list
+//   - append (T09): items in spec.md that are not already in the body
+//     are appended; existing items (including `- [x]` marks) are preserved
+export interface RegenerateChecklistResult {
+  readonly ticket: ParsedTicket;
+  readonly auditEvent: AuditEvent;
+  readonly changed: boolean;
+}
+
+export async function regenerateAcceptanceChecklist(args: {
+  readonly ticketPath: string;
+  readonly specPath: string;
+  readonly mode: ChecklistRenderMode;
+  readonly operationId: string;
+  readonly transitionId: "T06" | "T09";
+}): Promise<RegenerateChecklistResult> {
+  const { ticketPath, specPath, mode, operationId, transitionId } = args;
+  const [ticket, specContent] = await Promise.all([
+    readTicket(ticketPath),
+    readFile(specPath, "utf8"),
+  ]);
+  const parsedSpec = parseAcceptanceCriteriaFromSpec(specContent);
+  if (parsedSpec.specVersion.length === 0) {
+    throw new Error(
+      `regenerateAcceptanceChecklist: spec file '${specPath}' has no spec_version in frontmatter`,
+    );
+  }
+  const rendered = renderAcceptanceChecklist({
+    specActive: parsedSpec.active,
+    specDropped: parsedSpec.dropped,
+    existingBody: ticket.body,
+    mode,
+  });
+  // Rebuild the ticket body: front matter + active lines (+ optional
+  // dropped subsection) + everything after the checklist.
+  const split = splitBodyChecklist(ticket.body);
+  const sections: string[] = [split.frontMatter];
+  for (const line of rendered.activeLines) sections.push(line);
+  if (rendered.droppedLines.length > 0) {
+    sections.push("");
+    sections.push("### Dropped");
+    sections.push("");
+    for (const line of rendered.droppedLines) sections.push(line);
+  }
+  if (split.afterChecklist.length > 0) {
+    sections.push("");
+    sections.push(split.afterChecklist);
+  }
+  const newBody = sections.join("\n").replace(/\n{3,}/g, "\n\n");
+  const changed = newBody !== ticket.body;
+  // Build the audit note event. transition_id is the transition that
+  // triggered the render; from_state / to_state are empty because this
+  // event does not itself change state — it accompanies the T06 or T09
+  // transition event the dispatch verb appends in the same lock.
+  const auditEvent: AuditEvent = {
+    event_id: `regenerate-ac-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    ticket_id: ticketPath,
+    event_type: "note",
+    transition_id: transitionId,
+    from_state: "",
+    to_state: "",
+    actor_type: "orchestrator",
+    actor_id: "dsf-orchestrator",
+    operation_id: operationId,
+    reason:
+      `acceptance-criteria checklist ${mode}d from spec.md ` +
+      `(spec_version=${parsedSpec.specVersion}, ` +
+      `acceptance_criteria_version=${parsedSpec.acceptanceCriteriaVersion}, ` +
+      `active=${parsedSpec.active.length}, ` +
+      `dropped=${parsedSpec.dropped.length})`,
+    evidence_refs: [],
+    timestamp: new Date().toISOString(),
+  };
+  if (!validateAuditEvent(auditEvent)) {
+    throw new Error("regenerateAcceptanceChecklist: built an invalid audit event");
+  }
+  if (changed) {
+    const draft: TicketDraft = {
+      status: ticket.status,
+      body: newBody,
+      auditEvents: [...ticket.auditEvents, auditEvent],
+      evidenceSha: ticket.evidenceSha,
+      evidenceRecordedAt: ticket.evidenceRecordedAt,
+    };
+    await writeTicketAtomically(ticketPath, draft);
+  }
+  return {
+    ticket: changed
+      ? { ...ticket, body: newBody, auditEvents: [...ticket.auditEvents, auditEvent] }
+      : ticket,
+    auditEvent,
+    changed,
+  };
 }

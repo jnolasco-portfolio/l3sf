@@ -116,6 +116,8 @@ TBD — preserve any cross-cutting notes from the source plan/spec, or omit.
 
 </local-ticket-template>
 
+**Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-tickets` template's checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and dropped items move to a `### Dropped` subsection.
+
 <issue-template>
 
 ## Parent

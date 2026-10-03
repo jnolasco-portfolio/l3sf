@@ -103,6 +103,7 @@ One ticket per call. If the conversation contains multiple distinct tickets wort
 - **No fabricated scope**: TBD when an included section is incomplete; omit when not mentioned.
 - **One ticket per call**: slicing is `dsf-to-tickets`' job.
 - **Triage-and-refine consumer**: the inline `## Spec` and the `## DSF Supplement` are input for triage classification AND for `dsf-refine`'s source content lift. Refine lifts the 7 inline sections + 3 always-3 supplement + 7 surfaced extras into the 15-section durable spec at `.scratch/<feature>/spec.md` via the structural mapping in `skills/dsf-refine/SKILL.md` step 2. The ticket is the upstream; the spec is the durable form.
+- **Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-spec` checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and the dropped items move to a `### Dropped` subsection. `to-spec` does not write the body checklist with knowledge of the spec.md markers — it writes the pre-refine draft and lets the Engine render the post-refine form.
 
 ## Example
 
