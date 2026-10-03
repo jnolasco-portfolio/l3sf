@@ -16,17 +16,20 @@ import {
   type SpecElement,
 } from "../lib/refine-analysis.ts";
 
-test("SPEC_ELEMENTS lists the fifteen spec-template sections in canonical order", () => {
+test("SPEC_ELEMENTS lists the eighteen spec-template sections in canonical order", () => {
   assert.deepEqual([...SPEC_ELEMENTS], [
     "problem_statement",
+    "proposed_solution",
     "out_of_scope",
-    "solution",
+    "user_stories",
     "functional_requirements",
     "non_functional_requirements",
+    "testing_strategy",
     "testable_acceptance_criteria",
     "edge_cases",
     "error_handling_requirements",
-    "dependencies",
+    "external_dependencies",
+    "codebase_anchors",
     "data_and_migration_considerations",
     "security_and_privacy_considerations",
     "observability_requirements",
