@@ -11,6 +11,7 @@ import { z } from "zod";
 import { makeSkill, type Skill, type SkillContext } from "./skill.ts";
 import { triageSkill } from "../../../skills/dsf-triage/schemas.ts";
 import { refineSkill } from "../../../skills/dsf-refine/schemas.ts";
+import { researchSkill } from "../../../skills/dsf-research/schemas.ts";
 import { implementSkill } from "../../../skills/dsf-implement/schemas.ts";
 import { reviewSkill } from "../../../skills/dsf-review/schemas.ts";
 import { verifySkill } from "../../../skills/dsf-verify/schemas.ts";
@@ -100,6 +101,7 @@ export function bindSkillExecutors(
 export function registerRuntimeSkills(): void {
   registerSkill(triageSkill);
   registerSkill(refineSkill);
+  registerSkill(researchSkill);
   registerSkill(implementSkill);
   registerSkill(reviewSkill);
   registerSkill(verifySkill);
