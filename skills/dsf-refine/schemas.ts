@@ -26,10 +26,11 @@ export const RefineOutputSchema = RefineAnalysisSchema;
 export type RefineOutput = z.infer<typeof RefineOutputSchema>;
 
 // The tool surface this role consumes (names from the canonical list in
-// lib/engine/seams/tools.ts). Refine reads the request/domain and writes the
-// versioned spec at `.scratch/<feature>/spec.md`.
+// lib/engine/seams/tools.ts). Refine reads the request/domain, calls
+// dsf-research via skill_run, and writes the versioned spec at
+// `.scratch/<feature>/spec.md`.
 export const RoleTooling: { tools: readonly ToolName[] } = {
-  tools: ["read_file", "search_files", "search_content", "apply_patch"],
+  tools: ["read_file", "search_files", "search_content", "apply_patch", "skill_run"],
 };
 
 // Data-only registration payload for lib/engine/seams/skill-registry.ts. The
