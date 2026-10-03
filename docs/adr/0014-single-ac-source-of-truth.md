@@ -56,7 +56,10 @@ The render is implemented in `lib/ticket-file.ts`:
 
 - `parseAcceptanceCriteriaFromSpec(specContent)` — reads the `## Testable Acceptance Criteria` section, splits active vs dropped, captures each AC's inline marker.
 - `renderAcceptanceChecklist({ specActive, specDropped, existingBody, mode })` — pure function. Returns the new active `- [ ]` lines and the dropped subsection lines.
-- `regenerateAcceptanceChecklist({ ticketPath, specPath, mode, operationId, transitionId })` — I/O wrapper. Reads ticket + spec, calls the pure render, writes the ticket, appends a `note` audit event naming the spec_version + acceptance_criteria_version.
+- `computeAcceptanceChecklistUpdate({ ticket, specContent, mode, operationId, transitionId })` — pure compute. Returns the new body and audit event without I/O; used by the dispatch verb inside its per-ticket lock so the decision procedure and the final `writeTicketAtomically` see the post-render body in a single write.
+- `regenerateAcceptanceChecklist({ ticketPath, specPath, mode, operationId, transitionId })` — I/O wrapper. Reads ticket + spec, calls the pure compute, writes the ticket, appends a `note` audit event naming the spec_version + acceptance_criteria_version.
+
+The dispatch verb (`lib/engine/verbs/dispatch.ts`, `dispatchUnderLock`) calls the pure compute after `hydrateSpecArtifacts` writes spec.md to disk, before `decide()`. The mode is `replace` for the first T06 (no prior render event in the audit log) and `append` for any subsequent T06 (re-dispatch after a T09 request_changes round). If spec.md is not on disk (replay-cassette mode where the artifact is canonical-only with no inline content), the render is skipped and the transition proceeds without a body-checklist update. Render failures refuse the transition via a `rejection` audit event naming the failure reason.
 
 ### Per-AC provenance markers (Position D)
 
@@ -163,14 +166,6 @@ provenance surface and the audit log is the engine-state surface.
 
 ## Out of scope / Future
 
-- **Wiring the helper into the dispatch verb.** This ADR lands the
-  helper, marker syntax, and Position D rules. The dispatch verb
-  (T06 and T09 transition handlers) does not yet call
-  `regenerateAcceptanceChecklist` automatically. Wiring the helper
-  into the local-tracker transition paths is a follow-up: the
-  engine reads spec.md, the spec is parsed by the helper, the
-  helper writes the ticket. The wiring is mechanical but touches
-  the state-machine engine; it gets its own ticket.
 - **Soften the lift (ADR-0013 follow-up).** When the G1 lift
   relaxes from structural to consultative, the body-checklist render
   adapts: if spec.md has no `## Testable Acceptance Criteria`

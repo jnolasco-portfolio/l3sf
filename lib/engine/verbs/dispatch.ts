@@ -25,6 +25,7 @@
 //                               audit event under the per-ticket `flock`. The
 //                               verb exits 0.
 import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { dirname, basename, resolve } from "node:path";
 
@@ -32,10 +33,13 @@ import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
 import type { AuditEvent } from "../../audit-log.ts";
 import {
   appendAuditEventToTicketLocked,
+  computeAcceptanceChecklistUpdate,
   parseTicketContent,
   withTicketLock,
   writeTicketAtomically,
+  type ChecklistRenderMode,
   type ParsedTicket,
+  type TicketDraft,
 } from "../../ticket-file.ts";
 import { implementationCommitFromAudit } from "../../verify-analysis.ts";
 import {
@@ -323,27 +327,105 @@ export async function dispatchUnderLock(args: {
 
     // Persist any inline refine artifact before the decision reads it
     // (ticket 17) — see `hydrateSpecArtifacts`.
+    let augmentedTicket: ParsedTicket = ticket;
     if (envelope.kind === "refine") {
       await hydrateSpecArtifacts({
         envelope,
         cwd: args.cwd,
         feature: args.feature,
       });
+      // ADR-0014: refine wrote spec.md, so render the body checklist now
+      // and feed the post-render body into the decision. The mode is
+      // `replace` for the first T06 and `append` for any subsequent T06
+      // (re-dispatch after a T09 request_changes). Detection: scan the
+      // ticket's audit log for a prior body-checklist render event.
+      const specPath = resolve(args.cwd, envelope.refine_analysis.spec_path);
+      const hasPriorRender = ticket.auditEvents.some(
+        (e) =>
+          e.event_type === "note" &&
+          e.reason.startsWith("acceptance-criteria checklist"),
+      );
+      const mode: ChecklistRenderMode = hasPriorRender ? "append" : "replace";
+      // Defensive read: in replay-cassette mode the spec artifact is
+      // virtual (no inline content, no on-disk file), so the file
+      // legitimately does not exist. Skip the render in that case;
+      // the body checklist is left untouched.
+      let specContent: string | null = null;
+      try {
+        await access(specPath);
+        specContent = await readFile(specPath, "utf8");
+      } catch {
+        specContent = null;
+      }
+      if (specContent === null) {
+        // No spec.md on disk; proceed with the transition without a
+        // body-checklist render. The audit log carries no render note.
+      } else {
+        const rendered = computeAcceptanceChecklistUpdate({
+          ticket: augmentedTicket,
+          specContent,
+          mode,
+          operationId: envelope.operation_id,
+          transitionId: "T06",
+        });
+        if (!rendered.ok) {
+          const rejectionEvent: AuditEvent = {
+            event_id: args.generateEventId(),
+            ticket_id: ticket.filePath,
+            event_type: "rejection",
+            transition_id: "T06",
+            from_state: ticket.status,
+            to_state: ticket.status,
+            actor_type: actor.actorType,
+            actor_id: actor.actorId,
+            operation_id: envelope.operation_id,
+            reason: `acceptance-checklist render failed: ${rendered.reason}`,
+            evidence_refs: [],
+            timestamp,
+          };
+          await appendAuditEventToTicketLocked(
+            args.ticketPath,
+            rejectionEvent,
+          );
+          return {
+            kind: "refused",
+            exitCode: 1,
+            refusalCode: "ACCEPTANCE_CHECKLIST_RENDER_FAILED",
+            message: rendered.reason,
+          };
+        }
+        if (rendered.changed) {
+          augmentedTicket = {
+            ...ticket,
+            body: rendered.newBody,
+            auditEvents: [...ticket.auditEvents, rendered.auditEvent],
+          };
+        }
+      }
     }
 
     const decision = decide({
       envelope,
-      ticket,
+      ticket: augmentedTicket,
       actor,
       timestamp,
       generateEventId: args.generateEventId,
     });
 
     if (decision.kind === "rejection") {
-      await appendAuditEventToTicketLocked(
-        args.ticketPath,
-        decision.auditEvent,
-      );
+      // Use the augmented ticket (post-render body) so the rejection
+      // write preserves any body-checklist render the compute already
+      // produced. `appendAuditEventToTicketLocked` reads the file, which
+      // still has the pre-render body; the dispatch verb owns the
+      // post-render body until the final write.
+      const draft: TicketDraft = {
+        status: augmentedTicket.status,
+        body: augmentedTicket.body,
+        auditEvents: [...augmentedTicket.auditEvents, decision.auditEvent],
+        evidenceSha: augmentedTicket.evidenceSha,
+        evidenceRecordedAt: augmentedTicket.evidenceRecordedAt,
+      };
+      await writeTicketAtomically(args.ticketPath, draft);
       return {
         kind: "refused",
         exitCode: 1,

@@ -332,3 +332,73 @@ test("dispatch: a canonical (uri + sha) refine artifact is accepted without hydr
     cleanup();
   }
 });
+
+// ADR-0014: when refine writes a spec.md (inline content hydrated to disk),
+// the dispatch verb renders the body checklist from the spec's
+// `## Testable Acceptance Criteria` section. The render runs in `replace`
+// mode on the first T06, stripping the inline markers and producing a
+// `- [ ]` checklist in the ticket body.
+test("dispatch: T06 renders the body checklist from spec.md (replace mode)", () => {
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    const specWithMarkers = SPEC_CONTENT.replace(
+      "## Testable Acceptance Criteria\n\nAC-1: `parse(\"((1+2))\") ` throws.",
+      "## Testable Acceptance Criteria\n\n" +
+        "- [ ] Given a parse call, when the input has trailing braces, then the parser rejects with a positioned diagnostic _(lifted)_\n" +
+        "- [ ] Given a parse call, when the input is empty, then the parser returns cleanly _(refined)_",
+    );
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      refineEnvelope({
+        output_artifacts: [
+          {
+            artifact_id: "artifact-spec-with-acs",
+            type: "specification",
+            content: specWithMarkers,
+          },
+        ],
+        evidence_refs: [{ artifact_id: "artifact-spec-with-acs" }],
+      }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 0, `expected T06 applied; stderr: ${result.stderr}`);
+    const ticketPath = join(dir, ".scratch", FEATURE, "issues", "01-trailing-braces.md");
+    const ticketContent = readFileSync(ticketPath, "utf8");
+    // The body checklist should now contain both ACs (markers stripped).
+    assert.match(
+      ticketContent,
+      /- \[ \] Given a parse call, when the input has trailing braces, then the parser rejects with a positioned diagnostic/,
+    );
+    assert.match(
+      ticketContent,
+      /- \[ \] Given a parse call, when the input is empty, then the parser returns cleanly/,
+    );
+    // Markers must be stripped from the body checklist (they live in
+    // spec.md, not the body).
+    assert.doesNotMatch(ticketContent, /_\(lifted\)_/);
+    assert.doesNotMatch(ticketContent, /_\(refined\)_/);
+    // A `note` audit event for the render should be present in ## Audit.
+    const events = auditEvents(ticketContent) as Array<Record<string, unknown>>;
+    const renderEvent = events.find(
+      (e) =>
+        e.event_type === "note" &&
+        typeof e.reason === "string" &&
+        e.reason.startsWith("acceptance-criteria checklist"),
+    );
+    assert.ok(renderEvent, "a render note must be recorded in the audit log");
+  } finally {
+    cleanup();
+  }
+});

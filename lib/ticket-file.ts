@@ -631,23 +631,30 @@ export interface RegenerateChecklistResult {
   readonly changed: boolean;
 }
 
-export async function regenerateAcceptanceChecklist(args: {
-  readonly ticketPath: string;
-  readonly specPath: string;
+// Pure compute: read a parsed ticket and a spec content string, return
+// the new body and audit event for the body-checklist render. Used by
+// the dispatch verb inside its per-ticket lock so the decision procedure
+// and the final `writeTicketAtomically` see the post-render body in a
+// single write.
+//
+// The caller is responsible for holding the per-ticket lock; this
+// function does no I/O and does not write.
+export function computeAcceptanceChecklistUpdate(args: {
+  readonly ticket: ParsedTicket;
+  readonly specContent: string;
   readonly mode: ChecklistRenderMode;
   readonly operationId: string;
   readonly transitionId: "T06" | "T09";
-}): Promise<RegenerateChecklistResult> {
-  const { ticketPath, specPath, mode, operationId, transitionId } = args;
-  const [ticket, specContent] = await Promise.all([
-    readTicket(ticketPath),
-    readFile(specPath, "utf8"),
-  ]);
+}):
+  | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
+  | { ok: false; reason: string } {
+  const { ticket, specContent, mode, operationId, transitionId } = args;
   const parsedSpec = parseAcceptanceCriteriaFromSpec(specContent);
   if (parsedSpec.specVersion.length === 0) {
-    throw new Error(
-      `regenerateAcceptanceChecklist: spec file '${specPath}' has no spec_version in frontmatter`,
-    );
+    return {
+      ok: false,
+      reason: "spec file has no spec_version in frontmatter",
+    };
   }
   const rendered = renderAcceptanceChecklist({
     specActive: parsedSpec.active,
@@ -672,13 +679,9 @@ export async function regenerateAcceptanceChecklist(args: {
   }
   const newBody = sections.join("\n").replace(/\n{3,}/g, "\n\n");
   const changed = newBody !== ticket.body;
-  // Build the audit note event. transition_id is the transition that
-  // triggered the render; from_state / to_state are empty because this
-  // event does not itself change state — it accompanies the T06 or T09
-  // transition event the dispatch verb appends in the same lock.
   const auditEvent: AuditEvent = {
     event_id: `regenerate-ac-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ticket_id: ticketPath,
+    ticket_id: ticket.filePath,
     event_type: "note",
     transition_id: transitionId,
     from_state: "",
@@ -696,8 +699,34 @@ export async function regenerateAcceptanceChecklist(args: {
     timestamp: new Date().toISOString(),
   };
   if (!validateAuditEvent(auditEvent)) {
-    throw new Error("regenerateAcceptanceChecklist: built an invalid audit event");
+    return { ok: false, reason: "built an invalid audit event" };
   }
+  return { ok: true, newBody, auditEvent, changed };
+}
+
+export async function regenerateAcceptanceChecklist(args: {
+  readonly ticketPath: string;
+  readonly specPath: string;
+  readonly mode: ChecklistRenderMode;
+  readonly operationId: string;
+  readonly transitionId: "T06" | "T09";
+}): Promise<RegenerateChecklistResult> {
+  const { ticketPath, specPath, mode, operationId, transitionId } = args;
+  const [ticket, specContent] = await Promise.all([
+    readTicket(ticketPath),
+    readFile(specPath, "utf8"),
+  ]);
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent,
+    mode,
+    operationId,
+    transitionId,
+  });
+  if (!result.ok) {
+    throw new Error(`regenerateAcceptanceChecklist: ${result.reason}`);
+  }
+  const { newBody, auditEvent, changed } = result;
   if (changed) {
     const draft: TicketDraft = {
       status: ticket.status,
