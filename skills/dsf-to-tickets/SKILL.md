@@ -77,6 +77,7 @@ Do NOT close or modify any parent issue.
 **Source:** <path-to-parent-spec-or-plan>
 **Research:** context7=N queries, web_search=N queries, anchors=N
 **Resolved Libraries:** name@version (context7_id), name@version (context7_id)
+**Applicable ADRs:** ADR-XXXX, ADR-XXXX, ADR-XXXX
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
 Status: needs-triage
@@ -120,7 +121,7 @@ In either form, avoid specific file paths or code snippets: they go stale fast. 
 ## Hard rules
 
 - **Ticket shape**: `Status: needs-triage`. Never any of the upstream triage role labels — triage is the gate.
-- **Y-shape body**: title + what-to-build + `**Source:**` + `**Research:**` + `**Resolved Libraries:**` + blocked-by + AC checklist + `## Audit`. No `## Spec` block inline (ADR-0018).
+- **Y-shape body**: title + what-to-build + `**Source:**` + `**Research:**` + `**Resolved Libraries:**` + `**Applicable ADRs:**` + blocked-by + AC checklist + `## Audit`. No `## Spec` block inline (ADR-0018).
 - **`**Source:**` is required** unless the source is the conversation itself; in that case use `**Source:** conversation` and let `dsf-to-spec` cover the rest. To-tickets should always have a real source path.
 - **One ticket per file**: never combine tickets into a single file.
 - **Blockers declared**: every ticket's blocking edges are explicit, never implicit.
