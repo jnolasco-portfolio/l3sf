@@ -71,6 +71,7 @@ import { buildReviewSubgraph } from "./langgraph/subgraphs/review.ts";
 import { buildVerifySubgraph } from "./langgraph/subgraphs/verify.ts";
 import { buildMergeSubgraph } from "./langgraph/subgraphs/merge.ts";
 import { buildCiSubgraph } from "./langgraph/subgraphs/ci.ts";
+import { buildResearchSubgraph } from "./langgraph/subgraphs/research.ts";
 import { buildCheckpointer, type CheckpointerHandle } from "./langgraph/checkpointer.ts";
 import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
@@ -283,6 +284,9 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   if (input.role === "ci") {
     return runCiSubgraph(input);
   }
+  if (input.role === "research") {
+    return runResearchSubgraph(input);
+  }
 
   // Ticket 13 (ADR-0011): the subprocess carrier is retired — there is no
   // provider binding for unregistered roles anymore. Unknown roles are
@@ -293,7 +297,7 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
     input.role,
     `no LangGraph subgraph carrier registered for role '${input.role}' — the ` +
       "subprocess carrier was retired with ticket 13 / ADR-0011; known roles: " +
-      "planner, triage, refine, implement, review, verify, merge, ci",
+      "planner, triage, refine, implement, review, verify, merge, ci, research",
   );
 }
 
@@ -783,5 +787,84 @@ async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
       );
     }
     return envelope;
+  });
+}
+
+// Research subgraph branch (ADR-0017). Invoked from dsf-refine via
+// skill_run — refine's tool loop calls `skill_run { name: "dsf-research",
+// input: { ... } }`, which routes through adaptSkillToSubgraph to
+// runAgent({ role: "research", prompt }). The subgraph reads the ticket,
+// runs context7 + repo scan + (opt-in) web search, and emits a typed
+// ResearchArtifact envelope that refine embeds into spec.md.
+//
+// Reuses the refine model's slot (research is invoked from refine's tool
+// loop; a separate model slot would mean a separate provider config and is
+// not warranted at MVP).
+async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
+  const surface = await resolveDispatchSurface(input);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+
+  let model: ResolvedRoleModel;
+  try {
+    model =
+      input.model ??
+      (resolveReplayModel() as ResolvedRoleModel | null) ??
+      getModel("refine", surface.cwd);
+  } catch (err) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      "research",
+      "research subgraph could not resolve a model (input.model / replay cassette / getModel)",
+      err,
+    );
+  }
+
+  return runWithCheckpointer(input, async (checkpointer) => {
+    const graph = buildResearchSubgraph({
+      model,
+      checkpointer: checkpointer.checkpointer,
+      toolDeps: surface.toolDeps,
+      policyGate: surface.policyGate,
+    });
+    const result = await graph.invoke({
+      role: input.role,
+      prompt,
+      cwd: surface.workerCwd,
+      operation_id: randomUUID(),
+    }, { configurable: { thread_id: input.threadId ?? `research-default` } });
+
+    // The research subgraph does not produce a DispatchEnvelope — it produces
+    // a ResearchArtifact envelope. Refine consumes the artifact via its own
+    // tool loop. For the dispatch primitive, we return a synthetic envelope
+    // carrying the artifact as a note so the runner stays uniform.
+    const researchArtifact = result.research_artifact;
+    if (researchArtifact === null || researchArtifact === undefined) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "research",
+        "research subgraph completed without producing a ResearchArtifact",
+      );
+    }
+    return {
+      kind: "refine" as const,
+      operation_id: null,
+      ticket_id: null,
+      agent: "dsf-research",
+      status: "succeeded" as const,
+      proposed_state: null,
+      current_state_observed: null,
+      reason: "research artifact produced",
+      refine_analysis: null,
+      output_artifacts: [
+        {
+          artifact_id: `research-${randomUUID()}`,
+          type: "specification",
+          content: JSON.stringify(researchArtifact),
+        },
+      ],
+      evidence_refs: [],
+      audit_events: [],
+      created_at: new Date().toISOString(),
+    } as unknown as Envelope;
   });
 }
