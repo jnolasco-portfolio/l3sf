@@ -124,15 +124,13 @@ template list, and two test fixtures.
   form; refine is no longer bound by the 7→15 mapping. Tickets without
   inline content stop triggering T07. The lift becomes a drafting aid, not
   a contract.
-- **Single AC source of truth (G2).** Once the lift lands, the spec.md AC
-  list is the contract. A follow-up ADR makes the ticket body checklist a
-  *render* of the spec.md list, regenerated on every state change, so
-  source and contract cannot drift.
-- **Versioned changelog (G3).** `spec_version` and
-  `acceptance_criteria_version` bump on changes; an approval records the
-  version but not the diff. A `## Changelog` section in `spec.md` (or a
-  per-version diff artifact under `.scratch/<feature>/spec.d/`) makes
-  approvals auditable.
+- **Single AC source of truth (G2).** _Landed as ADR-0014._ The spec.md AC
+  list is the contract; the ticket body checklist is a render, regenerated
+  on every T06 / T09 via `computeAcceptanceChecklistUpdate` in
+  `lib/ticket-file.ts` and wired into `dispatchUnderLock`.
+- **Versioned changelog (G3).** _Landed as ADR-0015._ The `## Changelog`
+  section in `spec.md` records per-version changes; `appendChangelogEntry`
+  in `lib/refine-spec.ts` handles the format.
 
 ## Supersedes
 

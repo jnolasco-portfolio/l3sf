@@ -145,7 +145,33 @@ Each `testable_acceptance_criteria` entry must be verifiable: `Given <context>, 
 
 The marker is `_(<tag>)_` at the end of the line. The pattern is `ACCEPTANCE_CRITERION_MARKER_PATTERN` in `lib/refine-analysis.ts`. The render strips markers from the body checklist but keeps them in spec.md and in `## Source notes`.
 
-### 6. Choose a proposed state
+### 6. Write the changelog entry
+
+After writing spec.md, append a changelog entry to the file's `## Changelog` section. The entry records what changed, which versions were bumped, and why. Use `appendChangelogEntry` in `lib/refine-spec.ts` — it handles inserting the entry before existing ones (newest first) or creating the section when absent.
+
+**Entry format:**
+
+```markdown
+### [1.0.0] 2026-10-02
+
+**Summary:** Initial spec written for ticket 01.
+**Affected sections:** problem_statement, functional_requirements, testable_acceptance_criteria, open_questions.
+**Trigger:** T06 initial spec.
+```
+
+Fields:
+- `**Summary:**` — one-line description of the change. Required when the spec content changed. Omit when only versions bumped without content change.
+- `**Affected sections:**` — comma-separated list of `SPEC_ELEMENTS` keys that changed. Empty when no sections changed.
+- `**Trigger:**` — what event triggered this revision. One of: `T06 initial spec`, `T09 request_changes`, `T08 approved`.
+
+**Version rules:**
+- `spec_version` bumps on any substantive content change to the spec (new sections, rewritten requirements, etc.).
+- `acceptance_criteria_version` bumps independently when the AC list changes (new ACs added, wording tightened, ACs dropped).
+- Both versions live in the frontmatter; the changelog entry records both so the version history is auditable.
+
+**First T06 writes an entry even if the spec is empty.** An initial entry with `spec_version: "1.0.0"` anchors the version history. Subsequent revisions append new entries with bumped versions.
+
+### 7. Choose a proposed state
 
 - `spec-awaiting-human` (T06) — spec complete and honest. The Orchestrator transitions and pauses for human approval.
 - `needs-info` (T07) — essential context is missing and you will not fabricate scope. List the questions in `reason`.

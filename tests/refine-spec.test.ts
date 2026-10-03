@@ -10,6 +10,8 @@ import {
   parseRefineSpec,
   missingSpecElementsFromSpec,
   specMetadataMatches,
+  parseChangelog,
+  appendChangelogEntry,
 } from "../lib/refine-spec.ts";
 
 function makeSpecContent(sections: readonly string[], extra = ""): string {
@@ -137,4 +139,101 @@ test("specMetadataMatches is false when a required section is missing", () => {
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.equal(specMetadataMatches(analysis, result.spec), false);
+});
+
+// ---------------------------------------------------------------------------
+// Changelog tests (ADR-0015 / G3).
+// ---------------------------------------------------------------------------
+
+const SPEC_WITH_CHANGELOG = `---
+spec_version: "1.1.0"
+acceptance_criteria_version: "1.0.0"
+---
+
+# Demo
+
+## Problem Statement
+
+Initial.
+
+## Changelog
+
+### [1.1.0] 2026-10-02
+
+**Summary:** Tightened FR-2 to reference persisted store.
+**Affected sections:** functional_requirements, open_questions.
+**Trigger:** T09 request_changes.
+
+### [1.0.0] 2026-10-01
+
+**Summary:** Initial spec written for ticket 01.
+**Affected sections:** problem_statement, functional_requirements, testable_acceptance_criteria, open_questions.
+**Trigger:** T06 initial spec.
+`;
+
+test("parseChangelog reads entries in descending date order", () => {
+  const result = parseChangelog(SPEC_WITH_CHANGELOG);
+  assert.equal(result.entries.length, 2);
+  assert.equal(result.entries[0]?.spec_version, "1.1.0");
+  assert.equal(result.entries[0]?.summary, "Tightened FR-2 to reference persisted store.");
+  assert.equal(result.entries[0]?.trigger, "T09 request_changes.");
+  assert.equal(result.entries[1]?.spec_version, "1.0.0");
+  assert.equal(result.entries[1]?.summary, "Initial spec written for ticket 01.");
+  assert.equal(result.entries[1]?.trigger, "T06 initial spec.");
+});
+
+test("parseChangelog returns empty array when section is absent", () => {
+  const noChangelog = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+---
+
+## Problem Statement
+Body.
+`;
+  const result = parseChangelog(noChangelog);
+  assert.equal(result.entries.length, 0);
+  assert.equal(result.issues.length, 0);
+});
+
+test("appendChangelogEntry prepends new entry before existing ones", () => {
+  const result = appendChangelogEntry({
+    content: SPEC_WITH_CHANGELOG,
+    entry: {
+      spec_version: "1.2.0",
+      acceptance_criteria_version: "1.1.0",
+      date: "2026-10-03",
+      summary: "New entry added at top.",
+      affected_sections: ["testable_acceptance_criteria"],
+      trigger: "T06",
+    },
+  });
+  // The new entry should appear before the existing 1.1.0 entry.
+  assert.ok(result.indexOf("### [1.2.0] 2026-10-03") < result.indexOf("### [1.1.0] 2026-10-02"));
+  // The frontmatter versions must remain unchanged.
+  assert.ok(result.startsWith("---\nspec_version: \"1.1.0\""));
+});
+
+test("appendChangelogEntry creates section when absent", () => {
+  const noSection = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+---
+
+## Problem Statement
+Body.
+`;
+  const result = appendChangelogEntry({
+    content: noSection,
+    entry: {
+      spec_version: "1.0.0",
+      acceptance_criteria_version: "1.0.0",
+      date: "2026-10-01",
+      summary: "Initial spec.",
+      affected_sections: ["problem_statement"],
+      trigger: "T06 initial spec",
+    },
+  });
+  assert.ok(result.includes("## Changelog"));
+  assert.ok(result.includes("### [1.0.0] 2026-10-01"));
 });

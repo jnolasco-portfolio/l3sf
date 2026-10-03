@@ -41,6 +41,45 @@ export const SPEC_ELEMENTS = [
 
 export type SpecElement = (typeof SPEC_ELEMENTS)[number];
 
+// Changelog entry for spec revisions (ADR-0015 / G3). Refine appends one
+// entry per `spec_version` bump; the entry records what changed, which
+// version was bumped, and why. The entry is stored in `spec.md ## Changelog`
+// and parsed by `parseChangelog` in `lib/refine-spec.ts`.
+export interface ChangelogEntry {
+  // The spec_version this entry records. e.g. "1.1.0".
+  spec_version: string;
+  // The acceptance_criteria_version at the time of this entry.
+  acceptance_criteria_version: string;
+  // Date the entry was written (ISO 8601).
+  date: string;
+  // Human-readable summary of what changed. e.g.
+  // "Tightened FR-2 to reference persisted store".
+  summary: string;
+  // Which sections changed. Populated when the body changed; empty when
+  // only versions bumped. e.g. ["functional_requirements", "open_questions"].
+  affected_sections: string[];
+  // The gate or event that triggered the revision. e.g.
+  // "T06 initial spec", "T09 request_changes", "T08 approved".
+  trigger: string;
+}
+
+// Canonical `## ` heading for the changelog section. Matched case-insensitively
+// in `parseChangelog`.
+export const CHANGELOG_HEADING = "## Changelog";
+
+// Pattern matching a changelog entry heading `### [<version>] <date>`
+// followed by one-or-more `**Key:** value` fields. The parser reads entries
+// in descending date order (newest first); each entry must have `spec_version`
+// and `date` to be considered valid.
+export const CHANGELOG_ENTRY_PATTERN =
+  /^###\s+\[([^\]]+)\]\s+(.+?)\s*$/m;
+// Pattern matching a `**Key:** value` field line. The format is
+// `**Key:** value` (colon BEFORE the closing `**`), e.g.
+// `**Summary:** Tightened FR-2`. The writer and parser agree on this
+// syntax; the pattern is exported so neither side can drift.
+export const CHANGELOG_FIELD_PATTERN =
+  /^\*\*(.+?):\*\*\s*(.+?)\s*$/gm;
+
 // Per-AC provenance markers (ADR-0014). Refine writes these inline in
 // `spec.md ## Testable Acceptance Criteria`; the Engine strips them when
 // rendering the ticket body's `- [ ]` checklist. The marker is a stable

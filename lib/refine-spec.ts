@@ -33,8 +33,12 @@
 import {
   SPEC_ELEMENTS,
   SPEC_SECTION_HEADINGS,
-  type RefineAnalysis,
+  CHANGELOG_HEADING,
+  CHANGELOG_ENTRY_PATTERN,
+  CHANGELOG_FIELD_PATTERN,
+  type ChangelogEntry,
   type SpecElement,
+  type RefineAnalysis,
   missingSpecElements,
 } from "./refine-analysis.ts";
 
@@ -156,6 +160,200 @@ export function missingSpecElementsFromSpec(
   sections: readonly SpecElement[],
 ): SpecElement[] {
   return missingSpecElements(sections);
+}
+
+// ---------------------------------------------------------------------------
+// Changelog parsing (ADR-0015 / G3).
+//
+// Reads the `## Changelog` section of spec.md and returns an array of
+// `ChangelogEntry` in descending date order (newest first). Each entry
+// is a `### [<version>] <date>` heading followed by `**Key:** value` fields.
+// Entries missing `spec_version` or `date` are skipped.
+// ---------------------------------------------------------------------------
+
+export interface ParseChangelogResult {
+  entries: ChangelogEntry[];
+  issues: SpecIssue[];
+}
+
+// Extracts the body of the `## Changelog` section from the spec content.
+// Stops at the next `## ` heading (or end of file).
+function extractChangelogSection(content: string): string | null {
+  const headingPattern = /^##\s+(.+?)\s*$/gm;
+  const headings: Array<{ name: string; start: number; end: number }> = [];
+  for (const match of content.matchAll(headingPattern)) {
+    const name = (match[1] ?? "").trim().toLowerCase();
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    headings.push({ name, start, end });
+  }
+  const target = headings.find(
+    (h) => h.name === "changelog",
+  );
+  if (target === undefined) return null;
+  const nextHeading = headings.find((h) => h.start > target.start);
+  const end = nextHeading !== undefined ? nextHeading.start : content.length;
+  return content.slice(target.end, end);
+}
+
+// Parses a single changelog entry block (the text between `### [...]`
+// headings) into a `ChangelogEntry`. Returns null when the block is
+// malformed (missing `spec_version` or `date`).
+function parseChangelogEntryBlock(
+  block: string,
+): ChangelogEntry | null {
+  const lines = block.split(/\r?\n/);
+  // First line should be the heading: `### [<version>] <date>`
+  const headingMatch = /^###\s+\[([^\]]+)\]\s+(.+?)\s*$/.exec(
+    lines[0] ?? "",
+  );
+  if (headingMatch === null || headingMatch[1] === undefined || headingMatch[2] === undefined) return null;
+  const version = headingMatch[1].trim();
+  const date = headingMatch[2].trim();
+  if (version.length === 0 || date.length === 0) return null;
+
+  let summary = "";
+  const affectedSections: string[] = [];
+  let trigger = "";
+  for (const line of lines.slice(1)) {
+    const fieldMatch = CHANGELOG_FIELD_PATTERN.exec(line);
+    if (fieldMatch === null) continue;
+    if (fieldMatch[1] === undefined || fieldMatch[2] === undefined) continue;
+    const key = fieldMatch[1].trim();
+    const value = fieldMatch[2].trim();
+    if (key === "Summary") summary = value;
+    else if (key === "Affected sections")
+      affectedSections.push(...value.split(",").map((s) => s.trim()));
+    else if (key === "Trigger") trigger = value;
+  }
+  if (summary.length === 0 && affectedSections.length === 0 && trigger.length === 0) {
+    // Empty entry — skip.
+    return null;
+  }
+  return {
+    spec_version: version,
+    acceptance_criteria_version: "", // filled from frontmatter by caller
+    date,
+    summary,
+    affected_sections: affectedSections,
+    trigger,
+  };
+}
+
+export function parseChangelog(content: string): ParseChangelogResult {
+  const issues: SpecIssue[] = [];
+  const section = extractChangelogSection(content);
+  if (section === null) return { entries: [], issues: [] };
+  // Split on `### ` headings. The lookahead keeps the delimiter at the
+  // start of each block; trim each block so a leading `\n` does not
+  // prevent the filter from removing empty entries.
+  const blocks = section
+    .split(/(?=^###\s+\[)/m)
+    .map((b) => b.trim())
+    .filter((b) => b.length > 0);
+  const entries: ChangelogEntry[] = [];
+  for (const block of blocks) {
+    const entry = parseChangelogEntryBlock(block);
+    if (entry !== null) {
+      entries.push(entry);
+    } else {
+      issues.push({
+        path: "changelog.entry",
+        message: "malformed changelog entry block (missing spec_version or date)",
+      });
+    }
+  }
+  return { entries, issues };
+}
+
+// Writes a changelog entry in the format `parseChangelog` reads. Entries
+// are appended at the top of the existing changelog (newest first). If the
+// changelog section does not exist, it is created after the last `## `
+// section (or at the end of the file if no `## ` sections exist).
+export function appendChangelogEntry(args: {
+  content: string;
+  entry: Omit<ChangelogEntry, "spec_version" | "acceptance_criteria_version"> & {
+    spec_version: string;
+    acceptance_criteria_version: string;
+  };
+}): string {
+  const { content, entry } = args;
+  // Build the new entry block.
+  const header = `### [${entry.spec_version}] ${entry.date}`;
+  const fields: string[] = [];
+  if (entry.summary.length > 0) {
+    fields.push(`**Summary:** ${entry.summary}`);
+  }
+  if (entry.affected_sections.length > 0) {
+    fields.push(
+      `**Affected sections:** ${entry.affected_sections.join(", ")}`,
+    );
+  }
+  if (entry.trigger.length > 0) {
+    fields.push(`**Trigger:** ${entry.trigger}`);
+  }
+  const entryBlock = `${header}\n\n${fields.join("\n")}\n`;
+
+  // Find where to insert. If changelog exists, insert before it (newest
+  // first). Otherwise, append after the last `## ` heading.
+  const headingPattern = /^##\s+(.+?)\s*$/gm;
+  const headings: Array<{ name: string; start: number; end: number }> = [];
+  for (const match of content.matchAll(headingPattern)) {
+    const name = (match[1] ?? "").trim();
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    headings.push({ name, start, end });
+  }
+
+  // Find the changelog heading.
+  const changelogIdx = headings.findIndex(
+    (h) => h.name.toLowerCase() === "changelog",
+  );
+
+  if (changelogIdx !== -1) {
+    // Insert before the existing changelog section.
+    const priorHeading =
+      changelogIdx > 0 ? headings[changelogIdx - 1] : undefined;
+    let insertAt: number;
+    if (priorHeading !== undefined) {
+      insertAt = priorHeading.end;
+    } else {
+      // No prior heading — insert after frontmatter.
+      const fmMatch = /^---\r?\n[\s\S]*?\r?\n---/.exec(content);
+      insertAt = fmMatch !== null ? fmMatch[0].length : 0;
+    }
+    return (
+      content.slice(0, insertAt) +
+      "\n\n" +
+      entryBlock +
+      content.slice(insertAt)
+    );
+  }
+
+  // No changelog section yet. Append after the last `## ` heading, or at
+  // the end of the file if no headings exist.
+  const lastHeading = headings.length > 0 ? headings[headings.length - 1] : undefined;
+  if (lastHeading !== undefined) {
+    // Insert after the last heading's body. Find the next `## ` heading
+    // or end of file.
+    const afterLast = content.slice(lastHeading.end);
+    const nextHeadingMatch = /^##\s+/.exec(afterLast);
+    if (nextHeadingMatch !== null) {
+      return (
+        content.slice(0, lastHeading.end + nextHeadingMatch.index) +
+        "\n\n" +
+        CHANGELOG_HEADING +
+        "\n\n" +
+        entryBlock +
+        content.slice(lastHeading.end + nextHeadingMatch.index)
+      );
+    }
+    // No next heading — append at end.
+    return content.trimEnd() + "\n\n" + CHANGELOG_HEADING + "\n\n" + entryBlock + "\n";
+  }
+
+  // No headings at all — append at end.
+  return content.trimEnd() + "\n\n" + CHANGELOG_HEADING + "\n\n" + entryBlock + "\n";
 }
 
 // The envelope's RefineAnalysis must match the spec file it points at: same
