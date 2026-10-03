@@ -30,6 +30,8 @@ export const PolicyGateConfigSchema = z
     maxOutputBytes: z.number().int().min(0).optional(),
     // Max wall-clock ms for a single `run` call.
     maxRunDurationMs: z.number().int().min(0).optional(),
+    // Opt-in flag for the web_search tool (ADR-0017). Default false.
+    webSearch: z.boolean().optional(),
   })
   .strict();
 
