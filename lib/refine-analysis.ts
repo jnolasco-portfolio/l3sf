@@ -61,9 +61,22 @@ export interface ChangelogEntry {
   // Which sections changed. Populated when the body changed; empty when
   // only versions bumped. e.g. ["functional_requirements", "open_questions"].
   affected_sections: string[];
+  // Research-phase provenance (ADR-0017). Populated when the research phase
+  // ran; null when it was skipped or unavailable. Optional for callers that
+  // don't have research metadata.
+  research?: ChangelogResearchProvenance | null;
   // The gate or event that triggered the revision. e.g.
   // "T06 initial spec", "T09 request_changes", "T08 approved".
   trigger: string;
+}
+
+// Research-phase provenance for a changelog entry (ADR-0017). Counts of the
+// calls the dsf-research sub-skill made and the codebase anchors it
+// returned. Empty when the research phase was skipped.
+export interface ChangelogResearchProvenance {
+  context7_queries: number;
+  web_searches: number;
+  codebase_anchors: number;
 }
 
 // Canonical `## ` heading for the changelog section. Matched case-insensitively

@@ -199,6 +199,28 @@ export function extractSourcePath(content: string): string | null {
   return match[1].trim();
 }
 
+// Opt-out for the dsf-research phase (ADR-0017). When the ticket body carries
+// `**Research: false**` (or the plain form), refine skips the research call.
+// Defaults to `false` (do not opt out — research runs).
+const RESEARCH_LINE_PATTERN = /^(?:\*\*Research:\*\*|Research:)\s*(\S+)\s*$/m;
+export function extractResearchOptOut(content: string): boolean {
+  const match = RESEARCH_LINE_PATTERN.exec(content);
+  if (match === null || match[1] === undefined) return false;
+  return match[1].trim().toLowerCase() === "false";
+}
+
+// Opt-in for the web_search tool (ADR-0017 / Q7-B). When the ticket body
+// carries `**Web-Search: true**` (or the plain form), refine passes
+// `web_search_enabled: true` to the dsf-research sub-skill. Defaults to
+// `false` (gated off — web_search closure throws BraveSearchUnavailableError
+// unless explicitly opted in).
+const WEB_SEARCH_LINE_PATTERN = /^(?:\*\*Web-Search:\*\*|Web-Search:)\s*(\S+)\s*$/m;
+export function extractWebSearchOptIn(content: string): boolean {
+  const match = WEB_SEARCH_LINE_PATTERN.exec(content);
+  if (match === null || match[1] === undefined) return false;
+  return match[1].trim().toLowerCase() === "true";
+}
+
 function serializeTicket(draft: TicketDraft): string {
   const parts: string[] = [`Status: ${draft.status}`, ""];
   if (draft.body.length > 0) {

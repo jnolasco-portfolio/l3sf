@@ -289,6 +289,16 @@ export function appendChangelogEntry(args: {
       `**Affected sections:** ${entry.affected_sections.join(", ")}`,
     );
   }
+  if (entry.research != null) {
+    // ADR-0017: research-phase provenance lives inline in the changelog
+    // entry so a reviewer reading spec.md sees what the research phase
+    // did without consulting the audit log.
+    fields.push(
+      `**Research:** context7=${entry.research.context7_queries} queries, ` +
+        `web_search=${entry.research.web_searches} queries, ` +
+        `anchors=${entry.research.codebase_anchors}`,
+    );
+  }
   if (entry.trigger.length > 0) {
     fields.push(`**Trigger:** ${entry.trigger}`);
   }
