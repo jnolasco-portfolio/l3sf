@@ -48,16 +48,22 @@ function makeSpecFileContent(specVersion: string, acVersion: string): string {
     `## Problem Statement`,
     `placeholder.`,
     ``,
+    `## Proposed Solution`,
+    `placeholder.`,
+    ``,
     `## Out of Scope`,
     `placeholder.`,
     ``,
-    `## Solution`,
+    `## User Stories`,
     `placeholder.`,
     ``,
     `## Functional Requirements`,
     `placeholder.`,
     ``,
     `## Non-Functional Requirements`,
+    `placeholder.`,
+    ``,
+    `## Testing Strategy`,
     `placeholder.`,
     ``,
     `## Testable Acceptance Criteria`,
@@ -69,7 +75,10 @@ function makeSpecFileContent(specVersion: string, acVersion: string): string {
     `## Error-Handling Requirements`,
     `placeholder.`,
     ``,
-    `## Dependencies`,
+    `## External Dependencies`,
+    `placeholder.`,
+    ``,
+    `## Codebase Anchors`,
     `placeholder.`,
     ``,
     `## Data and Migration Considerations`,
@@ -246,7 +255,7 @@ test("refine-github-path: T06 envelope is a refine envelope with refine_analysis
   assert.equal(envelope.refine_analysis.spec_version, SPEC_VERSION);
   assert.equal(envelope.refine_analysis.acceptance_criteria_version, AC_VERSION);
   // Every template element must be present so `specMetadataMatches` accepts.
-  assert.equal(envelope.refine_analysis.elements.length, 15);
+  assert.equal(envelope.refine_analysis.elements.length, 18);
   // Envelope metadata.
   assert.equal(envelope.operation_id, OPERATION_ID);
   assert.equal(envelope.ticket_id, TICKET_PATH);

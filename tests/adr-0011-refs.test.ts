@@ -63,12 +63,13 @@ test("ADR-0011: agents/dsf-<role>.md are active documentation-only definitions",
   }
   // agents/ holds the active role definitions (incl. the orchestrator router
   // doc, which is documentation-only and references no dsf-orchestrator prompt
-  // bundle) and nothing else.
+  // bundle, and the dsf-research sub-skill doc, ADR-0017) and nothing else.
   const leftovers = readdirSync(join(ROOT, "agents")).filter(
     (e) => e !== "dsf-triage.md" && e !== "dsf-refine.md" &&
       e !== "dsf-implement.md" && e !== "dsf-review.md" &&
       e !== "dsf-verify.md" && e !== "dsf-merge.md" &&
-      e !== "dsf-ci.md" && e !== "dsf-orchestrator.md",
+      e !== "dsf-ci.md" && e !== "dsf-orchestrator.md" &&
+      e !== "dsf-research.md",
   );
   assert.deepEqual(leftovers, [], `agents/ should hold only the active role definitions`);
 });
