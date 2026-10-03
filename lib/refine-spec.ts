@@ -37,10 +37,29 @@ import {
   CHANGELOG_ENTRY_PATTERN,
   CHANGELOG_FIELD_PATTERN,
   type ChangelogEntry,
+  type ChangelogResearchProvenance,
   type SpecElement,
   type RefineAnalysis,
   missingSpecElements,
 } from "./refine-analysis.ts";
+
+// Parses the `**Research:**` changelog field value back into structured
+// provenance: "context7=N queries, web_search=N queries, anchors=N".
+// Returns null when the value doesn't match the format.
+function parseResearchProvenance(
+  value: string,
+): ChangelogResearchProvenance | null {
+  const match =
+    /context7=(\d+)\s+queries,\s*web_search=(\d+)\s+queries,\s*anchors=(\d+)/.exec(
+      value,
+    );
+  if (match === null) return null;
+  return {
+    context7_queries: Number(match[1]),
+    web_searches: Number(match[2]),
+    codebase_anchors: Number(match[3]),
+  };
+}
 
 export interface ParsedRefineSpec {
   spec_version: string;
@@ -215,6 +234,7 @@ function parseChangelogEntryBlock(
   let summary = "";
   const affectedSections: string[] = [];
   let trigger = "";
+  let research: ChangelogResearchProvenance | null = null;
   for (const line of lines.slice(1)) {
     const fieldMatch = CHANGELOG_FIELD_PATTERN.exec(line);
     if (fieldMatch === null) continue;
@@ -225,8 +245,13 @@ function parseChangelogEntryBlock(
     else if (key === "Affected sections")
       affectedSections.push(...value.split(",").map((s) => s.trim()));
     else if (key === "Trigger") trigger = value;
+    else if (key === "Research") {
+      // Format: "context7=N queries, web_search=N queries, anchors=N"
+      const parsed = parseResearchProvenance(value);
+      if (parsed !== null) research = parsed;
+    }
   }
-  if (summary.length === 0 && affectedSections.length === 0 && trigger.length === 0) {
+  if (summary.length === 0 && affectedSections.length === 0 && trigger.length === 0 && research === null) {
     // Empty entry — skip.
     return null;
   }
@@ -236,6 +261,7 @@ function parseChangelogEntryBlock(
     date,
     summary,
     affected_sections: affectedSections,
+    research,
     trigger,
   };
 }

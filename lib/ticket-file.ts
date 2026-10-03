@@ -14,9 +14,11 @@ import {
   validateAuditEvent,
   type AuditEvent,
 } from "./audit-log.ts";
+import { parseChangelog } from "./refine-spec.ts";
 import {
   ACCEPTANCE_CRITERION_MARKER_PATTERN,
   type AcceptanceCriterionMarker,
+  type ChangelogResearchProvenance,
 } from "./refine-analysis.ts";
 import {
   isTicketState,
@@ -202,9 +204,9 @@ export function extractSourcePath(content: string): string | null {
 // Opt-out for the dsf-research phase (ADR-0017). When the ticket body carries
 // `**Research: false**` (or the plain form), refine skips the research call.
 // Defaults to `false` (do not opt out — research runs).
-const RESEARCH_LINE_PATTERN = /^(?:\*\*Research:\*\*|Research:)\s*(\S+)\s*$/m;
+const RESEARCH_OPT_OUT_PATTERN = /^(?:\*\*Research:\*\*|Research:)\s*(\S+)\s*$/m;
 export function extractResearchOptOut(content: string): boolean {
-  const match = RESEARCH_LINE_PATTERN.exec(content);
+  const match = RESEARCH_OPT_OUT_PATTERN.exec(content);
   if (match === null || match[1] === undefined) return false;
   return match[1].trim().toLowerCase() === "false";
 }
@@ -214,11 +216,268 @@ export function extractResearchOptOut(content: string): boolean {
 // `web_search_enabled: true` to the dsf-research sub-skill. Defaults to
 // `false` (gated off — web_search closure throws BraveSearchUnavailableError
 // unless explicitly opted in).
-const WEB_SEARCH_LINE_PATTERN = /^(?:\*\*Web-Search:\*\*|Web-Search:)\s*(\S+)\s*$/m;
+const WEB_SEARCH_OPT_IN_PATTERN = /^(?:\*\*Web-Search:\*\*|Web-Search:)\s*(\S+)\s*$/m;
 export function extractWebSearchOptIn(content: string): boolean {
-  const match = WEB_SEARCH_LINE_PATTERN.exec(content);
+  const match = WEB_SEARCH_OPT_IN_PATTERN.exec(content);
   if (match === null || match[1] === undefined) return false;
   return match[1].trim().toLowerCase() === "true";
+}
+
+// Research provenance (ADR-0018 augmentation). Extracts the `**Research:**`
+// field from a ticket body. Returns the same provenance string the changelog
+// carries: "context7=N queries, web_search=N queries, anchors=N".
+// Returns null when the field is absent (pre-refine tickets, or research was
+// skipped). Triage may use this to surface research status at a glance.
+const RESEARCH_PROVENANCE_PATTERN =
+  /^(?:\*\*Research:\*\*|Research:)\s*(.+?)\s*$/m;
+export function extractResearchProvenance(content: string): string | null {
+  const match = RESEARCH_PROVENANCE_PATTERN.exec(content);
+  if (match === null || match[1] === undefined) return null;
+  return match[1].trim();
+}
+
+// Resolved libraries (ADR-0018 augmentation). Extracts the
+// `**Resolved Libraries:**` field and parses each entry as `name@version
+// (context7_id)`. Returns an array of parsed entries. Returns empty array
+// when the field is absent (pre-refine tickets, or no research ran).
+const RESOLVED_LIB_PATTERN =
+  /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*(.+?)\s*$/m;
+const LIB_ENTRY_PATTERN =
+  /^(\S+?)@(\S+)\s*\(([^)]+)\)$/;
+export interface ResolvedLibrary {
+  name: string;
+  version: string;
+  context7_id: string | null;
+}
+export function extractResolvedLibraries(content: string): ResolvedLibrary[] {
+  const match = RESOLVED_LIB_PATTERN.exec(content);
+  if (match === null || match[1] === undefined) return [];
+  const raw = match[1].trim();
+  const entries: ResolvedLibrary[] = [];
+  // Split on comma, parse each entry
+  for (const part of raw.split(",").map((s) => s.trim())) {
+    if (part.length === 0) continue;
+    const entryMatch = LIB_ENTRY_PATTERN.exec(part);
+    if (entryMatch !== null && entryMatch[1] !== undefined && entryMatch[2] !== undefined) {
+      entries.push({
+        name: entryMatch[1].trim(),
+        version: entryMatch[2].trim(),
+        context7_id: entryMatch[3]?.trim() ?? null,
+      });
+    }
+  }
+  return entries;
+}
+
+// Extracts resolved libraries from spec.md's `## External Dependencies`
+// section. Matches lines of the form:
+//   `name@version (context7_id)`
+// where version and context7_id are the values refine wrote from the
+// ResearchArtifact's external_dependencies entries. Libraries without
+// a version or context7_id are omitted from the ticket body field
+// (they remain fully listed in spec.md).
+const RESOLVED_LIB_IN_SPEC_PATTERN = /^[-*]?\s*(\S+?)@(\S+)\s*\(([^)]+)\)/;
+const EXTERNAL_DEPS_HEADING_PATTERN =
+  /^##\s+External Dependencies\s*$/m;
+
+export function extractResolvedLibrariesFromSpec(
+  specContent: string,
+): ResolvedLibrary[] {
+  const headingMatch = EXTERNAL_DEPS_HEADING_PATTERN.exec(specContent);
+  if (headingMatch === null || headingMatch.index === undefined) return [];
+  const sectionStart = headingMatch.index + headingMatch[0].length;
+  // Find the next `## ` heading or end of content.
+  const nextHeading = /^##\s+.+/.exec(
+    specContent.slice(sectionStart),
+  );
+  const sectionEnd =
+    nextHeading !== null && nextHeading.index !== undefined
+      ? sectionStart + nextHeading.index
+      : specContent.length;
+  const section = specContent.slice(sectionStart, sectionEnd);
+  const entries: ResolvedLibrary[] = [];
+  for (const line of section.split(/\r?\n/)) {
+    const match = RESOLVED_LIB_IN_SPEC_PATTERN.exec(line);
+    if (match !== null && match[1] !== undefined && match[2] !== undefined) {
+      entries.push({
+        name: match[1].trim(),
+        version: match[2].trim(),
+        context7_id: match[3]?.trim() ?? null,
+      });
+    }
+    if (entries.length >= 5) break;
+  }
+  return entries;
+}
+
+// --- Research provenance + resolved libraries render (ADR-0018 augmentation) ---
+//
+// These render functions mirror the `renderAcceptanceChecklist` /
+// `computeAcceptanceChecklistUpdate` pair: a pure render that takes a
+// computed provenance string and returns a new body + audit event, and an
+// I/O wrapper that extracts the provenance from spec.md and writes the
+// re-rendered ticket.
+//
+// Data source:
+// - `**Research:**` provenance: parsed from the latest changelog entry in
+//   spec.md by `parseChangelogEntryBlock` (which reads the `**Research:**`
+//   line and populates `entry.research`). Falls back to `extractResearchProvenance`
+//   on the raw spec content if the changelog parser yields a null research.
+// - `**Resolved Libraries:**`: parsed from the `## External Dependencies`
+//   section in spec.md, matching `name@version (context7_id)` lines.
+
+// Renders the `**Research:**` field into the ticket body header.
+// If `researchProvenance` is null, removes any existing `**Research:**` line.
+// If `researchProvenance` is empty string, also removes the line.
+function upsertResearchLine(
+  body: string,
+  provenance: string | null,
+): string {
+  // Replace existing Research line if present.
+  const replaced = body.replace(
+    /^(?:\*\*Research:\*\*|Research:)\s*.+?\s*$/m,
+    "",
+  );
+  const cleaned = replaced !== body
+    ? replaced.replace(/\n{3,}/g, "\n\n")
+    : body;
+  // Line does not exist or was removed: nothing to do if null.
+  if (provenance === null || provenance.length === 0) return cleaned;
+  const line = `**Research:** ${provenance}`;
+  const sourceMatch = /^(?:\*\*Source:\*\*|Source:)\s*.+?\s*$/m.exec(cleaned);
+  if (sourceMatch !== null && sourceMatch.index !== undefined) {
+    const after = sourceMatch.index + sourceMatch[0].length;
+    return cleaned.slice(0, after) + "\n" + line + cleaned.slice(after);
+  }
+  return cleaned + "\n" + line;
+}
+
+// Renders the `**Resolved Libraries:**` field into the ticket body header.
+// If the libraries array is empty, removes any existing line.
+function upsertResolvedLibrariesLine(
+  body: string,
+  libraries: readonly ResolvedLibrary[],
+): string {
+  if (libraries.length === 0) {
+    return body.replace(
+      /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m,
+      "",
+    );
+  }
+  const entries = libraries
+    .map((l) => `${l.name}@${l.version} (${l.context7_id ?? ""})`)
+    .join(", ");
+  const line = `**Resolved Libraries:** ${entries}`;
+  const replaced = body.replace(
+    /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m,
+    line,
+  );
+  if (replaced !== body) {
+    return replaced;
+  }
+  // Line doesn't exist: insert after Source or Research line.
+  const sourceMatch = /^(?:\*\*Source:\*\*|Source:)\s*.+?\s*$/m.exec(body);
+  if (sourceMatch !== null && sourceMatch.index !== undefined) {
+    const after = sourceMatch.index + sourceMatch[0].length;
+    return body.slice(0, after) + "\n" + line + body.slice(after);
+  }
+  return body + "\n" + line;
+}
+
+export function renderResearchProvenanceField(args: {
+  readonly researchProvenance: string | null;
+  readonly existingBody: string;
+}): { newBody: string; changed: boolean } {
+  const newBody = upsertResearchLine(args.existingBody, args.researchProvenance);
+  return { newBody, changed: newBody !== args.existingBody };
+}
+
+export function renderResolvedLibrariesField(args: {
+  readonly resolvedLibraries: readonly ResolvedLibrary[];
+  readonly existingBody: string;
+}): { newBody: string; changed: boolean } {
+  const newBody = upsertResolvedLibrariesLine(
+    args.existingBody,
+    args.resolvedLibraries,
+  );
+  return { newBody, changed: newBody !== args.existingBody };
+}
+
+export function computeResearchProvenanceUpdate(args: {
+  readonly ticket: ParsedTicket;
+  readonly specContent: string;
+  readonly operationId: string;
+  readonly transitionId: "T06" | "T09";
+}):
+  | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
+  | { ok: false; reason: string } {
+  // Prefer the structured changelog research provenance; fall back to a
+  // raw grep of the spec content if the changelog parser didn't populate it.
+  const changelogResult = parseChangelog(args.specContent);
+  const entry = changelogResult.entries[0];
+  const provenance =
+    entry?.research != null
+      ? `context7=${entry.research.context7_queries} queries, web_search=${entry.research.web_searches} queries, anchors=${entry.research.codebase_anchors}`
+      : extractResearchProvenance(args.specContent);
+  const rendered = renderResearchProvenanceField({
+    researchProvenance: provenance,
+    existingBody: args.ticket.body,
+  });
+  const auditEvent: AuditEvent = {
+    event_id: `regenerate-research-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    ticket_id: args.ticket.filePath,
+    event_type: "note",
+    transition_id: args.transitionId,
+    from_state: "",
+    to_state: "",
+    actor_type: "orchestrator",
+    actor_id: "dsf-orchestrator",
+    operation_id: args.operationId,
+    reason:
+      "research provenance re-rendered from spec.md changelog " +
+      `(provenance=${provenance ?? "null"})`,
+    evidence_refs: [],
+    timestamp: new Date().toISOString(),
+  };
+  if (!validateAuditEvent(auditEvent)) {
+    return { ok: false, reason: "built an invalid audit event" };
+  }
+  return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
+}
+
+export function computeResolvedLibrariesUpdate(args: {
+  readonly ticket: ParsedTicket;
+  readonly specContent: string;
+  readonly operationId: string;
+  readonly transitionId: "T06" | "T09";
+}):
+  | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
+  | { ok: false; reason: string } {
+  const libraries = extractResolvedLibrariesFromSpec(args.specContent);
+  const rendered = renderResolvedLibrariesField({
+    resolvedLibraries: libraries,
+    existingBody: args.ticket.body,
+  });
+  const auditEvent: AuditEvent = {
+    event_id: `regenerate-resolved-libs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    ticket_id: args.ticket.filePath,
+    event_type: "note",
+    transition_id: args.transitionId,
+    from_state: "",
+    to_state: "",
+    actor_type: "orchestrator",
+    actor_id: "dsf-orchestrator",
+    operation_id: args.operationId,
+    reason:
+      "resolved libraries re-rendered from spec.md External Dependencies " +
+      `(libraries=${libraries.length})`,
+    evidence_refs: [],
+    timestamp: new Date().toISOString(),
+  };
+  if (!validateAuditEvent(auditEvent)) {
+    return { ok: false, reason: "built an invalid audit event" };
+  }
+  return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
 }
 
 function serializeTicket(draft: TicketDraft): string {

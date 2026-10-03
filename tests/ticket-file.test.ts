@@ -14,7 +14,16 @@ import { join } from "node:path";
 import {
   TicketParseError,
   appendAuditEventToTicket,
+  extractResearchOptOut,
+  computeResearchProvenanceUpdate,
+  computeResolvedLibrariesUpdate,
+  renderResearchProvenanceField,
+  renderResolvedLibrariesField,
+  extractResolvedLibrariesFromSpec,
+  extractResearchProvenance,
+  extractResolvedLibraries,
   extractSourcePath,
+  extractWebSearchOptIn,
   parseTicketContent,
   readTicket,
   ticketLockPath,
@@ -589,4 +598,267 @@ test("extractSourcePath: trims whitespace around the path", () => {
     "Status: needs-triage",
   ].join("\n");
   assert.equal(extractSourcePath(body), ".scratch/foo/spec.md");
+});
+
+// extractResearchProvenance (ADR-0018 augmentation): extracts the Research:
+// provenance field from a ticket body. Mirrors the changelog provenance
+// format: "context7=N queries, web_search=N queries, anchors=N".
+test("extractResearchProvenance: returns the string from a plain Research: line", () => {
+  const body = [
+    "# 03: Add OAuth provider field",
+    "",
+    "**What to build:** Add a provider dropdown.",
+    "**Research:** context7=3 queries, web_search=0 queries, anchors=2",
+    "**Blocked by:** None",
+    "",
+    "Status: needs-triage",
+    "",
+    "## Audit",
+  ].join("\n");
+  assert.equal(
+    extractResearchProvenance(body),
+    "context7=3 queries, web_search=0 queries, anchors=2",
+  );
+});
+
+test("extractResearchProvenance: accepts the bolded form", () => {
+  const body = [
+    "**Research:** context7=1 queries, web_search=1 queries, anchors=3",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  assert.equal(
+    extractResearchProvenance(body),
+    "context7=1 queries, web_search=1 queries, anchors=3",
+  );
+});
+
+test("extractResearchProvenance: returns null when no Research: line is present", () => {
+  const body = [
+    "# 04: Add CSV export",
+    "",
+    "**Blocked by:** None",
+    "",
+    "Status: needs-triage",
+    "",
+    "## Audit",
+  ].join("\n");
+  assert.equal(extractResearchProvenance(body), null);
+});
+
+// extractResolvedLibraries (ADR-0018 augmentation): extracts the Resolved
+// Libraries: field and parses each entry as name@version (context7_id).
+test("extractResolvedLibraries: parses multiple libraries", () => {
+  const body = [
+    "**Resolved Libraries:** tanstack-query@5.0.0 (/tanstack/query), zod@3.23.8 (/zod/zod)",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  const libs = extractResolvedLibraries(body);
+  assert.equal(libs.length, 2);
+  assert.equal(libs[0]!.name, "tanstack-query");
+  assert.equal(libs[0]!.version, "5.0.0");
+  assert.equal(libs[0]!.context7_id, "/tanstack/query");
+  assert.equal(libs[1]!.name, "zod");
+  assert.equal(libs[1]!.version, "3.23.8");
+  assert.equal(libs[1]!.context7_id, "/zod/zod");
+});
+
+test("extractResolvedLibraries: parses single library", () => {
+  const body = [
+    "**Resolved Libraries:** acme-lib@1.2.0 (/acme)",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  const libs = extractResolvedLibraries(body);
+  assert.equal(libs.length, 1);
+  assert.equal(libs[0]!.name, "acme-lib");
+  assert.equal(libs[0]!.version, "1.2.0");
+  assert.equal(libs[0]!.context7_id, "/acme");
+});
+
+test("extractResolvedLibraries: returns empty array when no field present", () => {
+  const body = [
+    "# 05: Simple ticket",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  assert.deepEqual(extractResolvedLibraries(body), []);
+});
+
+test("extractResolvedLibraries: accepts bolded form", () => {
+  const body = [
+    "**Resolved Libraries:** react@18.2.0 (/react)",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  const libs = extractResolvedLibraries(body);
+  assert.equal(libs.length, 1);
+  assert.equal(libs[0]!.name, "react");
+});
+// renderResearchProvenanceField: renders **Research:** field into ticket body
+test("renderResearchProvenanceField: inserts Research line when absent", () => {
+  const body = "# 03: Title\n\n**What to build:** stuff\n\nStatus: needs-triage";
+  const { newBody } = renderResearchProvenanceField({
+    researchProvenance: "context7=3 queries, web_search=0 queries, anchors=2",
+    existingBody: body,
+  });
+  assert.ok(newBody.includes("**Research:** context7=3 queries, web_search=0 queries, anchors=2"));
+});
+
+test("renderResearchProvenanceField: replaces existing Research line", () => {
+  const body = "# 03: Title\n\n**Research:** old value\n\nStatus: needs-triage";
+  const { newBody } = renderResearchProvenanceField({
+    researchProvenance: "context7=5 queries, web_search=1 queries, anchors=3",
+    existingBody: body,
+  });
+  assert.ok(!newBody.includes("old value"));
+  assert.ok(newBody.includes("context7=5 queries, web_search=1 queries, anchors=3"));
+});
+
+test("renderResearchProvenanceField: removes Research line when null", () => {
+  const body = "# 03: Title\n\n**Research:** old value\n\nStatus: needs-triage";
+  const { newBody } = renderResearchProvenanceField({
+    researchProvenance: null,
+    existingBody: body,
+  });
+  assert.ok(!newBody.includes("**Research:**"));
+});
+
+// renderResolvedLibrariesField: renders **Resolved Libraries:** field into ticket body
+test("renderResolvedLibrariesField: inserts Resolved Libraries line when absent", () => {
+  const body = "# 03: Title\n\n**What to build:** stuff\n\nStatus: needs-triage";
+  const libraries = [{ name: "tanstack-query", version: "5.0.0", context7_id: "/tanstack/query" }];
+  const { newBody } = renderResolvedLibrariesField({ resolvedLibraries: libraries, existingBody: body });
+  assert.ok(newBody.includes("**Resolved Libraries:** tanstack-query@5.0.0 (/tanstack/query)"));
+});
+
+test("renderResolvedLibrariesField: replaces existing Resolved Libraries line", () => {
+  const body = "# 03: Title\n\n**Resolved Libraries:** old-lib@1.0.0 (/old)\n\nStatus: needs-triage";
+  const libraries = [{ name: "new-lib", version: "2.0.0", context7_id: "/new" }];
+  const { newBody } = renderResolvedLibrariesField({ resolvedLibraries: libraries, existingBody: body });
+  assert.ok(!newBody.includes("old-lib"));
+  assert.ok(newBody.includes("new-lib@2.0.0 (/new)"));
+});
+
+test("renderResolvedLibrariesField: removes Resolved Libraries line when empty", () => {
+  const body = "# 03: Title\n\n**Resolved Libraries:** old-lib@1.0.0 (/old)\n\nStatus: needs-triage";
+  const { newBody } = renderResolvedLibrariesField({ resolvedLibraries: [], existingBody: body });
+  assert.ok(!newBody.includes("**Resolved Libraries:**"));
+});
+
+// extractResolvedLibrariesFromSpec: extracts from spec.md External Dependencies section
+test("extractResolvedLibrariesFromSpec: parses libraries from spec.md", () => {
+  const spec = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+---
+
+# Test
+
+## External Dependencies
+
+- tanstack-query@5.0.0 (/tanstack/query): Query library for data fetching
+- zod@3.23.8 (/zod/zod): Runtime type checking
+
+## Problem Statement
+
+TBD
+`;
+  const libs = extractResolvedLibrariesFromSpec(spec);
+  assert.equal(libs.length, 2);
+  assert.equal(libs[0]!.name, "tanstack-query");
+  assert.equal(libs[0]!.version, "5.0.0");
+  assert.equal(libs[1]!.name, "zod");
+  assert.equal(libs[1]!.version, "3.23.8");
+});
+
+test("extractResolvedLibrariesFromSpec: returns empty when no section", () => {
+  const spec = `---
+spec_version: "1.0.0"
+---
+
+# Test
+
+## Problem Statement
+TBD
+`;
+  assert.deepEqual(extractResolvedLibrariesFromSpec(spec), []);
+});
+
+// computeResearchProvenanceUpdate: I/O wrapper
+test("computeResearchProvenanceUpdate: renders from changelog research", () => {
+  const spec = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+---
+
+# Test
+
+## Problem Statement
+TBD
+
+## Changelog
+
+### [1.0.0] 2026-10-03
+
+**Summary:** Initial spec written.
+**Affected sections:** problem_statement.
+**Research:** context7=3 queries, web_search=0 queries, anchors=2.
+**Trigger:** T06 initial spec.
+`;
+  const ticket = {
+    filePath: ".scratch/test/issues/01-test.md",
+    status: "ready-to-spec",
+    body: "# 01: Test\n\n**What to build:** stuff\n\nStatus: needs-triage",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  } as any;
+  const result = computeResearchProvenanceUpdate({
+    ticket,
+    specContent: spec,
+    operationId: "op-001",
+    transitionId: "T06",
+  });
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.ok(result.newBody.includes("**Research:** context7=3 queries, web_search=0 queries, anchors=2"));
+  }
+});
+
+// computeResolvedLibrariesUpdate: I/O wrapper
+test("computeResolvedLibrariesUpdate: renders from spec External Dependencies", () => {
+  const spec = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+---
+
+# Test
+
+## External Dependencies
+
+- tanstack-query@5.0.0 (/tanstack/query): Query library for data fetching
+
+## Problem Statement
+TBD
+`;
+  const ticket = {
+    filePath: ".scratch/test/issues/01-test.md",
+    status: "ready-to-spec",
+    body: "# 01: Test\n\n**What to build:** stuff\n\nStatus: needs-triage",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  } as any;
+  const result = computeResolvedLibrariesUpdate({
+    ticket,
+    specContent: spec,
+    operationId: "op-001",
+    transitionId: "T06",
+  });
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.ok(result.newBody.includes("**Resolved Libraries:** tanstack-query@5.0.0 (/tanstack/query)"));
+  }
 });
