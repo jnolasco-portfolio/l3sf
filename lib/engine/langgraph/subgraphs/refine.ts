@@ -41,11 +41,13 @@ const TOOL_LOOP_PROMPT =
   "Read the feature spec (from the prompt context / ticket), refine it, " +
   "write the spec sidecar file at .scratch/<feature>/spec.md, and return your final typed envelope.\n\n" +
   "CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:\n" +
-  "problem_statement, out_of_scope, solution, functional_requirements,\n" +
-  "non_functional_requirements, testable_acceptance_criteria, edge_cases, error_handling_requirements,\n" +
-  "dependencies, data_and_migration_considerations, security_and_privacy_considerations,\n" +
-  "observability_requirements, rollback_considerations, applicable_adrs, open_questions.\n" +
-  "Do NOT omit any element — all 15 are required.";
+  "problem_statement, proposed_solution, out_of_scope, user_stories,\n" +
+  "functional_requirements, non_functional_requirements, testing_strategy,\n" +
+  "testable_acceptance_criteria, edge_cases, error_handling_requirements,\n" +
+  "external_dependencies, codebase_anchors, data_and_migration_considerations,\n" +
+  "security_and_privacy_considerations, observability_requirements,\n" +
+  "rollback_considerations, applicable_adrs, open_questions.\n" +
+  "Do NOT omit any element — all 18 are required.";
 
 function getFeatureFromPrompt(prompt: string): string | undefined {
   const m = prompt.match(/feature:\s*([\w\-]+)/);
