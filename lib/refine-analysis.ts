@@ -23,14 +23,17 @@
 // proposed_state + current_state_observed).
 export const SPEC_ELEMENTS = [
   "problem_statement",
+  "proposed_solution",
   "out_of_scope",
-  "solution",
+  "user_stories",
   "functional_requirements",
   "non_functional_requirements",
+  "testing_strategy",
   "testable_acceptance_criteria",
   "edge_cases",
   "error_handling_requirements",
-  "dependencies",
+  "external_dependencies",
+  "codebase_anchors",
   "data_and_migration_considerations",
   "security_and_privacy_considerations",
   "observability_requirements",
@@ -86,15 +89,19 @@ export const CHANGELOG_FIELD_PATTERN =
 // machine-readable tag, not a free-form word — `parseAcceptanceCriteriaFromSpec`
 // in `lib/ticket-file.ts` reads only these exact strings.
 //
-//   lifted   — verbatim from the `## DSF Supplement ### Acceptance Criteria` block
-//   refined  — refine tightened wording; original lives in `## Source notes`
-//   appended — added by the human during a T09 request_changes round
-//   dropped  — moved to the body checklist's `### Dropped` subsection
+//   lifted                — verbatim from the source (ticket body or parent spec)
+//   refined               — refine tightened wording; original lives in `## Source notes`
+//   appended              — added by the human during a T09 request_changes round
+//   dropped               — moved to the body checklist's `### Dropped` subsection
+//   lifted-from-source    — verbatim from the parent spec via source-pointer-lift (ADR-0018)
+//   researched            — grounded by the dsf-research sub-skill (ADR-0017)
 export const ACCEPTANCE_CRITERION_MARKERS = [
   "lifted",
   "refined",
   "appended",
   "dropped",
+  "lifted-from-source",
+  "researched",
 ] as const;
 
 export type AcceptanceCriterionMarker =
@@ -104,20 +111,23 @@ export type AcceptanceCriterionMarker =
 // with a single-word marker) at the end of an AC line. The pattern is
 // exported so the writer and the parser cannot disagree on the syntax.
 export const ACCEPTANCE_CRITERION_MARKER_PATTERN =
-  / _\((lifted|refined|appended|dropped)\)_$/;
+  / _\((lifted|refined|appended|dropped|lifted-from-source|researched)\)_$/;
 
 // Canonical `## ` heading for each spec-template element. The Refine Sub-agent
 // must use these headings verbatim so the spec file is machine-inspectable.
 export const SPEC_SECTION_HEADINGS: Record<SpecElement, string> = {
   problem_statement: "Problem Statement",
+  proposed_solution: "Proposed Solution",
   out_of_scope: "Out of Scope",
-  solution: "Solution",
+  user_stories: "User Stories",
   functional_requirements: "Functional Requirements",
   non_functional_requirements: "Non-Functional Requirements",
+  testing_strategy: "Testing Strategy",
   testable_acceptance_criteria: "Testable Acceptance Criteria",
   edge_cases: "Edge Cases",
   error_handling_requirements: "Error-Handling Requirements",
-  dependencies: "Dependencies",
+  external_dependencies: "External Dependencies",
+  codebase_anchors: "Codebase Anchors",
   data_and_migration_considerations: "Data and Migration Considerations",
   security_and_privacy_considerations: "Security and Privacy Considerations",
   observability_requirements: "Observability Requirements",
