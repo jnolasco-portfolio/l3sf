@@ -166,6 +166,9 @@ The `**Research:**` field on to-tickets-origin tickets (ADR-0018 augmentation). 
 
 **Resolved libraries**:
 The `**Resolved Libraries:**` field on to-tickets-origin tickets (ADR-0018 augmentation). Comma-separated list of `name@version (context7_id)` pairs, carrying at most 5 research-resolved external libraries; libraries with null `context7_id` are omitted. Mirrors the research-resolved list; the full dependency list lives in spec.md `## External Dependencies`.
+
+**Applicable ADRs (per-ticket)**:
+The `**Applicable ADRs:**` field on to-tickets-origin tickets (ADR-0018 per-ticket narrowing). Comma-separated list of ADR IDs the slice must honour, narrowed from the feature-wide parent spec's `## Applicable ADRs` via the conservative rule: include every parent ADR by default; exclude only when the slice demonstrably does not touch the constraint's domain. Narrowing rationale lives in the audit trail `note` event with `action: "applicable_adrs"`, not in the ticket body.
 ## Project quality
 
 **Dark**:
