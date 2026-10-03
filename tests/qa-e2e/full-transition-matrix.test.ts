@@ -170,10 +170,10 @@ const baseFrame = (
 });
 
 const ALL_SPEC_ELEMENTS = [
-  "problem_statement","out_of_scope","solution",
-  "functional_requirements","non_functional_requirements",
+  "problem_statement","proposed_solution","out_of_scope","user_stories",
+  "functional_requirements","non_functional_requirements","testing_strategy",
   "testable_acceptance_criteria","edge_cases","error_handling_requirements",
-  "dependencies","data_and_migration_considerations",
+  "external_dependencies","codebase_anchors","data_and_migration_considerations",
   "security_and_privacy_considerations","observability_requirements",
   "rollback_considerations","applicable_adrs","open_questions",
 ] as const;
