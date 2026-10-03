@@ -134,6 +134,32 @@ _Avoid_: ingestion, onboarding, sync.
 A refusal emitted by `classifyIntake` when the canonical `## Audit` heading is absent but the body contains an audit-shaped JSON line on an otherwise parseable DSF ticket (`intake.audit_heading_missing`), when `## Audit` is present and non-empty on an otherwise parseable DSF ticket (`intake.already_in_flight` — the ticket is mid-workflow), or when the body is not a parseable DSF ticket (`intake.not_a_dsf_ticket` — a wayfinder signature, or any unparseable audit-bearing body such as a bare audit-event JSON object). The two recorded reasons are emitted only for bodies `parseTicketContent` accepts, so the runtime can always append to them. Attempted as a `rejection` audit event with no transition; the canonical state is left unchanged. The recording is best-effort: when the refusal body itself is not a parseable DSF ticket (`intake.not_a_dsf_ticket`), the write is silently skipped and the refusal is returned to the caller without an audit record (the runtime's only silent-skip). `intake.audit_heading_missing` and `intake.already_in_flight` refusals are recorded — the carrier materialises the `## Audit` heading when absent and appends the `rejection`, preserving any orphan audit-shaped JSON line as body text.
 _Avoid_: intake error (overloaded), rejection (overloaded with state-machine rejections).
 
+## Refinement concepts
+
+**Research artifact**:
+The typed envelope `dsf-research` returns to `dsf-refine` via `skill_run` (ADR-0017). Contains four parts: external dependencies (with context7 IDs and API surfaces), codebase anchors (files / modules / patterns in the target repo), implementation recommendations (with optional web source URLs), and ADR-compliance notes (compliant / violation / ambiguous per applicable ADR).
+_Avoid_: spec.md, ticket body, research notes (free-form).
+
+**Codebase anchors**:
+Files, modules, or patterns in the target repo a ticket touches; one of the four parts of a Research artifact (ADR-0017). Distinct from external dependencies: anchors are local to the repo, dependencies are external libraries / services. Mapped to spec.md `## Codebase Anchors`.
+_Avoid_: dependencies (overloaded), modules.
+
+**Testing strategy**:
+One of the 18 sections in the durable spec template (ADR-0016): how the feature is tested at each layer (modules covered, fixtures, prior art, test level). Distinct from testable acceptance criteria (which is verifiable behavior); testing strategy is the testing approach.
+_Avoid_: test plan, AC (overloaded), testing.
+
+**Research phase**:
+The first phase of `dsf-refine`'s procedure (ADR-0017). Calls `skill_run('dsf-research')` to produce a Research artifact before the lift step. Default-on; opt-out via ticket frontmatter `**Research: false**`. Runs in-process; no new state.
+_Avoid_: research step, pre-flight.
+
+**Source pointer**:
+The `**Source:** <parent-spec-path>` field on a `dsf-to-tickets`-origin ticket (ADR-0018). Tells refine where to lift the 18 sections from at lift time. Parent spec is the single source of truth; ticket body is a navigation index. Triage may read the parent via this field to inform classification.
+_Avoid_: source (overloaded), parent link.
+
+**Lift path**:
+One of two ways `dsf-refine`'s lift step acquires the 18 sections for spec.md (ADR-0018): `body-lift` (read from the ticket body's `## Spec` block, for to-spec-origin tickets) or `source-pointer-lift` (read from the `**Source:**` parent spec, for to-tickets-origin tickets). Neither surface present → T07 (`needs-info`).
+_Avoid_: lift mode, source path.
+
 ## Project quality
 
 **Dark**:
