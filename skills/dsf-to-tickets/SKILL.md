@@ -117,7 +117,7 @@ In either form, avoid specific file paths or code snippets: they go stale fast. 
 
 ## Hard rules
 
-- **Ticket shape**: `Status: needs-triage`. Never `ready-for-agent`, `ready-for-human`, or any other status — triage is the gate.
+- **Ticket shape**: `Status: needs-triage`. Never any of the upstream triage role labels — triage is the gate.
 - **Y-shape body**: title + what-to-build + `**Source:**` + blocked-by + AC checklist + `## Audit`. No `## Spec` block inline (ADR-0018).
 - **`**Source:**` is required** unless the source is the conversation itself; in that case use `**Source:** conversation` and let `dsf-to-spec` cover the rest. To-tickets should always have a real source path.
 - **One ticket per file**: never combine tickets into a single file.
