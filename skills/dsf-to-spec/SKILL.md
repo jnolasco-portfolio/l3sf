@@ -1,25 +1,27 @@
 ---
 name: dsf-to-spec
 display_name: To Spec
-description: "Turn a TUI conversation or a transcript file into a DSF-shaped ticket at `Status: needs-triage`, with a 7-section spec body inline under `## Spec` and a `## DSF Supplement` block. Triage classifies; downstream `dsf-refine` upgrades the spec to the durable 15-section form. Use when a conversation has produced decided work that's too big for one context window and needs to survive being split across several sessions."
+description: "Turn a TUI conversation or a transcript file into a DSF-shaped ticket at `Status: needs-triage`, with the 18-section spec template inline under `## Spec`. Triage classifies; downstream `dsf-refine` lifts the inline content into the durable spec.md (ADR-0016). Use when a conversation has produced decided work that's too big for one context window and needs to survive being split across several sessions."
 disable-model-invocation: true
 ---
 
 # To Spec
 
-**Provenance:** a vendored, modified fork of matt-pocock's `to-spec` skill (upstream https://github.com/mattpocock/skills), customized for the Dark Software Factory (DSF): ticket shape is `Status: needs-triage` + `## Audit` (per `lib/state-machine.ts` `TICKET_STATES` and `lib/ticket-file.ts`); the spec body lives inline under `## Spec` in the ticket file (no sidecar); a `## DSF Supplement` block follows with the DSF-specific fields triage needs to classify. Not kept in sync with upstream; treat local edits as the source of truth.
+**Provenance:** a vendored, modified fork of matt-pocock's `to-spec` skill (upstream https://github.com/mattpocock/skills), customized for the Dark Software Factory (DSF): ticket shape is `Status: needs-triage` + `## Audit` (per `lib/state-machine.ts` `TICKET_STATES` and `lib/ticket-file.ts`); the spec body lives inline under `## Spec` in the ticket file (no sidecar). Not kept in sync with upstream; treat local edits as the source of truth.
 
-Upstream `to-spec` synthesises a spec from the current conversation without an interview. This fork preserves that contract — no interview — and adapts the output to the DSF ticket shape.
+Upstream `to-spec` synthesises a spec from the current conversation without an interview. This fork preserves that contract — no interview — and adapts the output to the DSF ticket shape with the 18-section inline template (ADR-0016).
 
 ## Reference docs
 
 - `lib/state-machine.ts` — `TICKET_STATES`, the canonical state vocabulary.
 - `lib/ticket-file.ts` — the ticket file parser; what `## Audit` requires.
-- `lib/refine-analysis.ts` — the 15-section template `dsf-refine` upgrades to.
+- `lib/refine-analysis.ts` — the 18-section template refine lifts to (ADR-0016).
 - `docs/agents/issue-tracker.md` — tracker layout and ticket file conventions.
 - `docs/agents/triage-labels.md` — role vocabulary (read-only reference for this skill).
 - `GLOSSARY.md` — domain vocabulary; use terms verbatim.
-- `docs/adr/` — applicable ADRs.
+- `docs/adr/0016-18-section-spec-template.md` — 18-section template rationale.
+- `docs/adr/0017-research-phase-sub-skill.md` — research phase surface.
+- `docs/adr/0018-thin-ticket-source-pointer.md` — source-pointer model (applies to to-tickets, not to-spec).
 
 ## Process
 
@@ -41,42 +43,39 @@ Before writing a word, sketch the seams the feature will be tested at and check 
 
 In non-interactive mode, skip this step. (If the user wants seams checked, they ran `dsf-grill-with-docs` first; we trust the prior session.)
 
-### 3. Synthesize the 7-section spec
+### 3. Synthesize the 18-section spec
 
-Write the upstream 7-section spec body, using the project's `GLOSSARY.md` vocabulary throughout:
+Write the 18-section spec body inline in the ticket under `## Spec`, using the project's `GLOSSARY.md` vocabulary throughout (ADR-0016):
 
 1. **Problem Statement** — from the user's perspective.
-2. **Solution** — from the user's perspective.
-3. **User Stories** — extensive numbered list, `As an <actor>, I want a <feature>, so that <benefit>`.
-4. **Implementation Decisions** — modules, interfaces, technical clarifications, schema changes, API contracts.
-5. **Testing Decisions** — what makes a good test (external behaviour, not implementation), which modules are tested, prior art.
-6. **Out of Scope** — explicit no-s; the deliberate refusals.
-7. **Further Notes** — anything else that survived the synthesis.
+2. **Proposed Solution** — high-level approach, from the user's perspective.
+3. **Out of Scope** — explicit no-s; the deliberate refusals.
+4. **User Stories** — extensive numbered list, `As an <actor>, I want a <feature>, so that <benefit>`.
+5. **Functional Requirements** — system capabilities and behaviours (what the system does).
+6. **Non-Functional Requirements** — performance, scalability, accessibility, i18n, etc.
+7. **Testing Strategy** — how the feature is tested at each layer; which modules, fixtures, prior art.
+8. **Testable Acceptance Criteria** — `Given <context>, when <action>, then <observable outcome>`.
+9. **Edge Cases** — boundary conditions and unusual inputs.
+10. **Error-Handling Requirements** — failure modes and recovery expectations.
+11. **External Dependencies** — libraries, services, APIs the work depends on (from research, ADR-0017).
+12. **Codebase Anchors** — files / modules / patterns the work touches (from research, ADR-0017).
+13. **Data and Migration Considerations** — schema changes, data migration, rollback.
+14. **Security and Privacy Considerations** — auth, secrets, PII, threat model.
+15. **Observability Requirements** — logs, metrics, traces, alerts.
+16. **Rollback Considerations** — how to revert; what depends on this.
+17. **Applicable ADRs** — which ADRs apply; ADR-compliance notes from research (ADR-0017).
+18. **Open Questions** — named questions with owners or resolution paths.
+
+**Q1-B contract (content where grounded, TBD where silent):**
+
+- **Content where the conversation grounds the section** — write normally.
+- **`TBD — to be filled by refine: <one-line question>`** where the conversation is silent.
+
+Honest about the gap; gives refine a concrete thing to interview on. Do not pad with empty prose; do not fabricate scope.
 
 Avoid specific file paths or code snippets in this section; they go stale fast. Inline a snippet only if a prototype produced a state-machine / reducer / schema that encodes a decision more precisely than prose can; trim to the decision-rich parts.
 
-### 4. Synthesize the `## DSF Supplement`
-
-Append a `## DSF Supplement` block to the ticket body with:
-
-- **Always-3** (always emitted, regardless of conversation content):
-  - `### Acceptance Criteria` — `Given <context>, when <action>, then <observable outcome>`. If the conversation can't ground a criterion, leave it out (don't fabricate scope).
-  - `### Open Questions` — named questions with owners or resolution paths, not placeholders.
-  - `### Dependencies` — modules, hooks, files the work depends on.
-- **Surfaced extras** (emit only when the conversation explicitly mentions the topic):
-  - `### Edge Cases`
-  - `### Error Handling Requirements`
-  - `### Security and Privacy Considerations`
-  - `### Observability Requirements`
-  - `### Rollback Considerations`
-  - `### Applicable ADRs`
-  - `### Data and Migration Considerations`
-
-**Inclusion rule (A-explicit):** a section is included only when the conversation explicitly mentions the topic. If the conversation says nothing about security, no `### Security and Privacy Considerations` section is written. Don't pad with empty `TBD` blocks.
-
-**TBD handling:** when an included section is incomplete, mark the unfinished item with `TBD — to be filled by refine: <one-line question>`. Honest about the gap; gives refine a concrete thing to interview on.
-
-### 5. Write the ticket
+### 4. Write the ticket
 
 Publish to the configured tracker (per `docs/agents/issue-tracker.md`). Local markdown (default):
 
@@ -85,26 +84,26 @@ Publish to the configured tracker (per `docs/agents/issue-tracker.md`). Local ma
   - `Status: needs-triage` — triage will classify.
   - `## Audit` heading present (intake appends the first audit event; this skill does not pre-populate).
   - Title as the H1 (`# <NN>: <Ticket title>`).
-- Body: a short `**What to build:**` summary, the `## Spec` block (step 3), and the `## DSF Supplement` block (step 4).
-- Acceptance criteria checkboxes (`- [ ] …`) — copy each criterion from the supplement's `### Acceptance Criteria` into the ticket body's criteria list so the standard `## Audit` machinery tracks them.
+- Body: a short `**What to build:**` summary, the 18-section `## Spec` block (step 3), and the AC checklist.
+- Acceptance criteria checkboxes (`- [ ] …`) — copy each criterion from `### Testable Acceptance Criteria` (section 8) into the ticket body's criteria list so the standard `## Audit` machinery tracks them.
 
 When the run is non-interactive, prepend an AI-generated disclaimer to any side effect the skill itself records (matching the disclosure pattern in `skills/dsf-triage/SKILL.md:13`). The local-tracker's `## Comments` section is human-readable history per `docs/agents/issue-tracker.md:11` and does not need the disclaimer for body content; reserve the disclaimer for audit events written by the skill.
 
-### 6. Multi-ticket conversations
+### 5. Multi-ticket conversations
 
-One ticket per call. If the conversation contains multiple distinct tickets worth of work, write the primary one and surface the rest in the supplement's `### Open Questions`. Slicing is `dsf-to-tickets`' job, not this skill's. (Matches the upstream contract: "a single issue".)
+One ticket per call. If the conversation contains multiple distinct tickets worth of work, write the primary one and surface the rest in `### Open Questions` (section 18). Slicing is `dsf-to-tickets`' job, not this skill's. (Matches the upstream contract: "a single issue".)
 
 ## Hard rules
 
 - **Ticket shape**: `Status: needs-triage`. Never `ready-for-agent`, `ready-for-human`, or any other status — triage is the gate.
-- **Inline spec**: `## Spec` block in the ticket body. No sidecar file.
-- **Always-3 supplement**: Acceptance Criteria + Open Questions + Dependencies are always present. Other sections only when the conversation explicitly surfaces them.
+- **Inline spec**: 18 sections under `## Spec` block in the ticket body. No sidecar file.
+- **All 18 sections present**: every section heading appears in the body, even if its content is `TBD — to be filled by refine: <one-line question>`. No omissions.
 - **`--non-interactive` strictness**: requires `--feature <name>` and `--conversation <path>`. Fail fast otherwise; no fallback.
-- **No fabricated scope**: TBD when an included section is incomplete; omit when not mentioned.
+- **No fabricated scope**: TBD where the conversation is silent; never invent scope.
 - **One ticket per call**: slicing is `dsf-to-tickets`' job.
-- **Triage-and-refine consumer**: the inline `## Spec` and the `## DSF Supplement` are input for triage classification AND for `dsf-refine`'s source content lift. Refine lifts the 7 inline sections + 3 always-3 supplement + 7 surfaced extras into the 15-section durable spec at `.scratch/<feature>/spec.md` via the structural mapping in `skills/dsf-refine/SKILL.md` step 2. The ticket is the upstream; the spec is the durable form.
-- **Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-spec` checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and the dropped items move to a `### Dropped` subsection. `to-spec` does not write the body checklist with knowledge of the spec.md markers — it writes the pre-refine draft and lets the Engine render the post-refine form.
-- **Changelog is written by refine, not to-spec (ADR-0015).** `dsf-to-spec` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md. The first T06 writes an entry with `spec_version: "1.0.0"`; subsequent T06/T09 revisions append new entries with bumped versions.
+- **Triage-and-refine consumer**: the inline 18-section `## Spec` is input for triage classification AND for `dsf-refine`'s body-lift (ADR-0018). The ticket is the upstream; the spec is the durable form. To-tickets-origin tickets use source-pointer-lift instead — see `skills/dsf-to-tickets/SKILL.md`.
+- **Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-spec` checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and the dropped items move to a `### Dropped` subsection.
+- **Changelog is written by refine, not to-spec (ADR-0015).** `dsf-to-spec` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md.
 
 ## Example
 
@@ -136,11 +135,15 @@ date range, status, and customer, but the only way to get the
 filtered data out is to copy rows by hand — error-prone and slow for
 results with more than ~50 rows.
 
-### Solution
+### Proposed Solution
 
 Add an "Export CSV" button next to the existing filter controls on
 the orders dashboard. The button generates a CSV from the
 currently-applied filters and triggers a browser download.
+
+### Out of Scope
+
+TBD — to be filled by refine: server-side CSV generation? >1000 row limit?
 
 ### User Stories
 
@@ -153,59 +156,65 @@ currently-applied filters and triggers a browser download.
 3. As an external auditor, I want the CSV to include the same columns
    visible in the dashboard, so that I can reconcile against the UI.
 
-### Implementation Decisions
+### Functional Requirements
 
 - CSV generation is client-side using a small utility module.
 - Reuse the existing filter state — no separate filter UI.
 - The CSV serializer is pure (input: rows, output: CSV string).
 
-### Testing Decisions
+### Testing Strategy
 
-- Unit tests for the CSV serializer (column order, escaping, Unicode).
-- One component test for the button click triggers a download.
+TBD — to be filled by refine: unit tests for the CSV serializer (column order, escaping, Unicode); one component test for the button click triggers a download.
 
-### Out of Scope
-
-- Exporting more than 1,000 rows.
-- Server-side CSV generation.
-- Excel (.xlsx) format.
-
-### Further Notes
-
-The warehouse team currently pulls data from a SQL view directly; this
-is a UX win, not a data-model change.
-
-## DSF Supplement
-
-### Acceptance Criteria
+### Testable Acceptance Criteria
 
 - Given the dashboard with no filters applied, when the user clicks
   "Export CSV", then a file named `orders-<ISO-timestamp>.csv`
   downloads containing all columns visible in the table.
 - Given the dashboard with a date range filter applied, when the user
   clicks "Export CSV", then the CSV contains only rows within that range.
-- TBD — to be filled by refine: behaviour when zero rows match the
-  filter (empty file vs no download?).
 
-### Dependencies
+### Edge Cases
 
-- The existing `useOrdersQuery` hook.
-- The dashboard's filter state.
+TBD — to be filled by refine: behaviour when zero rows match the filter (empty file vs no download?).
 
-### Open Questions
+### Error-Handling Requirements
 
-- Should the CSV include the filter summary as a header row?
-- Empty-filter-set behaviour: empty file vs no download?
+TBD — to be filled by refine: behaviour on browser download block (silent fail vs user-visible error?).
+
+### External Dependencies
+
+TBD — to be filled by refine: a CSV utility library, or pure JS implementation?
+
+### Codebase Anchors
+
+TBD — to be filled by refine: which dashboard module owns the new button?
+
+### Data and Migration Considerations
+
+TBD — to be filled by refine: no data model changes expected; confirm.
+
+### Security and Privacy Considerations
+
+TBD — to be filled by refine: any PII concerns in exported data?
+
+### Observability Requirements
+
+TBD — to be filled by refine: log export events with user/timestamp?
 
 ### Rollback Considerations
 
-The feature is purely additive — a new button, a new utility module.
-Reverting the merge commit restores prior behaviour.
+TBD — to be filled by refine: feature is purely additive — confirm by listing the new files.
 
 ### Applicable ADRs
 
 - ADR-0003: client-side data fetching via TanStack Query. The CSV reads
   from the query cache.
+
+### Open Questions
+
+- Should the CSV include the filter summary as a header row?
+- Empty-filter-set behaviour: empty file vs no download?
 
 ## Audit
 ```
