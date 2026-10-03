@@ -46,6 +46,13 @@ import {
 // is lost in that transition.
 const STATUS_LINE_PATTERN = /^(?:\*\*Status:\*\*|Status:)\s*([^\r\n]*?)\s*$/m;
 const AUDIT_HEADING_PATTERN = /^##\s+Audit\s*$/m;
+// Source pointer (ADR-0018): `**Source:** <path>` or `Source: <path>` field on
+// to-tickets-origin tickets. Triage may read the parent spec to inform
+// classification; refine uses the same field for source-pointer-lift.
+// The regex accepts the bolded variant because some ticket bodies emit it
+// from the upstream `to-tickets` skill (mirroring the STATUS_LINE_PATTERN
+// pattern); the unbolded form is what the runtime writes.
+const SOURCE_LINE_PATTERN = /^(?:\*\*Source:\*\*|Source:)\s*(\S+)\s*$/m;
 
 export interface ParsedTicket {
   filePath: string;
@@ -179,6 +186,17 @@ export function parseTicketContent(
     evidenceSha,
     evidenceRecordedAt,
   };
+}
+
+// Extracts the `**Source:** <path>` (or `Source: <path>`) value from a ticket
+// body. Returns null when no Source: field is present (to-spec-origin tickets
+// have no Source: — the inline `## Spec` block is the source). Triage may
+// read the parent spec via this field (ADR-0018); refine's source-pointer-
+// lift reads the same path.
+export function extractSourcePath(content: string): string | null {
+  const match = SOURCE_LINE_PATTERN.exec(content);
+  if (match === null || match[1] === undefined) return null;
+  return match[1].trim();
 }
 
 function serializeTicket(draft: TicketDraft): string {
