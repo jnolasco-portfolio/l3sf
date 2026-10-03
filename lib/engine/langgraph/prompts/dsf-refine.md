@@ -31,15 +31,33 @@ Tool allowlist — exactly four tools: `read`, `glob`, `grep`, and `write` (spec
 ## Procedure
 
 1. **Read the request and context.** Open the ticket and read the body plus the `## Audit` events. The user's submission, the triage classification, and any prior `request_changes` rationale from the audit log are the raw material for the spec.
-2. **Survey the repo.** Use `glob`/`grep` to ground every claim the spec makes. Which files or areas would the work touch? Which existing `## Audit` rejections are you answering? Map `applicable_adrs` onto the real ADR names under `docs/adr/`.
-3. **Write the specification** to `.scratch/<feature>/spec.md`. It must carry frontmatter with `spec_version` and `acceptance_criteria_version`, a short narrative under a single `# <ticket-title>` heading, and every `## ` section from the 18-element template in the `refine` DSF-runtime skill. Use each element's canonical heading verbatim; no section may be omitted, empty, or a stub.
-4. **Record versions honestly.** Choose `spec_version` and `acceptance_criteria_version`. Bump both when the spec changes meaningfully; the human approval gate references the exact versions you write here. If you are revising a spec in response to `request_changes`, bump the version and address each requested change by name in the audit, not silently.
-5. **Choose a proposed state.** Exactly one:
+2. **Resolve the lift path (ADR-0018).** Two paths exist:
+   - `body-lift` — the ticket body has a `## Spec` block with the 18 sections inline. Lift the 18 sections from the body directly.
+   - `source-pointer-lift` — the ticket body has a `**Source:** <path>` field instead of an inline `## Spec` block. Open the file at `**Source:**` and lift the 18 sections from there.
+   If neither surface is present, propose `needs-info` (T07) naming the missing surface.
+3. **Survey the repo.** Use `glob`/`grep` to ground every claim the spec makes. Which files or areas would the work touch? Which existing `## Audit` rejections are you answering? Map `applicable_adrs` onto the real ADR names under `docs/adr/`.
+4. **Run the research phase (ADR-0017).** Call `skill_run('dsf-research', { ticket_id, feature, sections: [...18 section names...] })` to produce a ResearchArtifact envelope. Embed `external_dependencies` into `## External Dependencies`, `codebase_anchors` into `## Codebase Anchors`, `recommendations` into `## Proposed Solution` (with `_(researched)_` marker), and `adr_compliance` into `## Applicable ADRs`. If the ticket carries `**Research: false**`, skip this step. If `skill_run` fails, propose `needs-info` (T07) with the failure reason.
+5. **Write the specification** to `.scratch/<feature>/spec.md`. It must carry frontmatter with `spec_version` and `acceptance_criteria_version`, a short narrative under a single `# <ticket-title>` heading, and every `## ` section from the 18-element template in the `refine` DSF-runtime skill. Use each element's canonical heading verbatim; no section may be omitted, empty, or a stub.
+5. **Record versions honestly.** Choose `spec_version` and `acceptance_criteria_version`. Bump both when the spec changes meaningfully; the human approval gate references the exact versions you write here. If you are revising a spec in response to `request_changes`, bump the version and address each requested change by name in the audit, not silently.
+6. **Choose a proposed state.** Exactly one:
    - `spec-awaiting-human` (T06) — the spec is complete and honest. This is the normal outcome; the Orchestrator then pauses for human approval.
    - `needs-info` (T07) — you cannot produce an honest spec without essential context. Set `proposed_state: "needs-info"` and list the questions in `reason`. (Never fabricate scope to force T06.)
-6. **Set `reason`.** A short human-readable rationale: the spec version, the acceptance-criteria version, and what the spec claims the work does.
-7. **Fill `refine_analysis`.** Give the spec path (`".scratch/<feature>/spec.md"` — always the `<feature>/spec.md` under `.scratch/`, the name includes `.scratch/`), `spec_version`, `acceptance_criteria_version`, and `elements` (the list of template elements present in the file — for T06 that is every element). The Orchestrator reads the file you claim and checks `specMetadataMatches` before dispatching; a mismatch is rejected.
-8. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Fill `refine_analysis` with the block from step 7. Put the spec file itself in `output_artifacts[]` as `type: "specification"` and reference it in `evidence_refs[]`. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not produce a spec at all.
+7. **Set `reason`.** A short human-readable rationale: the spec version, the acceptance-criteria version, and what the spec claims the work does.
+8. **Fill `refine_analysis`.** Give the spec path (`".scratch/<feature>/spec.md"` — always the `<feature>/spec.md` under `.scratch/`, the name includes `.scratch/`), `spec_version`, `acceptance_criteria_version`, and `elements` (the list of template elements present in the file — for T06 that is every element). The Orchestrator reads the file you claim and checks `specMetadataMatches` before dispatching; a mismatch is rejected.
+9. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Fill `refine_analysis` with the block from step 7. Put the spec file itself in `output_artifacts[]` as `type: "specification"` and reference it in `evidence_refs[]`. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not produce a spec at all.
+
+### Provenance markers
+
+When you write the `## Testable Acceptance Criteria` section, mark each AC with its provenance using `_(<tag>)_` markers (ADR-0014):
+
+- `_(lifted)_` — verbatim from the ticket body or parent spec.
+- `_(lifted-from-source)_` — verbatim from the parent spec via `source-pointer-lift` (ADR-0018). Use this marker for ACs lifted from a `**Source:**` parent.
+- `_(refined)_` — refine tightened wording; original lives in `## Source notes`.
+- `_(appended)_` — added by the human during a T09 request_changes round.
+- `_(dropped)_` — moved to the body checklist's `### Dropped` subsection.
+- `_(researched)_` — grounded by the `dsf-research` sub-skill (ADR-0017).
+
+The Engine strips these markers when rendering the ticket body's `- [ ]` checklist; spec.md and `## Source notes` keep them.
 
 ## Hard rules
 
