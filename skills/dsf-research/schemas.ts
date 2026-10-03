@@ -49,10 +49,13 @@ export const AdrComplianceSchema = z.object({
 export const ResearchArtifactSchema = z.object({
   ticket_id: z.string().min(1),
   feature: z.string().min(1),
-  external_dependencies: z.array(ExternalDependencySchema),
-  codebase_anchors: z.array(CodebaseAnchorSchema),
-  recommendations: z.array(RecommendationSchema),
-  adr_compliance: z.array(AdrComplianceSchema),
+  // Per-array caps at 5 (research output verbosity cap, ADR-0017
+  // follow-up). Smaller models benefit from explicit caps; the
+  // research sub-skill self-limits before reaching this ceiling.
+  external_dependencies: z.array(ExternalDependencySchema).max(5),
+  codebase_anchors: z.array(CodebaseAnchorSchema).max(5),
+  recommendations: z.array(RecommendationSchema).max(5),
+  adr_compliance: z.array(AdrComplianceSchema).max(5),
 });
 
 export type ExternalDependency = z.infer<typeof ExternalDependencySchema>;
