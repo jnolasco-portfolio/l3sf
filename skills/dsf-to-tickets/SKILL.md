@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
-**Provenance:** a vendored, modified fork of matt-pocock's `to-tickets` skill (upstream https://github.com/mattpocock/skills), customized for the Dark Software Factory (DSF): tickets are published with the DSF Canonical ticket shape (`Status: needs-triage` + `## Audit`, see `lib/state-machine.ts` `TICKET_STATES` and `lib/ticket-file.ts`), so a planned ticket enters the same canonical pipeline as a raw request adopted through `dsf intake`. Not kept in sync with upstream; treat local edits as the source of truth.
+**Provenance:** a vendored, modified fork of matt-pocock's `to-tickets` skill (upstream https://github.com/mattpocock/skills), customized for the Dark Software Factory (DSF): tickets are published with the DSF Canonical ticket shape (`Status: needs-triage` + `## Audit`, see `lib/state-machine.ts` `TICKET_STATES` and `lib/ticket-file.ts`), so a planned ticket enters the same canonical pipeline as a raw request adopted through `dsf intake`. Tickets carry a `**Source:**` field pointing at the parent spec (ADR-0018) instead of an inline `## Spec` block — the parent is the durable source of truth; refine lifts from there. Not kept in sync with upstream; treat local edits as the source of truth.
 
 The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
@@ -62,7 +62,7 @@ Iterate until the user approves the breakdown.
 
 Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
 
-- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
+- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below (Y-shape, ADR-0018): one ticket per file, never a single combined file.
 - **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking / sub-issue relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. Apply a `needs-triage` label so it mirrors the DSF entry state. Note: DSF only wires the **local markdown** tracker end-to-end; real trackers are designed but deferred — see the DSF README.
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
@@ -74,50 +74,23 @@ Do NOT close or modify any parent issue.
 # <NN>: <Ticket title>
 
 **What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
-
+**Source:** <path-to-parent-spec-or-plan>
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
 Status: needs-triage
 
-- [ ] Acceptance criterion 1
+- [ ] Acceptance criterion 1 (lifted from parent spec ## Testable Acceptance Criteria)
 - [ ] Acceptance criterion 2
-
-## Spec
-
-### Problem Statement
-
-TBD — to be filled by the maintainer, or link to the source plan/spec this ticket was sliced from.
-
-### Solution
-
-TBD — see the source plan/spec.
-
-### User Stories
-
-TBD — see the source plan/spec.
-
-### Implementation Decisions
-
-TBD — see the source plan/spec, or "No implementation decisions; this ticket is a vertical slice through the existing design."
-
-### Testing Decisions
-
-TBD — see the source plan/spec, or "Tests live in the same vertical slice; no separate testing strategy."
-
-### Out of Scope
-
-TBD — list the explicit no-s, or "Nothing out of scope beyond the explicit acceptance criteria above."
-
-### Further Notes
-
-TBD — preserve any cross-cutting notes from the source plan/spec, or omit.
+- [ ] Acceptance criterion 3
 
 ## Audit
 
 </local-ticket-template>
 
+The `## Spec` block is intentionally absent. Refine follows `**Source:**` to lift the 18 sections from the parent spec at lift time (ADR-0018, source-pointer-lift).
+
 **Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-tickets` template's checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and dropped items move to a `### Dropped` subsection.
-- **Changelog is written by refine, not to-tickets (ADR-0015).** `dsf-to-tickets` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md. The first T06 writes an entry with `spec_version: "1.0.0"`; subsequent T06/T09 revisions append new entries with bumped versions.
+- **Changelog is written by refine, not to-tickets (ADR-0015).** `dsf-to-tickets` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md.
 
 <issue-template>
 
@@ -141,3 +114,13 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 </issue-template>
 
 In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+
+## Hard rules
+
+- **Ticket shape**: `Status: needs-triage`. Never `ready-for-agent`, `ready-for-human`, or any other status — triage is the gate.
+- **Y-shape body**: title + what-to-build + `**Source:**` + blocked-by + AC checklist + `## Audit`. No `## Spec` block inline (ADR-0018).
+- **`**Source:**` is required** unless the source is the conversation itself; in that case use `**Source:** conversation` and let `dsf-to-spec` cover the rest. To-tickets should always have a real source path.
+- **One ticket per file**: never combine tickets into a single file.
+- **Blockers declared**: every ticket's blocking edges are explicit, never implicit.
+- **AC checklist content**: lifted from the parent spec's `## Testable Acceptance Criteria`. Do not author new criteria; the parent's AC list is the source.
+- **Triage-and-refine consumer**: the ticket's `**Source:**` is input for triage to inform classification (triage may read the parent). Refine uses source-pointer-lift to read the parent and produce spec.md.
