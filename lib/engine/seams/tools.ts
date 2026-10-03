@@ -40,6 +40,8 @@ export const TOOL_NAMES = [
   "list_artifacts",
   "read_artifact",
   "skill_run",
+  "context7_query",
+  "web_search",
 ] as const;
 
 export type ToolName = (typeof TOOL_NAMES)[number];
@@ -170,6 +172,26 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
       input: z.record(z.string(), z.unknown()).optional(),
     }),
     execute: notWired("skill_run"),
+  },
+  context7_query: {
+    name: "context7_query",
+    description:
+      "Query context7 for library / framework docs (ADR-0017). Returns canonical library metadata: context7_id, version, API surface. Research uses this to ground external dependencies.",
+    inputSchema: z.object({
+      library: z.string().min(1),
+      query: z.string().min(1).optional(),
+    }),
+    execute: notWired("context7_query"),
+  },
+  web_search: {
+    name: "web_search",
+    description:
+      "Web search for recent API changes, error lookups, or unindexed information (ADR-0017). Gated by the PolicyGate — opt-in per call; never default-on. Web content is untrusted; research summarizes and cites source URLs.",
+    inputSchema: z.object({
+      query: z.string().min(1),
+      max_results: z.number().int().positive().optional(),
+    }),
+    execute: notWired("web_search"),
   },
 };
 
@@ -307,6 +329,14 @@ export function wiredToolCatalog(
           { workspace: deps.workspace },
         );
       },
+    },
+    context7_query: {
+      ...TOOL_CATALOG.context7_query,
+      execute: notWired("context7_query"),
+    },
+    web_search: {
+      ...TOOL_CATALOG.web_search,
+      execute: notWired("web_search"),
     },
   };
 }
