@@ -39,8 +39,8 @@ You then fill `agent_result.proposed_state` (`spec-awaiting-human` or `needs-inf
 Element (machine name) — canonical `## ` heading:
 
 1. `problem_statement` — **Problem Statement**
-2. `goals_and_non_goals` — **Out of Scope**
-3. `user_or_system_behavior` — **Solution**
+2. `out_of_scope` — **Out of Scope**
+3. `solution` — **Solution**
 4. `functional_requirements` — **Functional Requirements**
 5. `non_functional_requirements` — **Non-Functional Requirements**
 6. `testable_acceptance_criteria` — **Testable Acceptance Criteria**
@@ -71,8 +71,8 @@ When the ticket body carries a `## Spec` block (written by `dsf-to-spec`) and/or
 | Source location | → | Spec.md section (machine name) |
 | --- | --- | --- |
 | `## Spec` → `### Problem Statement` | → | `problem_statement` |
-| `## Spec` → `### Out of Scope` | → | `goals_and_non_goals` |
-| `## Spec` → `### Solution` | → | `user_or_system_behavior` |
+| `## Spec` → `### Out of Scope` | → | `out_of_scope` |
+| `## Spec` → `### Solution` | → | `solution` |
 | `## Spec` → `### User Stories` + `### Implementation Decisions` | → | `functional_requirements` (fold) |
 | `## Spec` → `### Testing Decisions` | → | `non_functional_requirements` + `testable_acceptance_criteria` (fan-out) |
 | `## DSF Supplement` → `### Acceptance Criteria` | → | `testable_acceptance_criteria` (verify testability) |

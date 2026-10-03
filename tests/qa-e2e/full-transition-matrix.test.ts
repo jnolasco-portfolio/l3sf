@@ -170,7 +170,7 @@ const baseFrame = (
 });
 
 const ALL_SPEC_ELEMENTS = [
-  "problem_statement","goals_and_non_goals","user_or_system_behavior",
+  "problem_statement","out_of_scope","solution",
   "functional_requirements","non_functional_requirements",
   "testable_acceptance_criteria","edge_cases","error_handling_requirements",
   "dependencies","data_and_migration_considerations",

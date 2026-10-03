@@ -23,8 +23,8 @@
 // proposed_state + current_state_observed).
 export const SPEC_ELEMENTS = [
   "problem_statement",
-  "goals_and_non_goals",
-  "user_or_system_behavior",
+  "out_of_scope",
+  "solution",
   "functional_requirements",
   "non_functional_requirements",
   "testable_acceptance_criteria",
@@ -110,8 +110,8 @@ export const ACCEPTANCE_CRITERION_MARKER_PATTERN =
 // must use these headings verbatim so the spec file is machine-inspectable.
 export const SPEC_SECTION_HEADINGS: Record<SpecElement, string> = {
   problem_statement: "Problem Statement",
-  goals_and_non_goals: "Out of Scope",
-  user_or_system_behavior: "Solution",
+  out_of_scope: "Out of Scope",
+  solution: "Solution",
   functional_requirements: "Functional Requirements",
   non_functional_requirements: "Non-Functional Requirements",
   testable_acceptance_criteria: "Testable Acceptance Criteria",

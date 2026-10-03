@@ -19,8 +19,8 @@ import {
 test("SPEC_ELEMENTS lists the fifteen spec-template sections in canonical order", () => {
   assert.deepEqual([...SPEC_ELEMENTS], [
     "problem_statement",
-    "goals_and_non_goals",
-    "user_or_system_behavior",
+    "out_of_scope",
+    "solution",
     "functional_requirements",
     "non_functional_requirements",
     "testable_acceptance_criteria",

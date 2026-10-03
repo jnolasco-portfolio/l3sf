@@ -41,7 +41,7 @@ const TOOL_LOOP_PROMPT =
   "Read the feature spec (from the prompt context / ticket), refine it, " +
   "write the spec sidecar file at .scratch/<feature>/spec.md, and return your final typed envelope.\n\n" +
   "CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:\n" +
-  "problem_statement, goals_and_non_goals, user_or_system_behavior, functional_requirements,\n" +
+  "problem_statement, out_of_scope, solution, functional_requirements,\n" +
   "non_functional_requirements, testable_acceptance_criteria, edge_cases, error_handling_requirements,\n" +
   "dependencies, data_and_migration_considerations, security_and_privacy_considerations,\n" +
   "observability_requirements, rollback_considerations, applicable_adrs, open_questions.\n" +

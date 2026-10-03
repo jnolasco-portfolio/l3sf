@@ -93,7 +93,7 @@
       "spec_path": ".scratch/todo-app/spec.md",
       "spec_version": "1.0.0",
       "acceptance_criteria_version": "1.0.0",
-      "elements": ["problem_statement", "goals_and_non_goals", "functional_requirements", "non_functional_requirements", "error_handling_requirements", "observability_requirements", "test_strategy"],
+      "elements": ["problem_statement", "out_of_scope", "functional_requirements", "non_functional_requirements", "error_handling_requirements", "observability_requirements", "test_strategy"],
       "assumptions": [],
       "open_questions": [],
       "risks": []
