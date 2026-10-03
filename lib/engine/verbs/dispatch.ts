@@ -34,6 +34,8 @@ import type { AuditEvent } from "../../audit-log.ts";
 import {
   appendAuditEventToTicketLocked,
   computeAcceptanceChecklistUpdate,
+  computeResearchProvenanceUpdate,
+  computeResolvedLibrariesUpdate,
   parseTicketContent,
   withTicketLock,
   writeTicketAtomically,
@@ -399,6 +401,55 @@ export async function dispatchUnderLock(args: {
             ...ticket,
             body: rendered.newBody,
             auditEvents: [...ticket.auditEvents, rendered.auditEvent],
+          };
+        }
+      }
+      // Render research provenance and resolved libraries from spec.md
+      // (ADR-0018 augmentation). Same pattern as the AC checklist render:
+      // read spec.md, compute update, apply to augmentedTicket.
+      for (const compute of [
+        () => computeResearchProvenanceUpdate({
+          ticket: augmentedTicket,
+          specContent: specContent ?? "",
+          operationId: envelope.operation_id ?? "",
+          transitionId: "T06",
+        }),
+        () => computeResolvedLibrariesUpdate({
+          ticket: augmentedTicket,
+          specContent: specContent ?? "",
+          operationId: envelope.operation_id ?? "",
+          transitionId: "T06",
+        }),
+      ]) {
+        const result = compute();
+        if (!result.ok) {
+          const rejectionEvent: AuditEvent = {
+            event_id: args.generateEventId(),
+            ticket_id: ticket.filePath,
+            event_type: "rejection",
+            transition_id: "T06",
+            from_state: ticket.status,
+            to_state: ticket.status,
+            actor_type: actor.actorType,
+            actor_id: actor.actorId,
+            operation_id: envelope.operation_id,
+            reason: `research/libraries render failed: ${result.reason}`,
+            evidence_refs: [],
+            timestamp,
+          };
+          await appendAuditEventToTicketLocked(args.ticketPath, rejectionEvent);
+          return {
+            kind: "refused",
+            exitCode: 1,
+            refusalCode: "RESEARCH_RENDER_FAILED",
+            message: result.reason,
+          };
+        }
+        if (result.changed) {
+          augmentedTicket = {
+            ...augmentedTicket,
+            body: result.newBody,
+            auditEvents: [...augmentedTicket.auditEvents, result.auditEvent],
           };
         }
       }
