@@ -480,6 +480,97 @@ export function computeResolvedLibrariesUpdate(args: {
   return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
 }
 
+// --- Applicable ADRs render (ADR-0018 per-ticket narrowing) ---
+
+// Parses the **Applicable ADRs:** field from a ticket body.
+// Returns null when the field is absent.
+const APPLICABLE_ADRS_PATTERN =
+  /^(?:\*\*Applicable ADRs:\*\*|Applicable ADRs:)\s*(.+?)\s*$/m;
+export function extractApplicableAdrs(content: string): { adrs: string[] } | null {
+  const match = APPLICABLE_ADRS_PATTERN.exec(content);
+  if (match === null || match[1] === undefined) return null;
+  const raw = match[1].trim();
+  if (raw.length === 0) return { adrs: [] };
+  const adrs = raw.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+  return { adrs };
+}
+
+// Renders the `**Applicable ADRs:**` field into the ticket body header.
+function upsertApplicableAdrsLine(body: string, adrs: readonly string[]): string {
+  if (adrs.length === 0) {
+    return body.replace(
+      /^(?:\*\*Applicable ADRs:\*\*|Applicable ADRs:)\s*.+?\s*$/m,
+      "",
+    );
+  }
+  const line = `**Applicable ADRs:** ${adrs.join(", ")}`;
+  const replaced = body.replace(
+    /^(?:\*\*Applicable ADRs:\*\*|Applicable ADRs:)\s*.+?\s*$/m,
+    line,
+  );
+  if (replaced !== body) return replaced;
+  // Insert after Resolved Libraries or Source line.
+  const libMatch = /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m.exec(body);
+  const sourceMatch = /^(?:\*\*Source:\*\*|Source:)\s*.+?\s*$/m.exec(body);
+  let insertAfter = -1;
+  if (libMatch !== null && libMatch.index !== undefined) insertAfter = libMatch.index;
+  else if (sourceMatch !== null && sourceMatch.index !== undefined) insertAfter = sourceMatch.index;
+  if (insertAfter === -1) return body + "\n" + line;
+  const matched = body.slice(insertAfter).match(/^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/);
+  const after = insertAfter + (matched !== null ? matched[0].length : 0);
+  return body.slice(0, after) + "\n" + line + body.slice(after);
+}
+
+export function renderApplicableAdrsField(args: {
+  readonly applicableAdrs: readonly string[];
+  readonly existingBody: string;
+}): { newBody: string; changed: boolean } {
+  const newBody = upsertApplicableAdrsLine(args.existingBody, args.applicableAdrs);
+  return { newBody, changed: newBody !== args.existingBody };
+}
+
+export function computeApplicableAdrsUpdate(args: {
+  readonly ticket: ParsedTicket;
+  readonly operationId: string;
+  readonly transitionId: "T06" | "T09";
+}):
+  | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
+  | { ok: false; reason: string } {
+  const narrowingEvent = args.ticket.auditEvents.find(
+    (e) => e.event_type === "note" && e.reason.startsWith("applicable-adrs narrow"),
+  );
+  if (narrowingEvent === undefined) {
+    return { ok: true, newBody: args.ticket.body, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
+  }
+  const notes = (narrowingEvent as any).notes as Array<{ action: string; adrs?: string[] }> | null;
+  if (notes === null || notes === undefined) {
+    return { ok: true, newBody: args.ticket.body, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
+  }
+  const applicableAdrsEvent = notes.find((n) => n.action === "applicable_adrs");
+  if (applicableAdrsEvent === undefined || applicableAdrsEvent.adrs === undefined) {
+    return { ok: true, newBody: args.ticket.body, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
+  }
+  const adrs = applicableAdrsEvent.adrs;
+  const rendered = renderApplicableAdrsField({ applicableAdrs: adrs, existingBody: args.ticket.body });
+  const auditEvent: AuditEvent = {
+    event_id: `regenerate-applicable-adrs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    ticket_id: args.ticket.filePath,
+    event_type: "note",
+    transition_id: args.transitionId,
+    from_state: "",
+    to_state: "",
+    actor_type: "orchestrator",
+    actor_id: "dsf-orchestrator",
+    operation_id: args.operationId,
+    reason: `applicable-adrs re-rendered from audit trail (adrs=${adrs.length})`,
+    evidence_refs: [],
+    timestamp: new Date().toISOString(),
+  };
+  if (!validateAuditEvent(auditEvent)) {
+    return { ok: false, reason: "built an invalid audit event" };
+  }
+  return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
+}
 function serializeTicket(draft: TicketDraft): string {
   const parts: string[] = [`Status: ${draft.status}`, ""];
   if (draft.body.length > 0) {

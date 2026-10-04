@@ -22,6 +22,9 @@ import {
   extractResolvedLibrariesFromSpec,
   extractResearchProvenance,
   extractResolvedLibraries,
+  computeApplicableAdrsUpdate,
+  extractApplicableAdrs,
+  renderApplicableAdrsField,
   extractSourcePath,
   extractWebSearchOptIn,
   parseTicketContent,
@@ -860,5 +863,130 @@ TBD
   assert.ok(result.ok);
   if (result.ok) {
     assert.ok(result.newBody.includes("**Resolved Libraries:** tanstack-query@5.0.0 (/tanstack/query)"));
+  }
+});
+
+// extractApplicableAdrs: parses **Applicable ADRs:** from ticket body
+test("extractApplicableAdrs: returns adrs from a valid line", () => {
+  const body = [
+    "**Applicable ADRs:** ADR-0016, ADR-0017, ADR-0018",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  const result = extractApplicableAdrs(body);
+  assert.deepEqual(result, { adrs: ["ADR-0016", "ADR-0017", "ADR-0018"] });
+});
+
+test("extractApplicableAdrs: returns null when absent", () => {
+  const body = [
+    "# 01: Test",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  assert.equal(extractApplicableAdrs(body), null);
+});
+
+// renderApplicableAdrsField
+test("renderApplicableAdrsField: inserts Applicable ADRs line when absent", () => {
+  const body = [
+    "# 01: Test",
+    "",
+    "**What to build:** stuff",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  const { newBody } = renderApplicableAdrsField({
+    applicableAdrs: ["ADR-0016", "ADR-0017"],
+    existingBody: body,
+  });
+  assert.ok(newBody.includes("**Applicable ADRs:** ADR-0016, ADR-0017"));
+});
+
+test("renderApplicableAdrsField: replaces existing line", () => {
+  const body = [
+    "# 01: Test",
+    "",
+    "**Applicable ADRs:** ADR-0016",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  const { newBody } = renderApplicableAdrsField({
+    applicableAdrs: ["ADR-0017", "ADR-0018"],
+    existingBody: body,
+  });
+  assert.ok(!newBody.includes("ADR-0016"));
+  assert.ok(newBody.includes("ADR-0017, ADR-0018"));
+});
+
+test("renderApplicableAdrsField: removes line when empty", () => {
+  const body = [
+    "# 01: Test",
+    "",
+    "**Applicable ADRs:** ADR-0016",
+    "",
+    "Status: needs-triage",
+  ].join("\n");
+  const { newBody } = renderApplicableAdrsField({
+    applicableAdrs: [],
+    existingBody: body,
+  });
+  assert.ok(!newBody.includes("**Applicable ADRs:**"));
+});
+
+// computeApplicableAdrsUpdate
+test("computeApplicableAdrsUpdate: renders from audit trail narrowing event", () => {
+  const ticket = {
+    filePath: ".scratch/test/issues/01-test.md",
+    status: "ready-to-spec",
+    body: [
+      "# 01: Test",
+      "",
+      "**What to build:** stuff",
+      "",
+      "Status: needs-triage",
+    ].join("\n"),
+    auditEvents: [
+      {
+        event_type: "note",
+        reason: "applicable-adrs narrow",
+        notes: [{ action: "applicable_adrs", adrs: ["ADR-0016", "ADR-0017"] }],
+      } as any,
+    ],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  } as any;
+  const result = computeApplicableAdrsUpdate({
+    ticket,
+    operationId: "op-001",
+    transitionId: "T06",
+  });
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.ok(result.newBody.includes("**Applicable ADRs:** ADR-0016, ADR-0017"));
+  }
+});
+
+test("computeApplicableAdrsUpdate: no-op when no narrowing event", () => {
+  const ticket = {
+    filePath: ".scratch/test/issues/01-test.md",
+    status: "ready-to-spec",
+    body: [
+      "# 01: Test",
+      "",
+      "Status: needs-triage",
+    ].join("\n"),
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  } as any;
+  const result = computeApplicableAdrsUpdate({
+    ticket,
+    operationId: "op-001",
+    transitionId: "T06",
+  });
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.equal(result.newBody, ticket.body);
+    assert.equal(result.changed, false);
   }
 });

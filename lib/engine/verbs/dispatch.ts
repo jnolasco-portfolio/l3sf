@@ -36,6 +36,7 @@ import {
   computeAcceptanceChecklistUpdate,
   computeResearchProvenanceUpdate,
   computeResolvedLibrariesUpdate,
+  computeApplicableAdrsUpdate,
   parseTicketContent,
   withTicketLock,
   writeTicketAtomically,
@@ -454,6 +455,46 @@ export async function dispatchUnderLock(args: {
         }
       }
     }
+      // Applicable ADRs render reads from the audit trail, not spec.md.
+      // Always run it so the field is populated when the ticket has a
+      // narrowing event (even in replay-cassette mode where specContent is null).
+      {
+        const result = computeApplicableAdrsUpdate({
+          ticket: augmentedTicket,
+          operationId: envelope.operation_id,
+          transitionId: "T06",
+        });
+        if (!result.ok) {
+          const rejectionEvent: AuditEvent = {
+            event_id: args.generateEventId(),
+            ticket_id: ticket.filePath,
+            event_type: "rejection",
+            transition_id: "T06",
+            from_state: ticket.status,
+            to_state: ticket.status,
+            actor_type: actor.actorType,
+            actor_id: actor.actorId,
+            operation_id: envelope.operation_id,
+            reason: `render failed: ${result.reason}`,
+            evidence_refs: [],
+            timestamp,
+          };
+          await appendAuditEventToTicketLocked(args.ticketPath, rejectionEvent);
+          return {
+            kind: "refused",
+            exitCode: 1,
+            refusalCode: "RESEARCH_RENDER_FAILED",
+            message: result.reason,
+          };
+        }
+        if (result.changed) {
+          augmentedTicket = {
+            ...augmentedTicket,
+            body: result.newBody,
+            auditEvents: [...augmentedTicket.auditEvents, result.auditEvent],
+          };
+        }
+      }
 
     const decision = decide({
       envelope,
