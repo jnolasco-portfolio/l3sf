@@ -28,8 +28,9 @@ export type ReviewOutput = z.infer<typeof ReviewOutputSchema>;
 // The tool surface this role consumes (names from the canonical list in
 // lib/engine/seams/tools.ts). Review inspects the tracker, the spec, and the
 // diff — it never writes.
+// `write_todo` (ADR-0019) tracks the per-dimension review pass.
 export const RoleTooling: { tools: readonly ToolName[] } = {
-  tools: ["read_file", "search_files", "search_content", "inspect_git_diff"],
+  tools: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo"],
 };
 
 // Data-only registration payload for lib/engine/seams/skill-registry.ts. The

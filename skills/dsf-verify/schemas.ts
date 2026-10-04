@@ -28,6 +28,7 @@ export type VerifyOutput = z.infer<typeof VerifyOutputSchema>;
 // The tool surface this role consumes (names from the canonical list in
 // lib/engine/seams/tools.ts). Verify reads the implementation, runs the
 // acceptance-criteria commands, and inspects the recorded artifacts.
+// `write_todo` (ADR-0019) tracks the per-AC verify loop.
 export const RoleTooling: { tools: readonly ToolName[] } = {
   tools: [
     "read_file",
@@ -36,6 +37,7 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
     "run_tests",
     "run_typecheck",
     "read_artifact",
+    "write_todo",
   ],
 };
 

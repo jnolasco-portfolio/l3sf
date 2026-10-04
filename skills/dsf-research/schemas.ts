@@ -67,6 +67,8 @@ export type ResearchArtifact = z.infer<typeof ResearchArtifactSchema>;
 // The tool surface this role consumes (names from the canonical list in
 // lib/engine/seams/tools.ts). Research reads the ticket, scans the repo,
 // queries context7, and (opt-in) searches the web.
+// `write_todo` (ADR-0019) tracks the four collection buckets of the
+// ResearchArtifact envelope.
 export const RoleTooling: { tools: readonly ToolName[] } = {
   tools: [
     "read_file",
@@ -74,6 +76,7 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
     "search_content",
     "context7_query",
     "web_search",
+    "write_todo",
   ],
 };
 

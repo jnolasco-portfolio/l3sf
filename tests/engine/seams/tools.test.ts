@@ -34,6 +34,10 @@ import {
   SkillNotFoundError,
   loadSkill,
 } from "../../../lib/engine/seams/skill-registry.ts";
+import {
+  TodoStore,
+  TodoAlreadyInProgressError,
+} from "../../../lib/engine/seams/todo-store.ts";
 import { ensureRuntimeSkillExecutorsWired } from "../../../lib/engine/langgraph/skill-executors.ts";
 import { DispatchError } from "../../../lib/engine/dispatch.ts";
 import { roleTools as mergeRoleTools } from "../../../skills/dsf-merge/tools-bind.ts";
@@ -41,7 +45,7 @@ import { RoleTooling as MergeTooling } from "../../../skills/dsf-merge/schemas.t
 import { roleTools as triageRoleTools } from "../../../skills/dsf-triage/tools-bind.ts";
 import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
 
-test("tools: TOOL_NAMES lists the 13 canonical tool names (spec ID #16, ADR-0017)", () => {
+test("tools: TOOL_NAMES lists the 14 canonical tool names (spec ID #16, ADR-0017, ADR-0019)", () => {
   assert.deepEqual([...TOOL_NAMES], [
     "read_file",
     "search_files",
@@ -56,6 +60,7 @@ test("tools: TOOL_NAMES lists the 13 canonical tool names (spec ID #16, ADR-0017
     "skill_run",
     "context7_query",
     "web_search",
+    "write_todo",
   ]);
 });
 
@@ -168,11 +173,12 @@ function makeTempGitRepo(): string {
   return dir;
 }
 
-function makeWiredDeps(root: string, ws?: LocalWorkspace): ToolDeps {
+function makeWiredDeps(root: string, ws?: LocalWorkspace, todoStore?: TodoStore): ToolDeps {
   return {
     workspace: ws ?? new LocalWorkspace({ cwd: root }),
     artifactStore: new LocalArtifactStore({ root: join(root, ".artifacts") }),
     skills: { loadSkill },
+    todoStore: todoStore ?? new TodoStore(),
   };
 }
 
@@ -293,6 +299,40 @@ test("wired tools: skill_run surfaces SkillNotFoundError for an unknown skill", 
   }
 });
 
+test("wired tools: write_todo closes over the dispatch's TodoStore (ADR-0019)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-write-todo-"));
+  try {
+    const store = new TodoStore();
+    const catalog = wiredToolCatalog(makeWiredDeps(root, undefined, store));
+
+    const added = (await catalog.write_todo.execute({ action: "add", description: "red test" })) as string;
+    assert.match(added, /^Added: \[[0-9a-f-]{8}\] red test$/);
+
+    // Two items, start the first, then start the second: must reject via
+    // the single-active invariant.
+    const second = (await catalog.write_todo.execute({ action: "add", description: "green impl" })) as string;
+    assert.match(second, /^Added: \[[0-9a-f-]{8}\] green impl$/);
+
+    const items = store.list();
+    await catalog.write_todo.execute({ action: "start", id: items[0]!.id });
+    await assert.rejects(
+      async () => catalog.write_todo.execute({ action: "start", id: items[1]!.id }),
+      (err: unknown) => {
+        assert.ok(err instanceof TodoAlreadyInProgressError);
+        assert.equal((err as TodoAlreadyInProgressError).activeId, items[0]!.id);
+        return true;
+      },
+    );
+
+    // The list rendering is what the model sees on the `list` action.
+    const listed = (await catalog.write_todo.execute({ action: "list" })) as string;
+    assert.match(listed, /\[in_progress\] [0-9a-f-]{8}: red test/);
+    assert.match(listed, /\[pending\] [0-9a-f-]{8}: green impl/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("wired tools: skill_run routes a registered skill through its role subgraph (typed model-resolution refusal)", async () => {
   const root = mkdtempSync(join(tmpdir(), "dsf-wired-skill-route-"));
   const prev = {
@@ -345,6 +385,7 @@ test("wired tools: wiredTools enforces the policy gate before the real body runs
       workspace: ws,
       artifactStore: new LocalArtifactStore({ root: join(root, ".artifacts") }),
       skills: { loadSkill },
+      todoStore: new TodoStore(),
     };
     const gated = wiredTools(["run_tests"], deps, defaultPolicyGate({ allowCommands: ["npm test"] }));
     const runTests = gated.run_tests as unknown as { execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown> };

@@ -14,6 +14,7 @@ import { wiredToolCatalog, type ToolDeps } from "../../../lib/engine/seams/tools
 import { LocalWorkspace } from "../../../lib/engine/seams/workspace/local.ts";
 import { LocalArtifactStore } from "../../../lib/engine/seams/artifact-store/local.ts";
 import { loadSkill } from "../../../lib/engine/seams/skill-registry.ts";
+import { TodoStore } from "../../../lib/engine/seams/todo-store.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 import { TriageAnalysisSchema } from "../../../lib/engine/envelope.ts";
 
@@ -74,6 +75,7 @@ function makeDeps(root: string): ToolDeps {
     workspace: new LocalWorkspace({ cwd: root }),
     artifactStore: new LocalArtifactStore({ root: join(root, ".artifacts") }),
     skills: { loadSkill },
+    todoStore: new TodoStore(),
   };
 }
 
@@ -88,14 +90,18 @@ function makeTempGitRepo(): string {
 }
 
 // bindRoleTools ↔ the per-role RoleTooling maps (both derived from the
-// same schema literals — pinning that the map wiring is correct).
+// same schema literals — pinning that the map wiring is correct). ADR-0019
+// adds `write_todo` to the 4 multi-step roles bound here (refine,
+// implement, review, verify). Research binds `write_todo` too but is a
+// sub-skill reached via `skill_run`, not a `ROLE_TOOLING` entry. Triage
+// and the deterministic roles (merge, ci) are unchanged.
 test("bindRoleTools binds exactly each role's declared tool subset", () => {
   const expected: Record<string, readonly string[]> = {
     triage: ["read_file", "search_files", "search_content"],
-    refine: ["read_file", "search_files", "search_content", "apply_patch", "skill_run"],
-    implement: ["read_file", "search_files", "search_content", "apply_patch", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit"],
-    review: ["read_file", "search_files", "search_content", "inspect_git_diff"],
-    verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact"],
+    refine: ["read_file", "search_files", "search_content", "apply_patch", "skill_run", "write_todo"],
+    implement: ["read_file", "search_files", "search_content", "apply_patch", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit", "write_todo"],
+    review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo"],
+    verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
     merge: [],
     ci: [],
   };

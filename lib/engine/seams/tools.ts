@@ -24,10 +24,12 @@ import { z } from "zod";
 import { allowAllGate, guard, type PolicyGate } from "./policy-gate.ts";
 import type { ArtifactStore } from "./artifact-store.ts";
 import type { Skill } from "./skill.ts";
+import type { TodoStore } from "./todo-store.ts";
 import type { Workspace } from "./workspace.ts";
 
-// Canonical tool names (spec ID #16). The per-role `RoleTooling` lists a
-// subset; `bindTools`/`wiredTools` wrap each declared name from the catalog.
+// Canonical tool names (spec ID #16, ADR-0017, ADR-0019). The per-role
+// `RoleTooling` lists a subset; `bindTools`/`wiredTools` wrap each declared
+// name from the catalog.
 export const TOOL_NAMES = [
   "read_file",
   "search_files",
@@ -42,6 +44,7 @@ export const TOOL_NAMES = [
   "skill_run",
   "context7_query",
   "web_search",
+  "write_todo",
 ] as const;
 
 export type ToolName = (typeof TOOL_NAMES)[number];
@@ -63,6 +66,10 @@ export interface ToolDeps {
   readonly skills: {
     loadSkill(name: string): Skill<unknown, unknown>;
   };
+  // The in-memory task list backing the `write_todo` tool (ADR-0019). The
+  // dispatch primitive constructs a fresh `TodoStore` per call so the list
+  // lives only for the duration of one subgraph run.
+  readonly todoStore: TodoStore;
 }
 
 // Thrown by the contract-only stubs. Tests (and the repair loop) can still
@@ -192,6 +199,17 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
       max_results: z.number().int().positive().optional(),
     }),
     execute: notWired("web_search"),
+  },
+  write_todo: {
+    name: "write_todo",
+    description:
+      "Manage a task list for multi-step work (ADR-0019). WHEN TO USE: tasks with 3+ steps, multiple files, or dependencies between changes. Plan once, then track progress as you go. WHEN NOT TO USE: single-file fixes, simple questions, exploratory reads. DO NOT USE FOR: status updates to the user (just answer them directly). Only one item may be in_progress at a time — start will be rejected if another is already in progress; complete the active one first.",
+    inputSchema: z.object({
+      action: z.enum(["add", "start", "complete", "list"]),
+      description: z.string().min(1).optional(),
+      id: z.string().min(1).optional(),
+    }),
+    execute: notWired("write_todo"),
   },
 };
 
@@ -337,6 +355,21 @@ export function wiredToolCatalog(
     web_search: {
       ...TOOL_CATALOG.web_search,
       execute: notWired("web_search"),
+    },
+    write_todo: {
+      ...TOOL_CATALOG.write_todo,
+      execute: (input) => {
+        const { action, id, description } = input as {
+          action: "add" | "start" | "complete" | "list";
+          id?: string;
+          description?: string;
+        };
+        return deps.todoStore.apply({
+          action,
+          ...(id !== undefined ? { id } : {}),
+          ...(description !== undefined ? { description } : {}),
+        });
+      },
     },
   };
 }

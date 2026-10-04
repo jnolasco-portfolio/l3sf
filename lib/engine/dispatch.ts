@@ -61,6 +61,7 @@ import { readDsfConfig } from "./dsf-config.ts";
 import type { ArtifactStore } from "./seams/artifact-store.ts";
 import type { ToolDeps } from "./seams/tools.ts";
 import type { Workspace } from "./seams/workspace.ts";
+import { TodoStore } from "./seams/todo-store.ts";
 import { GitRepository } from "./seams/repository/local.ts";
 import type { MergeStrategy } from "../merge-analysis.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
@@ -403,6 +404,11 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
     ticketScope: input.ticketScope,
   });
   const artifactStore = new LocalArtifactStore({ root: join(dsfHome, ".artifacts") });
+  // Fresh per-dispatch todo list (ADR-0019): the `write_todo` tool backs
+  // onto an in-memory store that lives only for the duration of one
+  // subgraph run. Deliberately not shared across roles or rerun attempts —
+  // a long-lived list becomes a junk drawer of stale `in_progress` items.
+  const todoStore = new TodoStore();
   return {
     cwd,
     dsfHome,
@@ -411,7 +417,7 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
     baseBranch: config?.workspace?.baseBranch,
     artifactStore,
     policyGate,
-    toolDeps: { workspace, artifactStore, skills: { loadSkill } },
+    toolDeps: { workspace, artifactStore, skills: { loadSkill }, todoStore },
   };
 }
 

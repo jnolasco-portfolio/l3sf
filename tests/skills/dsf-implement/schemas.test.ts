@@ -63,6 +63,7 @@ test("implement contract: RoleTooling lists only canonical tool names", () => {
     "run_typecheck",
     "inspect_git_diff",
     "create_commit",
+    "write_todo",
   ]);
   assert.ok(RoleTooling.tools.every((name) => TOOL_NAMES.includes(name)));
 });

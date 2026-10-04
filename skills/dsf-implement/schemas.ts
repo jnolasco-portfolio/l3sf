@@ -29,6 +29,8 @@ export type ImplementOutput = z.infer<typeof ImplementOutputSchema>;
 // The tool surface this role consumes (names from the canonical list in
 // lib/engine/seams/tools.ts). Implement reads, patches, runs the gate
 // commands, inspects the diff, and lands exactly one commit.
+// `write_todo` (ADR-0019) tracks the TDD cycle: red → green → verify →
+// commit → emit.
 export const RoleTooling: { tools: readonly ToolName[] } = {
   tools: [
     "read_file",
@@ -39,6 +41,7 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
     "run_typecheck",
     "inspect_git_diff",
     "create_commit",
+    "write_todo",
   ],
 };
 

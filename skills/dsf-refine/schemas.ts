@@ -29,8 +29,9 @@ export type RefineOutput = z.infer<typeof RefineOutputSchema>;
 // lib/engine/seams/tools.ts). Refine reads the request/domain, calls
 // dsf-research via skill_run, and writes the versioned spec at
 // `.scratch/<feature>/spec.md`.
+// `write_todo` (ADR-0019) tracks the multi-section lift + embed.
 export const RoleTooling: { tools: readonly ToolName[] } = {
-  tools: ["read_file", "search_files", "search_content", "apply_patch", "skill_run"],
+  tools: ["read_file", "search_files", "search_content", "apply_patch", "skill_run", "write_todo"],
 };
 
 // Data-only registration payload for lib/engine/seams/skill-registry.ts. The
