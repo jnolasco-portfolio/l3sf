@@ -211,10 +211,10 @@ ships to drive target repos through the state machine. The DSF-runtime
 skills (`skills/dsf-triage/`, `skills/dsf-refine/`, `skills/dsf-implement/`,
 `skills/dsf-review/`, `skills/dsf-verify/`, `skills/dsf-merge/`) are procedural
 depth for the Engine's Sub-agents. The vendored forks
-(`skills/dsf-setup-matt-pocock-skills/`, `skills/dsf-to-tickets/`, plus
-the new `dsf-to-spec`, `dsf-grilling`, `dsf-domain-modeling`,
-`dsf-grill-with-docs` from the 2026-10-01 bundle) shape the
-target-repo experience. None of them is a tool for developing DSF
+(`skills/dsf-setup-matt-pocock-skills/`, `skills/dsf-to-tickets/`,
+`skills/dsf-caveman-commit/`, plus the new `dsf-to-spec`, `dsf-grilling`,
+`dsf-domain-modeling`, `dsf-grill-with-docs` from the 2026-10-01 bundle)
+shape the target-repo experience. None of them is a tool for developing DSF
 itself; they are developed with the upstream skills or via direct
 commits (light scope), not by loading them.
 
