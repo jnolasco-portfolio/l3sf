@@ -22,6 +22,16 @@ From `implement-spec` we keep exact-commit discipline: the ticket tree at the T1
 - `lib/implement-analysis.ts`: the `ImplementAnalysis` schema whose `commit_sha` (bound into the T11 audit event) is the exact tree you must verify.
 - `docs/adr/0004-git-policy-tracked-specs-gitignored-state.md` and `docs/adr/0005-phase-1-main-path-only.md`: the git policy (what a commit means) and the Phase 1 scope (why an environment failure routes to a human via T23 instead of the deferred T22 `blocked` state).
 
+## Verification method
+
+The verifier supports two paths today and plans a third:
+
+- **API / data** (active): run the project's typecheck and test suite plus any criterion-specific check (a bench, a CLI invocation, a migration dry-run). Exercise real stores where feasible; assert status, shape, and atomicity.
+- **Rules / logic** (active): run the seam's focused tests and command-line checks; cite results as evidence.
+- **UI / interactive** (planned, not yet supported): visual evidence capture — screenshots, videos, console observation, network observation. Today the verifier runs commands and inspects artifacts only. A future ticket will add the tool surface, the envelope field, and the per-AC evidence pack.
+
+Honest limits: a UI-only change today is verified by the test suite alone. If the spec requires visual proof, route to `blocked` with that reason — do not mark `passed` on a test-suite green alone when the AC is "user sees X."
+
 ## Output contract
 
 You produce one `VerificationAnalysis` block per invocation, plus the `agent_result` envelope around it:
@@ -53,6 +63,26 @@ You produce one `VerificationAnalysis` block per invocation, plus the `agent_res
 }
 ```
 
+### Worked example
+
+A ticket has three acceptance criteria. The verifier runs the command list and records:
+
+```json
+{
+  "commit_sha": "abc1234",
+  "acceptance_criteria_results": [
+    { "criterion_id": "AC-001", "status": "passed",  "evidence_refs": [{"artifact_id": "verification-1"}], "notes": "test passes" },
+    { "criterion_id": "AC-002", "status": "passed",  "evidence_refs": [{"artifact_id": "verification-1"}], "notes": "typecheck clean" },
+    { "criterion_id": "AC-003", "status": "not_run", "evidence_refs": [],                       "notes": "deferred to ticket 07 per ## Audit" }
+  ],
+  "commands_run": ["npm run typecheck", "npm run test"],
+  "environment": { "operating_system": "linux", "runtime_versions": { "node": "v22.20.3" }, "dependency_lock_hash": null },
+  "result": "blocked"
+}
+```
+
+Derivation: no `failed` criterion, but AC-003 is `not_run` (deliberately deferred). The result is `blocked` (T23), not `passed` — a `passed` result would require every criterion `passed`, including the deferred one. A human decides whether to merge with the deferred criterion or send it back.
+
 The per-criterion statuses are the contract's atom:
 
 - `passed` — the criterion's observable behavior was demonstrated at the pinned commit.
@@ -65,6 +95,12 @@ The `result` is derived, never chosen independently:
 - all criteria `passed`   -> `result: "passed"`  (propose T20).
 - any criterion `failed`  -> `result: "failed"`  (propose T21). Product failures win over environment failures — a failed criterion means the implementation must change.
 - no `failed`, any `not_run`/`blocked` -> `result: "blocked"`  (propose T23). The environment blocked verification; a human decides.
+
+| Criterion mix                          | `result` | Transition | Target state              |
+|----------------------------------------|----------|------------|---------------------------|
+| every criterion `passed`               | passed   | T20        | awaiting-human-decision   |
+| any criterion `failed`                 | failed   | T21        | ready-to-implement        |
+| no `failed`, any `not_run`/`blocked`   | blocked  | T23        | awaiting-human-decision   |
 
 ## Procedure
 
