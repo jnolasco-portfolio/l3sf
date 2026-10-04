@@ -25,6 +25,15 @@ If a criterion can't be implemented in scope — required system outside spec, d
 - Build against the exact `spec_version` / `acceptance_criteria_version` in `## Audit`.
 - Exactly one commit. Everything for the ticket in one SHA.
 
+## Anti-patterns
+
+- Do not commit a failing suite. "Typecheck and repo tests pass before commit" (procedure §3) is the rule. A red commit is a scope change, not a workaround.
+- Do not widen scope to fix a flaky test. If the test is the spec, fix the implementation. If the test is the flaw, that is a spec change (T12), not a code change.
+- Do not bypass `commit_sha` validation by writing the SHA from memory. The 7-40 hex check in `lib/implement-analysis.ts` (line 68) is the gate; the SHA must come from `git rev-parse` against the commit you actually made.
+- Do not mix `scope_change: false` with `commit_sha: null` (or vice versa). `lib/implement-analysis.ts` (lines 112–140) enforces the cross-field rule. Pick one row.
+- Do not commit ticket/spec files, build artifacts, or secrets. The procedure §4 allowlist (source/config/tests) is the only legal stage. `.scratch/**` and `dist/**` are explicitly out.
+- Do not add a fallback the spec did not ask for. An honest `known_limitations` entry is the right channel; an invented fallback is scope creep and will fail review.
+
 ## TDD rules (bundled)
 
 - Test at **seams** (public interfaces). Never against internals.
