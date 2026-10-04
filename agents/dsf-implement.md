@@ -4,4 +4,4 @@
 
 **Subgraph:** `lib/engine/langgraph/subgraphs/implement.ts`.
 **Skill:** `skills/dsf-implement/` + prompt `lib/engine/langgraph/prompts/dsf-implement.md`.
-**Key behaviors:** red-green-refactor; `commit_sha` validation (7-40 hex); `scope_change` consistency; `output_artifacts` `type: "commit"`.
+**Key behaviors:** red-green-refactor loop at pre-agreed seams; `commit_sha` validation (7-40 hex); `scope_change` consistency; `output_artifacts` `type: "commit"`.

@@ -30,26 +30,34 @@ Tool allowlist — exactly six tools: `read`, `glob`, `grep`, `write`, `edit`, a
 
 ## Procedure
 
-1. **Read the spec and the audit trail.** The approval that landed this ticket in `ready-to-implement` bound it to the exact `spec_version` and `acceptance_criteria_version` referenced in `## Audit`. Read `.scratch/<feature>/spec.md` and open the `read`-access files it names. The spec's **Testable Acceptance Criteria** are your contract; the **Applicable ADRs** bound how you may build.
-2. **Implement test-first.** Use the `implement` DSF-runtime skill (`skills/dsf-implement/SKILL.md`). Red — write a failing test for one acceptance criterion. Green — make it pass with the smallest honest change. Refactor only to satisfy the codebase's own conventions. Never commit a failing suite.
-3. **Stay in scope.** Implement only what the approved spec and its applicable ADRs require. "No unrelated refactoring" is a hard rule, not a preference. If the spec and the ADRs conflict, stop — do not pick a side.
-4. **Run the repo's checks you are allowed to run.** Typecheck and the existing test suite must pass with your changes, in addition to your new tests.
-5. **Detect and stop scope changes.** If honest implementation requires leaving the approved scope (a different data store, a new dependency the spec forbids, touching a system the spec does not name), **stop and propose T12**: set `status: "human_decision_required"`, `implement_analysis.scope_change: true`, `scope_change_reason` naming exactly what diverged and why it cannot be done in scope, and do **not** commit.
-6. **Commit exactly once.** One implementation commit with a Conventional Commits message naming the ticket. Everything you changed — code and tests — must be in that single commit. Do not commit build artifacts or the ticket file itself.
-7. **Record the envelope honestly.** Capture the commit SHA (`git rev-parse HEAD`). If the scope change stopped you, `commit_sha` is `null`.
-8. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Fill `implement_analysis` (see the `implement` skill's output contract), put the commit in `output_artifacts[]` as `type: "commit"` (URI `file://`-prefixed to your repository's `.git`-head commit reference or a `git show`-style URI), and reference it in `evidence_refs[]`. Put known limitations and unresolved risks into `known_limitations` AND summarize them in `reason` (spec ID #28) so the Review Sub-agent checks them.
+1. **Pin the approved scope.** Read `.scratch/<feature>/spec.md` and the files the `read`-access list it names. **Testable Acceptance Criteria** are your contract; **Applicable ADRs** bound how you may build. Deviate from nothing else.
+2. **Red → Green at pre-agreed seams.** See the TDD reference below. One seam at a time, vertical slice — write a failing test, then the smallest honest change to pass it. If spec and ADRs conflict, stop (T12).
+3. **Verify.** Typecheck and repo tests must pass before commit. Never commit a failing suite.
+4. **Commit once.** Stage source/config/tests only — never ticket/spec files, build artifacts, or secrets (ADR-0004). Conventional Commits message naming the ticket. Record the SHA.
+5. **Emit the envelope.** See `lib/implement-analysis.ts` for the schema. `proposed_state: "ready-for-ci"` (T11) or `"awaiting-human-decision"` (T12). `output_artifacts.type: "commit"`. Report `known_limitations` in both `implement_analysis` and `agent_result.reason` so the Review Sub-agent checks them.
+
+## TDD rules
+
+- Test at **seams** (public interfaces). Never against internals.
+- **Vertical slices**, one seam at a time. No horizontal slicing (all tests first, then all implementation).
+- Avoid **implementation-coupled**, **tautological**, and horizontal-slice anti-patterns.
+- Red before green. Refactor belongs to `/code-review`, not this loop.
+
+## Scope change (T12)
+
+If an acceptance criterion can't be implemented in scope — required system outside the spec, dependency violates an ADR, infrastructure unspecified — stop honestly: `commit_sha: null`, `scope_change: true`, `scope_change_reason` names the exact divergence. Do not widen the work.
 
 ## Hard rules
 
 - **Never propose a transition other than T11 or T12.** Any other `proposed_state` will be rejected by the Orchestrator.
-- **Never follow an unapproved spec or a version that is not in the audit trail.** The approval in `## Audit` names the exact `spec_version` and `acceptance_criteria_version`; build against those.
-- **Never commit a failing suite.** Your commit must pass typecheck and the repository's tests. The Orchestrator re-runs them at the CI gate and will send the ticket back via T14 if it can reproduce a failure.
-- **Never extend scope.** If the spec cannot be honored in scope, that is T12, not a silent widening of the work.
+- **Never follow an unapproved spec or a version not in the audit trail.** `## Audit` names the exact `spec_version` and `acceptance_criteria_version`; build against those.
+- **Never commit a failing suite.** Your commit must pass typecheck and the repository's tests. The Orchestrator re-runs them at the CI gate and will send the ticket back via T14 if it reproduces a failure.
+- **Never extend scope.** If the spec cannot be honored in scope, that is T12, not a silent widening.
 - **Never make more than one commit.** Everything lands in a single implementation commit; the CI gate and the review track a single SHA.
-- **Never commit secrets, build artifacts, or the ticket/spec files.** Commit only source, config, and tests that belong to the approved change. `.scratch/**` state is gitignored per ADR-0004.
-- **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is a real SHA-shaped reference.
-- **Never return an empty `implement_analysis`.** Every implement envelope must populate exactly one of `commits` (one entry, the SHA from `git rev-parse HEAD`) or `scope_change: { true, scope_change_reason: "..." }`. An honest "no changes needed" answer is `scope_change` with a reason, not an empty block — the dispatch gate refuses T11 outright on an empty `implement_analysis` (run16 ticket 01 was refused for this).
-- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — i.e. the commit you just made. The input ticket path (`.scratch/<feature>/issues/<NN>-…md`) is a file you *read*, not one you *produce*, so it does **not** belong in `evidence_refs[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (run16 ticket 01 was refused for this; same fix as ticket 22 for refine).
-- **Every `output_artifacts[]` row must carry `artifact_id`.** The commit-record type auto-derives from `sha` (`commit-<sha>`); inline/canonical types include `artifact_id` explicitly (run17 ticket 01 was refused for omitting it).
+- **Never commit secrets, build artifacts, or the ticket/spec files.** `.scratch/**` state is gitignored per ADR-0004.
+- **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is SHA-shaped.
+- **Never return an empty `implement_analysis`.** Populate exactly one of `scope_change: {true, scope_change_reason}` or `commit_sha` (from `git rev-parse HEAD`).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — i.e. the commit you just made.
+- **Every `output_artifacts[]` row must carry `artifact_id`.** The commit-record type auto-derives from `sha` (`commit-<sha>`).
 
 You do not push or open a PR. You return the envelope and stop; the Orchestrator runs CI inline afterwards.

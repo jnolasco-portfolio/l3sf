@@ -1,7 +1,7 @@
 # Review (dsf-review)
 
-**Role:** Evaluate diff against 12-dimension rubric (`skills/dsf-review/SKILL.md`). Proposes `ready-for-verify` (T18), `ready-to-implement` (T17), or `awaiting-human-decision` (T19).
+**Role:** Evaluate diff along Standards and Spec axes (parallel sub-agents). Proposes `ready-for-verify` (T18), `ready-to-implement` (T17), or `awaiting-human-decision` (T19).
 
 **Subgraph:** `lib/engine/langgraph/subgraphs/review.ts`.
 **Skill:** `skills/dsf-review/` + prompt `lib/engine/langgraph/prompts/dsf-review.md`.
-**Key behaviors:** `review_finding` per dimension; `reviewed_commit_sha`; blocking/non-blocking finding rules; `review_analysis` envelope.
+**Key behaviors:** two-axis (Standards/Spec) review; `review_finding` per finding with severity + dimension tag; blocking/non-blocking severity rules; `reviewed_commit_sha` pinned to T11 SHA.
