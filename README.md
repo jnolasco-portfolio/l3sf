@@ -149,12 +149,13 @@ or `dsf intake --feature=<slug> --identity=<file>`.
 subprocess for the human's interactive session,
 with `OPENCODE_CONFIG_DIR` pointing at `<DSF_HOME>/.opencode`.
 The harness ships its six runtime skills at `skills/<role>/` (triage,
-refine, implement, review, verify, merge). Opencode discovers them by
-walking `<DSF_HOME>/.opencode/skills/`; the install step creates a
-symlink from there to `skills/` so opencode sees them without being
-wired into the target repo. If the symlink is missing, opencode starts
-with no DSF skills visible and the human loses `/triage`, `/implement`,
-etc.
+refine, implement, review, verify, merge) plus the vendored forks and
+DSF-authored helpers (15 total). Each `dsf tui` (and `dsf setup`)
+writes `<DSF_HOME>/.opencode/opencode.json` with `skills:
+["<DSF_HOME>/skills"]` so opencode's config-dir scan surfaces DSF
+skills in target repos (where the project-level `.opencode/skills`
+walk finds nothing). A vanilla opencode session without `dsf tui`
+doesn't see the file and stays clean.
 
 ```sh
 # Either install on PATH, or point the engine at the binary:

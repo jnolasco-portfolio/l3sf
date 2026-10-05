@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { resolveDsfHome } from "../dsf-home.ts";
 import { resolveOpencodeBinary } from "../tui-runtime.ts";
 import { writeRefusal } from "../ticket-index.ts";
+import { ensureDsfSkillRegistration } from "./opencode-skill-config.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
@@ -21,7 +22,13 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
 
   // Resolve the opencode binary + DSF_HOME; both are required for the TUI
   // spawn. The TUI env carries `OPENCODE_CONFIG_DIR` so the worker sees
-  // the harness's agents and skills (E1).
+  // the harness's agents (E1). To make the 15 DSF skills discoverable in a
+  // target repo (where the project-level `.opencode/skills` walk finds
+  // nothing), we write `<DSF_HOME>/.opencode/opencode.json` with a `skills`
+  // array pointing at <DSF_HOME>/skills. The file is loaded by opencode
+  // whenever it reads the harness's config dir (which it does because of
+  // OPENCODE_CONFIG_DIR). A vanilla opencode session without `dsf tui`
+  // does not see the file and stays clean.
   let opencodeBin: string;
   try {
     opencodeBin = resolveOpencodeBinary();
@@ -34,6 +41,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     return 1;
   }
   const dsfHome = resolveDsfHome().resolved;
+  ensureDsfSkillRegistration(dsfHome);
 
   // Spawn opencode with no subcommand: `opencode` opens the TUI in cwd by
   // default. Passing `tui` as argv[0] crashes some Bun-bundled opencode

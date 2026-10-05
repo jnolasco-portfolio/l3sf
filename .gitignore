@@ -9,6 +9,7 @@
 /.opencode/package-lock.json
 /.opencode/service.json  # opencode CLI auth token written at service start
 /.opencode/skills  # symlink created by postinstall to wire DSF skills into opencode
+/.opencode/opencode.json  # harness-written config with absolute $DSF_HOME path; regenerated per spawn
 
 # Node / TypeScript dev tooling
 /node_modules/

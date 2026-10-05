@@ -129,12 +129,18 @@ test("setup: interactive TTY path spawns opencode tui with the harness env", asy
   // When stdin is a TTY and no decision flags are set, the verb launches
   // `opencode tui` with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`,
   // `OPENCODE_PERMISSION` set, and cwd set to the target's git-toplevel.
-  // The verb's exit code matches opencode's. We simulate the TTY by
-  // mocking process.stdin.isTTY=true and pointing OPENCODE_BIN at a node
-  // script that captures argv + env + cwd.
+  // The harness writes `<DSF_HOME>/.opencode/opencode.json` with a
+  // `skills` array so opencode's background service re-scans and surfaces
+  // DSF skills session-locally. The verb's exit code matches opencode's. We
+  // simulate the TTY by mocking process.stdin.isTTY=true and pointing
+  // OPENCODE_BIN at a node script that captures argv + env + cwd.
   const dir = makeTempDir();
   initGitRepo(dir);
   const capturePath = join(tmpdir(), `dsf-setup-capture-${Date.now()}.json`);
+  const harnessConfigPath = join(PROJECT_ROOT, ".opencode", "opencode.json");
+  const harnessConfigBackup = existsSync(harnessConfigPath)
+    ? readFileSync(harnessConfigPath, "utf8")
+    : null;
   try {
     // Write a node mock that records argv, env, and cwd. The mock needs a
     // shebang and to be executable so spawn() can run it directly.
@@ -183,7 +189,10 @@ process.exit(0);
       assert.ok(existsSync(capturePath), "mock must have written the capture");
       const captured = JSON.parse(readFileSync(capturePath, "utf8")) as {
         argv: string[];
-        env: { OPENCODE_CONFIG_DIR: string | null; OPENCODE_PERMISSION: string | null };
+        env: {
+          OPENCODE_CONFIG_DIR: string | null;
+          OPENCODE_PERMISSION: string | null;
+        };
         cwd: string;
       };
       // The verb spawns opencode with no subcommand: `opencode` opens the
@@ -195,6 +204,27 @@ process.exit(0);
         captured.env.OPENCODE_CONFIG_DIR,
         `${PROJECT_ROOT}.opencode`,
         "OPENCODE_CONFIG_DIR must be <DSF_HOME>/.opencode",
+      );
+      // The verb no longer relies on `OPENCODE_CONFIG_CONTENT`: the env
+      // round-trip is silently dropped in opencode v2.0.22, so the harness
+      // writes a real file instead.
+      assert.equal(
+        captured.env["OPENCODE_CONFIG_CONTENT" as keyof typeof captured.env],
+        undefined,
+        "OPENCODE_CONFIG_CONTENT must not be exported (skill discovery is file-based)",
+      );
+      // The harness config file must exist and carry the DSF skills array.
+      assert.ok(
+        existsSync(harnessConfigPath),
+        "<DSF_HOME>/.opencode/opencode.json must exist after `dsf setup`",
+      );
+      const harness = JSON.parse(readFileSync(harnessConfigPath, "utf8")) as {
+        skills?: unknown;
+      };
+      assert.deepEqual(
+        harness.skills,
+        [`${PROJECT_ROOT}skills`],
+        "harness opencode.json.skills must point at <DSF_HOME>/skills",
       );
       assert.ok(
         captured.env.OPENCODE_PERMISSION !== null,

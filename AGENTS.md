@@ -183,6 +183,19 @@ See `docs/agents/domain.md`.
 
 ## Development flow
 
+**Skill discovery from this checkout.** `<DSF_HOME>/.opencode/skills` is
+a symlink to `<DSF_HOME>/skills/`. When cwd is inside `<DSF_HOME>`,
+opencode's project-level walk finds that symlink and registers all 15
+skills. From a target repo the walk finds nothing; the runtime verbs
+`dsf tui` and `dsf setup` cover that case by writing
+`<DSF_HOME>/.opencode/opencode.json` with a `skills:
+["<DSF_HOME>/skills"]` array before the spawn — opencode reads the
+file whenever it scans the harness's config dir, which it does because
+`OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` is set on the subprocess
+env (see `lib/engine/verbs/tui.ts` and `lib/engine/verbs/setup.ts`).
+The dev-only symlink above is irrelevant to end users running
+`dsf tui` against a target repo.
+
 DSF development — work on this repo's own DSF code — splits into two
 scopes:
 

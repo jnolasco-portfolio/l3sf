@@ -30,6 +30,7 @@ import { join } from "node:path";
 import { resolveDsfHome } from "../dsf-home.ts";
 import { resolveOpencodeBinary } from "../tui-runtime.ts";
 import { writeRefusal } from "../ticket-index.ts";
+import { ensureDsfSkillRegistration } from "./opencode-skill-config.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 type Tracker = "github" | "gitlab" | "local" | "other";
@@ -524,12 +525,18 @@ async function spawnInteractiveTui(
     return 1;
   }
   const dsfHome = resolveDsfHome().resolved;
+  ensureDsfSkillRegistration(dsfHome);
 
   args.stdout.write(INTERACTIVE_BANNER);
 
   // Spawn opencode with no subcommand: `opencode` opens the TUI in cwd by
   // default. Passing `tui` as argv[0] crashes some Bun-bundled opencode
   // builds (ENOENT: chdir '<cwd>' -> 'tui' inside the binary), so we omit it.
+  // `ensureDsfSkillRegistration` wrote `<DSF_HOME>/.opencode/opencode.json`
+  // with a `skills: ["<DSF_HOME>/skills"]` array. With `OPENCODE_CONFIG_DIR`
+  // pointing at that directory, opencode loads the harness config and the
+  // background service's watcher re-scans on every config tick — DSF skills
+  // become visible without polluting a global opencode config.
   const child = spawn(opencodeBin, [], {
     cwd: repoPath,
     // Inherit stdin/stdout so the TUI can talk to the user's terminal
