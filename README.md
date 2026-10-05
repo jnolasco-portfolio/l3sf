@@ -154,8 +154,13 @@ DSF-authored helpers (15 total). Each `dsf tui` (and `dsf setup`)
 writes `<DSF_HOME>/.opencode/opencode.json` with `skills:
 ["<DSF_HOME>/skills"]` so opencode's config-dir scan surfaces DSF
 skills in target repos (where the project-level `.opencode/skills`
-walk finds nothing). A vanilla opencode session without `dsf tui`
-doesn't see the file and stays clean.
+walk finds nothing). `dsf setup` and `dsf tui` also write
+`<target>/.opencode/opencode.json` so the long-running opencode
+service picks up DSF skills via its cwd-relative config walk in the
+target repo. `dsf setup` adds the file to the target's `.gitignore`
+(the absolute `$DSF_HOME` path is machine-specific and would pin
+other developers to one install location). A vanilla opencode
+session without `dsf tui` doesn't see the file and stays clean.
 
 ```sh
 # Either install on PATH, or point the engine at the binary:

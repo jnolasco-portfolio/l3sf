@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -16,6 +16,7 @@ import { Writable } from "node:stream";
 import { route } from "../lib/engine/router.ts";
 import { resolveOpencodeBinary } from "../lib/engine/tui-runtime.ts";
 import { _resetDsfHomeCacheForTests } from "../lib/engine/dsf-home.ts";
+import { ensureTargetSkillRegistration } from "../lib/engine/verbs/opencode-skill-config.ts";
 
 const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
@@ -290,6 +291,155 @@ process.exit(3);
       if (previousHome === undefined) delete process.env["DSF_HOME"];
       else process.env["DSF_HOME"] = previousHome;
       _resetDsfHomeCacheForTests();
+      rmSync(mockPath, { force: true });
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- Per-target opencode.json (ticket 01) -------------------------------
+//
+// dsf tui writes <target>/.opencode/opencode.json via
+// ensureTargetSkillRegistration(dsfHome, args.cwd) before spawning opencode.
+// The long-running opencode service picks up DSF skills via this file
+// because its cwd-relative config walk finds it on the next scan tick.
+// The verb does NOT touch .gitignore — that's setup's job.
+
+test("tui: ensureTargetSkillRegistration creates the per-target opencode.json on a fresh target", () => {
+  // AC-1: helper creates the file with the exact schema+skills shape when
+  // neither the file nor the .opencode/ directory exists.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    const wrote = ensureTargetSkillRegistration(fakeHome, dir);
+    assert.equal(wrote, true, "first call must report a write");
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    assert.ok(existsSync(targetFile), "per-target opencode.json must be created");
+    const parsed = JSON.parse(readFileSync(targetFile, "utf8"));
+    assert.equal(parsed.$schema, "https://opencode.ai/config.json");
+    assert.deepEqual(parsed.skills, [`${fakeHome}/skills`]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("tui: ensureTargetSkillRegistration is a no-op when content already matches", () => {
+  // AC-2: idempotent on re-run.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    mkdirSync(join(dir, ".opencode"), { recursive: true });
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    const desired = {
+      $schema: "https://opencode.ai/config.json",
+      skills: [`${fakeHome}/skills`],
+    };
+    writeFileSync(targetFile, JSON.stringify(desired, null, 2));
+    const before = readFileSync(targetFile, "utf8");
+    const wrote = ensureTargetSkillRegistration(fakeHome, dir);
+    assert.equal(wrote, false, "second call with matching content must be a no-op");
+    assert.equal(readFileSync(targetFile, "utf8"), before, "file must not change");
+  } finally {
+    cleanup();
+  }
+});
+
+test("tui: ensureTargetSkillRegistration preserves unrelated keys when merging", () => {
+  // AC-3: a pre-existing opencode.json with mcp/model/provider must keep
+  // those keys verbatim.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    mkdirSync(join(dir, ".opencode"), { recursive: true });
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    const existing = {
+      $schema: "https://opencode.ai/config.json",
+      mcp: { github: { type: "local", command: ["gh"] } },
+      model: "anthropic/claude-sonnet-4.5",
+      provider: { anthropic: { options: { apiKey: "REDACTED" } } },
+      skills: ["/some/old/path/skills"],
+    };
+    writeFileSync(targetFile, JSON.stringify(existing, null, 2));
+    const wrote = ensureTargetSkillRegistration(fakeHome, dir);
+    assert.equal(wrote, true, "stale skills array must trigger a rewrite");
+    const parsed = JSON.parse(readFileSync(targetFile, "utf8"));
+    assert.deepEqual(parsed.mcp, existing.mcp, "mcp key must survive the merge");
+    assert.equal(parsed.model, existing.model, "model key must survive the merge");
+    assert.deepEqual(parsed.provider, existing.provider, "provider key must survive the merge");
+    assert.deepEqual(parsed.skills, [`${fakeHome}/skills`], "skills key must be replaced");
+  } finally {
+    cleanup();
+  }
+});
+
+test("tui: ensureTargetSkillRegistration creates the .opencode/ directory when absent", () => {
+  // AC-1 + edge case. mkdir({ recursive: true }) must succeed when the
+  // .opencode/ directory does not exist yet.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    assert.ok(!existsSync(join(dir, ".opencode")), "fixture must start with no .opencode/");
+    ensureTargetSkillRegistration(fakeHome, dir);
+    assert.ok(existsSync(join(dir, ".opencode")), ".opencode/ must be created");
+    assert.ok(existsSync(join(dir, ".opencode", "opencode.json")), "opencode.json must be written");
+  } finally {
+    cleanup();
+  }
+});
+
+test("tui: writes the per-target opencode.json before spawning opencode", async () => {
+  // AC-1 + AC-7: dsf tui must write <target>/.opencode/opencode.json
+  // pointing at <DSF_HOME>/skills before spawn. The mock exits 0 so the
+  // verb returns and we can inspect the file on disk.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  const capturePath = join(tmpdir(), `dsf-tui-capture-${Date.now()}.json`);
+  const harnessConfigPath = join(PROJECT_ROOT, ".opencode", "opencode.json");
+  const harnessConfigBackup = existsSync(harnessConfigPath)
+    ? readFileSync(harnessConfigPath, "utf8")
+    : null;
+  try {
+    const mockSource = `#!/usr/bin/env node
+const fs = require("fs");
+fs.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ argv: process.argv.slice(2) }));
+process.exit(0);
+`;
+    const mockPath = join(tmpdir(), `dsf-tui-mock-${Date.now()}.js`);
+    writeFileSync(mockPath, mockSource);
+    spawnSync("chmod", ["+x", mockPath]);
+
+    const previousBin = process.env["OPENCODE_BIN"];
+    process.env["OPENCODE_BIN"] = mockPath;
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["tui"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      assert.ok(existsSync(capturePath), "mock must have written the capture");
+      const targetFile = join(dir, ".opencode", "opencode.json");
+      assert.ok(
+        existsSync(targetFile),
+        "<target>/.opencode/opencode.json must exist after dsf tui",
+      );
+      const parsed = JSON.parse(readFileSync(targetFile, "utf8"));
+      assert.equal(parsed.$schema, "https://opencode.ai/config.json");
+      assert.deepEqual(parsed.skills, [`${PROJECT_ROOT}skills`]);
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+      if (harnessConfigBackup !== null) {
+        writeFileSync(harnessConfigPath, harnessConfigBackup);
+      } else {
+        rmSync(harnessConfigPath, { force: true });
+      }
+      rmSync(capturePath, { force: true });
       rmSync(mockPath, { force: true });
     }
   } finally {

@@ -28,6 +28,7 @@ import { Writable } from "node:stream";
 
 import { route } from "../lib/engine/router.ts";
 import { _resetDsfHomeCacheForTests } from "../lib/engine/dsf-home.ts";
+import { ensureTargetSkillRegistration } from "../lib/engine/verbs/opencode-skill-config.ts";
 
 const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
@@ -1176,6 +1177,284 @@ test("setup: --non-interactive seeds the AGENTS.md block with GLOSSARY.md (not C
         agents,
         /Single-context layout: one CONTEXT\.md/,
       );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 15. ensureTargetSkillRegistration (helper seam, ticket 01) ---------
+//
+// Per-target opencode.json writer so the long-running opencode service picks
+// up DSF skills when `dsf setup` (or `dsf tui`) runs against a target repo.
+// These tests exercise the helper directly so a regression in the merge /
+// no-op / mkdir logic surfaces here.
+
+test("setup: ensureTargetSkillRegistration creates the per-target opencode.json on a fresh target", () => {
+  // AC-1: file is created with the exact schema+skills shape when neither the
+  // file nor the .opencode/ directory exists. Returns true (write happened).
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    const wrote = ensureTargetSkillRegistration(fakeHome, dir);
+    assert.equal(wrote, true, "first call must report a write");
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    assert.ok(existsSync(targetFile), "per-target opencode.json must be created");
+    const parsed = JSON.parse(readFileSync(targetFile, "utf8")) as {
+      $schema?: string;
+      skills?: string[];
+    };
+    assert.equal(parsed.$schema, "https://opencode.ai/config.json");
+    assert.deepEqual(parsed.skills, [`${fakeHome}/skills`]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: ensureTargetSkillRegistration is a no-op when content already matches", () => {
+  // AC-2: when the file already carries the desired skills array, the
+  // helper must NOT rewrite and must return false.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    mkdirSync(join(dir, ".opencode"), { recursive: true });
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    const desired = {
+      $schema: "https://opencode.ai/config.json",
+      skills: [`${fakeHome}/skills`],
+    };
+    writeFileSync(targetFile, JSON.stringify(desired, null, 2));
+    const before = readFileSync(targetFile, "utf8");
+    const wrote = ensureTargetSkillRegistration(fakeHome, dir);
+    assert.equal(wrote, false, "second call with matching content must be a no-op");
+    assert.equal(readFileSync(targetFile, "utf8"), before, "file must not change");
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: ensureTargetSkillRegistration preserves unrelated keys when merging", () => {
+  // AC-3: a pre-existing opencode.json with mcp/model/provider must keep
+  // those keys verbatim; only the `skills` key is updated.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    mkdirSync(join(dir, ".opencode"), { recursive: true });
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    const existing = {
+      $schema: "https://opencode.ai/config.json",
+      mcp: { github: { type: "local", command: ["gh"] } },
+      model: "anthropic/claude-sonnet-4.5",
+      provider: { anthropic: { options: { apiKey: "REDACTED" } } },
+      skills: ["/some/old/path/skills"],
+    };
+    writeFileSync(targetFile, JSON.stringify(existing, null, 2));
+    const wrote = ensureTargetSkillRegistration(fakeHome, dir);
+    assert.equal(wrote, true, "stale skills array must trigger a rewrite");
+    const parsed = JSON.parse(readFileSync(targetFile, "utf8")) as {
+      $schema: string;
+      mcp: unknown;
+      model: string;
+      provider: unknown;
+      skills: string[];
+    };
+    assert.equal(parsed.$schema, "https://opencode.ai/config.json");
+    assert.deepEqual(parsed.mcp, existing.mcp, "mcp key must survive the merge");
+    assert.equal(parsed.model, existing.model, "model key must survive the merge");
+    assert.deepEqual(parsed.provider, existing.provider, "provider key must survive the merge");
+    assert.deepEqual(parsed.skills, [`${fakeHome}/skills`], "skills key must be replaced");
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: ensureTargetSkillRegistration creates the .opencode/ directory when absent", () => {
+  // AC-1 + edge case. mkdir({ recursive: true }) must succeed when the
+  // .opencode/ directory does not exist yet.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    assert.ok(!existsSync(join(dir, ".opencode")), "fixture must start with no .opencode/");
+    ensureTargetSkillRegistration(fakeHome, dir);
+    assert.ok(existsSync(join(dir, ".opencode")), ".opencode/ must be created");
+    assert.ok(existsSync(join(dir, ".opencode", "opencode.json")), "opencode.json must be written");
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: ensureTargetSkillRegistration falls through to rewrite on malformed JSON", () => {
+  // NFR-2 / EER-2: a malformed existing file is worse than a missing one
+  // (opencode fails to parse it), so the helper rewrites from scratch.
+  const dir = makeTempDir();
+  const fakeHome = makeTempDir();
+  try {
+    mkdirSync(join(dir, ".opencode"), { recursive: true });
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    writeFileSync(targetFile, "{not valid json");
+    const wrote = ensureTargetSkillRegistration(fakeHome, dir);
+    assert.equal(wrote, true, "malformed JSON must trigger a rewrite");
+    const parsed = JSON.parse(readFileSync(targetFile, "utf8")) as { skills: string[] };
+    assert.deepEqual(parsed.skills, [`${fakeHome}/skills`]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: ensureTargetSkillRegistration rewrites when DSF_HOME changes", () => {
+  // Edge case: existing file was written by a prior install with a
+  // different $DSF_HOME. The helper must update the skills array.
+  const dir = makeTempDir();
+  const fakeHomeA = makeTempDir();
+  const fakeHomeB = makeTempDir();
+  try {
+    mkdirSync(join(dir, ".opencode"), { recursive: true });
+    const targetFile = join(dir, ".opencode", "opencode.json");
+    writeFileSync(
+      targetFile,
+      JSON.stringify({
+        $schema: "https://opencode.ai/config.json",
+        skills: [`${fakeHomeA}/skills`],
+      }),
+    );
+    const wrote = ensureTargetSkillRegistration(fakeHomeB, dir);
+    assert.equal(wrote, true, "path change must trigger a rewrite");
+    const parsed = JSON.parse(readFileSync(targetFile, "utf8")) as { skills: string[] };
+    assert.deepEqual(parsed.skills, [`${fakeHomeB}/skills`]);
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 16. Per-target .gitignore line (ticket 01) -------------------------
+
+test("setup: --non-interactive creates .gitignore with the per-target opencode.json entry", async () => {
+  // AC-4: when .gitignore is absent, dsf setup must create it with the
+  // per-target opencode.json entry.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  assert.ok(!existsSync(join(dir, ".gitignore")), "fixture must start with no .gitignore");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      const gitignorePath = join(dir, ".gitignore");
+      assert.ok(existsSync(gitignorePath), ".gitignore must be created");
+      const contents = readFileSync(gitignorePath, "utf8");
+      assert.match(
+        contents,
+        /\/\.opencode\/opencode\.json\s+# DSF runtime artifact; machine-specific path/,
+        ".gitignore must include the per-target opencode.json entry",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive is idempotent for the per-target .gitignore line", async () => {
+  // AC-5: when .gitignore already contains the line, a re-run must not
+  // duplicate it. We also assert that unrelated .gitignore lines survive
+  // the append.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  const gitignorePath = join(dir, ".gitignore");
+  const preexisting = "node_modules/\n";
+  writeFileSync(gitignorePath, preexisting);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      for (const pass of ["first", "second"] as const) {
+        const { stdout, stderr } = captureStreams();
+        const code = await route(
+          [
+            "setup",
+            "--non-interactive",
+            "--tracker=github",
+            "--labels=keep",
+            "--layout=single",
+            "--force",
+          ],
+          { cwd: dir, stdout, stderr },
+        );
+        assert.equal(
+          code,
+          0,
+          `expected exit 0 on the ${pass} pass; stderr=${stderr.text()}`,
+        );
+      }
+      const contents = readFileSync(gitignorePath, "utf8");
+      assert.ok(contents.startsWith(preexisting), "preexisting lines must survive");
+      const matches = contents.match(/\/\.opencode\/opencode\.json\s+# DSF runtime artifact; machine-specific path/g) ?? [];
+      assert.equal(matches.length, 1, `gitignore line must appear exactly once; found ${matches.length}`);
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+// ---- 17. Per-target opencode.json written by `dsf setup` (ticket 01) ---
+
+test("setup: --non-interactive writes the per-target opencode.json via ensureTargetSkillRegistration", async () => {
+  // AC-1 / AC-7: dsf setup must write <target>/.opencode/opencode.json with
+  // skills pointing at <DSF_HOME>/skills.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  writeFileSync(join(dir, "AGENTS.md"), "");
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      const targetFile = join(dir, ".opencode", "opencode.json");
+      assert.ok(existsSync(targetFile), "<target>/.opencode/opencode.json must be written");
+      const parsed = JSON.parse(readFileSync(targetFile, "utf8")) as {
+        $schema: string;
+        skills: string[];
+      };
+      assert.equal(parsed.$schema, "https://opencode.ai/config.json");
+      assert.deepEqual(parsed.skills, [`${PROJECT_ROOT}skills`]);
     } finally {
       if (previousHome === undefined) delete process.env["DSF_HOME"];
       else process.env["DSF_HOME"] = previousHome;

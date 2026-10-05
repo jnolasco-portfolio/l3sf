@@ -30,7 +30,10 @@ import { join } from "node:path";
 import { resolveDsfHome } from "../dsf-home.ts";
 import { resolveOpencodeBinary } from "../tui-runtime.ts";
 import { writeRefusal } from "../ticket-index.ts";
-import { ensureDsfSkillRegistration } from "./opencode-skill-config.ts";
+import {
+  ensureDsfSkillRegistration,
+  ensureTargetSkillRegistration,
+} from "./opencode-skill-config.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 type Tracker = "github" | "gitlab" | "local" | "other";
@@ -308,11 +311,34 @@ function autoCommit(repoPath: string, args: VerbArgs): void {
   }
 }
 
+// Append the per-target opencode.json entry to <repo>/.gitignore. Creates the
+// file when absent; skips the append when the entry is already present (NFR-4).
+// The entry points at the absolute `<DSF_HOME>` path baked into the per-target
+// config; committing it would pin every developer to one install location.
+const PER_TARGET_GITIGNORE_LINE =
+  "/.opencode/opencode.json  # DSF runtime artifact; machine-specific path";
+function appendPerTargetGitignoreEntry(repoPath: string): void {
+  const gitignorePath = join(repoPath, ".gitignore");
+  const existing = existsSync(gitignorePath)
+    ? readFileSync(gitignorePath, "utf8")
+    : "";
+  // Match the literal line. Idempotency is anchored on the leading
+  // `/.opencode/opencode.json` token so leading whitespace in the file does
+  // not produce a duplicate.
+  if (existing.split("\n").some((line) => line.trimStart().startsWith("/.opencode/opencode.json"))) {
+    return;
+  }
+  const sep = existing.length === 0 || existing.endsWith("\n") ? "" : "\n";
+  const block = `${sep}${PER_TARGET_GITIGNORE_LINE}\n`;
+  writeFileSync(gitignorePath, existing + block);
+}
+
 async function applyPlan(
   args: VerbArgs,
   plan: SetupPlan,
   force: boolean,
   repoPath: string,
+  dsfHome: string,
 ): Promise<number> {
   for (const w of plan.writes) {
     if (existsSync(w.path) && !force) {
@@ -360,6 +386,11 @@ async function applyPlan(
   // Auto-commit when the target is a fresh git repo with an empty history.
   // If git user config is missing, stage the files and refuse with a clear message.
   autoCommit(repoPath, args);
+  // Per-target opencode.json so the long-running opencode service picks up
+  // DSF skills from the target repo's cwd-relative config walk. The file
+  // carries an absolute $DSF_HOME path, so it must be added to .gitignore.
+  ensureTargetSkillRegistration(dsfHome, repoPath);
+  appendPerTargetGitignoreEntry(repoPath);
   args.stdout.write(
     JSON.stringify({
       kind: "wrote",
@@ -504,7 +535,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     return emitDryRun(args, planned);
   }
 
-  return await applyPlan(args, planned, force, repoPath);
+  return await applyPlan(args, planned, force, repoPath, dsfHome);
 };
 
 // Spawn `opencode tui` in the target repo with the harness env exported.
@@ -526,6 +557,11 @@ async function spawnInteractiveTui(
   }
   const dsfHome = resolveDsfHome().resolved;
   ensureDsfSkillRegistration(dsfHome);
+  // Per-target opencode.json so the long-running opencode service picks up
+  // DSF skills in the target repo. .gitignore is appended so the absolute
+  // $DSF_HOME path is not committed.
+  ensureTargetSkillRegistration(dsfHome, repoPath);
+  appendPerTargetGitignoreEntry(repoPath);
 
   args.stdout.write(INTERACTIVE_BANNER);
 

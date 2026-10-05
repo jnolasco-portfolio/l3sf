@@ -196,6 +196,21 @@ env (see `lib/engine/verbs/tui.ts` and `lib/engine/verbs/setup.ts`).
 The dev-only symlink above is irrelevant to end users running
 `dsf tui` against a target repo.
 
+**Skill discovery in a target repo.** `dsf tui` and `dsf setup` also
+write `<target>/.opencode/opencode.json` (helper:
+`ensureTargetSkillRegistration` in `lib/engine/verbs/opencode-skill-config.ts`)
+so the long-running opencode service picks up DSF skills via its
+cwd-relative config walk — `OPENCODE_CONFIG_DIR` on the spawn env
+configures the child but not the daemon, so the per-target file is
+what makes the service aware. `dsf setup` additionally appends
+`/.opencode/opencode.json  # DSF runtime artifact; machine-specific path`
+to the target's `.gitignore` because the file's content includes the
+absolute `$DSF_HOME` path. `dsf tui` does not touch `.gitignore`
+(it doesn't know whether the target ever intends to commit). The
+helper is idempotent and merges into any existing
+`<target>/.opencode/opencode.json` (preserves `mcp`, `model`,
+`provider`, etc., updates only `skills`).
+
 DSF development — work on this repo's own DSF code — splits into two
 scopes:
 

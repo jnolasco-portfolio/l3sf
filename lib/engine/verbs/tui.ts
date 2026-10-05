@@ -14,7 +14,10 @@ import { spawn } from "node:child_process";
 import { resolveDsfHome } from "../dsf-home.ts";
 import { resolveOpencodeBinary } from "../tui-runtime.ts";
 import { writeRefusal } from "../ticket-index.ts";
-import { ensureDsfSkillRegistration } from "./opencode-skill-config.ts";
+import {
+  ensureDsfSkillRegistration,
+  ensureTargetSkillRegistration,
+} from "./opencode-skill-config.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
@@ -42,6 +45,14 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   }
   const dsfHome = resolveDsfHome().resolved;
   ensureDsfSkillRegistration(dsfHome);
+  // Per-target opencode.json so the long-running opencode service picks up
+  // DSF skills in the target repo via its cwd-relative config walk. The
+  // helper is idempotent: a re-run with no path change is a no-op, but if
+  // $DSF_HOME has moved since the last call the new path replaces the old.
+  // `dsf tui` deliberately does NOT touch .gitignore — that's `dsf setup`'s
+  // job (the maintainer explicitly chose the per-target config file over
+  // a global symlink, ADR-0009).
+  ensureTargetSkillRegistration(dsfHome, repoPath);
 
   // Spawn opencode with no subcommand: `opencode` opens the TUI in cwd by
   // default. Passing `tui` as argv[0] crashes some Bun-bundled opencode
