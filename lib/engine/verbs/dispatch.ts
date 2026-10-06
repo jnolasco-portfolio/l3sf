@@ -65,6 +65,7 @@ import {
   writeRefusal,
 } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
+import { loadTrackerKind } from "./answer-gate-github.ts";
 
 // The audit actor for a dispatch is the worker that ran, keyed by role. CI in
 // this phase is an engine-shell concern, so the `ci` role records the run
@@ -285,6 +286,12 @@ export async function dispatchUnderLock(args: {
   feature: string;
   cwd: string;
   generateEventId: () => string;
+  // GitHub-path dispatch (ticket 04 / ticket 05). Empty string on the
+  // local path. Populated only when trackerKind === "github"; the verb
+  // surface refuses the dispatch otherwise (see `handle` below). Ticket
+  // 05's GH-path fast-forward branch reads this; ticket 04's threading
+  // is purely a non-behavior-change on dispatchUnderLock.
+  ghRepo?: string;
 }): Promise<DecisionOutcome> {
   return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
@@ -652,6 +659,16 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       ? featureFlag
       : null;
 
+  // GH-path dispatch (ticket 04; mirrors `dsf answer-gate`:530-560).
+  // The --gh-repo flag threads the GitHub repo slug through to
+  // dispatchUnderLock; the tracker-kind detection refuses mismatches
+  // before any dispatch work runs.
+  const ghRepoFlag = args.flags["gh-repo"];
+  const ghRepo =
+    typeof ghRepoFlag === "string" && ghRepoFlag.trim().length > 0
+      ? ghRepoFlag.trim()
+      : "";
+
   try {
     const lookup = await findTicketByNN(args.cwd, nn, feature);
     if (lookup.kind === "missing") {
@@ -675,11 +692,32 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       return 1;
     }
 
+    const trackerKind = await loadTrackerKind(args.cwd);
+    if (trackerKind === "github" && ghRepo === "") {
+      writeRefusal(args.stderr, {
+        kind: "refused",
+        refusalCode: "GH_REPO_REQUIRED",
+        message:
+          "tracker is '# Issue tracker: GitHub'; --gh-repo=<owner/repo> is required to dispatch the GH-path runtime",
+      });
+      return 1;
+    }
+    if (trackerKind !== "github" && ghRepo !== "") {
+      writeRefusal(args.stderr, {
+        kind: "refused",
+        refusalCode: "GH_REPO_NOT_APPLICABLE",
+        message:
+          `tracker is '${trackerKind}' (not GitHub); --gh-repo=<owner/repo> is only valid on the GH-path runtime`,
+      });
+      return 1;
+    }
+
     const outcome = await dispatchUnderLock({
       ticketPath: lookup.entry.absolutePath,
       feature: lookup.entry.feature,
       cwd: args.cwd,
       generateEventId: makeEventIdGenerator(),
+      ghRepo,
     });
 
     if (outcome.kind === "applied") {
