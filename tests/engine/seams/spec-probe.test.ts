@@ -19,6 +19,7 @@ import { join } from "node:path";
 
 import {
   probeLocalSpec,
+  probeGhPrA,
   type SpecProbeResult,
 } from "../../../lib/engine/seams/spec-probe.ts";
 
@@ -240,14 +241,290 @@ test("probeLocalSpec: durable on round 2 (T09 re-dispatch)", async () => {
   });
 });
 
-test("probeGhPrA: stub returns absent", async () => {
-  const { probeGhPrA } = await import(
-    "../../../lib/engine/seams/spec-probe.ts"
+// probeGhPrA tests (ADR-0020, ticket `t06-fast-forward/02`).
+//
+// The seam's three `gh` CLI calls are replayed through a mock
+// `shellOut` that records the commands and returns canned responses.
+// The cassette pattern mirrors the local probe's `writeSpec` helper.
+
+type ShellOutFn = (cmd: string) => Promise<{ stdout: string }>;
+
+function makeShellOut(
+  responses: ReadonlyArray<string | Error>,
+  recorded: string[],
+): ShellOutFn {
+  let i = 0;
+  return async (cmd: string) => {
+    recorded.push(cmd);
+    const r = responses[i++];
+    if (r instanceof Error) throw r;
+    if (r === undefined) throw new Error(`unexpected shellOut call #${i}: ${cmd}`);
+    return { stdout: r };
+  };
+}
+
+function makePrAListJson(prA: { number: number; headRefOid: string; url: string }): string {
+  return JSON.stringify([prA]);
+}
+
+function makeGhApiContentJson(specContent: string): string {
+  return JSON.stringify({
+    content: Buffer.from(specContent, "utf8").toString("base64"),
+    encoding: "base64",
+  });
+}
+
+test("probeGhPrA: durable when PR-A's spec.md parses and iter matches", async () => {
+  const specContent = makeFullSpecContent({
+    specVersion: "1.2.0",
+    acVersion: "1.0.0",
+    iter: "1",
+  });
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(
+    [
+      makePrAListJson({
+        number: 17,
+        headRefOid: "abc123def456",
+        url: "https://github.com/owner/repo/pull/17",
+      }),
+      // gh pr view response (unused for parsing, but the call is made)
+      JSON.stringify({ headRefOid: "abc123def456" }),
+      makeGhApiContentJson(specContent),
+    ],
+    recorded,
   );
+
   const result = await probeGhPrA({
     issueNumber: 42,
     repo: "owner/repo",
+    feature: "demo",
     currentIter: "1",
+    shellOut,
+  });
+
+  assert.equal(result.kind, "durable");
+  if (result.kind !== "durable") return;
+  assert.equal(result.spec_version, "1.2.0");
+  assert.equal(result.acceptance_criteria_version, "1.0.0");
+  assert.equal(result.iter, "1");
+  assert.equal(result.spec_path, ".scratch/demo/spec.md");
+  assert.equal(result.elements.length, 18);
+  // Three calls in order: pr list, pr view, gh api.
+  assert.equal(recorded.length, 3);
+  assert.match(recorded[0]!, /gh pr list --repo owner\/repo --search "issue:42 in:title"/);
+  assert.match(recorded[1]!, /gh pr view 17 --repo owner\/repo --json headRefOid/);
+  assert.match(
+    recorded[2]!,
+    /gh api repos\/owner\/repo\/contents\/.scratch\/demo\/spec\.md\?ref=abc123def456/,
+  );
+});
+
+test("probeGhPrA: iter mismatch returns absent", async () => {
+  const specContent = makeFullSpecContent({
+    specVersion: "1.0.0",
+    acVersion: "1.0.0",
+    iter: "1",
+  });
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(
+    [
+      makePrAListJson({
+        number: 17,
+        headRefOid: "abc123def456",
+        url: "https://github.com/owner/repo/pull/17",
+      }),
+      JSON.stringify({ headRefOid: "abc123def456" }),
+      makeGhApiContentJson(specContent),
+    ],
+    recorded,
+  );
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "2", // mismatch
+    shellOut,
+  });
+  assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
+  // All three calls still fire (we don't short-circuit on iter mismatch
+  // before reading the file).
+  assert.equal(recorded.length, 3);
+});
+
+test("probeGhPrA: empty PR list returns absent (no closing PR yet)", async () => {
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(["[]"], recorded);
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "1",
+    shellOut,
+  });
+  assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
+  // Only the list call fires; pr view and gh api are skipped.
+  assert.equal(recorded.length, 1);
+});
+
+test("probeGhPrA: gh pr list throws returns absent (fail-soft)", async () => {
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(
+    [new Error("gh: command not found")],
+    recorded,
+  );
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "1",
+    shellOut,
+  });
+  assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
+  assert.equal(recorded.length, 1);
+});
+
+test("probeGhPrA: gh pr list returns malformed JSON returns absent", async () => {
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(["not-json{{"], recorded);
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "1",
+    shellOut,
+  });
+  assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
+});
+
+test("probeGhPrA: gh api returns 404 (shellOut throws) returns absent", async () => {
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(
+    [
+      makePrAListJson({
+        number: 17,
+        headRefOid: "abc123def456",
+        url: "https://github.com/owner/repo/pull/17",
+      }),
+      JSON.stringify({ headRefOid: "abc123def456" }),
+      new Error("gh: HTTP 404 Not Found"),
+    ],
+    recorded,
+  );
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "1",
+    shellOut,
+  });
+  assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
+});
+
+test("probeGhPrA: gh api returns content with wrong encoding returns absent", async () => {
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(
+    [
+      makePrAListJson({
+        number: 17,
+        headRefOid: "abc123def456",
+        url: "https://github.com/owner/repo/pull/17",
+      }),
+      JSON.stringify({ headRefOid: "abc123def456" }),
+      JSON.stringify({ content: "abc", encoding: "utf-8" }),
+    ],
+    recorded,
+  );
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "1",
+    shellOut,
+  });
+  assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
+});
+
+test("probeGhPrA: spec content with missing iter returns absent (pre-iter PR-A)", async () => {
+  const specContent = makeFullSpecContent({
+    specVersion: "1.0.0",
+    acVersion: "1.0.0",
+    iter: null,
+  });
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(
+    [
+      makePrAListJson({
+        number: 17,
+        headRefOid: "abc123def456",
+        url: "https://github.com/owner/repo/pull/17",
+      }),
+      JSON.stringify({ headRefOid: "abc123def456" }),
+      makeGhApiContentJson(specContent),
+    ],
+    recorded,
+  );
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "1",
+    shellOut,
+  });
+  assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
+});
+
+test("probeGhPrA: spec content missing a template section returns absent", async () => {
+  // Build a spec with iter=1 and a complete frontmatter but drop the
+  // "Rollback Considerations" heading so missingSpecElements flags it.
+  const iterLine = `iter: "1"`;
+  const partialHeadings = ALL_HEADINGS.filter(
+    (h) => h !== "Rollback Considerations",
+  );
+  const body = partialHeadings
+    .map((h) => `## ${h}\n\nPlaceholder.\n`)
+    .join("\n");
+  const specContent = [
+    "---",
+    `spec_version: "1.0.0"`,
+    `acceptance_criteria_version: "1.0.0"`,
+    iterLine,
+    "---",
+    "",
+    "# Demo",
+    "",
+    "Intro.",
+    "",
+    body,
+  ].join("\n");
+
+  const recorded: string[] = [];
+  const shellOut = makeShellOut(
+    [
+      makePrAListJson({
+        number: 17,
+        headRefOid: "abc123def456",
+        url: "https://github.com/owner/repo/pull/17",
+      }),
+      JSON.stringify({ headRefOid: "abc123def456" }),
+      makeGhApiContentJson(specContent),
+    ],
+    recorded,
+  );
+
+  const result = await probeGhPrA({
+    issueNumber: 42,
+    repo: "owner/repo",
+    feature: "demo",
+    currentIter: "1",
+    shellOut,
   });
   assert.deepEqual(result, { kind: "absent" } satisfies SpecProbeResult);
 });
