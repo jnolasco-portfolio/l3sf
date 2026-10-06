@@ -1,31 +1,30 @@
 ---
 name: dsf-to-spec
 display_name: To Spec
-description: "Turn a TUI conversation or a transcript file into a DSF-shaped ticket at `Status: needs-triage`, with the 18-section spec template inline under `## Spec`. Triage classifies; downstream `dsf-refine` lifts the inline content into the durable spec.md (ADR-0016). Use when a conversation has produced decided work that's too big for one context window and needs to survive being split across several sessions."
+description: "Turn the current conversation into a spec and publish it to the DSF tracker: no interview, just synthesis of what you already discussed. DSF adaptation: the spec uses an 18-section template (ADR-0016) and is published inline under `## Spec` in a ticket at `Status: needs-triage`; triage classifies, `dsf-refine` lifts the inline content to `.scratch/<feature>/spec.md`."
 disable-model-invocation: true
 ---
 
-# To Spec
+This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-**Provenance:** a vendored, modified fork of matt-pocock's `to-spec` skill (upstream https://github.com/mattpocock/skills), customized for the Dark Software Factory (DSF): ticket shape is `Status: needs-triage` + `## Audit` (per `lib/state-machine.ts` `TICKET_STATES` and `lib/ticket-file.ts`); the spec body lives inline under `## Spec` in the ticket file (no sidecar). Not kept in sync with upstream; treat local edits as the source of truth.
+The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/dsf-setup-matt-pocock-skills`.
 
-Upstream `to-spec` synthesises a spec from the current conversation without an interview. This fork preserves that contract — no interview — and adapts the output to the DSF ticket shape with the 18-section inline template (ADR-0016).
+**Provenance:** a vendored, modified fork of matt-pocock's `to-spec` skill (upstream https://github.com/mattpocock/skills), customized for the Dark Software Factory (DSF) per the four DSF Adaptations below. Not kept in sync with upstream; treat local edits as the source of truth.
 
-## Reference docs
+## DSF Adaptation
 
-- `lib/state-machine.ts` — `TICKET_STATES`, the canonical state vocabulary.
-- `lib/ticket-file.ts` — the ticket file parser; what `## Audit` requires.
-- `lib/refine-analysis.ts` — the 18-section template refine lifts to (ADR-0016).
-- `docs/agents/issue-tracker.md` — tracker layout and ticket file conventions.
-- `docs/agents/triage-labels.md` — role vocabulary (read-only reference for this skill).
-- `GLOSSARY.md` — domain vocabulary; use terms verbatim.
-- `docs/adr/0016-18-section-spec-template.md` — 18-section template rationale.
-- `docs/adr/0017-research-phase-sub-skill.md` — research phase surface.
-- `docs/adr/0018-thin-ticket-source-pointer.md` — source-pointer model (applies to to-tickets, not to-spec).
+The upstream `to-spec` publishes a bare spec issue with the `ready-for-agent` label and skips triage. DSF diverges on four points; together they are the contract for this skill.
+
+- **Carrier**: the spec is published inline under `## Spec` in a DSF-shaped ticket at `Status: needs-triage` (per `lib/state-machine.ts` `TICKET_STATES` and `lib/ticket-file.ts`). The ticket is the carrier; the spec is the deliverable. No sidecar spec file is written by this skill — `dsf-refine` writes `.scratch/<feature>/spec.md` later, on a `ready-to-spec` ticket.
+- **Template**: 18 sections per ADR-0016 (`lib/refine-analysis.ts` `SPEC_ELEMENTS`). Upstream uses 7. See § "The 18-section spec" below.
+- **Triage gate**: the ticket goes to `needs-triage`, not `ready-for-agent`. `dsf-triage` classifies.
+- **Refine lift**: `dsf-refine` (on a `ready-to-spec` ticket) lifts the inline spec into `.scratch/<feature>/spec.md`. Do not write `spec.md` from this skill. Slicing is `dsf-to-tickets`' job, not this skill's — if the work clearly needs more than one vertical slice, surface the rest in `### Open Questions` (section 18) and hand off to `/dsf-to-tickets` after this skill runs.
 
 ## Process
 
-### 1. Resolve inputs
+### 1. Explore the repo + resolve inputs
+
+Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
 
 **Feature name.** The ticket lands at `.scratch/<feature>/issues/<NN>-<slug>.md`. The feature name is:
 
@@ -37,15 +36,29 @@ Upstream `to-spec` synthesises a spec from the current conversation without an i
 - TUI mode: the current session's context window.
 - Non-interactive mode: required via `--conversation <path>`. Missing → fail with `CONVERSATION_REQUIRED`.
 
-### 2. Sketch seams (TUI mode only)
+### 2. Sketch seams
 
-Before writing a word, sketch the seams the feature will be tested at and check them with the user. One frontier round, one question, with a recommended answer. Prefer existing seams to new ones; take the highest seam possible. The fewer seams across the change, the better.
+Before writing a word, sketch the seams the feature will be tested at and check them with the user. Existing seams should be preferred to new ones; take the highest seam possible. The fewer seams across the change, the better — the ideal number is one. One frontier round, one question, with a recommended answer.
 
 In non-interactive mode, skip this step. (If the user wants seams checked, they ran `dsf-grill-with-docs` first; we trust the prior session.)
 
-### 3. Synthesize the 18-section spec
+### 3. Write the spec and publish
 
-Write the 18-section spec body inline in the ticket under `## Spec`, using the project's `GLOSSARY.md` vocabulary throughout (ADR-0016):
+Write the 18-section spec body inline in the ticket under `## Spec` (see § "The 18-section spec" below for the section list). Then publish the ticket to the configured tracker (per `docs/agents/issue-tracker.md`). Local markdown (default):
+
+- Path: `.scratch/<feature>/issues/<NN>-<slug>.md` where `<NN>` is the next number after the highest existing ticket under that feature, and `<slug>` is a short kebab-case slug of the title.
+- Frontmatter:
+  - `Status: needs-triage` — triage will classify.
+  - `## Audit` heading present (intake appends the first audit event; this skill does not pre-populate).
+  - Title as the H1 (`# <NN>: <Ticket title>`).
+- Body: a short `**What to build:**` summary, the 18-section `## Spec` block, and the AC checklist.
+- Acceptance criteria checkboxes (`- [ ] …`) — copy each criterion from `### Testable Acceptance Criteria` (section 8) into the ticket body's criteria list so the standard `## Audit` machinery tracks them. The body checklist is a pre-refine render (ADR-0014); `dsf-refine` regenerates it on T06 / T09.
+
+When the run is non-interactive, prepend an AI-generated disclaimer to any side effect the skill itself records (matching the disclosure pattern in `skills/dsf-triage/SKILL.md:13`). The local-tracker's `## Comments` section is human-readable history per `docs/agents/issue-tracker.md:11` and does not need the disclaimer for body content; reserve the disclaimer for audit events written by the skill.
+
+## The 18-section spec
+
+Each section must be present, even if its content is `TBD — to be filled by refine: <one-line question>`. No omissions.
 
 1. **Problem Statement** — from the user's perspective.
 2. **Proposed Solution** — high-level approach, from the user's perspective.
@@ -75,24 +88,6 @@ Honest about the gap; gives refine a concrete thing to interview on. Do not pad 
 
 Avoid specific file paths or code snippets in this section; they go stale fast. Inline a snippet only if a prototype produced a state-machine / reducer / schema that encodes a decision more precisely than prose can; trim to the decision-rich parts.
 
-### 4. Write the ticket
-
-Publish to the configured tracker (per `docs/agents/issue-tracker.md`). Local markdown (default):
-
-- Path: `.scratch/<feature>/issues/<NN>-<slug>.md` where `<NN>` is the next number after the highest existing ticket under that feature, and `<slug>` is a short kebab-case slug of the title.
-- Frontmatter:
-  - `Status: needs-triage` — triage will classify.
-  - `## Audit` heading present (intake appends the first audit event; this skill does not pre-populate).
-  - Title as the H1 (`# <NN>: <Ticket title>`).
-- Body: a short `**What to build:**` summary, the 18-section `## Spec` block (step 3), and the AC checklist.
-- Acceptance criteria checkboxes (`- [ ] …`) — copy each criterion from `### Testable Acceptance Criteria` (section 8) into the ticket body's criteria list so the standard `## Audit` machinery tracks them.
-
-When the run is non-interactive, prepend an AI-generated disclaimer to any side effect the skill itself records (matching the disclosure pattern in `skills/dsf-triage/SKILL.md:13`). The local-tracker's `## Comments` section is human-readable history per `docs/agents/issue-tracker.md:11` and does not need the disclaimer for body content; reserve the disclaimer for audit events written by the skill.
-
-### 5. Multi-ticket conversations
-
-One ticket per call. If the conversation contains multiple distinct tickets worth of work, write the primary one and surface the rest in `### Open Questions` (section 18). Slicing is `dsf-to-tickets`' job, not this skill's. (Matches the upstream contract: "a single issue".)
-
 ## Hard rules
 
 - **Ticket shape**: `Status: needs-triage`. Never `ready-for-agent`, `ready-for-human`, or any other status — triage is the gate.
@@ -102,8 +97,20 @@ One ticket per call. If the conversation contains multiple distinct tickets wort
 - **No fabricated scope**: TBD where the conversation is silent; never invent scope.
 - **One ticket per call**: slicing is `dsf-to-tickets`' job.
 - **Triage-and-refine consumer**: the inline 18-section `## Spec` is input for triage classification AND for `dsf-refine`'s body-lift (ADR-0018). The ticket is the upstream; the spec is the durable form. To-tickets-origin tickets use source-pointer-lift instead — see `skills/dsf-to-tickets/SKILL.md`.
-- **Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-spec` checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and the dropped items move to a `### Dropped` subsection.
+- **Body checklist is a render, not a source (ADR-0014).** The `dsf-to-spec` checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and the dropped items move to a `### Dropped` subsection.
 - **Changelog is written by refine, not to-spec (ADR-0015).** `dsf-to-spec` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md.
+
+## Reference docs
+
+- `lib/state-machine.ts` — `TICKET_STATES`, the canonical state vocabulary.
+- `lib/ticket-file.ts` — the ticket file parser; what `## Audit` requires.
+- `lib/refine-analysis.ts` — the 18-section template refine lifts to (ADR-0016).
+- `docs/agents/issue-tracker.md` — tracker layout and ticket file conventions.
+- `docs/agents/triage-labels.md` — role vocabulary (read-only reference for this skill).
+- `GLOSSARY.md` — domain vocabulary; use terms verbatim.
+- `docs/adr/0016-18-section-spec-template.md` — 18-section template rationale.
+- `docs/adr/0017-research-phase-sub-skill.md` — research phase surface.
+- `docs/adr/0018-thin-ticket-source-pointer.md` — source-pointer model (applies to to-tickets, not to-spec).
 
 ## Example
 
@@ -137,8 +144,8 @@ results with more than ~50 rows.
 
 ### Proposed Solution
 
-Add an "Export CSV" button next to the existing filter controls on
-the orders dashboard. The button generates a CSV from the
+Add an "Export CSV" button next to the existing filter controls on the
+orders dashboard. The button generates a CSV from the
 currently-applied filters and triggers a browser download.
 
 ### Out of Scope

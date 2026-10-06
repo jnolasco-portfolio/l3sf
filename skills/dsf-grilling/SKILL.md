@@ -31,11 +31,20 @@ Finding _facts_ is your job, never the user's. When a frontier question needs a 
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
 
+## Post-shared-understanding handoff
+
+When the user confirms shared understanding, the next step is `/dsf-to-spec`. Following the upstream `to-spec` pattern, it produces a spec from the current conversation without an interview. In DSF, the spec is published inline under `## Spec` in a ticket at `Status: needs-triage` (per ADR-0016). The ticket is the carrier; the spec is the deliverable.
+
+- **Immediate next step**: `/dsf-to-spec` — writes a ticket at `.scratch/<feature>/issues/<NN>-<slug>.md` with the 18 sections inline under `## Spec`. No `spec.md` file is written by this skill.
+- **Downstream**: triage classifies the ticket. `dsf-refine` (on a `ready-to-spec` ticket) later lifts the inline spec into `.scratch/<feature>/spec.md`. Use that path; do not invent `docs/spec.md` (it is the DSF Engine's own product spec, unrelated to ticket flow).
+- **Multi-slice work**: `/dsf-to-tickets` runs after `/dsf-to-spec` to slice the inline spec into vertical-slice tickets with blocking edges. Each sliced ticket carries a `**Source:**` field pointing at the parent spec (ADR-0018) so `dsf-refine` can lift content during the refine phase.
+- **Do not recommend `/dsf-refine` here.** `dsf-refine` operates on `ready-to-spec` tickets to lift content into durable `spec.md`; it is not a post-grilling entry point.
+
 ## DSF context
 
 - **Vocabulary**: use `GLOSSARY.md` terms verbatim. If a new term crystallises during a round, surface it; `dsf-domain-modeling` writes it.
 - **ADRs**: when a decision meets the three-criteria test (hard to reverse, surprising without context, real trade-off), surface it as an ADR candidate; `dsf-domain-modeling` drafts it under `docs/adr/`.
-- **Prohibited from `dsf-triage`**: never invoked from triage (matches `skills/dsf-triage/SKILL.md`'s rule). Triage routes complex requests to `ready-to-spec`; the Refine flow sharpens them.
+- **Prohibited from `dsf-triage`**: never invoked from triage (matches `skills/dsf-triage/SKILL.md`'s rule). Triage routes complex requests to `ready-to-spec`; the post-triage Refine flow takes over from there.
 
 ## Reference docs
 
