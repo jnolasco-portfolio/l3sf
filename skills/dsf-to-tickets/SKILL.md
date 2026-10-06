@@ -9,9 +9,18 @@ disable-model-invocation: true
 
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
-**Provenance:** a vendored, modified fork of matt-pocock's `to-tickets` skill (upstream https://github.com/mattpocock/skills), customized for the Dark Software Factory (DSF): tickets are published with the DSF Canonical ticket shape (`Status: needs-triage` + `## Audit`, see `lib/state-machine.ts` `TICKET_STATES` and `lib/ticket-file.ts`), so a planned ticket enters the same canonical pipeline as a raw request adopted through `dsf intake`. Tickets carry a `**Source:**` field pointing at the parent spec (ADR-0018) instead of an inline `## Spec` block — the parent is the durable source of truth; refine lifts from there. Not kept in sync with upstream; treat local edits as the source of truth.
+The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/dsf-setup-matt-pocock-skills`.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+**Provenance:** a vendored, modified fork of matt-pocock's `to-tickets` skill (upstream https://github.com/mattpocock/skills), customized for the DSF ticket shape per the four DSF Adaptations below; not kept in sync with upstream, treat local edits as the source of truth.
+
+## DSF Adaptation
+
+The upstream `to-tickets` publishes tickets with the `ready-for-agent` label and skips triage. DSF diverges on four points; together they are the contract for this skill.
+
+- **Ticket status**: `Status: needs-triage` (not `ready-for-agent` from upstream). `dsf-triage` classifies.
+- **Y-shape body** (ADR-0018): each ticket carries `**Source:**` (parent spec path), `**Research:**`, `**Resolved Libraries:**`, `**Applicable ADRs:**`, `**Blocked by:**`, an AC checklist lifted from the parent, and `## Audit`. **No inline `## Spec` block.** `dsf-refine` uses source-pointer-lift to read the parent at lift time.
+- **`## Audit` required** (per `lib/ticket-file.ts`). The audit log is append-only.
+- **Local tracker fully wired; real trackers deferred**: DSF only ships the local-markdown tracker end-to-end. The `issue-template` shape is upstream-correct but is not yet wired.
 
 ## Process
 
@@ -60,10 +69,10 @@ Iterate until the user approves the breakdown.
 
 ### 5. Publish the tickets to the configured tracker
 
-Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
+Publish the approved tickets. **How** depends on the tracker `/dsf-setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
 
-- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below (Y-shape, ADR-0018): one ticket per file, never a single combined file.
-- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking / sub-issue relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. Apply a `needs-triage` label so it mirrors the DSF entry state. Note: DSF only wires the **local markdown** tracker end-to-end; real trackers are designed but deferred — see the DSF README.
+- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
+- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking / sub-issue relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues.
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
@@ -90,7 +99,7 @@ Status: needs-triage
 
 </local-ticket-template>
 
-The `## Spec` block is intentionally absent. Refine follows `**Source:**` to lift the 18 sections from the parent spec at lift time (ADR-0018, source-pointer-lift).
+The `## Spec` block is intentionally absent. `dsf-refine` follows `**Source:**` to lift the 18 sections from the parent spec at lift time (ADR-0018, source-pointer-lift).
 
 **Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-tickets` template's checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and dropped items move to a `### Dropped` subsection.
 - **Changelog is written by refine, not to-tickets (ADR-0015).** `dsf-to-tickets` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md.
