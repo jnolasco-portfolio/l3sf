@@ -18,6 +18,7 @@ DSF-authored. The interview patterns draw on matt-pocock's [idea-spec](https://g
 - `docs/adr/0016-18-section-spec-template.md`: 18-section template rationale.
 - `docs/adr/0017-research-phase-sub-skill.md`: research phase surface.
 - `docs/adr/0018-thin-ticket-source-pointer.md`: source-pointer lift path for to-tickets-origin tickets.
+- `docs/adr/0019-dsf-refine-source-pointer-destination-convergence.md`: source path may equal destination path in the dsf-to-spec → dsf-to-tickets → dsf-refine chain.
 
 ## Output contract
 
