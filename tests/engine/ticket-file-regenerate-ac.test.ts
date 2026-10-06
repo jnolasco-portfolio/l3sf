@@ -6,9 +6,11 @@ import { join } from "node:path";
 
 import {
   parseAcceptanceCriteriaFromSpec,
+  parseTicketContent,
   renderAcceptanceChecklist,
   regenerateAcceptanceChecklist,
   writeTicketContentAtomically,
+  computeAcceptanceChecklistUpdate,
 } from "../../lib/ticket-file.ts";
 
 const SPEC = `---
@@ -289,4 +291,43 @@ test("regenerateAcceptanceChecklist: refuses when spec.md has no frontmatter ver
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// Independence regression guard (ADR-0020, ticket `t06-fast-forward/01` AC-4):
+// `computeAcceptanceChecklistUpdate` is the function the dispatch verb calls
+// on both the Sub-agent path and the spec-probe fast-forward path. The
+// fast-forward path passes a synthetic envelope instead of a Sub-agent
+// envelope, so the function MUST be parameter-only — no thread-local state,
+// no in-memory cache, no Sub-agent-context dependency. Two calls on the
+// same inputs MUST produce the same newBody and auditEvent, byte-for-byte.
+test("computeAcceptanceChecklistUpdate: independence — same inputs, same output (ADR-0020 fast-forward guard)", () => {
+  const ticket = parseTicketContent(
+    "/tmp/independence-ticket.md",
+    "Status: ready-to-spec\n\n**What to build:** stuff\n\n- [ ] old AC\n\n## Audit\n",
+  );
+  const specContent = SPEC;
+  const args = {
+    ticket,
+    specContent,
+    mode: "replace" as const,
+    operationId: "op-independence",
+    transitionId: "T06" as const,
+  };
+  const first = computeAcceptanceChecklistUpdate(args);
+  const second = computeAcceptanceChecklistUpdate(args);
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  if (!first.ok || !second.ok) return;
+  assert.equal(first.newBody, second.newBody);
+  // The audit event embeds the operationId and a generated event_id; the
+  // event_id is per-call, but the rendered body and the rest of the audit
+  // event shape are deterministic for fixed inputs. Compare the deterministic
+  // surface (newBody + auditEvent fields that don't vary per call).
+  assert.equal(first.auditEvent.transition_id, second.auditEvent.transition_id);
+  assert.equal(first.auditEvent.event_type, second.auditEvent.event_type);
+  assert.equal(first.auditEvent.from_state, second.auditEvent.from_state);
+  assert.equal(first.auditEvent.to_state, second.auditEvent.to_state);
+  assert.equal(first.auditEvent.actor_type, second.auditEvent.actor_type);
+  assert.equal(first.auditEvent.actor_id, second.auditEvent.actor_id);
+  assert.equal(first.auditEvent.reason, second.auditEvent.reason);
 });

@@ -19,6 +19,7 @@ DSF-authored. The interview patterns draw on matt-pocock's [idea-spec](https://g
 - `docs/adr/0017-research-phase-sub-skill.md`: research phase surface.
 - `docs/adr/0018-thin-ticket-source-pointer.md`: source-pointer lift path for to-tickets-origin tickets.
 - `docs/adr/0019-dsf-refine-source-pointer-destination-convergence.md`: source path may equal destination path in the dsf-to-spec → dsf-to-tickets → dsf-refine chain. **Superseded by ADR-0020** — source and destination are now distinct: `dsf-to-spec` writes `intent.md`, refine writes `spec.md`.
+- `docs/adr/0020-spec-md-rename-auto-chain-fast-forward.md`: rename + auto-chain + T06 fast-forward. Refine writes the durable `spec.md`; the dispatch's T06 arm can fast-forward via the spec-probe seam when the durable spec is already in place.
 
 ## Output contract
 
@@ -118,8 +119,11 @@ Frontmatter first, so versions are machine-readable:
 ---
 spec_version: "1.0.0"
 acceptance_criteria_version: "1.0.0"
+iter: "1"
 ---
 ```
+
+`iter` is the T06 round count: 1 for the first T06 dispatch, 2 for a T09 re-dispatch, etc. The dispatch passes the current iter to the Refine subgraph via the `current_iter` state field (see `lib/engine/dispatch.ts:RunAgentInput.currentIter` and `lib/engine/langgraph/subgraphs/refine.ts`). The emit node stamps it onto the frontmatter so the spec-probe seam (`lib/engine/seams/spec-probe.ts`) can match the on-disk file's iter against the dispatch's current iter on a subsequent T06 (ADR-0020). When the dispatch did not pass a current iter, the emit falls back to the iter already in the existing spec.md (re-refine of a previously-written spec preserves the round count) and finally defaults to "1".
 
 Then a `# <ticket-title>` narrative paragraph and the 18 `## ` sections in template order. Version rules:
 

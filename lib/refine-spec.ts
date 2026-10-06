@@ -6,6 +6,7 @@
  *     ---
  *     spec_version: "<version>"
  *     acceptance_criteria_version: "<version>"
+ *     iter: "<N>"
  *     ---
  *
  *     # <narrative heading>
@@ -26,9 +27,14 @@
  * `missingSpecElementsFromSpec` names the ones the file omits.
  *
  * The frontmatter is the writer's alone. `serializeRefineSpec` takes both
- * versions from the run's envelope and drops any frontmatter in the body it is
- * handed, so the versions in the file are always the run's and a sub-agent
- * cannot choose them.
+ * versions and the iter from the run's envelope and drops any frontmatter in
+ * the body it is handed, so the metadata in the file is always the run's and
+ * a sub-agent cannot choose them. `iter` is the T06 round count: 1 for the
+ * first T06, 2 for a T09 re-dispatch, etc. The spec-probe seam
+ * (`lib/engine/seams/spec-probe.ts`) reads `iter` to decide whether the on-disk
+ * spec is durable for the current dispatch. `iter` is optional on read so
+ * pre-iter spec files still parse; the probe treats a missing `iter` as
+ * "not durable" so older files are never fast-forwarded without a re-refine.
  */
 import {
   SPEC_ELEMENTS,
@@ -64,6 +70,11 @@ function parseResearchProvenance(
 export interface ParsedRefineSpec {
   spec_version: string;
   acceptance_criteria_version: string;
+  // The T06 round count the spec was written at. Present when the file was
+  // written by `serializeRefineSpec` after this commit; `null` for spec files
+  // written before the iter convention. The spec-probe seam treats `null` as
+  // "not durable" so older files are never fast-forwarded without a re-refine.
+  iter: string | null;
   sections: SpecElement[];
 }
 
@@ -134,6 +145,11 @@ export function parseRefineSpec(content: string): RefineSpecParseResult {
     frontmatter,
     "acceptance_criteria_version",
   );
+  // `iter` is optional on read so pre-iter spec files still parse; the spec-
+  // probe seam treats a missing `iter` as "not durable" so the Sub-agent path
+  // is the only way those files become durable. The T06 round count is
+  // recorded on every fresh write.
+  const iter = readFrontmatterValue(frontmatter, "iter");
 
   if (specVersion === null || specVersion.length === 0) {
     issues.push({
@@ -170,6 +186,7 @@ export function parseRefineSpec(content: string): RefineSpecParseResult {
     spec: {
       spec_version: specVersion as string,
       acceptance_criteria_version: acceptanceCriteriaVersion as string,
+      iter,
       sections,
     },
   };
@@ -408,6 +425,11 @@ export function specMetadataMatches(
 export interface SerializeRefineSpecInput {
   spec_version: string;
   acceptance_criteria_version: string;
+  // The T06 round count this spec was written at (1 for the first T06, 2 for a
+  // T09 re-dispatch, etc.). Required so the spec-probe seam can match the
+  // file's iter against the dispatch's current iter. Omitted on read for
+  // backward compat with pre-iter spec files.
+  iter: string;
   // The spec body the Refine Sub-agent wrote: the narrative plus its `## `
   // sections. Pass `""` when the run wrote nothing — the spec then declares
   // its versions and no sections, which is the honest description of an empty
@@ -429,6 +451,7 @@ export function serializeRefineSpec(input: SerializeRefineSpecInput): string {
     "---",
     `spec_version: "${input.spec_version}"`,
     `acceptance_criteria_version: "${input.acceptance_criteria_version}"`,
+    `iter: "${input.iter}"`,
     "---",
     "",
     body,

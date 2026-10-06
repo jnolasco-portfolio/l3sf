@@ -26,7 +26,7 @@
 //                               verb exits 0.
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { access } from "node:fs/promises";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { dirname, basename, resolve } from "node:path";
 
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
@@ -53,7 +53,12 @@ import {
 import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError } from "../dispatch.ts";
 import { threadIdForTicket } from "../langgraph/checkpointer.ts";
-import type { Envelope } from "../envelope.ts";
+import { buildRefineAnalysis } from "../../refine-analysis.ts";
+import {
+  probeLocalSpec,
+  type SpecProbeResult,
+} from "../seams/spec-probe.ts";
+import type { Envelope, RefineEnvelope } from "../envelope.ts";
 import type { Role } from "../langgraph/roles.ts";
 import {
   findTicketByNN,
@@ -82,6 +87,52 @@ function actorForRole(role: string): DecisionActor {
     throw new Error(`no audit actor mapped for dispatch role '${role}'`);
   }
   return { actorType: "agent", actorId: ROLE_ACTOR_IDS[role as Role] };
+}
+
+// Builds the synthetic Refine envelope the dispatch uses on the T06 fast-
+// forward path (ADR-0020, ticket `t06-fast-forward/01`). Mirrors the shape
+// the Refine Sub-agent would emit on a normal T06 run, but with
+// `agent: "dsf-spec-probe"` so a `grep` against the audit log distinguishes
+// fast-forwards from `agent: "dsf-refine"` Sub-agent envelopes. The
+// `output_artifacts` is empty: the spec.md is already on disk from a prior
+// Refine Sub-agent run, and `decide` (T06) reads it from
+// `refine_analysis.spec_path` directly. The audit trail records the
+// `agent: "dsf-spec-probe"` marker on the transition event for grep-ability.
+function buildProbeEnvelope(args: {
+  probe: Extract<SpecProbeResult, { kind: "durable" }>;
+  ticket: ParsedTicket;
+  ticketNN: string;
+  feature: string;
+  currentIter: string;
+  operationId: string;
+  timestamp: string;
+}): RefineEnvelope {
+  const { probe, ticket, ticketNN, feature, currentIter, operationId, timestamp } = args;
+  return {
+    kind: "refine",
+    operation_id: operationId,
+    ticket_id: ticket.filePath,
+    agent: "dsf-spec-probe",
+    status: "succeeded",
+    proposed_state: "spec-awaiting-human",
+    current_state_observed: "ready-to-spec",
+    reason:
+      `T06 fast-forward via spec-probe (ADR-0020): durable spec at ` +
+      `${probe.spec_path} (iter ${probe.iter}, spec ${probe.spec_version}, ` +
+      `acceptance criteria ${probe.acceptance_criteria_version}) for ticket ` +
+      `${feature}/${ticketNN}; Sub-agent path skipped.`,
+    output_artifacts: [],
+    evidence_refs: [],
+    warnings: [],
+    errors: [],
+    created_at: timestamp,
+    refine_analysis: buildRefineAnalysis({
+      spec_path: probe.spec_path,
+      spec_version: probe.spec_version,
+      acceptance_criteria_version: probe.acceptance_criteria_version,
+      elements: probe.elements,
+    }),
+  };
 }
 
 type DecisionOutcome =
@@ -284,23 +335,69 @@ export async function dispatchUnderLock(args: {
 
     let envelope: Envelope;
     try {
-      envelope = await runAgent({
-        role,
-        promptArgs,
-        cwd: args.cwd,
-        // Ticket 11: the production dispatch threads the per-ticket threadId
-        // `<feature>-<NN>` (derived from the ticket filename) so LangGraph
-        // persists and resumes each ticket's runs under a stable key.
-        threadId: threadIdForTicket({
+      // T06 fast-forward (ADR-0020, ticket `t06-fast-forward/01`): when the
+      // ticket is in `ready-to-spec` and the durable `.scratch/<feature>/spec.md`
+      // is already durable (probe returns `"durable"`), skip the Sub-agent
+      // and apply T06 directly with a `dsf-spec-probe` envelope. Every
+      // other transition (T07, T08, T09, T11, T13/14/15/16, T17–T29) is
+      // unchanged — the probe is T06-only.
+      let probeEnvelope: Envelope | null = null;
+      if (role === "refine" && ticket.status === "ready-to-spec") {
+        const currentIter = String(
+          ticket.auditEvents.filter(
+            (e) => e.transition_id === "T06",
+          ).length + 1,
+        );
+        const probe = await probeLocalSpec({
           feature: args.feature,
-          ticketNN,
-        }),
-        // Ticket 12: give the dispatch this ticket's scope so a
-        // `workspace.kind: "worktree"` config isolates the worker inside
-        // `<DSF_HOME>/.worktrees/<feature>/<NN>/`.
-        ticketScope: { feature: args.feature, nn: ticketNN },
-        ...mergeCtx,
-      });
+          cwd: args.cwd,
+          currentIter,
+        });
+        if (probe.kind === "durable") {
+          probeEnvelope = buildProbeEnvelope({
+            probe,
+            ticket,
+            ticketNN,
+            feature: args.feature,
+            currentIter,
+            operationId: randomUUID(),
+            timestamp,
+          });
+        }
+      }
+      if (probeEnvelope !== null) {
+        envelope = probeEnvelope;
+      } else {
+        envelope = await runAgent({
+          role,
+          promptArgs,
+          cwd: args.cwd,
+          // Ticket 11: the production dispatch threads the per-ticket threadId
+          // `<feature>-<NN>` (derived from the ticket filename) so LangGraph
+          // persists and resumes each ticket's runs under a stable key.
+          threadId: threadIdForTicket({
+            feature: args.feature,
+            ticketNN,
+          }),
+          // Ticket 12: give the dispatch this ticket's scope so a
+          // `workspace.kind: "worktree"` config isolates the worker inside
+          // `<DSF_HOME>/.worktrees/<feature>/<NN>/`.
+          ticketScope: { feature: args.feature, nn: ticketNN },
+          // Refine-only T06 round count (ADR-0020). The Refine subgraph
+          // stamps it onto spec.md's frontmatter as `iter` so the
+          // spec-probe seam can match on the next T06. Other roles
+          // ignore this field.
+          currentIter:
+            role === "refine" && ticket.status === "ready-to-spec"
+              ? String(
+                  ticket.auditEvents.filter(
+                    (e) => e.transition_id === "T06",
+                  ).length + 1,
+                )
+              : undefined,
+          ...mergeCtx,
+        });
+      }
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       const dispatchCode =

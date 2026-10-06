@@ -24,6 +24,14 @@ export const RefineSubgraphStateSchema = BaseSubgraphStateSchema.extend({
   // The typed envelope the toolLoop node produces (Phase 2).
   envelope: DispatchEnvelopeSchema.nullable(),
   spec_path: z.string().nullable().default(null),
+  // The T06 round count the dispatch is currently processing. The dispatch
+  // computes this from the ticket's audit log (`auditEvents.filter(T06).length
+  // + 1`) and passes it to the subgraph; the emit node stamps it onto the
+  // spec.md frontmatter as `iter` so the spec-probe seam can match the
+  // on-disk file's iter against the dispatch's current iter on a subsequent
+  // T06 (ADR-0020). Optional for backward compat with tests that don't set
+  // it; the emit falls back to the count from the frontmatter when absent.
+  current_iter: z.string().nullable().default(null),
 });
 
 export type RefineSubgraphState = z.infer<typeof RefineSubgraphStateSchema>;
@@ -35,6 +43,9 @@ export interface RefineSubgraphOptions {
   policyGate?: PolicyGate;
   retryDelayMs?: number;
   checkpointer?: BaseCheckpointSaver;
+  // Dispatch-side T06 round count. Optional; when absent the emit falls back
+  // to reading the existing frontmatter iter.
+  currentIter?: string;
 }
 
 const TOOL_LOOP_PROMPT =
@@ -85,6 +96,34 @@ function readSpecBody(specPath: string, cwd: string): string | null {
   }
 }
 
+// Reads the on-disk spec.md as a string for frontmatter inspection. Returns
+// `null` when the file is missing or unreadable. ADR-0020: the emit node
+// reads the existing `iter` so a re-refine (T09 round) preserves the round
+// count instead of resetting to 1.
+function readSpecFile(specPath: string, cwd: string): string | null {
+  try {
+    return readFileSync(join(cwd, specPath), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+// Pulls a single frontmatter key out of an already-serialized spec string.
+// Returns `null` when the frontmatter block is absent or the key is missing.
+// Used to read the existing `iter` from a previously-written spec.md.
+function readFrontmatterValue(content: string, key: string): string | null {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(content);
+  if (match === null || match[1] === undefined) return null;
+  const pattern = new RegExp(`^${key}\\s*:\\s*(.*?)\\s*$`, "m");
+  const fieldMatch = pattern.exec(match[1]);
+  if (fieldMatch === null || fieldMatch[1] === undefined) return null;
+  let value = fieldMatch[1].trim();
+  if (value.length >= 2 && value[0] === '"' && value[value.length - 1] === '"') {
+    value = value.slice(1, -1);
+  }
+  return value;
+}
+
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: RefineSubgraphState, retry: { retryDelayMs?: number }) {
   const agent = new ToolLoopAgent({
     model,
@@ -123,6 +162,7 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
       : roleTools);
   const checkpointer = options.checkpointer;
   const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
+  const initialIter = options.currentIter ?? null;
 
   return new StateGraph({ state: RefineSubgraphStateSchema })
     .addNode("toolLoop", (state) => toolLoopNode(model, tools, state, retryOptions))
@@ -151,9 +191,23 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
             }),
           }
         : envelope;
+      // Iter resolution (ADR-0020): prefer the dispatch's current iter when
+      // the dispatch provided one; otherwise fall back to the iter already
+      // in the on-disk spec.md's frontmatter (re-refine of a previously-
+      // written spec preserves the round count). If neither is present,
+      // default to "1" so the spec is parseable; the spec-probe seam treats
+      // "1" the same as any other iter.
+      const existingSpec = readSpecFile(specFilePath, cwd);
+      const iter =
+        state.current_iter ??
+        (existingSpec !== null
+          ? readFrontmatterValue(existingSpec, "iter")
+          : null) ??
+        "1";
       const specContent = serializeRefineSpec({
         spec_version: refineAnalysis.spec_version,
         acceptance_criteria_version: refineAnalysis.acceptance_criteria_version,
+        iter,
         body: readSpecBody(specFilePath, cwd) ?? "",
       });
       try {

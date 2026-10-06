@@ -180,6 +180,13 @@ export interface RunAgentInput {
   // write outside its ticket's working tree. Production callers derive this
   // from the ticket path; tests pass a literal.
   ticketScope?: { readonly feature: string; readonly nn: string };
+  // Refine-only T06 round count (ADR-0020). The dispatch computes this from
+  // the ticket's audit log (`auditEvents.filter(T06).length + 1`) and passes
+  // it to the Refine subgraph; the emit node stamps it onto the spec.md
+  // frontmatter as `iter` so the spec-probe seam can match the on-disk file's
+  // iter against the dispatch's current iter on a subsequent T06. Refine
+  // ignores it for any other role.
+  currentIter?: string;
 }
 
 const ROLE_PROMPT_FILENAME = (role: string): string => `dsf-${role}.md`;
@@ -504,12 +511,14 @@ async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
       checkpointer: checkpointer.checkpointer,
       toolDeps: surface.toolDeps,
       policyGate: surface.policyGate,
+      currentIter: input.currentIter,
     });
     const result = await graph.invoke({
       role: input.role,
       prompt,
       cwd: surface.workerCwd,
       operation_id: randomUUID(),
+      current_iter: input.currentIter ?? null,
     }, { configurable: { thread_id: input.threadId ?? `refine-default` } });
 
     const envelope = result.envelope;
