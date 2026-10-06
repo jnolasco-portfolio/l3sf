@@ -18,7 +18,7 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 The upstream `to-tickets` publishes tickets with the `ready-for-agent` label and skips triage. DSF diverges on four points; together they are the contract for this skill.
 
 - **Ticket status**: `Status: needs-triage` (not `ready-for-agent` from upstream). `dsf-triage` classifies.
-- **Y-shape body** (ADR-0018): each ticket carries `**Source:**` (parent spec path — `.scratch/<feature>/intent.md`, produced by `dsf-to-spec`; refine writes the durable `spec.md` from it), `**Research:**`, `**Resolved Libraries:**`, `**Applicable ADRs:**`, `**Blocked by:**`, an AC checklist lifted from the parent, and `## Audit`. **No inline `## Spec` block.** `dsf-refine` uses source-pointer-lift to read `intent.md` at lift time.
+- **Y-shape body** (ADR-0018): each ticket carries `**Source:**` (parent spec path — `.scratch/<feature>/spec.md`, the durable version produced by `dsf-refine` after `dsf-to-spec` auto-chains), `**Research:**`, `**Resolved Libraries:**`, `**Applicable ADRs:**`, `**Blocked by:**`, an AC checklist lifted from the parent, and `## Audit`. **No inline `## Spec` block.** `dsf-refine` uses source-pointer-lift to read `spec.md` at lift time.
 - **`## Audit` required** (per `lib/ticket-file.ts`). The audit log is append-only.
 - **Local tracker fully wired; real trackers deferred**: DSF only ships the local-markdown tracker end-to-end. The `issue-template` shape is upstream-correct but is not yet wired.
 
@@ -99,7 +99,7 @@ Status: needs-triage
 
 </local-ticket-template>
 
-The `## Spec` block is intentionally absent. `dsf-refine` follows `**Source:**` to lift the 18 sections from the file at the Source pointer at lift time (ADR-0018, source-pointer-lift). In the dsf-to-spec chain, that file is `intent.md`; refine writes the durable `spec.md` from it.
+The `## Spec` block is intentionally absent. `dsf-refine` follows `**Source:**` to lift the 18 sections from the file at the Source pointer at lift time (ADR-0018, source-pointer-lift). In the dsf-to-spec chain, that file is `spec.md` (the durable version produced after `dsf-to-spec` auto-chains to `dsf-refine`, ADR-0020).
 
 **Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-tickets` template's checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and dropped items move to a `### Dropped` subsection.
 - **Changelog is written by refine, not to-tickets (ADR-0015).** `dsf-to-tickets` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md.
@@ -135,5 +135,5 @@ In either form, avoid specific file paths or code snippets: they go stale fast. 
 - **One ticket per file**: never combine tickets into a single file.
 - **Blockers declared**: every ticket's blocking edges are explicit, never implicit.
 - **AC checklist content**: lifted from the parent spec's `## Testable Acceptance Criteria`. Do not author new criteria; the parent's AC list is the source.
-- **Triage-and-refine consumer**: the ticket's `**Source:**` is input for triage to inform classification (triage may read the parent). Refine uses source-pointer-lift to read the file at the Source pointer and produce the durable `spec.md`.
-- **`**Source:**` path**: in the dsf-to-spec chain, the parent is `.scratch/<feature>/intent.md` (written by `dsf-to-spec`). The ticket names that path so refine and triage can read it; refine writes the durable `spec.md` from it.
+- **Triage-and-refine consumer**: the ticket's `**Source:**` is input for triage to inform classification (triage may read the parent). Refine uses source-pointer-lift to read the file at the Source pointer and write the durable `spec.md` (overwrite on a T09 round).
+- **`**Source:**` path**: in the dsf-to-spec chain, the parent is `.scratch/<feature>/spec.md` (the durable version produced by `dsf-refine` after `dsf-to-spec` auto-chains). The ticket names that path so refine and triage read the durable spec, not the interview draft.

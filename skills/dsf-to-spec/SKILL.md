@@ -1,7 +1,7 @@
 ---
 name: dsf-to-spec
 display_name: To Spec
-description: Turn the current conversation into a spec at .scratch/<feature>/intent.md: no interview, just synthesis of what you already discussed. DSF adaptation: the spec uses an 18-section template (ADR-0016); tickets come later via /dsf-to-tickets with **Source:** pointing at this file.
+description: Turn the current conversation into a refined, durable spec at .scratch/<feature>/spec.md: no interview, just synthesis of what you already discussed. Writes .scratch/<feature>/intent.md as the user's draft, then auto-invokes dsf-refine to produce spec.md (ADR-0020). Tickets come later via /dsf-to-tickets with **Source:** pointing at the durable spec.md.
 disable-model-invocation: true
 ---
 
@@ -15,9 +15,9 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 
 The upstream `to-spec` publishes a bare spec issue with the `ready-for-agent` label. With the local-markdown tracker, DSF diverges on three points; together they are the contract for this skill.
 
-- **Output**: the spec is written to `.scratch/<feature>/intent.md` directly, not to a ticket. The skill creates the feature directory if it doesn't exist. The file is the brief — no `Status:` line, no `## Audit` block, no AC checklist in the body. Those live in tickets.
+- **Output**: the spec is written to `.scratch/<feature>/intent.md` (the user's interview draft), then `dsf-refine` is auto-invoked to produce the durable `.scratch/<feature>/spec.md`. The skill creates the feature directory if it doesn't exist. The draft has no `Status:` line, no `## Audit` block, no AC checklist in the body. Those live in tickets.
 - **Template**: 18 sections per ADR-0016 (`lib/refine-analysis.ts` `SPEC_ELEMENTS`). Upstream uses 7; the 18 is the DSF expansion. See § "The 18-section spec" below.
-- **Downstream**: `/dsf-to-tickets` reads the durable `.scratch/<feature>/spec.md` (written by `dsf-refine` from this file) and writes sibling tickets under `.scratch/<feature>/issues/<NN>-<slug>.md`, each carrying `**Source:** .scratch/<feature>/intent.md`. `dsf-triage` classifies the tickets; `dsf-refine` lifts per-ticket content from `intent.md` into the durable form (ADR-0018 source-pointer-lift, source now `intent.md`).
+- **Downstream**: `/dsf-to-tickets` reads the durable `.scratch/<feature>/spec.md` (written by the auto-chained `dsf-refine`) and writes sibling tickets under `.scratch/<feature>/issues/<NN>-<slug>.md`, each carrying `**Source:** .scratch/<feature>/spec.md`. `dsf-triage` classifies the tickets; `dsf-refine` lifts per-ticket content from `spec.md` (ADR-0018 source-pointer-lift, source is the durable `spec.md`).
 
 ## Process
 
@@ -55,6 +55,29 @@ Do not include a `Status:` line, an AC checklist, or an `## Audit` block. Those 
 
 When the run is non-interactive, prepend an AI-generated disclaimer to any side effect the skill itself records (matching the disclosure pattern in `skills/dsf-triage/SKILL.md:13`).
 
+### 4. Auto-invoke dsf-refine (Phase 2)
+
+After writing `intent.md`, auto-invoke `dsf-refine` via `skill_run('dsf-refine', { source_path: 'intent.md', feature, spec_path: 'spec.md' })`. Refine reads `intent.md`, runs the research phase (ADR-0017), and writes the durable `spec.md`. The auto-chain makes `/dsf-to-spec` a single command that always produces a refined, durable spec; there is no standalone interview mode.
+
+Forward refine's `spec_path` and `spec_version` from the returned envelope into `dsf-to-spec`'s own envelope so downstream consumers can locate the durable spec without re-discovering it.
+
+If refine returns T07 (`needs-info`), propagate that to `dsf-to-spec`'s envelope with a reason naming the missing context. The user sees a single command that ends in either a durable `spec.md` or a `needs-info` state; either is a complete run.
+
+## Output contract
+
+`dsf-to-spec` returns an envelope that forwards refine's `spec_path` and `spec_version` so downstream consumers can locate the durable spec without re-discovering it:
+
+```json
+{
+  "spec_path": ".scratch/<feature>/spec.md",
+  "spec_version": "1.0.0",
+  "acceptance_criteria_version": "1.0.0",
+  "source_path": ".scratch/<feature>/intent.md"
+}
+```
+
+`source_path` is the user draft `dsf-to-spec` wrote; `spec_path` is the durable `spec.md` written by the auto-chained `dsf-refine`. Both fields are present on a successful run; if refine returns T07, the envelope carries refine's `needs-info` reason and the `spec_path` is unset.
+
 ## The 18-section spec
 
 Each section must be present, even if its content is `TBD — to be filled by refine: <one-line question>`. No omissions.
@@ -89,27 +112,29 @@ Avoid specific file paths or code snippets in this section; they go stale fast. 
 
 ## Hard rules
 
-- **Output path**: `.scratch/<feature>/intent.md`. Create the feature directory if it doesn't exist.
+- **Output paths**: `.scratch/<feature>/intent.md` (user draft, written by `dsf-to-spec`) and `.scratch/<feature>/spec.md` (durable, written by the auto-chained `dsf-refine`). Create the feature directory if it doesn't exist.
 - **Spec body shape**: frontmatter (`spec_version`, `acceptance_criteria_version`) + 18 sections. No `Status:` line. No `## Audit` block. No AC checklist in the body.
 - **All 18 sections present**: every section heading appears in the body, even if its content is `TBD — to be filled by refine: <one-line question>`. No omissions.
 - **`--non-interactive` strictness**: requires `--feature <name>` and `--conversation <path>`. Fail fast otherwise; no fallback.
 - **No fabricated scope**: TBD where the conversation is silent; never invent scope.
-- **Downstream consumers**: `/dsf-to-tickets` reads this file; `dsf-refine` reads it via the ticket's `**Source:**` field. Do not duplicate the spec content into tickets; tickets reference it.
+- **Auto-chain is mandatory**: `/dsf-to-spec` always invokes `dsf-refine`. There is no opt-out for the auto-chain; the user-facing command always produces a durable `spec.md`.
+- **Downstream consumers**: `/dsf-to-tickets` reads the durable `spec.md`; tickets carry `**Source:** spec.md`. Do not duplicate the spec content into tickets; tickets reference it.
 
 ## Reference docs
 
 - `lib/refine-analysis.ts` — the 18-section template (`SPEC_ELEMENTS`, `SPEC_SECTION_HEADINGS`).
 - `docs/adr/0016-18-section-spec-template.md` — 18-section template rationale.
 - `docs/adr/0017-research-phase-sub-skill.md` — research phase surface.
-- `docs/adr/0018-thin-ticket-source-pointer.md` — source-pointer-lift path (now points at `intent.md`, not at an inline `## Spec` block).
+- `docs/adr/0018-thin-ticket-source-pointer.md` — source-pointer-lift path (the durable `spec.md`, not the interview draft `intent.md`).
+- `docs/adr/0020-spec-md-rename-auto-chain-fast-forward.md` — rename + auto-chain + T06 fast-forward. `dsf-to-spec` writes `intent.md`, auto-invokes `dsf-refine` to write `spec.md`.
 - `skills/dsf-to-tickets/SKILL.md` — slicing skill; reads the durable `spec.md`.
-- `skills/dsf-refine/SKILL.md` — refine; lifts per-ticket content from `intent.md` and writes the durable `spec.md`.
+- `skills/dsf-refine/SKILL.md` — refine; lifts per-ticket content from `spec.md` and writes the durable `spec.md` (overwrite on a T09 round).
 - `GLOSSARY.md` — domain vocabulary; use terms verbatim.
 - `docs/agents/issue-tracker.md` — tracker layout and ticket file conventions.
 
 ## Example
 
-A minimal `intent.md` for "CSV export for the orders dashboard" (truncated for brevity):
+A minimal `intent.md` for "CSV export for the orders dashboard" (truncated for brevity). The auto-chained `dsf-refine` pass writes the durable `spec.md` from this draft — same shape with research annotations, per-AC markers, and a `## Changelog` entry appended.
 
 ```markdown
 ---
