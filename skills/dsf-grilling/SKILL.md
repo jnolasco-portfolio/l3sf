@@ -33,12 +33,12 @@ The session is done when the frontier is empty: every branch of the design tree 
 
 ## Post-shared-understanding handoff
 
-When the user confirms shared understanding, the next step is `/dsf-to-spec`. Following the upstream `to-spec` pattern, it produces a spec from the current conversation without an interview. In DSF, the spec is published inline under `## Spec` in a ticket at `Status: needs-triage` (per ADR-0016). The ticket is the carrier; the spec is the deliverable.
+When the user confirms shared understanding, the next step is `/dsf-to-spec`. Following the upstream `to-spec` pattern, it produces a spec from the current conversation without an interview. In DSF, the spec is written directly to `.scratch/<feature>/spec.md` (per ADR-0016). The file is the brief; no ticket, no `Status:` line, no `## Audit` block.
 
-- **Immediate next step**: `/dsf-to-spec` — writes a ticket at `.scratch/<feature>/issues/<NN>-<slug>.md` with the 18 sections inline under `## Spec`. No `spec.md` file is written by this skill.
-- **Downstream**: triage classifies the ticket. `dsf-refine` (on a `ready-to-spec` ticket) later lifts the inline spec into `.scratch/<feature>/spec.md`. Use that path; do not invent `docs/spec.md` (it is the DSF Engine's own product spec, unrelated to ticket flow).
-- **Multi-slice work**: `/dsf-to-tickets` runs after `/dsf-to-spec` to slice the inline spec into vertical-slice tickets with blocking edges. Each sliced ticket carries a `**Source:**` field pointing at the parent spec (ADR-0018) so `dsf-refine` can lift content during the refine phase.
-- **Do not recommend `/dsf-refine` here.** `dsf-refine` operates on `ready-to-spec` tickets to lift content into durable `spec.md`; it is not a post-grilling entry point.
+- **Immediate next step**: `/dsf-to-spec` — writes a spec file at `.scratch/<feature>/spec.md` with the 18-section template (ADR-0016) and frontmatter (`spec_version`, `acceptance_criteria_version`). No ticket is created; the skill creates the feature directory if it doesn't exist.
+- **Downstream**: `/dsf-to-tickets` reads spec.md and writes sibling tickets under `.scratch/<feature>/issues/<NN>-<slug>.md`, each carrying `**Source:** .scratch/<feature>/spec.md` (per ADR-0018). Triage classifies the tickets; `dsf-refine` (on a `ready-to-spec` ticket) lifts per-ticket content into the durable form via the source-pointer path.
+- **Do not recommend `/dsf-refine` here.** It operates on `ready-to-spec` tickets, not on spec.md.
+- **Do not invent `docs/spec.md`.** It is the DSF Engine's own product spec, unrelated to this flow. The durable spec here is `.scratch/<feature>/spec.md` (written by `dsf-to-spec`, refined by `dsf-refine`).
 
 ## DSF context
 

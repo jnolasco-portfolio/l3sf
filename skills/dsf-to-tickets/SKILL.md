@@ -18,7 +18,7 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 The upstream `to-tickets` publishes tickets with the `ready-for-agent` label and skips triage. DSF diverges on four points; together they are the contract for this skill.
 
 - **Ticket status**: `Status: needs-triage` (not `ready-for-agent` from upstream). `dsf-triage` classifies.
-- **Y-shape body** (ADR-0018): each ticket carries `**Source:**` (parent spec path), `**Research:**`, `**Resolved Libraries:**`, `**Applicable ADRs:**`, `**Blocked by:**`, an AC checklist lifted from the parent, and `## Audit`. **No inline `## Spec` block.** `dsf-refine` uses source-pointer-lift to read the parent at lift time.
+- **Y-shape body** (ADR-0018): each ticket carries `**Source:**` (parent spec path — `.scratch/<feature>/spec.md`, produced by `dsf-to-spec`), `**Research:**`, `**Resolved Libraries:**`, `**Applicable ADRs:**`, `**Blocked by:**`, an AC checklist lifted from the parent, and `## Audit`. **No inline `## Spec` block.** `dsf-refine` uses source-pointer-lift to read spec.md at lift time.
 - **`## Audit` required** (per `lib/ticket-file.ts`). The audit log is append-only.
 - **Local tracker fully wired; real trackers deferred**: DSF only ships the local-markdown tracker end-to-end. The `issue-template` shape is upstream-correct but is not yet wired.
 
@@ -26,7 +26,7 @@ The upstream `to-tickets` publishes tickets with the `ready-for-agent` label and
 
 ### 1. Gather context
 
-Work from whatever is already in the conversation context. If the user passes a reference (a spec path, an issue number or URL) as an argument, fetch it and read its full body and comments.
+Work from whatever is already in the conversation context. If the user passes a reference (a spec path, an issue number or URL) as an argument, fetch it and read its full body and comments. When slicing a spec produced by `dsf-to-spec`, fetch `.scratch/<feature>/spec.md` and read its 18 sections directly.
 
 ### 2. Explore the codebase (optional)
 
@@ -136,3 +136,4 @@ In either form, avoid specific file paths or code snippets: they go stale fast. 
 - **Blockers declared**: every ticket's blocking edges are explicit, never implicit.
 - **AC checklist content**: lifted from the parent spec's `## Testable Acceptance Criteria`. Do not author new criteria; the parent's AC list is the source.
 - **Triage-and-refine consumer**: the ticket's `**Source:**` is input for triage to inform classification (triage may read the parent). Refine uses source-pointer-lift to read the parent and produce spec.md.
+- **`**Source:**` path**: the parent spec is `.scratch/<feature>/spec.md` (written by `dsf-to-spec`). The ticket names that path so refine and triage can read it.
