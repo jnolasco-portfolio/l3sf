@@ -414,7 +414,7 @@ rm -rf .opencode/agents/dsf-*.md .opencode/skills/dsf-triage .opencode/skills/re
 Then:
 
 ```sh
-/setup-matt-pocock-skills           # writes the per-target docs surface
+/dsf-setup-matt-pocock-skills      # writes the per-target docs surface
 dsf run --prompt="..." --feature=hello-world --repo=$PWD   # resume as normal
 ```
 

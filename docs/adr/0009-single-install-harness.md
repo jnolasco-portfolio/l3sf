@@ -84,7 +84,7 @@ Four opencode behaviors the Harness used to depend on; each was a CI-stable boot
 
 ## Consequences
 
-- Upstream projects no longer accumulate DSF-version drift. `bin/`, `lib/`, `lib/engine/langgraph/`, the seam services, and `skills/` live in one place (the install) and one place upgrades. The per-target docs surface is plain text the Target commits; a fresh `git clone` of a Target + `/setup-matt-pocock-skills` is a complete bootstrap (the Engine's docs surface comes from the skill, not the Engine).
+- Upstream projects no longer accumulate DSF-version drift. `bin/`, `lib/`, `lib/engine/langgraph/`, the seam services, and `skills/` live in one place (the install) and one place upgrades. The per-target docs surface is plain text the Target commits; a fresh `git clone` of a Target + `/dsf-setup-matt-pocock-skills` is a complete bootstrap (the Engine's docs surface comes from the skill, not the Engine).
 - The DSF repo is no longer "imported" into other repos; the install is a separate one-way dependency. The Target only carries the per-target docs surface.
 - `DSF_HOME` is the single resolved anchor for every Engine-internal path lookup. `process.cwd()` is no longer the source of truth for bundled role-prompt lookup, the workspaces directory, or the skills directory; it survives only as the default value of `--repo` for verbs that accept it (T08).
 - The opencode-integration acceptances E1/E2/E4 are retired (ADR-0011); E3 (`DSF_HOME` symlink hygiene) remains Engine behavior with a live probe. The retired probes stay on disk as historical fixtures.
