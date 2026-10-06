@@ -220,6 +220,13 @@ test("probeLocalSpec: durable spec returns metadata", async () => {
     assert.equal(result.iter, "1");
     assert.equal(result.spec_path, join(dir, ".scratch", "demo", "spec.md"));
     assert.equal(result.elements.length, 18);
+    // Ticket 05: spec_content carries the raw bytes (mirror of probeGhPrA).
+    assert.ok(
+      result.spec_content.length > 0,
+      "spec_content must be populated from the on-disk file",
+    );
+    assert.match(result.spec_content, /spec_version: "1.2.0"/);
+    assert.match(result.spec_content, /iter: "1"/);
   });
 });
 
@@ -310,6 +317,20 @@ test("probeGhPrA: durable when PR-A's spec.md parses and iter matches", async ()
   assert.equal(result.iter, "1");
   assert.equal(result.spec_path, ".scratch/demo/spec.md");
   assert.equal(result.elements.length, 18);
+  // Ticket 05: spec_content carries the decoded base64 bytes the probe
+  // already read via `gh api repos/.../contents/...`. The fast-forward
+  // branch in dispatch writes this to cwd/.scratch/<feature>/spec.md so
+  // the post-render regenerateAcceptanceChecklist can read it.
+  assert.ok(
+    result.spec_content.length > 0,
+    "spec_content must be populated from the decoded gh api payload",
+  );
+  assert.match(result.spec_content, /spec_version: "1.2.0"/);
+  assert.match(result.spec_content, /iter: "1"/);
+  // Ticket 05: GH-path audit anchor — the dispatch's buildGhProbeEnvelope
+  // reads these to render the PR-A URL + head SHA in the envelope reason.
+  assert.equal(result.pr_url, "https://github.com/owner/repo/pull/17");
+  assert.equal(result.head_sha, "abc123def456");
   // Three calls in order: pr list, pr view, gh api.
   assert.equal(recorded.length, 3);
   assert.match(recorded[0]!, /gh pr list --repo owner\/repo --search "issue:42 in:title"/);

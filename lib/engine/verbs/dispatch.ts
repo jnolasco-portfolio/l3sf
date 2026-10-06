@@ -56,6 +56,7 @@ import { threadIdForTicket } from "../langgraph/checkpointer.ts";
 import { buildRefineAnalysis } from "../../refine-analysis.ts";
 import {
   probeLocalSpec,
+  probeGhPrA,
   type SpecProbeResult,
 } from "../seams/spec-probe.ts";
 import type { Envelope, RefineEnvelope } from "../envelope.ts";
@@ -65,7 +66,7 @@ import {
   writeRefusal,
 } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
-import { loadTrackerKind } from "./answer-gate-github.ts";
+import { loadTrackerKind, defaultGhShellOut } from "./answer-gate-github.ts";
 
 // The audit actor for a dispatch is the worker that ran, keyed by role. CI in
 // this phase is an engine-shell concern, so the `ci` role records the run
@@ -109,6 +110,21 @@ function buildProbeEnvelope(args: {
   timestamp: string;
 }): RefineEnvelope {
   const { probe, ticket, ticketNN, feature, currentIter, operationId, timestamp } = args;
+  // Canonical specification artifact (ADR-0020 + ticket 05 bug fix). The
+  // T06 transition's `requiresEvidence: true` gate at
+  // orchestrator-decide.ts:455 refuses empty `evidence_refs`. The
+  // fast-forward path bypasses the Sub-agent (so no Sub-agent-supplied
+  // artifact exists), but the durable spec is real — emitted here as a
+  // canonical artifact with `uri` + `content_sha256` (matching the
+  // Sub-agent's canonical shape per dispatch.test.ts:291-334). The
+  // `output_artifacts` carries the artifact; `evidence_refs` references
+  // it. hydrateSpecArtifacts at dispatch.ts:296-269 sees `uri` set and
+  // no inline `content`, so it's a no-op (the spec on disk came from the
+  // probe's pre-decide write, not from this artifact).
+  const artifactId = `artifact-spec-fast-forward-${feature}-${ticketNN}-iter-${currentIter}`;
+  const specSha = createHash("sha256")
+    .update(probe.spec_content)
+    .digest("hex");
   return {
     kind: "refine",
     operation_id: operationId,
@@ -122,8 +138,87 @@ function buildProbeEnvelope(args: {
       `${probe.spec_path} (iter ${probe.iter}, spec ${probe.spec_version}, ` +
       `acceptance criteria ${probe.acceptance_criteria_version}) for ticket ` +
       `${feature}/${ticketNN}; Sub-agent path skipped.`,
-    output_artifacts: [],
-    evidence_refs: [],
+    output_artifacts: [
+      {
+        artifact_id: artifactId,
+        type: "specification",
+        uri: probe.spec_path,
+        content_sha256: specSha,
+        created_at: timestamp,
+      },
+    ],
+    evidence_refs: [{ artifact_id: artifactId }],
+    warnings: [],
+    errors: [],
+    created_at: timestamp,
+    refine_analysis: buildRefineAnalysis({
+      spec_path: probe.spec_path,
+      spec_version: probe.spec_version,
+      acceptance_criteria_version: probe.acceptance_criteria_version,
+      elements: probe.elements,
+    }),
+  };
+}
+
+// GH-path counterpart of `buildProbeEnvelope` (ticket 05). Same envelope
+// shape (RefineEnvelope with `agent: "dsf-spec-probe"`, populated
+// `refine_analysis`); the `reason` text names PR-A URL and head SHA
+// from the durable probe result so a `grep` against the audit log
+// distinguishes GH-path fast-forwards from local-path ones. The
+// `output_artifacts` carries the canonical spec artifact (mirroring the
+// local helper, ticket 05 bug fix) so T06's `requiresEvidence` gate
+// passes — the fast-forward path bypasses the Sub-agent so no
+// Sub-agent-supplied artifact exists, but the durable spec is real.
+function buildGhProbeEnvelope(args: {
+  probe: Extract<SpecProbeResult, { kind: "durable" }>;
+  ticket: ParsedTicket;
+  ticketNN: string;
+  feature: string;
+  currentIter: string;
+  prUrl: string;
+  headSha: string;
+  operationId: string;
+  timestamp: string;
+}): RefineEnvelope {
+  const {
+    probe,
+    ticket,
+    ticketNN,
+    feature,
+    currentIter,
+    prUrl,
+    headSha,
+    operationId,
+    timestamp,
+  } = args;
+  const artifactId = `artifact-spec-fast-forward-gh-${feature}-${ticketNN}-iter-${currentIter}`;
+  const specSha = createHash("sha256")
+    .update(probe.spec_content)
+    .digest("hex");
+  return {
+    kind: "refine",
+    operation_id: operationId,
+    ticket_id: ticket.filePath,
+    agent: "dsf-spec-probe",
+    status: "succeeded",
+    proposed_state: "spec-awaiting-human",
+    current_state_observed: "ready-to-spec",
+    reason:
+      `T06 fast-forward via spec-probe (ADR-0020): durable spec on ` +
+      `PR-A ${prUrl} (head ${headSha.slice(0, 7)}, iter ${probe.iter}, ` +
+      `spec ${probe.spec_version}, acceptance criteria ` +
+      `${probe.acceptance_criteria_version}) for ticket ` +
+      `${feature}/${ticketNN}; Sub-agent path skipped.`,
+    output_artifacts: [
+      {
+        artifact_id: artifactId,
+        type: "specification",
+        uri: probe.spec_path,
+        content_sha256: specSha,
+        created_at: timestamp,
+      },
+    ],
+    evidence_refs: [{ artifact_id: artifactId }],
     warnings: [],
     errors: [],
     created_at: timestamp,
@@ -292,6 +387,11 @@ export async function dispatchUnderLock(args: {
   // 05's GH-path fast-forward branch reads this; ticket 04's threading
   // is purely a non-behavior-change on dispatchUnderLock.
   ghRepo?: string;
+  // Production gh / git shell-out (ticket 05). The verb surface
+  // defaults this to `defaultGhShellOut` from
+  // `lib/engine/verbs/answer-gate-github.ts:47-66` when ghRepo is set;
+  // tests inject a cassette. Unused on the local path.
+  shellOut?: (cmd: string) => Promise<{ stdout: string }>;
 }): Promise<DecisionOutcome> {
   return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
@@ -348,8 +448,63 @@ export async function dispatchUnderLock(args: {
       // and apply T06 directly with a `dsf-spec-probe` envelope. Every
       // other transition (T07, T08, T09, T11, T13/14/15/16, T17–T29) is
       // unchanged — the probe is T06-only.
+      //
+      // GH-path fast-forward (ticket 05; ADR-0020): on the GH path
+      // (ghRepo set, role === "refine", ticket.status === "ready-to-spec"),
+      // the dispatch consults probeGhPrA instead of probeLocalSpec.
+      // probeGhPrA returns `"durable"` when PR-A's spec.md matches the
+      // dispatch's current iter; the dispatch then writes the probe's
+      // `spec_content` to `cwd/.scratch/<feature>/spec.md` so the
+      // post-render regenerateAcceptanceChecklist step reads it, and
+      // builds a `dsf-spec-probe` envelope via buildGhProbeEnvelope. The
+      // GH branch lives BEFORE the local branch so a ticket with both a
+      // local spec.md and a remote PR-A routes to the GH path on the GH
+      // tracker.
       let probeEnvelope: Envelope | null = null;
-      if (role === "refine" && ticket.status === "ready-to-spec") {
+      if (
+        args.ghRepo !== undefined &&
+        args.ghRepo !== "" &&
+        args.shellOut !== undefined &&
+        role === "refine" &&
+        ticket.status === "ready-to-spec"
+      ) {
+        const currentIter = String(
+          ticket.auditEvents.filter(
+            (e) => e.transition_id === "T06",
+          ).length + 1,
+        );
+        const issueNumber = Number.parseInt(ticketNN, 10);
+        if (Number.isFinite(issueNumber)) {
+          const probe = await probeGhPrA({
+            issueNumber,
+            repo: args.ghRepo,
+            feature: args.feature,
+            currentIter,
+            shellOut: args.shellOut,
+          });
+          if (probe.kind === "durable") {
+            // Write the durable spec content from PR-A to the local
+            // disk so the dispatch's post-render `access(specPath)` at
+            // line 455+ finds the file. The fast-forward envelope's
+            // `output_artifacts` is empty (matching the local helper);
+            // hydrateSpecArtifacts is a no-op here.
+            const localSpecPath = resolve(args.cwd, probe.spec_path);
+            await mkdir(dirname(localSpecPath), { recursive: true });
+            await writeFile(localSpecPath, probe.spec_content, "utf8");
+            probeEnvelope = buildGhProbeEnvelope({
+              probe,
+              ticket,
+              ticketNN,
+              feature: args.feature,
+              currentIter,
+              prUrl: probe.pr_url ?? "<missing-pr-url>",
+              headSha: probe.head_sha ?? "<missing-head-sha>",
+              operationId: randomUUID(),
+              timestamp,
+            });
+          }
+        }
+      } else if (role === "refine" && ticket.status === "ready-to-spec") {
         const currentIter = String(
           ticket.auditEvents.filter(
             (e) => e.transition_id === "T06",
@@ -718,6 +873,11 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       cwd: args.cwd,
       generateEventId: makeEventIdGenerator(),
       ghRepo,
+      // Production shell-out (ticket 05). On the GH path the dispatch's
+      // fast-forward branch routes probeGhPrA's three `gh` calls through
+      // this. Defaulted at the verb surface so direct dispatchUnderLock
+      // callers can pass a cassette via this same field.
+      shellOut: defaultGhShellOut,
     });
 
     if (outcome.kind === "applied") {

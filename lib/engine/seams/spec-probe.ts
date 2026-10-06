@@ -45,6 +45,25 @@ export type SpecProbeResult =
       acceptance_criteria_version: string;
       iter: string;
       elements: readonly SpecElement[];
+      // The raw spec.md bytes (ticket 05, ADR-0020). For probeLocalSpec
+      // this is the disk content the probe just read; for probeGhPrA
+      // this is the decoded base64 payload from `gh api
+      // repos/<repo>/contents/<specPath>?ref=<headSha>`. The dispatch
+      // uses it on the GH-path fast-forward to write the spec to
+      // `cwd/.scratch/<feature>/spec.md` so the post-render
+      // `regenerateAcceptanceChecklist` step can read it (tickets 05 +
+      // 17 + ADR-0014). Local-path probes also carry the bytes even
+    // though the dispatch reads the file itself — the shape is uniform
+    // so `buildProbeEnvelope` / `buildGhProbeEnvelope` can share
+    // source data.
+      spec_content: string;
+      // GH-path audit anchor (ticket 05). Populated only by probeGhPrA
+      // from `gh pr list`; undefined on local-path durable results.
+      // The dispatch reads these on the GH-path fast-forward branch
+      // and threads them into buildGhProbeEnvelope for the audit
+      // marker text (PR-A URL + head SHA reference).
+      pr_url?: string;
+      head_sha?: string;
     };
 
 export interface ProbeLocalSpecInput {
@@ -112,6 +131,7 @@ export async function probeLocalSpec(
     acceptance_criteria_version,
     iter,
     elements: sections,
+    spec_content: content,
   };
 }
 
@@ -266,5 +286,8 @@ export async function probeGhPrA(
     acceptance_criteria_version,
     iter,
     elements: sections,
+    spec_content: content,
+    pr_url: typeof prA.url === "string" ? prA.url : undefined,
+    head_sha: headSha,
   };
 }
