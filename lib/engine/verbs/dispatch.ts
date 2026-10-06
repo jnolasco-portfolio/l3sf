@@ -59,6 +59,10 @@ import {
   probeGhPrA,
   type SpecProbeResult,
 } from "../seams/spec-probe.ts";
+import {
+  proposeT06FromGhPath,
+  type GhRefineShellOut,
+} from "../seams/refine-github-path.ts";
 import type { Envelope, RefineEnvelope } from "../envelope.ts";
 import type { Role } from "../langgraph/roles.ts";
 import {
@@ -391,7 +395,16 @@ export async function dispatchUnderLock(args: {
   // defaults this to `defaultGhShellOut` from
   // `lib/engine/verbs/answer-gate-github.ts:47-66` when ghRepo is set;
   // tests inject a cassette. Unused on the local path.
-  shellOut?: (cmd: string) => Promise<{ stdout: string }>;
+  shellOut?: GhRefineShellOut;
+  // Test seam (ticket 06). When set, replaces the real runAgent
+  // dispatch. Production callers leave this undefined; the GH-path
+  // Sub-agent tests inject a canned-envelope Sub-agent to drive
+  // dispatchUnderLock's GH-path absent fallthrough without a live
+  // LangGraph subgraph. The agent invocation here is the same
+  // `runAgent({ role: "refine", ... })` call the local-path
+  // dispatchUnderLock uses; the override is a hook for test cassettes
+  // (mirroring the spec-probe / refine-github-path seam pattern).
+  runAgentOverride?: (input: import("../dispatch.ts").RunAgentInput) => Promise<Envelope>;
 }): Promise<DecisionOutcome> {
   return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
@@ -439,6 +452,17 @@ export async function dispatchUnderLock(args: {
             },
           }
         : {};
+
+    // GH-path absent tracking (ticket 06). When the GH path is in
+    // scope (ghRepo set, role === "refine", ticket.status ===
+    // "ready-to-spec") and probeGhPrA returns "absent", the dispatch
+    // routes the fallthrough to the GH-path Sub-agent step: run the
+    // local Refine Sub-agent for spec content, then call
+    // proposeT06FromGhPath to open PR-A. The seam's envelope replaces
+    // the Sub-agent's envelope on the decision. We use a flag rather
+    // than building a probeEnvelope shape because the seam returns a
+    // shape that isn't ready until after the Sub-agent runs.
+    let ghPathAbsent = false;
 
     let envelope: Envelope;
     try {
@@ -502,6 +526,8 @@ export async function dispatchUnderLock(args: {
               operationId: randomUUID(),
               timestamp,
             });
+          } else {
+            ghPathAbsent = true;
           }
         }
       } else if (role === "refine" && ticket.status === "ready-to-spec") {
@@ -529,6 +555,104 @@ export async function dispatchUnderLock(args: {
       }
       if (probeEnvelope !== null) {
         envelope = probeEnvelope;
+      } else if (ghPathAbsent && args.shellOut !== undefined && args.ghRepo !== undefined && args.ghRepo !== "") {
+        // GH-path absent fallthrough (ticket 06). The Sub-agent
+        // (runAgent) generates spec content + writes it to disk; the
+        // dispatch then reads it, calls proposeT06FromGhPath to open
+        // PR-A, and uses the seam's envelope on the decision. The
+        // Sub-agent's envelope is dropped (it carries the local-path
+        // `agent: "dsf-refine"` marker; the seam's envelope carries
+        // `agent: "dsf-github-tracker-refine"` for the GH-path audit).
+        const runAgentFn = args.runAgentOverride ?? runAgent;
+        const subagentEnvelope = await runAgentFn({
+          role,
+          promptArgs,
+          cwd: args.cwd,
+          threadId: threadIdForTicket({
+            feature: args.feature,
+            ticketNN,
+          }),
+          ticketScope: { feature: args.feature, nn: ticketNN },
+          currentIter:
+            role === "refine" && ticket.status === "ready-to-spec"
+              ? String(
+                  ticket.auditEvents.filter(
+                    (e) => e.transition_id === "T06",
+                  ).length + 1,
+                )
+              : undefined,
+          ...mergeCtx,
+        });
+        // Hydrate the Sub-agent's inline spec content to disk so we
+        // can pass it to proposeT06FromGhPath. Hydration is a no-op
+        // when the Sub-agent shipped a canonical artifact (uri + sha)
+        // or when it already wrote the file.
+        await hydrateSpecArtifacts({
+          envelope: subagentEnvelope,
+          cwd: args.cwd,
+          feature: args.feature,
+        });
+        const localSpecPath = resolve(args.cwd, ".scratch", args.feature, "spec.md");
+        let specFileContent: string;
+        try {
+          specFileContent = await readFile(localSpecPath, "utf8");
+        } catch {
+          return {
+            kind: "refused",
+            exitCode: 1,
+            refusalCode: "GH_PATH_SPEC_CONTENT_MISSING",
+            message:
+              `GH-path Sub-agent fallthrough failed: ${localSpecPath} was not produced`,
+          };
+        }
+        const issueNumber = Number.parseInt(ticketNN, 10);
+        if (!Number.isFinite(issueNumber)) {
+          return {
+            kind: "refused",
+            exitCode: 1,
+            refusalCode: "GH_PATH_INVALID_ISSUE_NUMBER",
+            message:
+              `GH-path Sub-agent fallthrough failed: ticket NN '${ticketNN}' is not a valid issue number`,
+          };
+        }
+        const ticketSlug = basename(ticket.filePath, ".md").replace(/^\d+-/, "");
+        const specRelativePath = `.scratch/${args.feature}/spec.md`;
+        const seam = await proposeT06FromGhPath({
+          issueNumber,
+          repo: args.ghRepo,
+          ticketNumber: issueNumber,
+          ticketSlug,
+          ticketPath: ticket.filePath,
+          featureSlug: args.feature,
+          specPath: specRelativePath,
+          specFileContent,
+          integrationBranch: "master",
+          shellOut: args.shellOut,
+        });
+        if (seam.kind === "refused") {
+          const event: AuditEvent = {
+            event_id: args.generateEventId(),
+            ticket_id: ticket.filePath,
+            event_type: "rejection",
+            transition_id: "T06",
+            from_state: ticket.status,
+            to_state: ticket.status,
+            actor_type: actor.actorType,
+            actor_id: actor.actorId,
+            operation_id: "proposeT06FromGhPath-refused",
+            reason: `proposeT06FromGhPath refused: ${seam.reason}`,
+            evidence_refs: [],
+            timestamp,
+          };
+          await appendAuditEventToTicketLocked(args.ticketPath, event);
+          return {
+            kind: "refused",
+            exitCode: 1,
+            refusalCode: "DISPATCH_REJECTED",
+            message: seam.reason,
+          };
+        }
+        envelope = seam.envelope;
       } else {
         envelope = await runAgent({
           role,

@@ -33,6 +33,22 @@ Create a GitHub issue.
 
 Run `gh issue view <number> --comments`.
 
+## `dsf dispatch --gh-repo=<owner/repo>` (GitHub-path dispatch, tickets 04-06)
+
+When `docs/agents/issue-tracker.md` declares `# Issue tracker: GitHub`, `dsf dispatch <NN>` requires `--gh-repo=<owner/repo>` to dispatch the GH-path runtime. The flag mirrors `dsf answer-gate`'s shape (`lib/engine/verbs/answer-gate.ts:530-560`).
+
+The GH-path T06 dispatch (tickets 04/05/06, agent `agents/dsf-github-tracker-refine.md`) runs three stages:
+
+1. **Probe PR-A.** The Orchestrator's T06 dispatch consults `probeGhPrA` (`lib/engine/seams/spec-probe.ts`) before invoking any Sub-agent. Three `gh` calls: `gh pr list --repo <repo> --search "issue:<NN> in:title"`, `gh pr view <PR-A> --json headRefOid`, and `gh api repos/<repo>/contents/.scratch/<feature>/spec.md?ref=<headSha>`. On durable (file present, parseable, iter matches, every 18 template section present), the dispatch fast-forwards with a `dsf-spec-probe` envelope (skipping the Sub-agent). `grep "dsf-spec-probe"` against the audit log finds fast-forwards; `grep "dsf-github-tracker-refine"` finds Sub-agent envelopes.
+2. **Sub-agent fallthrough.** On `probeGhPrA === "absent"`, the dispatch routes to the GH-path Sub-agent fallthrough (ticket 06). The local `dsf-refine` Sub-agent generates spec content + writes `cwd/.scratch/<feature>/spec.md`. The dispatch then calls `proposeT06FromGhPath` (`lib/engine/seams/refine-github-path.ts:225`) which opens PR-A via the seven-step pipeline (`git rev-parse master`, `git checkout -b spec/<NN>-<slug> master`, `git add <spec>`, `git commit`, `git push -u`, `gh pr create --base master --head spec/<NN>-<slug>`, `gh issue comment <n>`).
+3. **Audit anchor.** The T06 announcement is posted as an Issue comment on PR-A's closing issue; the audit log carries the operation_id + PR-A URL + spec_branch.
+
+Refusals:
+- `GH_REPO_REQUIRED` — tracker is `# Issue tracker: GitHub` and `--gh-repo` is missing.
+- `GH_REPO_NOT_APPLICABLE` — `--gh-repo` is supplied against a non-GitHub tracker.
+
+Both refusals exit 1 without writing any audit event.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.

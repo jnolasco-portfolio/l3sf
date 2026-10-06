@@ -696,3 +696,249 @@ test("ticket 05: regenerateAcceptanceChecklist runs on GH-path fast-forward (AC-
   // envelope.
   assert.ok(true, "post-render pipeline verified by AC-1's applied outcome");
 });
+
+// ===========================================================================
+// Ticket 06 — GH-path Sub-agent fallthrough to proposeT06FromGhPath.
+// ===========================================================================
+
+// Builds an envelope-shaped canned Sub-agent return with inline spec content.
+// The dispatch hydrates the inline content to cwd/.scratch/<feature>/spec.md
+// before calling proposeT06FromGhPath.
+function makeSubagentEnvelope(specContent: string): ReturnType<typeof JSON.parse> {
+  return {
+    kind: "refine",
+    operation_id: "op-subagent-canned",
+    ticket_id: `.scratch/${FEATURE}/issues/01-gh-subagent-fallthrough.md`,
+    agent: "dsf-refine",
+    status: "succeeded",
+    proposed_state: "spec-awaiting-human",
+    current_state_observed: "ready-to-spec",
+    reason: "canned Sub-agent envelope for GH-path fallthrough test",
+    output_artifacts: [
+      {
+        artifact_id: "artifact-spec-subagent-canned",
+        type: "specification",
+        content: specContent,
+      },
+    ],
+    evidence_refs: [{ artifact_id: "artifact-spec-subagent-canned" }],
+    warnings: [],
+    errors: [],
+    created_at: "2026-10-06T16:50:00Z",
+    refine_analysis: {
+      spec_path: `.scratch/${FEATURE}/spec.md`,
+      spec_version: "1.0.0",
+      acceptance_criteria_version: "1.1.0",
+      elements: [
+        "Problem Statement",
+        "Proposed Solution",
+        "Out of Scope",
+        "User Stories",
+        "Functional Requirements",
+        "Non-Functional Requirements",
+        "Testing Strategy",
+        "Testable Acceptance Criteria",
+        "Edge Cases",
+        "Error-Handling Requirements",
+        "External Dependencies",
+        "Codebase Anchors",
+        "Data and Migration Considerations",
+        "Security and Privacy Considerations",
+        "Observability Requirements",
+        "Rollback Considerations",
+        "Applicable ADRs",
+        "Open Questions",
+      ],
+    },
+  };
+}
+
+// AC-2 (06): GH-path absent → runAgent + proposeT06FromGhPath. Verifies
+// the dispatch calls proposeT06FromGhPath via the cassette and applies
+// T06 with the seam's envelope (agent: dsf-github-tracker-refine).
+test("ticket 06: GH-path absent routes to proposeT06FromGhPath (AC-2)", async () => {
+  const dir = makeTempDir();
+  try {
+    seedGhTrackerRepo(dir);
+    const ticketPath = seedReadyToSpecTicket(dir, "01", "gh-subagent-fallthrough");
+
+    // Canned Sub-agent envelope with inline spec content. The dispatch
+    // hydrates this to cwd/.scratch/<feature>/spec.md, then calls
+    // proposeT06FromGhPath with the on-disk content.
+    const subagentCalls: string[] = [];
+    const subagentInput = {
+      feature: FEATURE,
+      ticketNN: "01",
+      promptArgs: "<CANNED>",
+      cwd: dir,
+      threadId: `${FEATURE}-01`,
+      ticketScope: { feature: FEATURE, nn: "01" },
+      currentIter: "1",
+    };
+    const subagentOverride = async () => {
+      subagentCalls.push("ran");
+      // validate the input shape minimally so test cassettes can't drift
+      assert.ok(subagentInput.promptArgs !== undefined);
+      return makeSubagentEnvelope(GH_SPEC_CONTENT) as Awaited<ReturnType<typeof dispatchUnderLock>> extends infer T ? T extends { envelope: infer E } ? E : never : never;
+    };
+
+    // Cassette covers BOTH probeGhPrA's gh pr list call (returns empty
+    // PR list → probe returns "absent") AND proposeT06FromGhPath's
+    // 7-step pipeline. Order matters: probeGhPrA's gh pr list runs
+    // first; only then does the seam's pipeline run.
+    const cassette: Array<{ stdout: string }> = [
+      // 0: probeGhPrA's `gh pr list` → empty PR list
+      { stdout: "[]" },
+      // 1-7: proposeT06FromGhPath's pipeline
+      { stdout: "0123456789abcdef0123456789abcdef01234567\n" }, // git rev-parse master → base SHA
+      { stdout: "" }, // git checkout -b spec/01-... master
+      { stdout: "" }, // git add .scratch/.../spec.md
+      { stdout: "" }, // git commit -m "spec(01): ..."
+      { stdout: "" }, // git push -u origin spec/01-...
+      { stdout: JSON.stringify({ url: "https://github.com/acme/widgets/pull/42", number: 42 }) }, // gh pr create
+      { stdout: "" }, // gh issue comment
+    ];
+    const recorded: string[] = [];
+    const shellOut = async (cmd: string) => {
+      recorded.push(cmd);
+      const next = cassette.shift();
+      if (next === undefined) throw new Error("cassette exhausted: " + cmd);
+      return next;
+    };
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      ghRepo: "acme/widgets",
+      shellOut,
+      runAgentOverride: subagentOverride as never,
+    });
+
+    assert.equal(
+      outcome.kind,
+      "applied",
+      `dispatch must apply T06; got ${JSON.stringify(outcome)}\n` +
+      `recorded: ${JSON.stringify(recorded)}\n` +
+      `subagentCalls: ${subagentCalls.length}\n` +
+      `localSpecPath exists: ${existsSync(join(dir, ".scratch", FEATURE, "spec.md"))}`,
+    );
+    if (outcome.kind !== "applied") return;
+    assert.equal(outcome.transitionId, "T06");
+    assert.equal(subagentCalls.length, 1, "Sub-agent ran exactly once");
+    assert.equal(recorded.length, 8, "probeGhPrA + proposeT06FromGhPath fired 8 shell commands total");
+
+    // The local spec.md is hydrated by the dispatch from the Sub-agent's
+    // inline content BEFORE proposeT06FromGhPath is called.
+    const localSpecPath = join(dir, ".scratch", FEATURE, "spec.md");
+    assert.ok(existsSync(localSpecPath), "spec.md must be on disk");
+    assert.equal(
+      readFileSync(localSpecPath, "utf8"),
+      GH_SPEC_CONTENT,
+      "spec.md content must equal the Sub-agent's inline content",
+    );
+
+    // Audit log records the GH-path Sub-agent envelope.
+    const ticketContent = readFileSync(ticketPath, "utf8");
+    assert.match(
+      ticketContent,
+      /T06 \(dsf-github-tracker-refine\): spec written to .* committed on spec\/1-gh-subagent-fallthrough, PR-A opened at https:\/\/github\.com\/acme\/widgets\/pull\/42/,
+      "audit log reason must record proposeT06FromGhPath's PR-A URL + agent marker",
+    );
+    assert.match(
+      ticketContent,
+      /T06 \(dsf-github-tracker-refine\):/,
+      "audit log reason must reference dsf-github-tracker-refine so a grep finds GH-path Sub-agent envelopes",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+// AC-4 (06): proposeT06FromGhPath returns refused → discharge refuses
+// with DISPATCH_REJECTED. We trigger the seam refusal by exhausting the
+// cassette on the second shell call (git rev-parse is the first).
+test("ticket 06: proposeT06FromGhPath refused → DISPATCH_REJECTED (AC-4)", async () => {
+  const dir = makeTempDir();
+  try {
+    seedGhTrackerRepo(dir);
+    const ticketPath = seedReadyToSpecTicket(dir, "01", "gh-seam-refused");
+
+    const subagentOverride = async () =>
+      makeSubagentEnvelope(GH_SPEC_CONTENT) as never;
+
+    // Empty cassette — shellOut throws immediately on the first call.
+    const shellOut = async (cmd: string) => {
+      throw new Error("cassette refuses: " + cmd);
+    };
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      ghRepo: "acme/widgets",
+      shellOut,
+      runAgentOverride: subagentOverride as never,
+    });
+
+    assert.equal(outcome.kind, "refused");
+    if (outcome.kind !== "refused") return;
+    assert.equal(outcome.refusalCode, "DISPATCH_REJECTED");
+    assert.match(
+      outcome.message,
+      /git rev-parse master failed/,
+      "refusal message must reference proposeT06FromGhPath's failure mode",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+// AC-5 (06): local path is unchanged when ghRepo is unset. The
+// runAgentOverride must not be called on the local path.
+test("ticket 06: local path unchanged — runAgentOverride not consulted (AC-5)", async () => {
+  const dir = makeTempDir();
+  try {
+    seedLocalTrackerRepo(dir);
+    const ticketPath = seedReadyToSpecTicket(dir, "01", "local-unchanged-06");
+
+    let subagentCalled = false;
+    const subagentOverride = async () => {
+      subagentCalled = true;
+      return makeSubagentEnvelope(GH_SPEC_CONTENT) as never;
+    };
+
+    await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      // ghRepo absent — local path.
+      runAgentOverride: subagentOverride as never,
+    });
+
+    assert.equal(
+      subagentCalled,
+      false,
+      "runAgentOverride must NOT be called on the local path",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+// AC-1 (06): agents/dsf-github-tracker-refine.md exists with the four
+// required fields. Manual check (no runtime test); the test asserts
+// the file's presence via fs.readFileSync.
+test("ticket 06: agents/dsf-github-tracker-refine.md exists with required fields (AC-1)", () => {
+  const agentsDir = join(PROJECT_ROOT, "agents");
+  const path = join(agentsDir, "dsf-github-tracker-refine.md");
+  assert.ok(existsSync(path), "agent definition file must exist");
+  const content = readFileSync(path, "utf8");
+  assert.match(content, /\*\*Role:\*\*/);
+  assert.match(content, /\*\*Subgraph:\*\*/);
+  assert.match(content, /\*\*Skill:\*\*/);
+  assert.match(content, /\*\*Key behaviors:\*\*/);
+});

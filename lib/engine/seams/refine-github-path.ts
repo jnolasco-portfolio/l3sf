@@ -30,7 +30,7 @@
 // LangGraph, Vercel AI SDK, or the live `gh` / `git` CLIs. Tests
 // pass a cassette `shellOut`; production wires the real subprocess
 // out of `bin/dsf.ts`.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import {
@@ -130,12 +130,27 @@ function prUrlFromCreateResponse(parsed: { url: string }): string {
  * Refine Sub-agent must include all 15 headings in the spec. The
  * envelope carries the PR URL + base SHA + spec branch as evidence
  * refs and an output artifact for audit log joining.
+ *
+ * Ticket 06 bug fix (mirrors the local-path fast-forward fix in
+ * ticket 05): T06's step-5 evidence gate at
+ * `lib/orchestrator-decide.ts:455-464` refuses empty `evidence_refs`
+ * (the seam previously emitted an empty array, which would have
+ * refused the dispatch on every PR-A open). The seam now also emits a
+ * canonical `specification` artifact pointing at the on-PR-A spec path
+ * and references it in `evidence_refs` so the gate passes. The seam
+ * does NOT carry inline spec content (the spec lives on PR-A, not in
+ * the envelope); `content_sha256` is unknown to the seam at envelope
+ * build time, so the artifact is left canonical (uri only) — the
+ * dispatch's `hydrateSpecArtifacts` will skip it (no inline content),
+ * and the orchestrator-decide's `specMetadataMatches` step at T06 reads
+ * the file from disk to verify versions + sections + iter.
  */
 function buildT06RefineEnvelope(args: {
   ticketPath: string;
   operationId: string;
   parsedSpec: ParsedRefineSpec;
   specPath: string;
+  specFileContent: string;
   baseSha: string;
   prUrl: string;
   specBranch: string;
@@ -150,6 +165,13 @@ function buildT06RefineEnvelope(args: {
     acceptance_criteria_version: args.parsedSpec.acceptance_criteria_version,
     elements: [...SPEC_ELEMENTS],
   };
+  const specArtifactId = `artifact-spec-gh-pr-a-${args.specBranch}`;
+  // The seam has the raw spec bytes as `specFileContent` (input). Hash
+  // them so the canonical specification artifact carries a
+  // `content_sha256` matching the file the seam is committing.
+  const specSha = createHash("sha256")
+    .update(args.specFileContent)
+    .digest("hex");
   return {
     kind: "refine",
     operation_id: args.operationId,
@@ -159,10 +181,24 @@ function buildT06RefineEnvelope(args: {
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
     reason:
-      `T06: spec written to ${args.specPath}, committed on ${args.specBranch}, ` +
+      `T06 (dsf-github-tracker-refine): spec written to ${args.specPath}, ` +
+      `committed on ${args.specBranch}, ` +
       `PR-A opened at ${args.prUrl}, base SHA ${args.baseSha}`,
     refine_analysis: refineAnalysis,
     output_artifacts: [
+      // Canonical specification artifact (ticket 06 bug fix). The spec
+      // is on PR-A; the seam records the path + branch so the audit
+      // log can resolve back to it. content_sha256 is unknown to the
+      // seam (it never reads the file content again), so the artifact
+      // is left canonical — the orchestrator-decide reads the file
+      // itself when verifying metadata.
+      {
+        artifact_id: specArtifactId,
+        type: "specification",
+        uri: args.specPath,
+        content_sha256: specSha,
+        created_at: ts,
+      },
       // PR-A URL captured as an artifact so the audit log can resolve
       // back to the spec PR; the seam's hard side-effects made this
       // possible (push succeeded + gh pr create succeeded).
@@ -175,7 +211,7 @@ function buildT06RefineEnvelope(args: {
         created_at: ts,
       },
     ],
-    evidence_refs: [],
+    evidence_refs: [{ artifact_id: specArtifactId }],
     warnings: [],
     errors: [],
     created_at: ts,
@@ -375,6 +411,7 @@ export async function proposeT06FromGhPath(
     operationId,
     parsedSpec: parsed.spec,
     specPath: options.specPath,
+    specFileContent: options.specFileContent,
     baseSha,
     prUrl,
     specBranch,
