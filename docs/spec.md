@@ -231,7 +231,7 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | T03 | `needs-triage` | Item rejected | Request is a duplicate, invalid, or out of scope | `wontfix` | Triage Agent proposes; Orchestrator records | 1 |
 | T04 | `needs-triage` | External blocker identified | Progress depends on an external condition | `blocked` | Orchestrator after Maintainer recommendation | **2 (ADR-0005)** |
 | T05 | `needs-info` | Required information received | Information is sufficient to reassess the request | `needs-triage` | Orchestrator | 1 |
-| T06 | `ready-to-spec` | Specification session completed | Durable specification, testable acceptance criteria, and applicable ADRs are documented | `spec-awaiting-human` | Ticket Refinement Agent proposes; Orchestrator records | 1 |
+| T06 | `ready-to-spec` | Specification session completed | Durable specification, testable acceptance criteria, and applicable ADRs are documented | `spec-awaiting-human` | Ticket Refinement Agent proposes; Orchestrator records | 1 (fast-forward via `dsf-spec-probe` on durable spec — local: `probeLocalSpec`; GH: `probeGhPrA` + `buildGhProbeEnvelope`) |
 | T07 | `ready-to-spec` | More context required | Specification cannot be completed safely | `needs-info` | Ticket Refinement Agent proposes; Orchestrator records | 1 |
 | T08 | `spec-awaiting-human` | Refinement approved | Explicit human approval references the exact specification version and evidence | `ready-to-implement` | Human Approver proposes; Orchestrator records | 1 |
 | T09 | `spec-awaiting-human` | Changes requested | Specification is incomplete, ambiguous, or incorrect | `ready-to-spec` | Human Approver proposes; Orchestrator records | 1 |

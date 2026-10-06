@@ -243,6 +243,37 @@ At a gate, `dsf dispatch` refuses with `TICKET_NOT_DISPATCHABLE`
 and writes no audit event. The only way across is `dsf answer-gate`
 (see §7).
 
+### GitHub-path dispatch (`dsf dispatch --gh-repo=<owner/repo>`)
+
+When `docs/agents/issue-tracker.md` declares `# Issue tracker: GitHub`,
+`dsf dispatch <NN>` requires `--gh-repo=<owner/repo>` to dispatch the
+GitHub-path runtime (mirrors `dsf answer-gate`). Omitting the flag on a
+GitHub-tracker repo refuses with `GH_REPO_REQUIRED`; supplying it on a
+non-GitHub tracker refuses with `GH_REPO_NOT_APPLICABLE`. Both refusals
+exit 1 without writing any audit event.
+
+The T06 dispatch on the GitHub path probes PR-A (the issue's closing
+PR, opened at T06 by `proposeT06FromGhPath`) before invoking the
+Refine Sub-agent. Three `gh` calls: `gh pr list --repo <repo> --search
+"issue:<NN> in:title"`, `gh pr view <PR-A> --json headRefOid`, and
+`gh api repos/<repo>/contents/.scratch/<feature>/spec.md?ref=<headSha>`.
+
+- **Durable PR-A** (spec present, parseable, `iter` matches, all 18
+  template sections): the dispatch fast-forwards with a
+  `dsf-spec-probe` envelope, skipping the Sub-agent. `grep
+  "dsf-spec-probe"` against the audit log finds fast-forwards.
+- **Absent PR-A** (no closing PR, or `iter` mismatch, or any probe
+  failure): the dispatch runs the local `dsf-refine` Sub-agent for
+  spec content, then calls `proposeT06FromGhPath` to open PR-A via
+  the seven-step pipeline (`git rev-parse master`, `git checkout -b
+  spec/<NN>-<slug> master`, `git add`, `git commit`, `git push -u`,
+  `gh pr create --base master --head spec/<NN>-<slug>`, `gh issue
+  comment <n>`). The issue-tracker side is a `gh`/`git` CLI seam,
+  not a dedicated GitHub Sub-agent. The seam's envelope carries
+  `agent: "dsf-refine"` (the worker that produced the spec content);
+  `grep "proposeT06FromGhPath"` (or `grep "PR-A opened"`) against the
+  audit log finds GH-path fallthrough envelopes.
+
 Read-only observation:
 
 | Verb | Shows |

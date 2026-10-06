@@ -3,7 +3,9 @@
 // Consumes the frontmatter versions in the local spec file content
 // (via `parseRefineSpec` from `lib/refine-spec.ts`) and the typed
 // `shellOut` (mirroring `readPrReviewState` in `repository-gh.ts`),
-// and drives the GitHub-path Refine Sub-agent's T06 surface:
+// and drives the GitHub-path T06 dispatch surface — the issue-tracker
+// side of the dispatch is a `gh`/`git` CLI abstraction through the
+// injected `shellOut`, NOT a dedicated GitHub Sub-agent:
 //
 //   1. `git rev-parse <integration-branch>` → base SHA at PR open
 //   2. `git checkout -b spec/<NN>-<slug> <integration-branch>`
@@ -24,7 +26,12 @@
 //
 // The T06 envelope is shaped so the existing `decide()` step-9c guard
 // accepts it: a populated `refine_analysis` with `spec_path`, matching
-// frontmatter versions, and every `SPEC_ELEMENTS` entry.
+// frontmatter versions, and every `SPEC_ELEMENTS` entry. The envelope
+// stamps `agent: "dsf-refine"` — the local Refine Sub-agent is the
+// worker that generated the spec content; this seam is the issue-
+// tracker side effect, not a worker. Greppability for the GH path
+// survives via the `reason` text (`T06 (dsf-refine via
+// proposeT06FromGhPath): ... PR-A opened at <url>`).
 //
 // Pure types + Zod at the surface — no runtime dependency on
 // LangGraph, Vercel AI SDK, or the live `gh` / `git` CLIs. Tests
@@ -176,12 +183,12 @@ function buildT06RefineEnvelope(args: {
     kind: "refine",
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-github-tracker-refine",
+    agent: "dsf-refine",
     status: "succeeded",
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
     reason:
-      `T06 (dsf-github-tracker-refine): spec written to ${args.specPath}, ` +
+      `T06 (dsf-refine via proposeT06FromGhPath): spec written to ${args.specPath}, ` +
       `committed on ${args.specBranch}, ` +
       `PR-A opened at ${args.prUrl}, base SHA ${args.baseSha}`,
     refine_analysis: refineAnalysis,

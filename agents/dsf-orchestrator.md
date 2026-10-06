@@ -7,7 +7,7 @@
 | State | Sub-agent | Skill | Prompt | Transition IDs |
 |---|---|---|---|---|
 | `needs-triage` | `dsf-triage` | `triage` | `prompts/dsf-triage.md` | T01/T02/T03 |
-| `ready-to-spec` | `dsf-refine` | `refine` | `prompts/dsf-refine.md` | T05/T06/T07 |
+| `ready-to-spec` | `dsf-refine` | `refine` | `prompts/dsf-refine.md` | T05/T06/T07 (GH path: T06 fast-forwards on durable PR-A via `probeGhPrA` + `buildGhProbeEnvelope`; on absent PR-A the dispatch runs `dsf-refine` for spec content then `proposeT06FromGhPath` to open PR-A via the `gh` CLI seam) |
 | `spec-awaiting-human` | human gate | — | — | T08/T09/T10 |
 | `ready-to-implement` | `dsf-implement` | `implement` | `prompts/dsf-implement.md` | T11/T12 |
 | `ready-for-ci` | inline CI (`lib/ci-runner`) | — | — | T13/T14/T16 |

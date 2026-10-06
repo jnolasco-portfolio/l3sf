@@ -755,7 +755,9 @@ function makeSubagentEnvelope(specContent: string): ReturnType<typeof JSON.parse
 
 // AC-2 (06): GH-path absent → runAgent + proposeT06FromGhPath. Verifies
 // the dispatch calls proposeT06FromGhPath via the cassette and applies
-// T06 with the seam's envelope (agent: dsf-github-tracker-refine).
+// T06 with the seam's envelope (agent: dsf-refine, the local Refine
+// Sub-agent identity; the GH path is a `gh` CLI seam, not a
+// dedicated GitHub Sub-agent).
 test("ticket 06: GH-path absent routes to proposeT06FromGhPath (AC-2)", async () => {
   const dir = makeTempDir();
   try {
@@ -839,17 +841,17 @@ test("ticket 06: GH-path absent routes to proposeT06FromGhPath (AC-2)", async ()
       "spec.md content must equal the Sub-agent's inline content",
     );
 
-    // Audit log records the GH-path Sub-agent envelope.
+    // Audit log records the GH-path fallthrough envelope.
     const ticketContent = readFileSync(ticketPath, "utf8");
     assert.match(
       ticketContent,
-      /T06 \(dsf-github-tracker-refine\): spec written to .* committed on spec\/1-gh-subagent-fallthrough, PR-A opened at https:\/\/github\.com\/acme\/widgets\/pull\/42/,
+      /T06 \(dsf-refine via proposeT06FromGhPath\): spec written to .* committed on spec\/1-gh-subagent-fallthrough, PR-A opened at https:\/\/github\.com\/acme\/widgets\/pull\/42/,
       "audit log reason must record proposeT06FromGhPath's PR-A URL + agent marker",
     );
     assert.match(
       ticketContent,
-      /T06 \(dsf-github-tracker-refine\):/,
-      "audit log reason must reference dsf-github-tracker-refine so a grep finds GH-path Sub-agent envelopes",
+      /T06 \(dsf-refine via proposeT06FromGhPath\):/,
+      "audit log reason must reference proposeT06FromGhPath so a grep finds GH-path fallthrough envelopes",
     );
   } finally {
     cleanup();
@@ -929,16 +931,29 @@ test("ticket 06: local path unchanged — runAgentOverride not consulted (AC-5)"
   }
 });
 
-// AC-1 (06): agents/dsf-github-tracker-refine.md exists with the four
-// required fields. Manual check (no runtime test); the test asserts
-// the file's presence via fs.readFileSync.
-test("ticket 06: agents/dsf-github-tracker-refine.md exists with required fields (AC-1)", () => {
+// AC-1 (06, revised): the GH-path fallthrough has no dedicated agent
+// card — the issue tracker is abstracted via the `gh` CLI seam
+// (`proposeT06FromGhPath`), and the envelope stamps `agent:
+// "dsf-refine"` (the local Refine Sub-agent identity). This test
+// asserts the seam stamps that identity and the agents/ directory
+// does NOT carry a GitHub-specific card.
+test("ticket 06: GH-path seam stamps agent: dsf-refine; no GitHub agent card (AC-1)", () => {
   const agentsDir = join(PROJECT_ROOT, "agents");
-  const path = join(agentsDir, "dsf-github-tracker-refine.md");
-  assert.ok(existsSync(path), "agent definition file must exist");
-  const content = readFileSync(path, "utf8");
-  assert.match(content, /\*\*Role:\*\*/);
-  assert.match(content, /\*\*Subgraph:\*\*/);
-  assert.match(content, /\*\*Skill:\*\*/);
-  assert.match(content, /\*\*Key behaviors:\*\*/);
+  assert.equal(
+    existsSync(join(agentsDir, "dsf-github-tracker-refine.md")),
+    false,
+    "no GitHub-specific agent card; the issue tracker is abstracted via the gh CLI seam",
+  );
+  const seamPath = join(PROJECT_ROOT, "lib", "engine", "seams", "refine-github-path.ts");
+  const seamSrc = readFileSync(seamPath, "utf8");
+  assert.match(
+    seamSrc,
+    /agent:\s*"dsf-refine"/,
+    "refine-github-path seam must stamp agent: dsf-refine on the envelope",
+  );
+  assert.doesNotMatch(
+    seamSrc,
+    /dsf-github-tracker-refine/,
+    "refine-github-path seam must not reference the removed agent identity",
+  );
 });

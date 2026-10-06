@@ -456,8 +456,8 @@ export async function dispatchUnderLock(args: {
     // GH-path absent tracking (ticket 06). When the GH path is in
     // scope (ghRepo set, role === "refine", ticket.status ===
     // "ready-to-spec") and probeGhPrA returns "absent", the dispatch
-    // routes the fallthrough to the GH-path Sub-agent step: run the
-    // local Refine Sub-agent for spec content, then call
+    // routes the fallthrough to the `gh` CLI seam: run the local
+    // Refine Sub-agent for spec content, then call
     // proposeT06FromGhPath to open PR-A. The seam's envelope replaces
     // the Sub-agent's envelope on the decision. We use a flag rather
     // than building a probeEnvelope shape because the seam returns a
@@ -560,9 +560,13 @@ export async function dispatchUnderLock(args: {
         // (runAgent) generates spec content + writes it to disk; the
         // dispatch then reads it, calls proposeT06FromGhPath to open
         // PR-A, and uses the seam's envelope on the decision. The
-        // Sub-agent's envelope is dropped (it carries the local-path
-        // `agent: "dsf-refine"` marker; the seam's envelope carries
-        // `agent: "dsf-github-tracker-refine"` for the GH-path audit).
+        // Sub-agent's envelope is dropped (it carries a transient
+        // marker; the seam's envelope stamps `agent: "dsf-refine"`
+        // since the local Refine Sub-agent is the worker that
+        // produced the spec content). The issue-tracker side
+        // effects are the seam's — abstracted via `gh`/`git` CLI
+        // through the injected `shellOut`, not a dedicated GitHub
+        // Sub-agent.
         const runAgentFn = args.runAgentOverride ?? runAgent;
         const subagentEnvelope = await runAgentFn({
           role,

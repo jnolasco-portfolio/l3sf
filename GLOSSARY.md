@@ -173,6 +173,24 @@ The `**Resolved Libraries:**` field on to-tickets-origin tickets (ADR-0018 augme
 
 **Applicable ADRs (per-ticket)**:
 The `**Applicable ADRs:**` field on to-tickets-origin tickets (ADR-0018 per-ticket narrowing). Comma-separated list of ADR IDs the slice must honour, narrowed from the feature-wide parent spec's `## Applicable ADRs` via the conservative rule: include every parent ADR by default; exclude only when the slice demonstrably does not touch the constraint's domain. Narrowing rationale lives in the audit trail `note` event with `action: "applicable_adrs"`, not in the ticket body.
+
+**Spec probe**:
+The durable-spec check that runs before invoking the Refine Sub-agent on T06 (ADR-0020). Two implementations: `probeLocalSpec(feature, cwd)` (local path) reads `.scratch/<feature>/spec.md`, parses its frontmatter, checks `iter` against the dispatch's `currentIter`, and returns `"durable"` when the file is present + parseable + all 18 sections present + iter matches; `"absent"` otherwise. `probeGhPrA(issueNumber, repo, shellOut)` (GH path) reads the same from PR-A via three `gh` CLI calls (see below). On `"durable"`, the dispatch builds a `dsf-spec-probe` envelope and applies T06 directly, skipping the Sub-agent. `regenerateAcceptanceChecklist` still fires on the fast-forward path.
+
+**probeGhPrA**:
+The GitHub-path counterpart of `probeLocalSpec` (`lib/engine/seams/spec-probe.ts`). Issues `gh pr list --repo <repo> --search "issue:<NN> in:title" --state all --json number,headRefOid,url --limit 1` to find PR-A; `gh pr view <PR-A> --repo <repo> --json headRefOid` to re-read the head SHA; `gh api repos/<repo>/contents/.scratch/<feature>/spec.md?ref=<headSha>` to fetch the spec file. Conservative: any `gh` failure, missing PR-A, parse failure, or iter mismatch returns `"absent"`.
+
+**SpecProbeResult**:
+The discriminated union returned by spec probes: `{ kind: "absent" }` or `{ kind: "durable", spec_path, spec_version, acceptance_criteria_version, iter, elements, spec_content, pr_url?, head_sha? }`. The durable shape carries the raw spec bytes (`spec_content`) so the dispatch can write them to disk without re-fetching.
+
+**dsf-spec-probe**:
+The `agent` value on a T06 envelope produced by a spec-probe fast-forward (as opposed to `agent: "dsf-refine"` which names a Sub-agent run, including the GH-path fallthrough). `grep "dsf-spec-probe"` against the audit log finds fast-forwards; `grep "proposeT06FromGhPath"` (or `grep "PR-A opened"`) finds GH-path fallthroughs.
+
+**proposeT06FromGhPath**:
+The GitHub-path T06 seam (`lib/engine/seams/refine-github-path.ts:225`). Takes spec file content as input (produced by the Sub-agent), opens PR-A via the seven-step pipeline (`git rev-parse master`, `git checkout -b spec/<NN>-<slug> master`, `git add`, `git commit`, `git push -u`, `gh pr create --base master --head spec/<NN>-<slug>`, `gh issue comment <n>`), and returns the T06 `RefineEnvelope`. Pure-typed: no LLM dependency, tests use a cassette `shellOut`.
+
+**fast-forward**:
+The T06 path that skips the Refine Sub-agent when the durable spec is already in place. The spec-probe seam (`probeLocalSpec` / `probeGhPrA`) reads the existing spec; when durable, the dispatch applies T06 directly with a `dsf-spec-probe` envelope. `regenerateAcceptanceChecklist` still fires.
 ## Project quality
 
 **Dark**:
