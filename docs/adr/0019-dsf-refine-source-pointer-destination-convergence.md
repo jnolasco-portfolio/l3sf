@@ -53,6 +53,10 @@ Three design questions follow:
 
 - None.
 
+## Superseded by
+
+- **ADR-0020** — spec.md rename + auto-chain + T06 fast-forward. The "source path may equal destination" decision no longer holds: `dsf-to-spec` writes `intent.md`, `dsf-refine` writes `spec.md`, and the Source pointer (post-auto-chain) points at `spec.md`. Source ≠ destination in the renamed flow.
+
 ## References
 
 - ADR-0006 — Intake happens before `needs-triage`. Audit-empty-fields exception for intake events. spec.md creation is in the same exception category but documented here.

@@ -156,6 +156,10 @@ _Avoid_: research step, pre-flight.
 The `**Source:** <parent-spec-path>` field on a `dsf-to-tickets`-origin ticket (ADR-0018). Tells refine where to lift the 18 sections from at lift time. Parent spec is the single source of truth; ticket body is a navigation index. Triage may read the parent via this field to inform classification.
 _Avoid_: source (overloaded), parent link.
 
+**Intent**:
+The file `.scratch/<feature>/intent.md` written by `dsf-to-spec` as the user's interview-derived spec draft (ADR-0020). Read by `dsf-refine` when auto-invoked from `dsf-to-spec`; `dsf-refine` writes the durable `.scratch/<feature>/spec.md` from this draft. The two files coexist: `intent.md` is the user's voice, `spec.md` is the durable, research-augmented, repo-grounded version. The `**Source:**` field on tickets points at `spec.md` (the durable version), not at `intent.md`.
+_Avoid_: spec.md (the durable version), draft (overloaded), interview.
+
 **Lift path**:
 One of two ways `dsf-refine`'s lift step acquires the 18 sections for spec.md (ADR-0018): `body-lift` (read from the ticket body's `## Spec` block, for to-spec-origin tickets) or `source-pointer-lift` (read from the `**Source:**` parent spec, for to-tickets-origin tickets). Neither surface present → T07 (`needs-info`).
 _Avoid_: lift mode, source path.
