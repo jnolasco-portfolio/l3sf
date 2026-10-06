@@ -18,7 +18,7 @@ DSF-authored. The interview patterns draw on matt-pocock's [idea-spec](https://g
 - `docs/adr/0016-18-section-spec-template.md`: 18-section template rationale.
 - `docs/adr/0017-research-phase-sub-skill.md`: research phase surface.
 - `docs/adr/0018-thin-ticket-source-pointer.md`: source-pointer lift path for to-tickets-origin tickets.
-- `docs/adr/0019-dsf-refine-source-pointer-destination-convergence.md`: source path may equal destination path in the dsf-to-spec → dsf-to-tickets → dsf-refine chain.
+- `docs/adr/0019-dsf-refine-source-pointer-destination-convergence.md`: source path may equal destination path in the dsf-to-spec → dsf-to-tickets → dsf-refine chain. **Superseded by ADR-0020** — source and destination are now distinct: `dsf-to-spec` writes `intent.md`, refine writes `spec.md`.
 
 ## Output contract
 
@@ -76,7 +76,7 @@ Two lift paths exist (ADR-0018). Choose the right one before reading content:
 | Path | Trigger | Source of 18 sections |
 |---|---|---|
 | `body-lift` | Ticket has `## Spec` block with 18 sections (to-spec-origin ticket) | ticket body |
-| `source-pointer-lift` | Ticket has `**Source:** <path>` field (to-tickets-origin ticket) | parent spec at `**Source:**` |
+| `source-pointer-lift` | Ticket has `**Source:** <path>` field (to-tickets-origin ticket) | file at `**Source:**` (`.scratch/<feature>/intent.md` in the dsf-to-spec chain, ADR-0020) |
 
 If neither surface is present, return T07 (`needs-info`) immediately. The reason in the envelope must name the missing surface:
 
@@ -89,7 +89,7 @@ This rule exists so the spec.md always has a known provenance and the chain (to-
 For each of the 18 sections, copy the source content into the section as the first draft. Subsequent steps refine that draft.
 
 - **`body-lift`**: read the 18 sections from the ticket's `## Spec` block directly. No fold; section N in the ticket maps to section N in spec.md.
-- **`source-pointer-lift`**: open the file at `**Source:**`, read its 18 sections directly. Same one-pass mapping.
+- **`source-pointer-lift`**: open the file at `**Source:**`, read its 18 sections directly. Same one-pass mapping. In the dsf-to-spec chain the file is `intent.md`; refine copies content from `intent.md` to `spec.md`.
 
 If a source section is present but empty, mark the corresponding target section `TBD — to be derived` and continue.
 

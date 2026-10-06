@@ -1,7 +1,7 @@
 ---
 name: dsf-to-spec
 display_name: To Spec
-description: Turn the current conversation into a spec at .scratch/<feature>/spec.md: no interview, just synthesis of what you already discussed. DSF adaptation: the spec uses an 18-section template (ADR-0016); tickets come later via /dsf-to-tickets with **Source:** pointing at this file.
+description: Turn the current conversation into a spec at .scratch/<feature>/intent.md: no interview, just synthesis of what you already discussed. DSF adaptation: the spec uses an 18-section template (ADR-0016); tickets come later via /dsf-to-tickets with **Source:** pointing at this file.
 disable-model-invocation: true
 ---
 
@@ -15,9 +15,9 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 
 The upstream `to-spec` publishes a bare spec issue with the `ready-for-agent` label. With the local-markdown tracker, DSF diverges on three points; together they are the contract for this skill.
 
-- **Output**: the spec is written to `.scratch/<feature>/spec.md` directly, not to a ticket. The skill creates the feature directory if it doesn't exist. The file is the brief — no `Status:` line, no `## Audit` block, no AC checklist in the body. Those live in tickets.
+- **Output**: the spec is written to `.scratch/<feature>/intent.md` directly, not to a ticket. The skill creates the feature directory if it doesn't exist. The file is the brief — no `Status:` line, no `## Audit` block, no AC checklist in the body. Those live in tickets.
 - **Template**: 18 sections per ADR-0016 (`lib/refine-analysis.ts` `SPEC_ELEMENTS`). Upstream uses 7; the 18 is the DSF expansion. See § "The 18-section spec" below.
-- **Downstream**: `/dsf-to-tickets` reads this file and writes sibling tickets under `.scratch/<feature>/issues/<NN>-<slug>.md`, each carrying `**Source:** .scratch/<feature>/spec.md`. `dsf-triage` classifies the tickets; `dsf-refine` lifts per-ticket content into the durable form (ADR-0018 source-pointer-lift, now pointing at spec.md, not at an inline `## Spec` block).
+- **Downstream**: `/dsf-to-tickets` reads the durable `.scratch/<feature>/spec.md` (written by `dsf-refine` from this file) and writes sibling tickets under `.scratch/<feature>/issues/<NN>-<slug>.md`, each carrying `**Source:** .scratch/<feature>/intent.md`. `dsf-triage` classifies the tickets; `dsf-refine` lifts per-ticket content from `intent.md` into the durable form (ADR-0018 source-pointer-lift, source now `intent.md`).
 
 ## Process
 
@@ -25,7 +25,7 @@ The upstream `to-spec` publishes a bare spec issue with the `ready-for-agent` la
 
 Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
 
-**Feature name.** The spec lands at `.scratch/<feature>/spec.md`. The feature name is:
+**Feature name.** The spec lands at `.scratch/<feature>/intent.md`. The feature name is:
 
 - TUI mode: inferred from the session context, or asked when ambiguous.
 - Non-interactive mode: required via `--feature <name>`. Missing → fail with `FEATURE_REQUIRED`.
@@ -43,7 +43,7 @@ In non-interactive mode, skip this step. (If the user wants seams checked, they 
 
 ### 3. Write the spec
 
-Write the spec file at `.scratch/<feature>/spec.md`. Create the feature directory if it doesn't exist. The file has frontmatter, a title narrative, and the 18 sections in template order.
+Write the spec file at `.scratch/<feature>/intent.md`. Create the feature directory if it doesn't exist. The file has frontmatter, a title narrative, and the 18 sections in template order.
 
 - Frontmatter:
   - `spec_version: "1.0.0"`
@@ -89,7 +89,7 @@ Avoid specific file paths or code snippets in this section; they go stale fast. 
 
 ## Hard rules
 
-- **Output path**: `.scratch/<feature>/spec.md`. Create the feature directory if it doesn't exist.
+- **Output path**: `.scratch/<feature>/intent.md`. Create the feature directory if it doesn't exist.
 - **Spec body shape**: frontmatter (`spec_version`, `acceptance_criteria_version`) + 18 sections. No `Status:` line. No `## Audit` block. No AC checklist in the body.
 - **All 18 sections present**: every section heading appears in the body, even if its content is `TBD — to be filled by refine: <one-line question>`. No omissions.
 - **`--non-interactive` strictness**: requires `--feature <name>` and `--conversation <path>`. Fail fast otherwise; no fallback.
@@ -101,15 +101,15 @@ Avoid specific file paths or code snippets in this section; they go stale fast. 
 - `lib/refine-analysis.ts` — the 18-section template (`SPEC_ELEMENTS`, `SPEC_SECTION_HEADINGS`).
 - `docs/adr/0016-18-section-spec-template.md` — 18-section template rationale.
 - `docs/adr/0017-research-phase-sub-skill.md` — research phase surface.
-- `docs/adr/0018-thin-ticket-source-pointer.md` — source-pointer-lift path (now points at spec.md, not at an inline `## Spec` block).
-- `skills/dsf-to-tickets/SKILL.md` — slicing skill; reads spec.md.
-- `skills/dsf-refine/SKILL.md` — refine; lifts per-ticket content from spec.md.
+- `docs/adr/0018-thin-ticket-source-pointer.md` — source-pointer-lift path (now points at `intent.md`, not at an inline `## Spec` block).
+- `skills/dsf-to-tickets/SKILL.md` — slicing skill; reads the durable `spec.md`.
+- `skills/dsf-refine/SKILL.md` — refine; lifts per-ticket content from `intent.md` and writes the durable `spec.md`.
 - `GLOSSARY.md` — domain vocabulary; use terms verbatim.
 - `docs/agents/issue-tracker.md` — tracker layout and ticket file conventions.
 
 ## Example
 
-A minimal spec.md for "CSV export for the orders dashboard" (truncated for brevity):
+A minimal `intent.md` for "CSV export for the orders dashboard" (truncated for brevity):
 
 ```markdown
 ---
