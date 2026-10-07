@@ -12,6 +12,7 @@ import { handle as bootCheckHandle } from "./verbs/boot-check.ts";
 import { handle as tuiHandle } from "./verbs/tui.ts";
 import { handle as runHandle } from "./verbs/run.ts";
 import { handle as setupHandle } from "./verbs/setup.ts";
+import { handle as policyHandle } from "./verbs/policy.ts";
 
 export type VerbHandler = (args: VerbArgs) => Promise<number>;
 
@@ -135,6 +136,16 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "setup",
       description: "Launch opencode tui for the setup-matt-pocock-skills interview, or write the per-target docs surface non-interactively",
       handle: setupHandle,
+    },
+  ],
+  [
+    "policy",
+    {
+      name: "policy",
+      description:
+        "Per-ticket Policy: bulk writer (ADR-0025). " +
+        "dsf policy show | apply | remove. Scope is one repo; the directive matches by feature/status; refuses to overwrite an existing Policy: without --force.",
+      handle: policyHandle,
     },
   ],
 ]);
