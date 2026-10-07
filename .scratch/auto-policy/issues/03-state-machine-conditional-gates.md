@@ -8,7 +8,7 @@
 **Applicable ADRs:** ADR-0005, ADR-0013, ADR-0018, ADR-0023, ADR-0024, ADR-0025
 **Blocked by:** 01, 02
 
-Status: ready-for-ci
+Status: done
 
 - [x] T08's guard in `lib/state-machine.ts` (or the orchestrator's transition logic — implementer's call) reads the ticket's `Policy.auto_approve_spec` and the Refine self-assessment. When the flag is true and the assessment is clean, the transition auto-fires with an audit event annotated `policy: auto_approve_spec`.
 - [ ] T26's guard reads `Policy.auto_merge` and the verify result. When the flag is true and verify passed, the transition auto-fires with an audit event annotated `policy: auto_merge`.
