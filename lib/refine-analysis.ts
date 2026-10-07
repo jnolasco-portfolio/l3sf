@@ -159,6 +159,65 @@ export interface RefineAnalysis {
   // The template sections present in the spec file. For T06 the Orchestrator
   // requires every SPEC_ELEMENTS entry.
   elements: SpecElement[];
+  // Self-assessment block (ADR-0025). Optional for backward compatibility
+  // with refine envelopes emitted before the field was added. T08 reads
+  // `isCleanSelfAssessment` to decide whether `Policy.auto_approve_spec`
+  // is honored; tickets without a self_assessment never auto-fire.
+  self_assessment?: RefineSelfAssessment;
+}
+
+// Refine self-assessment block (ADR-0025, ticket 02). The Refine Sub-agent
+// emits this on every T06 output. T08 reads `isCleanSelfAssessment` to
+// decide whether the ticket's `auto_approve_spec` flag is honored.
+export const SELF_ASSESSMENT_SCOPE_VALUES = [
+  "in_scope",
+  "out_of_scope",
+  "scope_change_required",
+] as const;
+
+export type SelfAssessmentScope =
+  (typeof SELF_ASSESSMENT_SCOPE_VALUES)[number];
+
+export const SELF_ASSESSMENT_AC_COVERAGE_VALUES = [
+  "complete",
+  "partial",
+  "missing",
+] as const;
+
+export type SelfAssessmentAcCoverage =
+  (typeof SELF_ASSESSMENT_AC_COVERAGE_VALUES)[number];
+
+export interface RefineSelfAssessment {
+  scope: SelfAssessmentScope;
+  ac_coverage: SelfAssessmentAcCoverage;
+  adr_refs: string[];
+  glossary_terms: string[];
+  risks: string[];
+  risk_count: number;
+}
+
+// Default threshold for "clean" self-assessment (ADR-0025). risk_count at or
+// above this value fails the clean gate. Per-repo override lands in a
+// follow-up; one global default is enough for the v1 cut.
+export const DEFAULT_SELF_ASSESSMENT_MAX_RISK_COUNT = 3;
+
+export interface SelfAssessmentCleanOptions {
+  maxRiskCount?: number;
+}
+
+// `clean` = scope in_scope, ac_coverage complete, risk_count below the
+// threshold. Any other combination is dirty. T08 uses this to gate
+// `auto_approve_spec`.
+export function isCleanSelfAssessment(
+  sa: RefineSelfAssessment,
+  options: SelfAssessmentCleanOptions = {},
+): boolean {
+  const max =
+    options.maxRiskCount ?? DEFAULT_SELF_ASSESSMENT_MAX_RISK_COUNT;
+  if (sa.scope !== "in_scope") return false;
+  if (sa.ac_coverage !== "complete") return false;
+  if (sa.risk_count >= max) return false;
+  return true;
 }
 
 export const REFINEMENT_DECISIONS = [

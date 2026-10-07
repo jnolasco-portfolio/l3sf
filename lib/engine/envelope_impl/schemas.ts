@@ -189,6 +189,19 @@ export const RefineAnalysisSchema = z.object({
   spec_version: z.string().min(1),
   acceptance_criteria_version: z.string().min(1),
   elements: z.array(z.enum(SPEC_ELEMENTS)),
+  // Self-assessment block (ADR-0025, ticket 02). Optional for backward
+  // compatibility with refine envelopes emitted before the field was added.
+  // T08 reads the typed `RefineSelfAssessment` to gate `auto_approve_spec`.
+  self_assessment: z
+    .object({
+      scope: z.enum(["in_scope", "out_of_scope", "scope_change_required"]),
+      ac_coverage: z.enum(["complete", "partial", "missing"]),
+      adr_refs: z.array(z.string()),
+      glossary_terms: z.array(z.string()),
+      risks: z.array(z.string()),
+      risk_count: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 
 export const RefineApprovalSchema = z.object({

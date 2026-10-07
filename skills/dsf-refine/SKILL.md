@@ -33,9 +33,43 @@ You produce one spec file and one `RefineAnalysis` block per invocation:
   "spec_path": ".scratch/<feature>/spec.md",
   "spec_version": "1.2.0",
   "acceptance_criteria_version": "1.1.0",
-  "elements": ["problem_statement", "…", "open_questions"]
+  "elements": ["problem_statement", "…", "open_questions"],
+  "self_assessment": {
+    "scope": "in_scope",
+    "ac_coverage": "complete",
+    "adr_refs": ["ADR-0005", "ADR-0025"],
+    "glossary_terms": ["TicketState", "TICKET_STATES"],
+    "risks": ["…"],
+    "risk_count": 1
+  }
 }
 ```
+
+The `self_assessment` block (ADR-0025, ticket 02) is required on every T06
+output. T08 reads it via `isCleanSelfAssessment` to decide whether the
+ticket's `auto_approve_spec` flag is honored. The rules for each field:
+
+- `scope` — `in_scope` when the spec covers the ticket's request fully;
+  `out_of_scope` when the request is invalid or duplicates prior work;
+  `scope_change_required` when the request needs material changes before
+  it can be specified.
+- `ac_coverage` — `complete` when every acceptance criterion from the
+  ticket body is reflected in `spec.md § Testable Acceptance Criteria`;
+  `partial` when some are reflected and the gaps are listed in
+  `## Open Questions`; `missing` when the ticket had ACs that the spec
+  does not cover at all.
+- `adr_refs` — the ADRs the spec cross-references in
+  `## Applicable ADRs`, named by their `ADR-XXXX` ID.
+- `glossary_terms` — terms from `GLOSSARY.md` the spec uses verbatim.
+- `risks` — free-form list of risks the spec introduces or leaves open.
+- `risk_count` — the integer count of `risks`; `isCleanSelfAssessment`
+  rejects a self-assessment when `risk_count >= 3` (the default
+  `DEFAULT_SELF_ASSESSMENT_MAX_RISK_COUNT`).
+
+A "clean" self-assessment is the precondition for honoring
+`Policy.auto_approve_spec` at T08. If you cannot produce one, set
+`scope: "scope_change_required"` or `ac_coverage: "partial"` and explain
+in `## Open Questions`.
 
 You then fill `agent_result.proposed_state` (`spec-awaiting-human` or `needs-info`), `agent_result.reason`, a `specification` output artifact, and `evidence_refs` pointing at it. The Orchestrator reads your claimed file, checks `specMetadataMatches`, then runs the decision procedure — a mismatch or a missing template section is rejected.
 
