@@ -1641,3 +1641,139 @@ test("decide: returns a rejection with the same reason as decideTransition for a
   assertRejectionKind(decision);
   assert.match(decision.reason, /not a legal Phase 1 transition/);
 });
+
+// ADR-0025: T08 and T26 auto-fire when the ticket's Policy: is set and the
+// gate's other conditions are met. The auto-fire path bypasses the human
+// approval requirement; the audit event is annotated with the policy kind.
+
+test("decideTransition: T08 auto-fires when policy.auto_approve_spec is on and self-assessment is clean", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({
+        status: "spec-awaiting-human",
+        policy: { auto_merge: false, auto_approve_spec: true },
+      }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        // No refine_approval — the auto-fire path does not need one.
+        refine_approval: null,
+        refine_analysis: buildRefineAnalysis({
+          spec_path: ".scratch/auto-policy/spec.md",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.0.0",
+          elements: [...SPEC_ELEMENTS],
+          self_assessment: {
+            scope: "in_scope",
+            ac_coverage: "complete",
+            adr_refs: ["ADR-0025"],
+            glossary_terms: ["TicketState"],
+            risks: [],
+            risk_count: 0,
+          },
+        }),
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T08");
+  assert.match(d.auditEvent.reason, /auto-fired/);
+  assert.match(d.auditEvent.reason, /auto_approve_spec/);
+  assert.equal(d.auditEvent.actor_id, "engine.policy-guard");
+});
+
+test("decideTransition: T08 does NOT auto-fire when self-assessment is dirty", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({
+        status: "spec-awaiting-human",
+        policy: { auto_merge: false, auto_approve_spec: true },
+      }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        refine_approval: null,
+        refine_analysis: buildRefineAnalysis({
+          spec_path: ".scratch/auto-policy/spec.md",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.0.0",
+          elements: [...SPEC_ELEMENTS],
+          self_assessment: {
+            scope: "out_of_scope",
+            ac_coverage: "complete",
+            adr_refs: ["ADR-0025"],
+            glossary_terms: [],
+            risks: [],
+            risk_count: 0,
+          },
+        }),
+      }),
+    }),
+  );
+  // canAutoFire returns false (dirty self-assessment), so the path falls
+  // through to today's evidence / approval checks. The first rejection
+  // is the empty-evidence check at step 5.
+  assertRejectionKind(d);
+  assert.match(d.reason, /requires evidence/);
+});
+
+test("decideTransition: T26 auto-fires when policy.auto_merge is on and verify passed", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({
+        status: "awaiting-human-decision",
+        policy: { auto_merge: true, auto_approve_spec: false },
+      }),
+      agentResult: makeAgentResult({
+        agent: "dsf-merge",
+        proposed_state: "ready-to-merge",
+        current_state_observed: "awaiting-human-decision",
+        // No refine_approval — the auto-fire path does not need one.
+        refine_approval: null,
+        verification_analysis: {
+          commit_sha: "0123456789abcdef0123456789abcdef01234567",
+          acceptance_criteria_results: [],
+          commands_run: ["npm test"],
+          environment: {
+            operating_system: "linux",
+            runtime_versions: { node: "20" },
+            dependency_lock_hash: null,
+          },
+          result: "passed",
+        },
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T26");
+  assert.match(d.auditEvent.reason, /auto-fired/);
+  assert.match(d.auditEvent.reason, /auto_merge/);
+  assert.equal(d.auditEvent.actor_id, "engine.policy-guard");
+});
+
+test("decideTransition: T08 with policy=null preserves today's approval requirement", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({
+        status: "spec-awaiting-human",
+        policy: null,
+      }),
+      agentResult: makeAgentResult({
+        agent: "human-approver",
+        proposed_state: "ready-to-implement",
+        current_state_observed: "spec-awaiting-human",
+        refine_approval: null,
+      }),
+    }),
+  );
+  // Legacy ticket (no Policy:): the auto-fire path is skipped, today's
+  // gate checks apply. The first rejection is the empty-evidence check.
+  assertRejectionKind(d);
+  assert.match(d.reason, /requires evidence/);
+});

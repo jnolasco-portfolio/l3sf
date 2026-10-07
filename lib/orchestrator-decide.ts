@@ -19,6 +19,8 @@ import {
   type TransitionId,
 } from "./state-machine.ts";
 import { missingSpecElements } from "./refine-analysis.ts";
+import { canAutoFire, type AutoFireContext } from "./policy-guard.ts";
+import type { TicketPolicy } from "./ticket-frontmatter.ts";
 import { isGitSha } from "./implement-analysis.ts";
 import {
   formatBlockingFindings,
@@ -205,6 +207,32 @@ function buildTransitionEvent(
     actor_id: ctx.actor.actorId,
     operation_id: ctx.agentResult.operation_id,
     reason: transitionReason(ctx, transition),
+    evidence_refs: ctx.agentResult.evidence_refs,
+    timestamp: ctx.timestamp,
+  };
+}
+
+// ADR-0025: build the audit event for an auto-fired T08/T26 transition.
+// The event looks like a normal transition event but the actor is the
+// policy guard and the reason carries the policy kind so a future auditor
+// can reconstruct the auto-fire path from the log alone.
+function buildPolicyAutoFireEvent(
+  ctx: RejectionContext,
+  transitionId: TransitionId,
+  policyKind: "auto_approve_spec" | "auto_merge",
+): AuditEvent {
+  return {
+    event_id: ctx.generateEventId(),
+    ticket_id: ctx.ticket.filePath,
+    event_type: "transition",
+    transition_id: transitionId,
+    from_state: ctx.ticket.status,
+    to_state:
+      transitionId === "T08" ? "ready-to-implement" : "ready-to-merge",
+    actor_type: "system",
+    actor_id: "engine.policy-guard",
+    operation_id: ctx.agentResult.operation_id,
+    reason: `auto-fired by ticket Policy: ${policyKind}`,
     evidence_refs: ctx.agentResult.evidence_refs,
     timestamp: ctx.timestamp,
   };
@@ -447,6 +475,59 @@ export function decideTransition(inputs: DecideInputs): Decision {
     if (desiredId !== transition.id) {
       const candidate = findTransitionById(desiredId);
       if (candidate !== null) transition = candidate;
+    }
+  }
+
+  // ADR-0025 short-circuit (must run before step 5/8 because T08/T26's
+  // transition policy requires both evidence and a human approval artifact;
+  // the auto-fire path provides neither). When the ticket's Policy: is set
+  // and the gate's other conditions are met, the transition auto-fires
+  // and bypasses the rest of the gate checks. The audit event is
+  // annotated with the policy kind so a future audit can reconstruct the
+  // auto-fire path from the log alone.
+  if (transition.id === "T08" || transition.id === "T26") {
+    const policy: TicketPolicy | null = ctx.ticket.policy ?? null;
+    if (policy !== null) {
+      const autoFireContext: AutoFireContext =
+        transition.id === "T08"
+          ? {
+              policy,
+              selfAssessment:
+                inputs.agentResult.refine_analysis?.self_assessment ?? null,
+              verifyPassed: false,
+            }
+          : {
+              policy,
+              selfAssessment: null,
+              verifyPassed:
+                inputs.agentResult.verification_analysis?.result === "passed",
+            };
+      if (canAutoFire(transition.id, autoFireContext)) {
+        const policyKind =
+          transition.id === "T08" ? "auto_approve_spec" : "auto_merge";
+        return {
+          kind: "transition",
+          transitionId: transition.id,
+          fromState: transition.from,
+          toState: transition.to,
+          newDraft: {
+            status: transition.to,
+            body: ctx.ticket.body,
+            auditEvents: [
+              ...ctx.ticket.auditEvents,
+              buildPolicyAutoFireEvent(ctx, transition.id, policyKind),
+            ],
+            evidenceSha: ctx.ticket.evidenceSha,
+            evidenceRecordedAt: ctx.ticket.evidenceRecordedAt,
+            policy,
+          },
+          auditEvent: buildPolicyAutoFireEvent(
+            ctx,
+            transition.id,
+            policyKind,
+          ),
+        };
+      }
     }
   }
 

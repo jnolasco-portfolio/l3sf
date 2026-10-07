@@ -27,7 +27,9 @@ import {
 import {
   parseFrontmatter,
   validateFrontmatter,
+  asTicketPolicy,
   type TicketFrontmatter,
+  type TicketPolicy,
 } from "./ticket-frontmatter.ts";
 
 // The Status line comes in two forms. The runtime serializer
@@ -64,6 +66,11 @@ export interface ParsedTicket {
   // Phase 2: frontmatter fields for blocked state and stale-evidence tracking
   evidenceSha: string | null;
   evidenceRecordedAt: string | null;
+  // Per-ticket automation policy (ADR-0025). Null (or missing on legacy
+  // ticket constructions) when the ticket has no Policy: block. The state
+  // machine's T08/T26 guards read this field to decide whether to honor
+  // the auto-approve / auto-merge flags.
+  policy?: TicketPolicy | null;
 }
 
 export interface TicketDraft {
@@ -73,6 +80,9 @@ export interface TicketDraft {
   // Phase 2: frontmatter fields
   evidenceSha?: string | null;
   evidenceRecordedAt?: string | null;
+  // Per-ticket automation policy (ADR-0025). Mirrors `ParsedTicket.policy`;
+  // the dsf policy verb is the only writer.
+  policy?: TicketPolicy | null;
 }
 
 export class TicketParseError extends Error {
@@ -161,12 +171,22 @@ export function parseTicketContent(
   // Parse frontmatter for Phase 2 fields
   let evidenceSha: string | null = null;
   let evidenceRecordedAt: string | null = null;
+  let policy: TicketPolicy | null = null;
   try {
     const fm = parseFrontmatter(content);
     // `parseFrontmatter` normalizes missing keys to `null`, but the interface
     // still permits `undefined`; coalesce defensively to keep the slot narrow.
     evidenceSha = fm.evidence_sha ?? null;
     evidenceRecordedAt = fm.evidence_recorded_at ?? null;
+    // ADR-0025: validate the policy block before accepting it. A malformed
+    // Policy: is a contract violation; the parser surfaces it as null and
+    // the canAutoFire guard refuses to auto-fire (defense in depth).
+    if (fm.policy !== null && fm.policy !== undefined) {
+      const validation = validateFrontmatter(fm);
+      if (validation.ok) {
+        policy = asTicketPolicy(fm.policy);
+      }
+    }
   } catch {
     // Ignore frontmatter parse errors; use defaults
   }
@@ -187,6 +207,7 @@ export function parseTicketContent(
     auditEvents: parsed.events,
     evidenceSha,
     evidenceRecordedAt,
+    policy,
   };
 }
 

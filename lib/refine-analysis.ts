@@ -451,6 +451,10 @@ export interface BuildRefineAnalysisInput {
   spec_version: string;
   acceptance_criteria_version: string;
   elements?: readonly SpecElement[];
+  // ADR-0025: optional self_assessment block. The build helper passes it
+  // through unchanged so tests and runtime can construct a complete
+  // RefineAnalysis without hand-rolling the object.
+  self_assessment?: RefineSelfAssessment;
 }
 
 export function buildRefineAnalysis(
@@ -461,6 +465,7 @@ export function buildRefineAnalysis(
     spec_version: input.spec_version,
     acceptance_criteria_version: input.acceptance_criteria_version,
     elements: input.elements !== undefined ? [...input.elements] : [...SPEC_ELEMENTS],
+    self_assessment: input.self_assessment,
   };
 }
 
