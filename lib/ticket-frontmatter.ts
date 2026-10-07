@@ -7,6 +7,11 @@
 //   - `Evidence-Sha`: full git SHA pinned for review/verify/merge gates
 //   - `Evidence-Recorded-At`: ISO-8601 UTC timestamp of when evidence was recorded
 //
+// ADR-0025 adds the `Policy:` block (auto-merge / auto-approve-spec booleans)
+// read at T08 and T26 to short-circuit the HumanApprover gate under named
+// conditions. Per-ticket only; no inheritance. A missing Policy: is equivalent
+// to { auto_merge: false, auto_approve_spec: false }.
+//
 // The engine owns these fields; human edits are detected on next read and
 // reverted (matching the existing engine-owns-frontmatter invariant).
 export const FRONTMATTER_FIELDS = [
@@ -16,9 +21,23 @@ export const FRONTMATTER_FIELDS = [
   "blocked_at",
   "evidence_sha",
   "evidence_recorded_at",
+  "policy",
 ] as const;
 
 export type FrontmatterField = (typeof FRONTMATTER_FIELDS)[number];
+
+// Per-ticket policy (ADR-0025). Two booleans. The state machine reads
+// auto_approve_spec at T08 and auto_merge at T26.
+export interface TicketPolicy {
+  auto_merge: boolean;
+  auto_approve_spec: boolean;
+}
+
+// The raw key/value pairs as on disk, captured by `parseFrontmatter`. The
+// validator is the only place that decides whether these are a valid policy
+// (known keys, boolean values, both flags present). The serializer takes the
+// narrower `TicketPolicy` shape so emission is type-checked.
+export type RawTicketPolicy = Record<string, string>;
 
 export interface TicketFrontmatter {
   status: string;
@@ -32,10 +51,17 @@ export interface TicketFrontmatter {
   blocked_at?: string | null;
   evidence_sha?: string | null;
   evidence_recorded_at?: string | null;
+  // Raw key/value pairs from the file. null when the ticket has no
+  // `Policy:` block. The validator decides if the raw is a valid policy.
+  policy?: RawTicketPolicy | null;
 }
 
 const STATUS_LINE_PATTERN = /^Status:\s*([^\r\n]*?)\s*$/m;
 const FIELD_PATTERN = /^(Status|Prior-State|Blocked-Reason|Blocked-At|Evidence-Sha|Evidence-Recorded-At):\s*(.+?)\s*$/m;
+// `Policy:` is a block header. The next indented lines are key-value pairs
+// (key: value). The block ends at the first non-indented, non-blank line.
+const POLICY_HEADER_PATTERN = /^Policy:\s*$/;
+const POLICY_FIELD_PATTERN = /^  ([a-z_]+):\s*(.+?)\s*$/;
 
 function isNonEmptyString(v: unknown): v is string {
   return typeof v === "string" && v.trim().length > 0;
@@ -52,6 +78,15 @@ function isGitSha(v: unknown): boolean {
   return /^[a-f0-9]{40}$/i.test(v);
 }
 
+function isPolicyBoolean(v: unknown): v is boolean {
+  return v === "true" || v === "false";
+}
+
+function parsePolicyBoolean(v: string): boolean {
+  // Caller must guard with isPolicyBoolean; this is the trusted convert.
+  return v === "true";
+}
+
 export function parseFrontmatter(content: string): TicketFrontmatter {
   const statusMatch = STATUS_LINE_PATTERN.exec(content);
   if (statusMatch === null || statusMatch[1] === undefined) {
@@ -62,6 +97,7 @@ export function parseFrontmatter(content: string): TicketFrontmatter {
 
   // Parse all key-value lines from the top of the file
   const result: TicketFrontmatter = { status: statusValue };
+  let policyRaw: Record<string, string> | null = null;
 
   // Find the first blank line after the header to stop parsing
   const lines = content.split(/\r?\n/);
@@ -92,18 +128,43 @@ export function parseFrontmatter(content: string): TicketFrontmatter {
           result.evidence_recorded_at = value;
           break;
       }
+      continue;
+    }
+    // Detect a `Policy:` block header and read its indented key-value lines.
+    if (POLICY_HEADER_PATTERN.test(line)) {
+      policyRaw = {};
+      // The next lines are policy fields, indented by 2 spaces. Walk forward.
+      const idx = lines.indexOf(line);
+      for (let i = idx + 1; i < lines.length; i++) {
+        const next = lines[i]!;
+        if (next.trim() === "") continue; // skip blanks within the block
+        if (!/^\s/.test(next)) break; // un-indented line ends the block
+        const pm = POLICY_FIELD_PATTERN.exec(next);
+        if (pm !== null && pm[1] !== undefined && pm[2] !== undefined) {
+          policyRaw[pm[1]] = pm[2];
+        }
+      }
     }
   }
 
   // Ensure all optional fields default to null for consistent shape
-  return {
+  const out: TicketFrontmatter = {
     status: result.status,
     prior_state: result.prior_state ?? null,
     blocked_reason: result.blocked_reason ?? null,
     blocked_at: result.blocked_at ?? null,
     evidence_sha: result.evidence_sha ?? null,
     evidence_recorded_at: result.evidence_recorded_at ?? null,
+    policy: null,
   };
+  if (policyRaw !== null) {
+    // Carry the raw key/value pairs through. `validateFrontmatter` is the
+    // only place that decides whether the raw is a valid policy (known
+    // keys, boolean values). This is the only way to surface unknown
+    // keys as a parse-time error instead of silently dropping them.
+    out.policy = policyRaw;
+  }
+  return out;
 }
 
 export function validateFrontmatter(
@@ -140,6 +201,31 @@ export function validateFrontmatter(
     }
   }
 
+  // Validate Policy block (ADR-0025). Both flags required, must be boolean,
+  // no unknown keys. The parser carries raw key/value pairs through so this
+  // gate is the only place that decides what is and is not a valid policy.
+  if (fm.policy !== null && fm.policy !== undefined) {
+    const p = fm.policy;
+    const known = new Set(["auto_merge", "auto_approve_spec"]);
+    for (const k of Object.keys(p)) {
+      if (!known.has(k)) {
+        issues.push(`policy has unknown key: ${k}`);
+        continue;
+      }
+      const v = p[k];
+      if (v !== "true" && v !== "false") {
+        issues.push(`policy.${k} must be a boolean (got: ${JSON.stringify(v)})`);
+      }
+    }
+    // Both keys must be present.
+    if (!("auto_merge" in p)) {
+      issues.push("policy.auto_merge is required");
+    }
+    if (!("auto_approve_spec" in p)) {
+      issues.push("policy.auto_approve_spec is required");
+    }
+  }
+
   if (issues.length === 0) {
     return { ok: true };
   }
@@ -148,6 +234,7 @@ export function validateFrontmatter(
 
 export function buildFrontmatter(
   fm: TicketFrontmatter,
+  policy: TicketPolicy | null = null,
 ): string {
   const lines: string[] = [];
   lines.push(`Status: ${fm.status}`);
@@ -159,6 +246,23 @@ export function buildFrontmatter(
   if (fm.evidence_sha) lines.push(`Evidence-Sha: ${fm.evidence_sha}`);
   if (fm.evidence_recorded_at) lines.push(`Evidence-Recorded-At: ${fm.evidence_recorded_at}`);
 
+  // Emit the Policy: block (ADR-0025) only when explicitly passed. The
+  // caller is expected to have validated the typed policy before passing it.
+  if (policy) {
+    lines.push("Policy:");
+    lines.push(`  auto_merge: ${policy.auto_merge}`);
+    lines.push(`  auto_approve_spec: ${policy.auto_approve_spec}`);
+  }
+
   return lines.join("\n");
+}
+
+// Convert a raw (validated) policy to the typed shape. Callers must run
+// `validateFrontmatter` first; this is the trusted post-validation convert.
+export function asTicketPolicy(raw: RawTicketPolicy): TicketPolicy {
+  return {
+    auto_merge: raw["auto_merge"] === "true",
+    auto_approve_spec: raw["auto_approve_spec"] === "true",
+  };
 }
 

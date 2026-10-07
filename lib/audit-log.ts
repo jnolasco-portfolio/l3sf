@@ -1,4 +1,12 @@
-export const AUDIT_EVENT_TYPES = ["transition", "rejection", "note"] as const;
+export const AUDIT_EVENT_TYPES = [
+  "transition",
+  "rejection",
+  "note",
+  // ADR-0025: emitted by the dsf policy verb when it writes or clears a
+  // ticket's Policy: field. The reason carries the directive, scope, and
+  // resulting policy; evidence_refs carry the matching ticket ids.
+  "policy_write",
+] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];
 

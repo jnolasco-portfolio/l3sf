@@ -19,6 +19,40 @@ branch that does not exist.
 - Rejected enhancements live in an out-of-scope knowledge base at `.scratch/out-of-scope/<concept>.md` — one file per concept, written only for rejected enhancements, never for already-implemented requests
 - Inspectable evidence (machine-readable snapshots referenced from a ticket — for example, the opencode skill-resolution log proving which copy of a vendored skill wins) lives at `.scratch/<feature-slug>/evidence/<ticket-id>-<descriptor>.{json,md}` and is the canonical artifact for that verification step
 
+## Ticket front matter
+
+Tickets carry these fields in the front matter (above the first blank line):
+
+- `Status:` — the current `TICKET_STATES` value. The only legal value source.
+- `Policy:` (optional, ADR-0025) — per-ticket automation policy. A two-line block:
+
+  ```
+  Policy:
+    auto_merge: true
+    auto_approve_spec: false
+  ```
+
+  Both flags are required when the block is present, and both must be
+  `true` or `false`. A missing block is equivalent to both flags `false`
+  (today's behavior at T08 and T26). Unknown keys fail validation.
+
+  - `auto_merge: true` opts the ticket into skipping the `HumanApprover`
+    step at T26 (`awaiting-human-decision` → `ready-to-merge`) when
+    verify passes. The auto-fired transition emits a `policy: auto_merge`
+    audit annotation.
+  - `auto_approve_spec: true` opts the ticket into skipping the
+    `HumanApprover` step at T08 (`spec-awaiting-human` →
+    `ready-to-implement`) when the Refine self-assessment is clean. The
+    auto-fired transition emits a `policy: auto_approve_spec` audit
+    annotation.
+
+  Set the field by hand or via the `dsf policy apply | remove | show`
+  verb (ticket 04). Per-ticket only; no repo-level default.
+
+- Other front-matter fields are owned by the engine (Phase 2): `Prior-State`,
+  `Blocked-Reason`, `Blocked-At`, `Evidence-Sha`, `Evidence-Recorded-At`.
+  See `lib/ticket-frontmatter.ts` for the parser.
+
 ## Branch parents
 
 A ticket that cannot be built until another lands says so on a `**Blocked by:**`

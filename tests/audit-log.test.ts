@@ -30,8 +30,13 @@ function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
   };
 }
 
-test("AUDIT_EVENT_TYPES contains the three canonical event types", () => {
-  assert.deepEqual([...AUDIT_EVENT_TYPES].sort(), ["note", "rejection", "transition"]);
+test("AUDIT_EVENT_TYPES contains the canonical event types", () => {
+  // ADR-0025 extends the canonical set with "policy_write" emitted by the
+  // dsf policy verb. The three original kinds remain.
+  assert.deepEqual(
+    [...AUDIT_EVENT_TYPES].sort(),
+    ["note", "policy_write", "rejection", "transition"],
+  );
 });
 
 test("ACTOR_TYPES contains the four canonical actor types", () => {
