@@ -8,9 +8,9 @@
 **Applicable ADRs:** ADR-0005, ADR-0018, ADR-0025
 **Blocked by:** 01, 03
 
-Status: ready-to-implement
+Status: ready-for-ci
 
-- [ ] `lib/engine/verbs/policy.ts` exposes `dsf policy apply | remove | show` with the documented subcommand shape and flags (`--yes`, `--force`).
+- [x] `lib/engine/verbs/policy.ts` exposes `dsf policy apply | remove | show` with the documented subcommand shape and flags (`--yes`, `--force`).
 - [ ] `apply` and `remove` scope to the current repo (pwd or the configured target); the LLM does not cross repo boundaries.
 - [ ] `apply` matches tickets against the directive using `work_type`, `Status`, `urgency`, `impact`, feature directory, and `## Comments` / body text (the LLM picks the matchers from the directive's wording).
 - [ ] `apply` writes the new `Policy:` field per ticket, emits one `policy_write` audit event per ticket, and refuses to overwrite an existing `Policy:` without `--force`.
@@ -48,3 +48,4 @@ Status: ready-to-implement
 ## Audit
 
 {"event_id":"t08-001","ticket_id":"04-bulk-policy-verb","event_type":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","actor_type":"human","actor_id":"maintainer","operation_id":"op-2026-10-06-t08-approval-004","reason":"Human approval (T08). spec_version=1.0.0, acceptance_criteria_version=1.0.0. Spec at .scratch/auto-policy/spec.md. Approve_refinement. 18 sections present; ACs testable; 'dsf policy show' output format is an implementer call (spec Open Questions Q3), not a blocker.","evidence_refs":[{"artifact_id":"file:.scratch/auto-policy/spec.md"}],"timestamp":"2026-10-06T17:30:03Z"}
+{"event_id":"t11-001","ticket_id":"04-bulk-policy-verb","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"system","actor_id":"engine.closeout","operation_id":"op-2026-10-06-t11-closeout-004","reason":"Implementation landed in commit c91db11. TDD: 11 new tests in tests/policy-verb.test.ts. Full suite: 1213 pass, 2 pre-existing failures unrelated. typecheck clean. spec_version=1.0.0 / acceptance_criteria_version=1.0.0. Verb at lib/engine/verbs/policy.ts: apply/remove/show subcommands. matchesDirective + upsertPolicyBlock + readCurrentPolicy + buildPolicyWriteEvent. Refuse-to-overwrite on existing Policy: without --force. Stateful confirm with --yes skip. Verb registered in router.ts; tests/engine/router.test.ts listVerbs updated. workType/urgency/impact matchers flag-shaped for LLM adapter (refuse to match in v1, no structured source on disk yet).","evidence_refs":[{"artifact_id":"commit:c91db11"},{"artifact_id":"file:lib/engine/verbs/policy.ts"},{"artifact_id":"file:lib/engine/router.ts"},{"artifact_id":"file:tests/policy-verb.test.ts"},{"artifact_id":"file:tests/engine/router.test.ts"}],"timestamp":"2026-10-06T20:30:00Z"}
