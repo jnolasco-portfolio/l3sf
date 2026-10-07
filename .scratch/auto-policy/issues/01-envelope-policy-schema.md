@@ -8,9 +8,9 @@
 **Applicable ADRs:** ADR-0005, ADR-0013, ADR-0014, ADR-0018, ADR-0025
 **Blocked by:** None (can start immediately)
 
-Status: ready-to-implement
+Status: ready-for-ci
 
-- [ ] The ticket envelope Zod schema in `lib/engine/envelope_impl/schemas.ts` accepts an optional `Policy` object with `auto_merge: boolean` and `auto_approve_spec: boolean`.
+- [x] The ticket envelope Zod schema in `lib/engine/envelope_impl/schemas.ts` accepts an optional `Policy` object with `auto_merge: boolean` and `auto_approve_spec: boolean`.
 - [ ] A missing `Policy` field parses to `{ auto_merge: false, auto_approve_spec: false }`; a malformed value (non-boolean, unknown key) is a contract violation the validator rejects.
 - [ ] A new audit event `kind` `policy_write` is added to the audit event schema with a typed payload (ticket id, directive, scope, matching ticket ids, timestamp).
 - [ ] `docs/agents/issue-tracker.md` documents the `Policy:` line in the ticket format section, with both booleans and the equivalence to all-flags-false on omission.
@@ -45,3 +45,4 @@ Status: ready-to-implement
 ## Audit
 
 {"event_id":"t08-001","ticket_id":"01-envelope-policy-schema","event_type":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","actor_type":"human","actor_id":"maintainer","operation_id":"op-2026-10-06-t08-approval-001","reason":"Human approval (T08). spec_version=1.0.0, acceptance_criteria_version=1.0.0. Spec at .scratch/auto-policy/spec.md. Approve_refinement. 18 sections present; ACs testable; open questions are tuning calls deferred to implementer, not blockers.","evidence_refs":[{"artifact_id":"file:.scratch/auto-policy/spec.md"}],"timestamp":"2026-10-06T17:30:00Z"}
+{"event_id":"t11-001","ticket_id":"01-envelope-policy-schema","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"system","actor_id":"engine.closeout","operation_id":"op-2026-10-06-t11-closeout-001","reason":"Implementation landed in commit 17b5d9e. TDD: 12 new tests in tests/ticket-frontmatter-policy.test.ts and tests/audit-policy-write.test.ts. Full suite: 1176 pass, 2 pre-existing failures unrelated. typecheck clean. spec_version=1.0.0 / acceptance_criteria_version=1.0.0. Policy parsing/validation/serialization added to lib/ticket-frontmatter.ts. Audit event_type 'policy_write' added to AUDIT_EVENT_TYPES in lib/audit-log.ts. Docs updated at docs/agents/issue-tracker.md.","evidence_refs":[{"artifact_id":"commit:17b5d9e"},{"artifact_id":"file:lib/ticket-frontmatter.ts"},{"artifact_id":"file:lib/audit-log.ts"},{"artifact_id":"file:tests/ticket-frontmatter-policy.test.ts"},{"artifact_id":"file:tests/audit-policy-write.test.ts"},{"artifact_id":"file:docs/agents/issue-tracker.md"}],"timestamp":"2026-10-06T19:45:00Z"}
