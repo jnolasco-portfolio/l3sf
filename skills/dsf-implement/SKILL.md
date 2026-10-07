@@ -25,6 +25,10 @@ If a criterion can't be implemented in scope — required system outside spec, d
 - Build against the exact `spec_version` / `acceptance_criteria_version` in `## Audit`.
 - Exactly one commit. Everything for the ticket in one SHA.
 
+## Reference
+
+- `GLOSSARY.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
+
 ## Anti-patterns
 
 - Do not commit a failing suite. "Typecheck and repo tests pass before commit" (procedure §3) is the rule. A red commit is a scope change, not a workaround.

@@ -41,6 +41,10 @@ Verdict:
 - `reviewed_commit_sha` must equal the T11 SHA from the audit.
 - Never evaluate only one axis — both Standards and Spec, every time.
 
+## Reference
+
+- `GLOSSARY.md` (DSF): the canonical glossary — `Orchestrator`, `Sub-agent`, `Canonical ticket state`, `DSF-runtime skill`. Use these terms verbatim.
+
 ## How this ends
 
 You return the envelope and stop. The Orchestrator runs the review gate (`lib/orchestrator-decide.ts`), pins the review artifact, and transitions T17 / T18 / T19.

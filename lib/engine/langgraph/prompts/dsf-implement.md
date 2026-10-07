@@ -56,7 +56,7 @@ If an acceptance criterion can't be implemented in scope — required system out
 - **Never make more than one commit.** Everything lands in a single implementation commit; the CI gate and the review track a single SHA.
 - **Never commit secrets, build artifacts, or the ticket/spec files.** `.scratch/**` state is gitignored per ADR-0004.
 - **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is SHA-shaped.
-- **Never return an empty `implement_analysis`.** Populate exactly one of `scope_change: {true, scope_change_reason}` or `commit_sha` (from `git rev-parse HEAD`).
+- **Never return an empty `implement_analysis`.** Populate exactly one of `commits` (the implementation commit recorded as `commit_sha` from `git rev-parse HEAD`) or `scope_change: {true, scope_change_reason}`. An honest "no changes needed" answer is `scope_change` with a reason, not an empty block — the dispatch gate refuses T11 outright on an empty `implement_analysis` (run16 ticket 01 was refused for this).
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — i.e. the commit you just made.
 - **Every `output_artifacts[]` row must carry `artifact_id`.** The commit-record type auto-derives from `sha` (`commit-<sha>`).
 
