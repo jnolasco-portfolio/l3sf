@@ -8,9 +8,9 @@
 **Applicable ADRs:** ADR-0005, ADR-0013, ADR-0014, ADR-0016, ADR-0018, ADR-0025
 **Blocked by:** None (can start immediately)
 
-Status: ready-to-implement
+Status: ready-for-ci
 
-- [ ] `RefineAnalysisSchema` in `lib/engine/envelope_impl/schemas.ts` gains a `self_assessment` object with: `scope` (enum), `ac_coverage` (enum), `adr_refs` (array of strings), `glossary_terms` (array of strings), `risks` (array of strings), `risk_count` (number).
+- [x] `RefineAnalysisSchema` in `lib/engine/envelope_impl/schemas.ts` gains a `self_assessment` object with: `scope` (enum), `ac_coverage` (enum), `adr_refs` (array of strings), `glossary_terms` (array of strings), `risks` (array of strings), `risk_count` (number).
 - [ ] `skills/dsf-refine/SKILL.md` instructs the Refine Sub-agent to emit the self-assessment block as part of T06's output, with explicit rules for each field (when scope is "out-of-scope", when ac_coverage is "missing", etc.).
 - [ ] A "clean" self-assessment is a precondition documented in the skill: scope in-scope, ac_coverage complete, risk_count below a documented threshold. The threshold lives in the skill (or a constant the implementer lifts) — open item.
 - [ ] Tests cover: self-assessment block parses, the clean/dirty classification works, the Refine skill's prompt contains the new emit rule.
@@ -45,3 +45,4 @@ Status: ready-to-implement
 ## Audit
 
 {"event_id":"t08-001","ticket_id":"02-refine-self-assessment","event_type":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","actor_type":"human","actor_id":"maintainer","operation_id":"op-2026-10-06-t08-approval-002","reason":"Human approval (T08). spec_version=1.0.0, acceptance_criteria_version=1.0.0. Spec at .scratch/auto-policy/spec.md. Approve_refinement. 18 sections present; ACs testable; self-assessment 'clean' threshold is a tuning call (spec Open Questions Q2), not a blocker.","evidence_refs":[{"artifact_id":"file:.scratch/auto-policy/spec.md"}],"timestamp":"2026-10-06T17:30:01Z"}
+{"event_id":"t11-001","ticket_id":"02-refine-self-assessment","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"system","actor_id":"engine.closeout","operation_id":"op-2026-10-06-t11-closeout-002","reason":"Implementation landed in commit 886243d. TDD: 12 new tests in tests/refine-self-assessment.test.ts. Full suite: 1188 pass, 2 pre-existing failures unrelated. typecheck clean. spec_version=1.0.0 / acceptance_criteria_version=1.0.0. RefineAnalysisSchema self_assessment field added in lib/engine/envelope_impl/schemas.ts. SELF_ASSESSMENT_SCOPE_VALUES, SELF_ASSESSMENT_AC_COVERAGE_VALUES, RefineSelfAssessment interface, and isCleanSelfAssessment function added in lib/refine-analysis.ts. skills/dsf-refine/SKILL.md documents the new emit rule. Default threshold DEFAULT_SELF_ASSESSMENT_MAX_RISK_COUNT=3 (matches spec Open Questions Q2 default).","evidence_refs":[{"artifact_id":"commit:886243d"},{"artifact_id":"file:lib/refine-analysis.ts"},{"artifact_id":"file:lib/engine/envelope_impl/schemas.ts"},{"artifact_id":"file:skills/dsf-refine/SKILL.md"},{"artifact_id":"file:tests/refine-self-assessment.test.ts"}],"timestamp":"2026-10-06T19:55:00Z"}
