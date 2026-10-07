@@ -8,7 +8,7 @@
 **Applicable ADRs:** ADR-0005, ADR-0013, ADR-0014, ADR-0016, ADR-0018, ADR-0025
 **Blocked by:** None (can start immediately)
 
-Status: spec-awaiting-human
+Status: ready-to-implement
 
 - [ ] `RefineAnalysisSchema` in `lib/engine/envelope_impl/schemas.ts` gains a `self_assessment` object with: `scope` (enum), `ac_coverage` (enum), `adr_refs` (array of strings), `glossary_terms` (array of strings), `risks` (array of strings), `risk_count` (number).
 - [ ] `skills/dsf-refine/SKILL.md` instructs the Refine Sub-agent to emit the self-assessment block as part of T06's output, with explicit rules for each field (when scope is "out-of-scope", when ac_coverage is "missing", etc.).
@@ -43,3 +43,5 @@ Status: spec-awaiting-human
 - **Open questions for human gate:** self-assessment "clean" threshold (default: implementer picks a number and documents it) — see spec § Open Questions Q2
 
 ## Audit
+
+{"event_id":"t08-001","ticket_id":"02-refine-self-assessment","event_type":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","actor_type":"human","actor_id":"maintainer","operation_id":"op-2026-10-06-t08-approval-002","reason":"Human approval (T08). spec_version=1.0.0, acceptance_criteria_version=1.0.0. Spec at .scratch/auto-policy/spec.md. Approve_refinement. 18 sections present; ACs testable; self-assessment 'clean' threshold is a tuning call (spec Open Questions Q2), not a blocker.","evidence_refs":[{"artifact_id":"file:.scratch/auto-policy/spec.md"}],"timestamp":"2026-10-06T17:30:01Z"}

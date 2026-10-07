@@ -8,7 +8,7 @@
 **Applicable ADRs:** ADR-0005, ADR-0013, ADR-0018, ADR-0023, ADR-0024, ADR-0025
 **Blocked by:** 01, 02
 
-Status: spec-awaiting-human
+Status: ready-to-implement
 
 - [ ] T08's guard in `lib/state-machine.ts` (or the orchestrator's transition logic — implementer's call) reads the ticket's `Policy.auto_approve_spec` and the Refine self-assessment. When the flag is true and the assessment is clean, the transition auto-fires with an audit event annotated `policy: auto_approve_spec`.
 - [ ] T26's guard reads `Policy.auto_merge` and the verify result. When the flag is true and verify passed, the transition auto-fires with an audit event annotated `policy: auto_merge`.
@@ -43,3 +43,5 @@ Status: spec-awaiting-human
 - **Open questions for human gate:** transition-log seam location (in `findLegalTransition` vs. orchestrator's transition logic) — implementer's call. See spec § Open Questions Q4.
 
 ## Audit
+
+{"event_id":"t08-001","ticket_id":"03-state-machine-conditional-gates","event_type":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","actor_type":"human","actor_id":"maintainer","operation_id":"op-2026-10-06-t08-approval-003","reason":"Human approval (T08). spec_version=1.0.0, acceptance_criteria_version=1.0.0. Spec at .scratch/auto-policy/spec.md. Approve_refinement. 18 sections present; ACs testable; transition-log seam location is an implementer call (spec Open Questions Q4), not a blocker.","evidence_refs":[{"artifact_id":"file:.scratch/auto-policy/spec.md"}],"timestamp":"2026-10-06T17:30:02Z"}

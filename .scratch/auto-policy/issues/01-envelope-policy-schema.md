@@ -8,7 +8,7 @@
 **Applicable ADRs:** ADR-0005, ADR-0013, ADR-0014, ADR-0018, ADR-0025
 **Blocked by:** None (can start immediately)
 
-Status: spec-awaiting-human
+Status: ready-to-implement
 
 - [ ] The ticket envelope Zod schema in `lib/engine/envelope_impl/schemas.ts` accepts an optional `Policy` object with `auto_merge: boolean` and `auto_approve_spec: boolean`.
 - [ ] A missing `Policy` field parses to `{ auto_merge: false, auto_approve_spec: false }`; a malformed value (non-boolean, unknown key) is a contract violation the validator rejects.
@@ -43,3 +43,5 @@ Status: spec-awaiting-human
 - **Open questions for human gate:** none blocking; see spec § Open Questions for tuning calls deferred to the implementer
 
 ## Audit
+
+{"event_id":"t08-001","ticket_id":"01-envelope-policy-schema","event_type":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","actor_type":"human","actor_id":"maintainer","operation_id":"op-2026-10-06-t08-approval-001","reason":"Human approval (T08). spec_version=1.0.0, acceptance_criteria_version=1.0.0. Spec at .scratch/auto-policy/spec.md. Approve_refinement. 18 sections present; ACs testable; open questions are tuning calls deferred to implementer, not blockers.","evidence_refs":[{"artifact_id":"file:.scratch/auto-policy/spec.md"}],"timestamp":"2026-10-06T17:30:00Z"}

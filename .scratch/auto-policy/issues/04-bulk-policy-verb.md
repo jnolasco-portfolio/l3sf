@@ -8,7 +8,7 @@
 **Applicable ADRs:** ADR-0005, ADR-0018, ADR-0025
 **Blocked by:** 01, 03
 
-Status: spec-awaiting-human
+Status: ready-to-implement
 
 - [ ] `lib/engine/verbs/policy.ts` exposes `dsf policy apply | remove | show` with the documented subcommand shape and flags (`--yes`, `--force`).
 - [ ] `apply` and `remove` scope to the current repo (pwd or the configured target); the LLM does not cross repo boundaries.
@@ -46,3 +46,5 @@ Status: spec-awaiting-human
 - **Open questions for human gate:** `dsf policy show` output format (markdown vs JSON) — implementer's call. See spec § Open Questions Q3.
 
 ## Audit
+
+{"event_id":"t08-001","ticket_id":"04-bulk-policy-verb","event_type":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","actor_type":"human","actor_id":"maintainer","operation_id":"op-2026-10-06-t08-approval-004","reason":"Human approval (T08). spec_version=1.0.0, acceptance_criteria_version=1.0.0. Spec at .scratch/auto-policy/spec.md. Approve_refinement. 18 sections present; ACs testable; 'dsf policy show' output format is an implementer call (spec Open Questions Q3), not a blocker.","evidence_refs":[{"artifact_id":"file:.scratch/auto-policy/spec.md"}],"timestamp":"2026-10-06T17:30:03Z"}
