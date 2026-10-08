@@ -54,12 +54,34 @@ export const ACCEPTANCE_CRITERION_STATUSES = [
 
 export type AcceptanceCriterionStatus = (typeof ACCEPTANCE_CRITERION_STATUSES)[number];
 
+// Optional `kind` discriminator on a per-criterion evidence reference. Lets the
+// verifier distinguish UI captures (screenshot, console, network, trace) from
+// CLI command output (command) and generic artifacts (artifact). The field is
+// optional so existing envelopes that omit `kind` remain valid; UI ACs should
+// set `kind` to at least one of `screenshot | console | network | trace` so the
+// orchestrator and the human reviewer can locate the visual proof.
+export const EVIDENCE_REF_KINDS = [
+  "screenshot",
+  "console",
+  "network",
+  "trace",
+  "command",
+  "artifact",
+] as const;
+
+export type EvidenceRefKind = (typeof EVIDENCE_REF_KINDS)[number];
+
+export function isEvidenceRefKind(v: unknown): v is EvidenceRefKind {
+  return (EVIDENCE_REF_KINDS as readonly unknown[]).includes(v);
+}
+
 // A per-criterion evidence reference. Structurally identical to `ArtifactRef`
 // in lib/engine/envelope.ts but defined locally so the analysis modules stay
 // free of engine-layer imports (the cut-over deleted lib/agent-result.ts, which
 // used to be this module's only consumer of that envelope vocabulary).
 export interface EvidenceRef {
   artifact_id: string;
+  kind?: EvidenceRefKind;
 }
 
 export interface AcceptanceCriterionResult {
@@ -235,7 +257,15 @@ export function sameCommit(a: string, b: string): boolean {
 }
 
 function isEvidenceRef(v: unknown): v is EvidenceRef {
-  return isObject(v) && isNonEmptyString(v["artifact_id"]);
+  if (!isObject(v)) return false;
+  if (!isNonEmptyString(v["artifact_id"])) return false;
+  // `kind` is optional; when present it must be one of the documented
+  // discriminators. Invalid `kind` values are rejected so a typo cannot
+  // silently fall into the "artifact" bucket.
+  if (v["kind"] !== undefined && !isEvidenceRefKind(v["kind"])) {
+    return false;
+  }
+  return true;
 }
 
 function isAcceptanceCriterionResult(v: unknown): v is AcceptanceCriterionResult {
@@ -287,7 +317,8 @@ export function validateVerificationAnalysis(
       path: "acceptance_criteria_results",
       message:
         "each entry must have criterion_id (non-empty string), status (one of: " +
-        "passed, failed, not_run, blocked), evidence_refs (array of { artifact_id }), " +
+        "passed, failed, not_run, blocked), evidence_refs (array of { artifact_id, " +
+        "kind?: 'screenshot' | 'console' | 'network' | 'trace' | 'command' | 'artifact' }), " +
         "and notes (string)",
     });
   }

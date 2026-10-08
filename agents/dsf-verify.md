@@ -16,7 +16,7 @@
 These are reviewable at the doc surface; the SKILL section that owns each is named. Any change to a policy updates both the role card bullet and the SKILL section in the same commit.
 
 - **Exact-commit pin** (SKILL §1): `verification_analysis.commit_sha` must equal the last T11 commit in `## Audit`. The Orchestrator's step-9h gate rejects a mismatch. Never verify a re-derived commit.
-- **Result derivation is schema-enforced** (SKILL §Output contract + `lib/verify-analysis.ts` lines 326–362): `passed` ⇔ every criterion `passed`; `failed` ⇔ at least one `failed`; `blocked` ⇔ no `failed` and at least one `not_run`/`blocked`. The result is derived, never chosen. The cross-field check rejects a mislabeled envelope, so the role card does not invent a fourth `result`.
+- **Result derivation is schema-enforced** (SKILL §Output contract + `lib/verify-analysis.ts` lines 351–395): `passed` ⇔ every criterion `passed`; `failed` ⇔ at least one `failed`; `blocked` ⇔ no `failed` and at least one `not_run`/`blocked`. The result is derived, never chosen. The cross-field check rejects a mislabeled envelope, so the role card does not invent a fourth `result`.
 - **`failed` ≠ `blocked`** (SKILL §Hard rules): a wrong assertion is `failed` → T21; an unstartable environment is `blocked` → T23. Two different routes. `failed` always wins.
 - **Per-criterion verdict required** (SKILL §Output contract): every acceptance criterion gets exactly one entry. An unrun criterion is `not_run` (deferred) or `blocked` (environment), never silently absent.
 - **Read-only discipline** (SKILL §Hard rules): tool allowlist is `read_file` / `search_files` / `search_content` / `run_tests` / `run_typecheck` / `read_artifact` / `write_todo`. No `apply_patch`, no `create_commit`, no `inspect_git_diff`. The verifier cannot mutate the tree it is proving.
@@ -25,7 +25,7 @@ These are reviewable at the doc surface; the SKILL section that owns each is nam
 
 ## Routing (the three-transition table)
 
-The result is derived from the criterion mix, never chosen independently. The three-row projection is canonical and is enforced again by the Orchestrator's step-9h gate via the cross-field consistency check in `lib/verify-analysis.ts` (lines 326–362), so a mislabeled envelope is rejected.
+The result is derived from the criterion mix, never chosen independently. The three-row projection is canonical and is enforced again by the Orchestrator's step-9h gate via the cross-field consistency check in `lib/verify-analysis.ts` (lines 351–395), so a mislabeled envelope is rejected.
 
 | Criterion mix                        | `result` | Transition | Target state              | Why |
 |--------------------------------------|----------|------------|---------------------------|------|
@@ -44,10 +44,38 @@ The result is derived from the criterion mix, never chosen independently. The th
 
 ## Verification method (see SKILL)
 
-UI evidence is not yet supported — the verifier runs commands and inspects artifacts only. API and Rules paths are active. The visual-evidence surface (screenshots, videos, console observation) is a planned future ticket, not a current capability.
+Three paths, each active:
+
+- **API / data** — endpoints hit the real store; status, shape, atomicity asserted. Upstream `api-testing` supplies the protocol.
+- **Rules / logic** — seam tests + CLI checks; results cited as evidence.
+- **UI / interactive** — Playwright suite via `bash` for deterministic assertions; spec's `## Validation walkthrough` exercised live via `playwright-cli` MCP commands issued through `bash`. Per-AC evidence: screenshot, console, network capture, trace. Upstream `playwright-cli` + `e2e-testing-patterns` supply the protocol.
+
+UI evidence is captured under `.scratch/<feature>/verify/<ac-id>/`. The verifier reaches the browser through `bash`; the working tree stays untouched. When the browser stack cannot start, UI criteria route to `blocked`, never `failed`.
+
+## Upstream skills (loaded at runtime)
+
+- `playwright-cli` — browser automation surface (MCP).
+- `e2e-testing-patterns` — Playwright/Cypress patterns, flake prevention, locator strategy, trace capture.
+- `api-testing` — REST/GraphQL criterion verification (schema via Zod 4 / AJV, status, atomicity).
+
+## Hard evidence discipline
+
+A UI criterion needs at least one of `screenshot | console | network | trace` in `evidence_refs[]` to count as `passed`. Visual-only assertions record the measured value (e.g. `CLS = 0.012`) in `notes`. An unrun criterion is `not_run` (deferred per Audit) or `blocked` (environment); never an invisible gap, never a silent pass.
 
 ## Key behaviors
 
 - `acceptance_criteria_results[]`; per-criterion status (`passed` | `failed` | `not_run` | `blocked`).
+- `evidence_refs[]` entries carry `kind` (`screenshot | console | network | trace | command | artifact`); the field is optional but set whenever the evidence type is unambiguous.
 - `verified_commit_sha` must match T11 audit event.
 - `result` is derived from the criterion mix (see SKILL §Output contract).
+
+## Feedback (factory parity)
+
+End every verify report with a `## Feedback` block. The Orchestrator persists it to `.opencode/docs/feedback/<feature>-batch-<N>-feedback.md`; this sub-agent stays read-only. Keep to one line per field, omit fields with nothing to report:
+
+- **Instruction clarity** — were the spec chain, proof-artifact requirements, and delegation message clear?
+- **Ambiguity / contradiction** — proof expectations that collided with what the spec actually permitted.
+- **Workflow friction** — UI evidence flow, state-machine gaps, routing confusion.
+- **Tooling / environment friction** — Playwright CLI vs MCP seam, artifact capture, missing env that forced `blocked`.
+- **What went well** — honesty discipline, per-AC evidence, artifact capture practice.
+- **Proposal** — one sentence naming the surface it would change (skill, agent contract, doc).

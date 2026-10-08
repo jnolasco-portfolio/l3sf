@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import type { AuditEvent } from "../lib/audit-log.ts";
 import {
   ACCEPTANCE_CRITERION_STATUSES,
+  EVIDENCE_REF_KINDS,
   VERIFICATION_RESULTS,
   allCriteriaPassed,
   buildAcceptanceCriterionResult,
@@ -15,11 +16,13 @@ import {
   hasCriterionStatus,
   implementationCommitFromAudit,
   isAcceptanceCriterionStatus,
+  isEvidenceRefKind,
   isVerificationResult,
   sameCommit,
   unverifiedCriteria,
   validateVerificationAnalysis,
   type AcceptanceCriterionResult,
+  type EvidenceRef,
   type VerificationAnalysis,
   type VerificationEnvironment,
 } from "../lib/verify-analysis.ts";
@@ -102,6 +105,64 @@ test("isVerificationResult / isAcceptanceCriterionStatus guard correctly", () =>
   assert.equal(isAcceptanceCriterionStatus("not_run"), true);
   assert.equal(isAcceptanceCriterionStatus("blocked"), true);
   assert.equal(isAcceptanceCriterionStatus("skipped"), false);
+});
+
+// EvidenceRef `kind` discriminator (UI evidence). `kind` is optional so
+// existing envelopes remain valid; when set it must be one of the documented
+// values.
+test("EvidenceRef kind: EVIDENCE_REF_KINDS lists the six discriminators", () => {
+  assert.deepEqual([...EVIDENCE_REF_KINDS].sort(), [
+    "artifact",
+    "command",
+    "console",
+    "network",
+    "screenshot",
+    "trace",
+  ]);
+});
+
+test("EvidenceRef kind: isEvidenceRefKind guards the discriminator", () => {
+  assert.equal(isEvidenceRefKind("screenshot"), true);
+  assert.equal(isEvidenceRefKind("trace"), true);
+  assert.equal(isEvidenceRefKind("artifact"), true);
+  assert.equal(isEvidenceRefKind("video"), false);
+  assert.equal(isEvidenceRefKind(undefined), false);
+});
+
+test("validateVerificationAnalysis: accepts an evidence_ref with a valid kind", () => {
+  const analysis = buildAnalysis({
+    result: "passed",
+    acceptance_criteria_results: [
+      buildAcceptanceCriterionResult({
+        criterion_id: "AC-001",
+        status: "passed",
+        evidence_refs: [{ artifact_id: "verify-ac-001-screenshot", kind: "screenshot" }],
+        notes: "matches spec; CLS=0.012",
+      }),
+    ],
+  });
+  const r = validateVerificationAnalysis(analysis);
+  assert.equal(r.ok, true);
+});
+
+test("validateVerificationAnalysis: rejects an evidence_ref with an invalid kind", () => {
+  const badRef = { artifact_id: "verify-ac-001", kind: "video" } as unknown as EvidenceRef;
+  const analysis = buildAnalysis({
+    result: "passed",
+    acceptance_criteria_results: [
+      buildAcceptanceCriterionResult({
+        criterion_id: "AC-001",
+        status: "passed",
+        evidence_refs: [badRef],
+        notes: "should not pass with an invalid kind",
+      }),
+    ],
+  });
+  const r = validateVerificationAnalysis(analysis);
+  assert.equal(r.ok, false);
+  if (!r.ok) {
+    assert.ok(r.issues.some((i) => i.path === "acceptance_criteria_results"));
+  }
 });
 
 test("validateVerificationAnalysis: accepts an all-passed analysis", () => {
