@@ -1,57 +1,16 @@
 ## Agent skills
 
-> **Domain boundaries.** This repo carries two opencode-related configurations
-> that share names but no contract. See "Domain boundaries" below.
+### Issue tracker
 
-### Domain boundaries
+Local Markdown: issues live in `.scratch/<feature>/issues/`. See `docs/agents/issue-tracker.md`.
 
-Two folders are easy to mix up because both hold opencode-related configuration:
+### Triage labels
 
-- **`docs/agents/`** — config docs for the **upstream matt pocock engineering
-  skills**. Not DSF code. Consumed by upstream skills like `triage` and
-  `setup-matt-pocock-skills`. Holds `issue-tracker.md`, `triage-labels.md`,
-  `domain.md`.
-- **`agents/`** — **DSF domain**. Active high-level agent definition markdown
-  files (`dsf-orchestrator.md`, `dsf-triage.md`, etc.). Each describes a role's
-  purpose, key behaviors, and references its subgraph, prompt, and skill.
-  These are documentation-only — the runtime agents live in `lib/`.
-- **`skills/`** — **DSF domain**. The DSF runtime-and-fork bundle: the six
-  runtime skills (triage, refine, implement, review, verify, merge) plus the
-  vendored forks of matt-pocock skills (`setup-matt-pocock-skills`, `to-tickets`).
-  `skills/dsf-setup-matt-pocock-skills/` carries the DSF fork of matt pocock's
-  setup skill (5-role mapping + 13-state reference). Treat all of it as DSF
-  code. (`.opencode/` at the repo root holds plugin scaffolding (`dsf-gate`); DSF skills now live in `skills/`).
-  Note that CI runs **inline** (`lib/ci-runner.ts` + `lib/ci-classification.ts`)
-  rather than via a `skills/ci/` folder, but the `dsf-ci` sub-agent is
-  fully fleshed out in `agents/dsf-ci.md` (subgraph, prompt, envelope
-  contract) and routed to by the orchestrator's dispatch table.
+Five canonical roles: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
 
-**Rule of thumb:** if it's DSF-customized, it lives under `skills/` (forks) or
-`agents/`/`lib/`/`bin/` (the runtime bundle). If it configures an upstream
-skill this repo hasn't forked, it lives under `docs/agents/`.
+### Domain docs
 
-Three vocabularies appear across these folders. They share names but no
-contract:
-
-1. **Upstream matt pocock `triage` roles** — `needs-triage`, `needs-info`,
-   `ready-for-agent`, `ready-for-human`, `wontfix`. The strings `triage`
-   writes into `**Status:**` lines. Defined in `docs/agents/triage-labels.md`.
-2. **DSF triage role-mapping surface** — the 5 `TICKET_STATES` values that
-   line up with the 5 upstream roles (`needs-triage`, `needs-info`,
-   `ready-to-spec`, `spec-awaiting-human`, `wontfix`). The DSF-customized
-   fork in `skills/dsf-setup-matt-pocock-skills/triage-labels.md` maps each
-   upstream role onto exactly one of these states. Note this is a
-   *mapping surface*, not a proposal vocabulary: the `dsf-triage` sub-agent
-   itself proposes only **three** states from this surface — `needs-info`
-   (T01), `ready-to-spec` (T02), `wontfix` (T03). `needs-triage` is the
-   entry state intake sets; `spec-awaiting-human` is the post-refinement
-   gate, not a triage output.
-3. **DSF Canonical ticket states** — 13 names in `lib/state-machine.ts`
-   `TICKET_STATES`. Engine-owned; the full workflow vocabulary. The 13th
-   state, `blocked`, is canonical but Phase-2-deferred per ADR-0005: every
-   transition into it (T04, T15, T22, T30, T31, T32) is `phase1: false`,
-   so Phase 1 routes the failures those transitions would have caught
-   into `awaiting-human-decision` instead.
+Single-context layout: one GLOSSARY.md and docs/adr/ at the repo root. See `docs/agents/domain.md`.
 
 ## Skills come in two flavors, named the same way
 
