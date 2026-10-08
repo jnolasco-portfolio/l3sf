@@ -328,6 +328,7 @@ test("verify subgraph: a non-verify envelope is auto-corrected to kind verify in
         similarity_reason: "n/a",
         recommended_action: "continue_investigation",
       },
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     },
   };
   const { model } = makeQueueModel([JSON.stringify(triageEnvelope)]);

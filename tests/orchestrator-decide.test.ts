@@ -82,7 +82,7 @@ function makeTicket(overrides: Partial<ParsedTicket> = {}): ParsedTicket {
   return {
     filePath: ".scratch/dsf-v0/issues/03-x.md",
     status: "needs-triage",
-    body: "# Title\n\nBody.\n",
+    body: "# Title\n\nAn incoming user request is dispatched to the Triage Sub-agent.\n",
     auditEvents: [],
     evidenceSha: null,
     evidenceRecordedAt: null,
@@ -183,6 +183,11 @@ test("decideTransition: legal transition T01 (needs-triage -> needs-info) is acc
       agentResult: makeAgentResult({
         proposed_state: "needs-info",
         current_state_observed: "needs-triage",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "missing context", recommended_action: "continue_investigation" },
+          body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
+        },
       }),
     }),
   );
@@ -199,7 +204,14 @@ test("decideTransition: legal transition T02 (needs-triage -> ready-to-spec) is 
   resetCounter();
   const d = decideTransition(
     inputs({
-      agentResult: makeAgentResult({ proposed_state: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        proposed_state: "ready-to-spec",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "valid request", recommended_action: "continue_investigation" },
+          body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
+        },
+      }),
     }),
   );
   assertTransitionKind(d);
@@ -217,6 +229,11 @@ test("decideTransition: T02 with unresolved evidence refs is accepted because T0
           { artifact_id: "spec-2-stale" },
         ],
         output_artifacts: [],
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "valid request", recommended_action: "continue_investigation" },
+          body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
+        },
       }),
     }),
   );
@@ -595,7 +612,14 @@ test("decideTransition: every accepted transition produces a transition audit ev
   resetCounter();
   const d = decideTransition(
     inputs({
-      agentResult: makeAgentResult({ proposed_state: "needs-info" }),
+      agentResult: makeAgentResult({
+        proposed_state: "needs-info",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "missing context", recommended_action: "continue_investigation" },
+          body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
+        },
+      }),
     }),
   );
   assertTransitionKind(d);
@@ -676,6 +700,7 @@ function duplicateTriageAnalysis(
       similarity_reason: "near-identical request",
       recommended_action: "close_as_duplicate",
     },
+    body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     ...overrides,
   };
 }
@@ -1601,6 +1626,7 @@ function makeTriageEnvelope(
         similarity_reason: "no similar tickets",
         recommended_action: "continue_investigation",
       },
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     },
     ...overrides,
   };

@@ -44,6 +44,7 @@ function makeAnalysis(overrides: Partial<TriageAnalysis> = {}): TriageAnalysis {
   return {
     classification: overrides.classification ?? makeClassification(),
     duplicate_analysis: overrides.duplicate_analysis ?? makeDuplicate(),
+    body_quote: overrides.body_quote ?? "An incoming user request is dispatched to the Triage Sub-agent",
   };
 }
 
@@ -313,6 +314,7 @@ test("buildTriageAnalysis: produces a fully populated, schema-valid analysis", (
       similarity_reason: "no candidates above threshold",
       recommended_action: "continue_investigation",
     },
+    body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
   });
   const validated = validateTriageAnalysis(result);
   assert.equal(validated.ok, true);

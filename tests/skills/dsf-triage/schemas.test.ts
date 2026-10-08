@@ -34,6 +34,7 @@ const validOutput = {
     similarity_reason: "no candidate found",
     recommended_action: "continue_investigation",
   },
+  body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
 };
 
 test("triage contract: output schema validates a triage analysis", () => {

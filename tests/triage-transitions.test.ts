@@ -108,6 +108,7 @@ test("smoke: Triage accepts a request and lands at ready-to-spec (T02) with full
         similarity_reason: "no similar tickets found",
         recommended_action: "continue_investigation",
       }),
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     });
 
     const triageResult = makeAgentResult({
@@ -171,6 +172,7 @@ test("smoke: Triage requests more information and lands at needs-info (T01) with
         similarity_reason: "unable to assess without more context",
         recommended_action: "continue_investigation",
       }),
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     });
 
     const triageResult = makeAgentResult({
@@ -233,6 +235,7 @@ test("smoke: Triage closes a duplicate and lands at wontfix (T03) with the relat
         similarity_reason: "near-identical request to 03-other.md",
         recommended_action: "close_as_duplicate",
       }),
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     });
 
     const triageResult = makeAgentResult({
@@ -347,6 +350,7 @@ test("smoke: Triage attempt to close as duplicate without candidate_ticket_ids i
         similarity_reason: "I forgot to record the candidate.",
         recommended_action: "close_as_duplicate",
       }),
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     });
 
     const triageResult = makeAgentResult({
@@ -397,6 +401,7 @@ test("smoke: Triage dispatch through audit append-only invariant — ticket file
         similarity_reason: "no similar tickets found",
         recommended_action: "continue_investigation",
       }),
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     });
 
     const triageResult = makeAgentResult({

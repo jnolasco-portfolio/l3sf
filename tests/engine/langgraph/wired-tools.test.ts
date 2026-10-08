@@ -46,6 +46,7 @@ const VALID_TRIAGE_ENVELOPE = {
       similarity_reason: "no similar ticket covers this end-to-end dispatch slice",
       recommended_action: "continue_investigation",
     },
+    body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
   },
 };
 

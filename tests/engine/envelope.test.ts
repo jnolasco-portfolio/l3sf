@@ -41,6 +41,7 @@ const TRIAGE_ANALYSIS = {
     similarity_reason: "no similar tickets",
     recommended_action: "continue_investigation",
   },
+  body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
 };
 
 function makeTriageEnvelope(overrides: Record<string, unknown> = {}): unknown {

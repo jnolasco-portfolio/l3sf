@@ -182,6 +182,12 @@ const TriageDuplicateAnalysisSchema = z.object({
 export const TriageAnalysisSchema = z.object({
   classification: TriageClassificationSchema,
   duplicate_analysis: TriageDuplicateAnalysisSchema,
+  // Verbatim text from the ticket body (min 16 chars). The Orchestrator
+  // validates this is a real substring of the ticket body before accepting
+  // T01/T02/T03 — a hallucinated quote never matches, so the discipline
+  // prevents the run16 ticket 03/04 style hallucination where the Triage
+  // Sub-agent invented content that does not exist in the ticket body.
+  body_quote: z.string().min(16),
 });
 
 export const RefineAnalysisSchema = z.object({

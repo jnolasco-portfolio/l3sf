@@ -108,6 +108,7 @@ function triageAcceptEnvelope(): object {
         similarity_reason: "no similar ticket",
         recommended_action: "continue_investigation",
       },
+      body_quote: "Investigate how the parser handles trailing closing braces in arithmetic expressions and update the spec accordingly.",
     },
   };
 }

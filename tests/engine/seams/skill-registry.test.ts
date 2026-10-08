@@ -94,6 +94,7 @@ test("skill registry: a runtime skill's schemas round-trip its typed contract", 
       similarity_reason: "no candidate found",
       recommended_action: "continue_investigation",
     },
+    body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
   });
   assert.equal(parsed.success, true);
 });

@@ -72,6 +72,7 @@ function triageAcceptEnvelope(): object {
         similarity_reason: "no similar ticket covers this end-to-end dispatch slice",
         recommended_action: "continue_investigation",
       },
+      body_quote: "Implement the first end-to-end mutating verb: `dsf dispatch <NN>` for triage.",
     },
   };
 }
@@ -355,6 +356,7 @@ test("replay: dsf dispatch 01 drives the triage LangGraph subgraph and lands T02
           similarity_reason: "no similar ticket covers this end-to-end dispatch slice",
           recommended_action: "continue_investigation",
         },
+        body_quote: "Return a canned greeting from GET /greeting so users have a hello-world endpoint to call.",
       },
     });
 

@@ -48,6 +48,7 @@ You are **read-only**. Tool allowlist — exactly three tools: `read`, `glob`, `
 - **Never close as duplicate with an empty `reason`.** The Orchestrator will refuse the dispatch.
 - **Never mark a request `ready-to-spec` if you have open questions about scope.** That is what `needs-info` is for.
 - **Never return an empty `triage_analysis`.** Every triage envelope must populate the `classification` and `duplicate_analysis` blocks — the Orchestrator refuses on a missing analysis (mirrors ticket 23).
+- **Always set `triage_analysis.body_quote` to verbatim text from the ticket body (min 16 chars).** Use `read_file` to read the body, then quote at least one full sentence. A hallucinated quote never matches the body — the Orchestrator rejects the transition (QA 2026-10-07 Bug 01: run16 ticket 03/04 style hallucinations where the agent invented content that does not exist in the ticket body).
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — not the input ticket path, not files merely read. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 

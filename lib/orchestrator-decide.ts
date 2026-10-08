@@ -630,6 +630,44 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   The state-machine lookup in step 4 already enforces this; any attempt
   //   to skip a required state lands here as the rejection above.
 
+  // Step 9a: T01/T02/T03 (Triage) must carry a `body_quote` that is verbatim
+  //   text from the ticket body (QA 2026-10-07 Bug 01). A hallucinated quote
+  //   — text the LLM invented rather than extracting from the body — is the
+  //   root cause of the run16 ticket 03/04 failures where Triage proposed
+  //   T02 for identical tickets and described content that does not exist in
+  //   the ticket. The guard normalizes whitespace and checks substring match;
+  //   a hallucinated quote never matches, so the dispatch is refused with a
+  //   clear reason the model can use on retry.
+  if (transition.id === "T01" || transition.id === "T02" || transition.id === "T03") {
+    const quote = inputs.agentResult.triage_analysis?.body_quote;
+    if (quote === undefined || quote.trim().length < 16) {
+      const reason =
+        `transition ${transition.id} requires a populated ` +
+        `agent_result.triage_analysis.body_quote (verbatim text from the ` +
+        `ticket body, min 16 chars); refusing to classify without reading ` +
+        `the ticket body`;
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+    const normalizedBody = ctx.ticket.body.replace(/\s+/g, " ").trim();
+    const normalizedQuote = quote.replace(/\s+/g, " ").trim();
+    if (!normalizedBody.includes(normalizedQuote)) {
+      const reason =
+        `transition ${transition.id} requires triage_analysis.body_quote to ` +
+        `be verbatim text from the ticket body (found ${normalizedQuote.length} ` +
+        `chars but not present in body); refusing to classify without a real ` +
+        `citation`;
+      return {
+        kind: "rejection",
+        reason,
+        auditEvent: buildRejectionEvent(ctx, reason),
+      };
+    }
+  }
+
   // Step 9b: T03 (Triage closes a ticket as a duplicate) must record the
   //   related ticket AND a rationale (spec ID #22: "may not close a ticket
   //   as a duplicate without recording the related ticket and rationale").

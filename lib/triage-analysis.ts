@@ -244,11 +244,13 @@ export function buildTriageClassification(
 export interface BuildTriageAnalysisInput {
   classification: BuildTriageClassificationInput;
   duplicate_analysis: BuildTriageDuplicateAnalysisInput;
+  body_quote: string;
 }
 
 export function buildTriageAnalysis(input: BuildTriageAnalysisInput): TriageAnalysis {
   return {
     classification: buildTriageClassification(input.classification),
     duplicate_analysis: buildTriageDuplicateAnalysis(input.duplicate_analysis),
+    body_quote: input.body_quote,
   };
 }

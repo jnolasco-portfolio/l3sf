@@ -132,6 +132,11 @@ async function seedReadyToSpec(path: string): Promise<void> {
     current_state_observed: "needs-triage",
     reason: "request accepted for specification",
     created_at: "2025-01-01T00:00:00Z",
+    triage_analysis: {
+      classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+      duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "valid request", recommended_action: "continue_investigation" },
+      body_quote: "A ready-to-spec ticket is dispatched to the Refine Sub-agent",
+    },
   });
   const initial = await readTicket(path);
   const decision = decideTransition({

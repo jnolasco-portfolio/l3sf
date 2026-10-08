@@ -89,6 +89,7 @@ test("FlattenedEnvelopeSchema: accepts an envelope with a real analysis block fi
         similarity_reason: "no existing ticket matches",
         recommended_action: "continue_investigation",
       },
+      body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
     },
   };
   const parsed = FlattenedEnvelopeSchema.parse(withTriage);

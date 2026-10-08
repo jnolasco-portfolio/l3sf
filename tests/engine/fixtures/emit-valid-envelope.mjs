@@ -29,6 +29,7 @@ const envelope = {
       similarity_reason: "no candidate",
       recommended_action: "continue_investigation",
     },
+    body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
   },
 };
 

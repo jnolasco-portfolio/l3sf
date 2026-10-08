@@ -199,6 +199,7 @@ function triageEnvelope(nn: string, slug: string, proposed: "needs-info" | "read
         similarity_reason: "qa-e2e regression",
         recommended_action: "continue_investigation",
       },
+      body_quote: `# ${nn}: ${slug}`,
     },
   };
 }

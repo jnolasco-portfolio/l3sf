@@ -26,7 +26,8 @@
         "candidate_ticket_ids": [],
         "similarity_reason": "no existing ticket covers a greeting endpoint",
         "recommended_action": "continue_investigation"
-      }
+      },
+      "body_quote": "Return a canned greeting from GET /greeting so users have a hello-world endpoint to call."
     }
   },
   {

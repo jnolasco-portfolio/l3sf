@@ -88,6 +88,25 @@ test("prompt body: implement forbids an empty implement_analysis (ticket 23)", (
   );
 });
 
+test("prompt body: triage forbids hallucinated body_quote (QA 2026-10-07 Bug 01)", () => {
+  // Run16 Phase C1 tickets 03/04: Triage Sub-agent invented content that
+  // does not exist in the ticket body, causing T03 (duplicate detection)
+  // and T03 (already-shipped) to fail silently. The fix adds a required
+  // `body_quote` field to the TriageAnalysis schema and an orchestrator
+  // guard that validates it is a real substring of the ticket body.
+  const body = readRolePrompt("dsf-triage.md");
+  assert.match(
+    body,
+    /body_quote/i,
+    "dsf-triage.md must require body_quote in triage_analysis",
+  );
+  assert.match(
+    body,
+    /verbatim.*ticket body|ticket body.*verbatim/i,
+    "dsf-triage.md must describe body_quote as verbatim text from the ticket body",
+  );
+});
+
 // Ticket 25 — generalize the discipline rules to every DSF role prompt.
 // Tickets 22 (stale evidence), 23 (empty analysis), and 24 (missing
 // artifact_id) all surfaced at the same worker-emit gap. The fix pattern

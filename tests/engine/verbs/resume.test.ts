@@ -117,9 +117,10 @@ function triageAcceptEnvelope(): object {
       duplicate_analysis: {
         is_duplicate: false,
         candidate_ticket_ids: [],
-        similarity_reason: "no similar ticket", 
+        similarity_reason: "no similar ticket",
         recommended_action: "continue_investigation",
       },
+      body_quote: "A ticket primed for the Triage dispatch.",
     },
   };
 }

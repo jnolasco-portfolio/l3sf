@@ -97,10 +97,15 @@ test("smoke: drives a ticket from needs-triage -> needs-info -> needs-triage wit
     const triageResult1 = makeAgentResult({
       operation_id: "op-001",
       proposed_state: "needs-info",
-        current_state_observed: "needs-triage",
-        reason: "missing context",
-        created_at: "2025-01-01T00:00:01Z",
-      });
+      current_state_observed: "needs-triage",
+      reason: "missing context",
+      created_at: "2025-01-01T00:00:01Z",
+      triage_analysis: {
+        classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+        duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "missing context", recommended_action: "continue_investigation" },
+        body_quote: "# 03: Ticket lifecycle + audit emitter + decision procedure",
+      },
+    });
     const decision1 = decideTransition({
       ticket: initial,
       agentResult: triageResult1,
