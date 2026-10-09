@@ -71,6 +71,11 @@ interface SetupPlan {
 const DSF_ENV_EXAMPLE_STUB = `# DSF provider/model env vars. Pick one provider and remove
 # the unused block. .env.example is committed; copy to .env (gitignored)
 # and fill in credentials before running \`dsf run\`.
+#
+# The DSF CLI auto-loads this file from the resolved target repo
+# (lib/boot/dotenv.ts: loadDotenv before any verb runs). Already-set
+# values from the parent shell win, so a CI runner with explicit env
+# still overrides a stale .env.
 
 # --- Anthropic (built-in adapter; no base URL needed) ---
 DSF_MODEL=anthropic/claude-sonnet-4-5
