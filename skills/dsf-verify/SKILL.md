@@ -1,13 +1,11 @@
 ---
 name: verify
-description: Verify a ready-for-verify ticket's acceptance criteria at its exact reviewed commit and emit a VerificationAnalysis block. Loads upstream `playwright-cli`, `e2e-testing-patterns`, and `api-testing` as protocols when criteria cover UI, REST/GraphQL, or end-to-end behavior. Use when the Orchestrator dispatches the Verify Sub-agent on a ticket in ready-for-verify.
+description: Verify a ready-for-verify ticket at its exact T11 commit. Emits the VerificationAnalysis block and proposes T20/T21/T23 by derived result. Use when the Orchestrator dispatches the Verify Sub-agent on a ticket in ready-for-verify.
 ---
 
 # verify
 
 Take a ticket in `ready-for-verify` and exercise every acceptance criterion against the exact reviewed commit (the T11 commit recorded in the ticket's `## Audit`), then emit a `VerificationAnalysis` envelope and propose T20, T21, or T23. The Orchestrator enforces the state machine (step-9h gate in `lib/orchestrator-decide.ts`); this skill is the procedural depth the Verify Sub-agent (`agents/dsf-verify.md`) loads when it runs.
-
-DSF-authored. The exact-commit discipline draws on matt-pocock's [implement-spec](https://github.com/mattpocock/skills) skill; the three principles (test contracts not implementations, schema-as-contract, error paths and environment are part of the contract) share roots with [api-testing](https://github.com/mattpocock/skills) (authored by kindlmann). The `VerificationAnalysis` envelope shape is DSF's own.
 
 ## Verification method
 
@@ -102,12 +100,11 @@ Read `.scratch/<feature>/spec.md` — the **Testable Acceptance Criteria** secti
 
 ### 3. Build the command list
 
-From the ticket's `features` and the criterion contracts, choose the commands that exercise each criterion for real: the project's `typecheck` and test suite, plus any criterion-specific check (a bench, a CLI invocation, a migration dry-run). For UI criteria, include:
+For each spec AC, choose the command that exercises it for real: project `typecheck` + test suite, plus criterion-specific (bench, CLI, migration dry-run). UI criteria additionally use the Playwright suite (`npx playwright test <spec>`) for deterministic assertions and `playwright-cli` MCP through `bash` for the spec's `## Validation walkthrough`.
 
-- the project's Playwright suite (`npx playwright test <spec>`) for deterministic assertions, and
-- `playwright-cli` MCP invocations through `bash` for live walkthrough against the spec's `## Validation walkthrough`.
+Append every command you execute to `commands_run[]`. Captured artifacts land in `.scratch/<feature>/verify/<ac-id>/`.
 
-Keep a running `commands_run[]` of the exact shell commands you execute. Captured artifacts (screenshots, console reports, network captures, trace zips) land under `.scratch/<feature>/verify/<ac-id>/`.
+**Completion:** every AC has ≥1 command mapped; every mapped command is in `commands_run[]`.
 
 ### 4. Capture the environment
 
