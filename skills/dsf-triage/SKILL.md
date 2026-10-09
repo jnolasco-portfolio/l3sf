@@ -34,15 +34,12 @@ Every triaged ticket carries a **classification** alongside its proposed state:
 
 Use the work-type vocabulary verbatim; the runtime Triage Sub-agent parses it. If you don't know `impact`, pick `low` and call out the uncertainty.
 
-## Grilling split — triage does not refine
+## Boundary with Refine
 
-This skill **never invokes the grilling or domain-modeling skills**. Sharpening a request into shape is the Refine Sub-agent's responsibility inside the refinement gate (T06 — `ready-to-spec` → `spec-awaiting-human`). The durable, versioned specification produced after `ready-to-spec` is the DSF agent brief; triage does not write briefs and does not re-add a brief-writing step. The five-role upstream layout had a grilling step; this fork splits it out:
+Triage proposes; Refine specifies. The T01/T02/T03 outcomes pass to the Refine Sub-agent at T06 (`ready-to-spec` → `spec-awaiting-human`), which owns grilling, domain modeling, and `GLOSSARY.md` / ADR edits. Triage never touches those.
 
-- **Request needs fleshing out (a domain concept, a design question, or a behaviour gap)?** Propose `ready-to-spec`. The Refine flow sharpens it there.
-- **Missing essential context (no reproducer for a bug, no clear scope, no acceptance hint)?** Propose `needs-info` with the triage-notes template (below). Be specific — "please provide more info" is not actionable.
-- **Resolving terminology or codifying a domain decision?** Out of scope. Route to `ready-to-spec` (Refine flow) and never invoke the `domain-modeling` skill from triage.
-
-Never call the `grilling` or `domain-modeling` skills. Never edit `GLOSSARY.md` or ADRs from triage. Those belong to the Refine flow.
+- **Fleshing out request / domain decisions:** Route to `ready-to-spec` for the Refine flow to resolve.
+- **Missing essential context:** Route to `needs-info` with specific, actionable questions using the template below.
 
 ## Out-of-scope knowledge base (rejected enhancements)
 
@@ -86,9 +83,9 @@ The skill is invoked by the maintainer with natural language. The maintainer run
 
 Present three buckets, oldest first, by scanning `.scratch/<feature>/issues/*.md`:
 
-1. **Untriaged** — `Status: needs-triage` with no Triage Notes appended under `## Comments` yet.
-2. **`needs-triage` in progress** — `Status: needs-triage` with at least one Triage Notes entry but no proposed outcome recorded.
-3. **`needs-info` with reporter activity since the last triage notes** — `Status: needs-info` and a `## Comments` entry newer than the most recent Triage Notes.
+1. **`needs-triage` (new)** — `Status: needs-triage` with no Triage Notes appended under `## Comments` yet.
+2. **`needs-triage` (in progress)** — `Status: needs-triage` with at least one Triage Notes entry but no proposed outcome recorded.
+3. **`needs-info` (active)** — `Status: needs-info` and a `## Comments` entry newer than the most recent Triage Notes.
 
 Show counts and a one-line summary per item. Let the maintainer pick. A ticket is "never-triaged" when its `Status:` is `needs-triage` and no Triage Notes section has been written.
 
@@ -156,10 +153,8 @@ Capture everything resolved during prior triage rounds under "established so far
 
 ## Local-tracker adaptation
 
-- **State** lives in the `Status:` line near the top of the ticket file.
-- **Triage notes and conversation history** append under `## Comments` at the bottom of the file.
-- **Audit events** (the append-only invariant) append under `## Audit` after `## Comments`. An override's audit `note` event lives there.
-- **TICKET_STATES** is the single source of truth for what state strings the ticket may carry. Imported from `lib/state-machine.ts`. Any `Status:` value outside `TICKET_STATES` is a contract violation — refuse and ask the maintainer.
-- **Classification values** (work type, urgency, impact) are the `WORK_TYPES`, `URGENCY_LEVELS`, and `IMPACT_LEVELS` from `lib/triage-analysis.ts`. Use them verbatim.
-- **Duplicate reporting** must name the related ticket path. A duplicate `wontfix` without a named related ticket is refused — the same rule the runtime Triage Sub-agent enforces.
-- **External pull requests** are not a request surface here. The local-markdown tracker has no PR concept; "triage a PR" is out of scope.
+- **State:** Lives in the `Status:` line near the top of the ticket; only `TICKET_STATES` values allowed (see `lib/state-machine.ts`; refuse otherwise).
+- **Triage Notes / Conversation:** Append under `## Comments` at the bottom of the file.
+- **Audit:** Append-only events append under `## Audit` after `## Comments` (the audit log preserves the trail for overrides without triage notes).
+- **Classification:** Uses `WORK_TYPES`, `URGENCY_LEVELS`, `IMPACT_LEVELS` from `lib/triage-analysis.ts` verbatim.
+- **Duplicate reporting:** Must name the related ticket path (same rule the runtime Triage Sub-agent enforces). PRs are out of scope.
