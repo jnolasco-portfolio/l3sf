@@ -120,21 +120,34 @@ $EDITOR .env            # fill in the keys for one provider; remove the other bl
 set -a; source .env; set +a   # or: export $(grep -v '^#' .env | xargs)
 ```
 
-Provider env vars (model id format: `provider/<id>`):
+DSF resolves the LLM in two layers: a **model id** (with precedence)
+that picks the provider/model, and **provider credentials** (no
+precedence — set the env vars the SDK reads directly).
 
-- **Anthropic** (`anthropic/<id>`): built-in adapter. Set
-  `DSF_MODEL=anthropic/claude-sonnet-4-5` and `ANTHROPIC_API_KEY`.
-- **OpenAI-compatible gateway** (`openai/<id>`): requires
-  `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`) and `DSF_OPENAI_API_KEY`
-  (or `OPENAI_API_KEY`), plus `DSF_MODEL=openai/<your-model>`.
+### Model id resolution (precedence, first match wins)
 
-Resolution precedence (first match wins):
+The model id has the format `provider/<id>` (e.g.
+`anthropic/claude-sonnet-4-5`, `openai/<your-model>`). Resolution:
 
 1. `DSF_MODEL` env var.
 2. `dsf.config.json` `model` field — a `"<provider>/<id>"` string or a
    `{ "<role>": "<provider>/<id>" }` per-role map, walked up from cwd.
    Optional team-shared config; `dsf setup` does not create it.
 3. Built-in default (`openai/agnes-2.5-flash`).
+
+### Provider credentials (no precedence)
+
+Once the model id is resolved, the SDK reads its own env vars. There
+is no precedence chain — set the ones that match your provider id:
+
+| Model id | Env vars the SDK reads |
+| --- | --- |
+| `anthropic/<id>` | `ANTHROPIC_API_KEY` (the built-in adapter reads it directly) |
+| `openai/<id>` | `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`) and `DSF_OPENAI_API_KEY` (or `OPENAI_API_KEY`) |
+
+If `DSF_MODEL` names an unknown provider, or any required env var is
+missing, dispatch refuses with `SPAWN_FAILED — <role> subgraph could
+not resolve a model`. Triage steps in `docs/guide.md` §10.
 
 A `.env` file is the credential store. `dsf.config.json` holds
 non-secret model pinning. Putting `apiKey` in `dsf.config.json` would

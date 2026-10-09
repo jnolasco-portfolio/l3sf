@@ -192,16 +192,16 @@ set -a; source .env; set +a
 ```
 
 The template ships two commented blocks, one per supported provider.
-Pick one, fill in the keys, leave the other commented:
+Pick one, fill in the keys, leave the other commented. After that,
+DSF resolves the LLM in two layers: a **model id** (with precedence)
+that picks the provider/model, and **provider credentials** (no
+precedence — set the env vars the SDK reads directly).
 
-- **Anthropic** (`anthropic/<id>`) — uses the built-in adapter. Set
-  `DSF_MODEL=anthropic/claude-sonnet-4-5` and `ANTHROPIC_API_KEY`. No
-  base URL required.
-- **OpenAI-compatible gateway** (`openai/<id>`) — requires
-  `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`), `DSF_OPENAI_API_KEY`
-  (or `OPENAI_API_KEY`), and `DSF_MODEL=openai/<your-model>`.
+#### Layer 1 — Model id resolution (precedence, first match wins)
 
-Resolution precedence (first match wins):
+The model id has the format `provider/<id>` (e.g.
+`anthropic/claude-sonnet-4-5`, `openai/<your-model>`).
+`lib/ai/provider.ts:resolveModelId` walks:
 
 1. `DSF_MODEL` env var.
 2. `dsf.config.json` `model` field — a `"<provider>/<id>"` string or a
@@ -209,10 +209,29 @@ Resolution precedence (first match wins):
    Optional team-shared config; `dsf setup` does not create it.
 3. Built-in default (`openai/agnes-2.5-flash`).
 
-Why two surfaces? Credentials go in `.env` (or shell `export`); model
-pinning goes in `dsf.config.json`. Putting `apiKey` in
-`dsf.config.json` would invite `git add`-ing the key to a remote —
-`dsf.config.json` ships as a commit-friendly file.
+#### Layer 2 — Provider credentials (no precedence)
+
+Once the id is resolved, `providerFactory(name)` constructs the
+adapter. The SDK reads its own env vars directly — no precedence chain
+applies, and a missing required var throws
+`AiError("MODEL_NOT_CONFIGURED")` which dispatch wraps as
+`SPAWN_FAILED`:
+
+| Model id | Required env vars (SDK-side) |
+| --- | --- |
+| `anthropic/<id>` | `ANTHROPIC_API_KEY` (built-in adapter reads it from `process.env` itself; no base URL needed) |
+| `openai/<id>` | `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`) and `DSF_OPENAI_API_KEY` (or `OPENAI_API_KEY`) |
+
+`providerFactory` only wires `anthropic` and `openai`. Any other
+provider name — including typoed or hallucinated ones — raises
+`MODEL_NOT_CONFIGURED` with the known providers list in the message.
+
+#### Why two surfaces
+
+Credentials go in `.env` (or shell `export`); model pinning goes in
+`dsf.config.json`. Putting `apiKey` in `dsf.config.json` would invite
+`git add`-ing the key to a remote — `dsf.config.json` ships as a
+commit-friendly file by design.
 
 ---
 
@@ -528,9 +547,16 @@ must produce one.
 
 **`SPAWN_FAILED — <role> subgraph could not resolve a model (input.model / replay cassette / getModel)`**
 
-`lib/ai/provider.ts:getModel` failed to construct the model. Either
-the env vars don't match the provider you've pinned, or the pinned
-provider model id is unknown.
+`lib/ai/provider.ts:getModel` failed to construct the model. The error
+originates in one of the two resolution layers (§3.4):
+
+- **Layer 1 (model id):** `resolveModelId` could not resolve a model
+  id from `DSF_MODEL`, `dsf.config.json`, or the built-in default.
+  Effectively unreachable in practice — the built-in default always
+  yields `openai/agnes-2.5-flash`.
+- **Layer 2 (provider credentials):** `providerFactory` rejected the
+  resolved id. Either the provider name is unknown, or the SDK's
+  required env vars are missing.
 
 Quick triage:
 
