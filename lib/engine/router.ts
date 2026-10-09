@@ -7,6 +7,8 @@ import { handle as auditHandle } from "./verbs/audit.ts";
 import { handle as dispatchHandle } from "./verbs/dispatch.ts";
 import { handle as answerGateHandle } from "./verbs/answer-gate.ts";
 import { handle as resumeHandle } from "./verbs/resume.ts";
+import { handle as tickHandle } from "./verbs/tick.ts";
+import { handle as driveHandle } from "./verbs/drive.ts";
 import { handle as intakeHandle } from "./verbs/intake.ts";
 import { handle as bootCheckHandle } from "./verbs/boot-check.ts";
 import { handle as tuiHandle } from "./verbs/tui.ts";
@@ -96,6 +98,22 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "resume",
       description: "Inspect a ticket's current state, route to the pending Sub-agent dispatch or human-gate answer, and resume the workflow",
       handle: resumeHandle,
+    },
+  ],
+  [
+    "tick",
+    {
+      name: "tick",
+      description: "Single-ticket advance (F1): dispatch the resolved Sub-agent once, or report / skip a human-gate state, or refuse a terminal / needs-info / wontfix state. Cron-friendly: one ticket, one verb, no bash wrapper",
+      handle: tickHandle,
+    },
+  ],
+  [
+    "drive",
+    {
+      name: "drive",
+      description: "Loop-mode single-ticket advance (F2 + F3): drive a ticket through Sub-agent dispatches until the named --until state, a human-gate state, the budget runs out, or a dispatch fails. Cron-friendly: advances a single ticket as far as the named state, stops at gates",
+      handle: driveHandle,
     },
   ],
   [

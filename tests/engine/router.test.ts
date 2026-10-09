@@ -54,6 +54,7 @@ test("listVerbs: returns every registered verb", () => {
     "audit",
     "boot-check",
     "dispatch",
+    "drive",
     "intake",
     "pending",
     "policy",
@@ -61,11 +62,15 @@ test("listVerbs: returns every registered verb", () => {
     "run",
     "setup",
     "status",
+    "tick",
     "ticket",
     "tickets",
     "tui",
   ]);
 });
+
+
+
 
 test("getVerb: returns a registration for known verbs", () => {
   assert.equal(getVerb("status")?.name, "status");

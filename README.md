@@ -91,8 +91,10 @@ dsf answer-gate 01 --feature=hello-world \
   --decision=approve_refinement --spec-version=<from-ticket> \
   --acceptance-criteria-version=<from-ticket>
 
-# 5. Drive the rest of the workers. resume routes to whichever worker
-# the ticket's current state resolves to; gate states print the hint.
+# 5. Drive the rest of the workers. Use one verb per step:
+#    - `dsf resume <NN>`   : interactive — one step, exits at gates.
+#    - `dsf tick <NN>`     : cron-safe — one step, never blocks on gates.
+#    - `dsf drive <NN>`    : loop — runs until a gate or --until state.
 dsf resume 01 --feature=hello-world
 # … after each worker completes, re-run; the final gate is merge approval.
 
@@ -103,8 +105,9 @@ dsf answer-gate 01 --feature=hello-world --decision=ship
 dsf audit 01 --feature=hello-world
 ```
 
-That's the loop: `dsf resume` between gates, `dsf answer-gate` at gates,
-`dsf status` / `dsf pending` / `dsf audit` whenever you want to look.
+That's the loop: `dsf resume` (interactive), `dsf tick` / `dsf drive`
+(automation) between gates, `dsf answer-gate` at gates, `dsf status` /
+`dsf pending` / `dsf audit` whenever you want to look.
 
 `dsf run --prompt=-` reads the prompt from stdin if you prefer a heredoc.
 
@@ -188,7 +191,7 @@ troubleshooting in `docs/guide.md` (`OPENCODE_BIN_NOT_FOUND`,
 `docs/guide.md` covers:
 
 - Full state machine walkthrough (every transition T01–T32 the Engine accepts)
-- Every verb, every flag (`intake`, `run`, `dispatch`, `resume`, `answer-gate`, `status`, `tickets`, `ticket`, `audit`, `pending`, `tui`, `setup`, `boot-check`)
+- Every verb, every flag (`intake`, `run`, `dispatch`, `resume`, `tick`, `drive`, `answer-gate`, `status`, `tickets`, `ticket`, `audit`, `pending`, `tui`, `setup`, `boot-check`, `policy`)
 - The two gates in full (every `--decision` value and what it does to state)
 - `needs-info` re-entry procedure
 - Intake flow vs `/to-spec`+`/to-tickets` flow

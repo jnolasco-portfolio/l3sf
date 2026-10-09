@@ -233,6 +233,8 @@ After intake, the ticket is at `needs-triage`. From there:
 ```sh
 dsf dispatch <NN> --feature=<slug>   # run whichever worker the state resolves to
 dsf resume <NN> --feature=<slug>     # same; convenience that knows the route
+dsf tick <NN> --feature=<slug>       # one-step advance; stops at gates, never blocks
+dsf drive <NN> --feature=<slug>      # loop until gate or named --until state
 ```
 
 Between worker runs, the Engine rewrites the ticket with the next
@@ -242,6 +244,67 @@ state and writes an `## Audit` event. You re-run `dsf resume` (or
 At a gate, `dsf dispatch` refuses with `TICKET_NOT_DISPATCHABLE`
 and writes no audit event. The only way across is `dsf answer-gate`
 (see §7).
+
+### Automation verbs: `tick` and `drive`
+
+`dsf tick` and `dsf drive` are cron-friendly wrappers around a single
+ticket. They exist so a script can advance a ticket without writing
+bash loops — each verb does one thing and exits cleanly.
+
+| Verb | Job | Gate handling | Loop? |
+| --- | --- | --- | --- |
+| `dsf resume <NN>` | One step, interactive | Prints hint, exits 1 | No |
+| `dsf tick <NN>` | One step, cron-safe | Stops at gate, exits 0 | No |
+| `dsf drive <NN>` | Loop until gate or `--until` | Stops at gate, exits 0 | Yes |
+
+#### `dsf tick`
+
+Advance one ticket by one step. Use when you want the same behaviour
+as `dsf resume` but the verb should never block a cron job on a human
+gate.
+
+```sh
+dsf tick 01 --feature=hello-world [--on-gate=pause|report|skip]
+            [--dry-run] [--max-wallclock=30s]
+```
+
+- **Gate state**: `--on-gate=report` (default) prints a JSON hint and
+  exits 0; `pause` and `skip` both exit 0 with no stdout.
+- **Terminal state** (`done` / `wontfix`): refuses `TICKET_TERMINAL`,
+  exits 1.
+- **`needs-info` / `wontfix`**: refuses `TICKET_NOT_RESUMABLE`, exits 1.
+- **`--dry-run`**: prints `{kind:"dry_run",role,from_state}` without
+  dispatching, exits 0.
+- **`--max-wallclock`**: bounds wallclock per dispatch (accepts `1ms`,
+  `30s`, `5m`, `1h`). On timeout, refuses `TICKET_TIMEOUT`, exits 1;
+  the Sqlite checkpointer persists the partial run so the next tick
+  resumes the same thread.
+
+#### `dsf drive`
+
+Advance one ticket through Sub-agents until the named `--until` state,
+a human gate, the budget runs out, or a dispatch fails. Use when you
+want `dsf resume`'s loop in one verb.
+
+```sh
+dsf drive 01 --feature=hello-world
+            [--until=<state>] [--budget=<N>]
+            [--on-gate=pause|report|skip]
+            [--dry-run] [--max-wallclock=<duration>]
+```
+
+- **Default budget**: 9 (one full happy-path chain T02..T28). Raise
+  or lower as needed.
+- **`--until=<state>`**: loop until the ticket reaches the named state.
+  A `--until=current-state` no-op exits 0 with
+  `{kind:"already_at_until_state"}`.
+- **Gate state**: same as `tick`; exits 0, `--on-gate=report` prints
+  the gate hint on stdout.
+- **Budget exhausted before `--until`**: refuses `BUDGET_EXHAUSTED`,
+  exits 1 with the final state in the message.
+- **Dispatch failure mid-loop**: refuses `BUDGET_EXHAUSTED` referencing
+  the dispatch's refusal code (`DISPATCH_FAILED`, `DISPATCH_REJECTED`,
+  `TICKET_TIMEOUT`); the audit log carries all in-flight transitions.
 
 ### GitHub-path dispatch (`dsf dispatch --gh-repo=<owner/repo>`)
 
@@ -396,7 +459,7 @@ export OPENCODE_BIN=/path/to/opencode
 ```
 
 If you don't intend to use `dsf tui` or `dsf setup`, drop them from your loop. The
-Engine verbs (`dsf run`, `dsf dispatch`, `dsf resume`,
+Engine verbs (`dsf run`, `dsf dispatch`, `dsf resume`, `dsf tick`, `dsf drive`,
 `dsf answer-gate`, `dsf status`, …) don't need opencode.
 
 **`not_in_git_repo`**
