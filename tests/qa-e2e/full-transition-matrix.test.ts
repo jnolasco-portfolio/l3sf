@@ -1,6 +1,6 @@
 // Full Phase-1 transition matrix regression test (qa-e2e-dsf skill).
 //
-// Drives every Phase-1 transition (T01–T29 except T04/T15/T22/T25/T30/T31/T32)
+// Drives every Phase-1 transition (T01–T29 except T04/T15/T22/T30/T31/T32)
 // through the real CLI seam (`tsx bin/dsf.ts`) using the replay-envelope
 // shortcut. Each transition seeds a ticket at its `from_state`, runs
 // `dsf dispatch <NN>` (or `dsf answer-gate <NN>` for human gates) with
@@ -727,6 +727,39 @@ test("qa-e2e: every Phase-1 transition driven through the CLI seam (T01..T29 min
     transition: "T27", phase: "C3",
     ticket: t27, expectedTo: "wontfix",
     fn: () => answerGate(target, t27.nn, "kill"),
+  }));
+
+  // ---- T25 (scope-change approval → re-spec) ----
+  // Drives the full scope-change loop: T25 → T06 → T08 → T11 on a single
+  // ticket. Proves a Human Approver can expand scope mid-workflow and the
+  // ticket re-enters the spec stage, gets a fresh refinement, and re-implements.
+  const t25 = seedTicket(target, counter, { title: "scope-change-approved", status: "awaiting-human-decision" });
+  results.push(runTransition({
+    transition: "T25", phase: "C3",
+    ticket: t25, expectedTo: "ready-to-spec",
+    fn: () => answerGate(target, t25.nn, "approve_scope_change"),
+  }));
+
+  // ---- T25→T06 (re-entry to refine) ----
+  results.push(runTransition({
+    transition: "T06", phase: "C2",
+    ticket: t25, expectedTo: "spec-awaiting-human",
+    fn: () => dispatch(target, t25.nn, refineEnvelope(t25.nn, t25.slug, "spec-awaiting-human")),
+  }));
+
+  // ---- T25→T08 (approve re-specification) ----
+  results.push(runTransition({
+    transition: "T08", phase: "C2",
+    ticket: t25, expectedTo: "ready-to-implement",
+    fn: () => answerGate(target, t25.nn, "approve_refinement",
+      { specVersion: SPEC_VERSION, acVersion: AC_VERSION }),
+  }));
+
+  // ---- T25→T11 (re-implement after scope change) ----
+  results.push(runTransition({
+    transition: "T11", phase: "C3",
+    ticket: t25, expectedTo: "ready-for-ci",
+    fn: () => dispatch(target, t25.nn, implementEnvelope(t25.nn, t25.slug, false)),
   }));
 
   // ---- T13 ----
