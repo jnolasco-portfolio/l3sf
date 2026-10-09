@@ -1,32 +1,9 @@
 ---
 name: dsf-research
-description: Run a research phase for a refine pass: produce a typed ResearchArtifact envelope covering external dependencies, codebase anchors, implementation recommendations, and ADR-compliance notes. Called from dsf-refine via skill_run; no new state, no dispatch entry. ADR-0017.
+description: Produce a typed ResearchArtifact for a DSF refine pass's research phase: external dependencies, codebase anchors, implementation recommendations, ADR-compliance notes. Called from dsf-refine via skill_run. ADR-0017.
 ---
 
 # dsf-research
-
-Run a research phase that produces a typed `ResearchArtifact` envelope for refine to embed into the spec.md. The research phase pre-computes context7 IDs, repo scan, and (when opted in) web search results that smaller models need to build correctly.
-
-This skill is invoked by `dsf-refine` via the engine's `skill_run` tool as the first phase of refine's procedure (ADR-0017, option B1). It runs in-process; no new state, no new dispatch entry, no new transition.
-
-## Reference docs
-
-- `lib/refine-analysis.ts` — refine's typed `RefineAnalysis` schema; the 18 sections the research output maps onto.
-- `lib/engine/seams/tools.ts` — engine tool catalog; `context7_query` and `web_search` (gated).
-- `lib/engine/seams/policy-gate.ts` — `web_search` opt-in handling.
-- `docs/adr/0017-research-phase-sub-skill.md` — research phase rationale.
-
-## Tool surface
-
-| Tool | Source | Purpose |
-|---|---|---|
-| `read_file` | engine (already wired) | Read repo files |
-| `search_files` | engine (already wired) | Glob for files |
-| `search_content` | engine (already wired) | Grep content |
-| `context7_query` | engine (new in this ADR) | Library / framework docs |
-| `web_search` | engine (new, gated) | Recent API changes, error lookups |
-
-`web_search` is opt-in per call. Default behavior is context7 + repo scan.
 
 ## Procedure
 
@@ -43,6 +20,8 @@ Optional inputs:
 - `web_search_enabled` — boolean. Default false. Refine passes `true` when the ticket's AC references web-verifiable behavior OR when context7 returns nothing for a library.
 - `research_max_results` — number. Default 5 per library. Caps the artifact size.
 
+Done when: all inputs resolved; defaults applied for missing optional values.
+
 ### 2. Read the ticket
 
 Read the ticket body and `## Audit` trail. Identify:
@@ -52,7 +31,11 @@ Read the ticket body and `## Audit` trail. Identify:
 - **Testing strategy** (from `## Testing Strategy`).
 - **Applicable ADRs** (from `## Applicable ADRs`).
 
-### 4. Repo scan
+Done when: libraries, FRs, testing strategy, and applicable ADRs identified and captured.
+
+### 3. Repo scan
+
+See `lib/refine-analysis.ts` for the RefineAnalysis schema and the 18-section layout the research output feeds.
 
 Use `read_file`, `search_files`, `search_content` to map the repo surface the ticket touches:
 
@@ -72,7 +55,11 @@ Emit `codebase_anchors` entries:
 
 If the repo scan finds nothing relevant (greenfield work), emit an empty array. Refine writes an `open_questions` entry to confirm.
 
-### 5. Library research (context7)
+Done when: every touched module has a `codebase_anchors` entry; missing surface is explicit `[]` with an `open_questions` flag.
+
+### 4. Library research (context7)
+
+Engine tools (see `lib/engine/seams/tools.ts`): `read_file`, `search_files`, `search_content`, `context7_query` (always); `web_search` (gated by `lib/engine/seams/policy-gate.ts`). `web_search` is opt-in per call; default behavior is context7 + repo scan.
 
 For each library mentioned in the ticket, call `context7_query` to resolve:
 
@@ -95,9 +82,11 @@ If `context7_query` returns nothing for a library, emit:
 
 Refine proceeds; the implementer does the API discovery at implementation time.
 
-### 6. Web search (opt-in)
+Done when: every named library has an `external_dependencies` entry; null results are captured explicitly, not omitted.
 
-If `web_search_enabled` is true:
+### 5. Web search (opt-in)
+
+If `web_search_enabled` is false, skip to step 6.
 
 - Search for "library-name latest version 2026" per library whose context7 query returned `null` or stale.
 - Search for "<error message>" lookups when the ticket's AC references error handling for a specific failure mode.
@@ -114,7 +103,11 @@ Emit results as `recommendations` entries with `source_url` for traceability:
 }
 ```
 
-### 7. ADR-compliance check
+Done when: every web-originated recommendation carries a `source_url`; if `web_search_enabled` is false, this step produces nothing and proceeds.
+
+### 6. ADR-compliance check
+
+See `docs/adr/0017-research-phase-sub-skill.md` for the research phase rationale.
 
 For each ADR listed in `## Applicable ADRs`:
 
@@ -134,7 +127,9 @@ For each ADR listed in `## Applicable ADRs`:
 - `violation` — ticket explicitly contradicts the ADR; refine flags in `open_questions`.
 - `ambiguous` — ticket doesn't clearly violate but reads against the ADR's intent; refine flags in `open_questions`.
 
-### 8. Emit the envelope
+Done when: every applicable ADR has exactly one `adr_compliance` entry with `status ∈ {compliant, violation, ambiguous}`.
+
+### 7. Emit the envelope
 
 Build the `ResearchArtifact` envelope:
 
@@ -168,6 +163,8 @@ Build the `ResearchArtifact` envelope:
 }
 ```
 
+Done when: all four sections are populated; empty arrays are explicit, never omitted; envelope returned to refine.
+
 ## Failure modes
 
 | Failure | Behavior |
@@ -179,8 +176,8 @@ Build the `ResearchArtifact` envelope:
 
 ## Hard rules
 
-- **Never author acceptance criteria.** Refine is the AC author; research produces library IDs, codebase anchors, and recommendations — surface information only.
-- **Never call `write_file`.** Research is read-only; refine owns the spec.md write.
-- **Never exceed `research_max_results` per library.** Cap at 5 by default; refuse to enumerate more.
-- **Never skip ADR-compliance check.** Every ticket has at least one applicable ADR (even if just ADR-0001 — "use ADR-X" is the implicit default).
-- **Never store web content verbatim in the artifact.** Summarize; cite source URL for traceability.
+- Refine is the AC author; research emits surface information only.
+- Skill is read-only; refine owns the `spec.md` write.
+- Cap at `research_max_results` per library; refuse to enumerate more.
+- Run the ADR-compliance check for every applicable ADR, even when only ADR-0001 applies.
+- Summarize; cite source URL for traceability.
