@@ -54,6 +54,7 @@ export interface TriageDuplicateAnalysis {
 export interface TriageAnalysis {
   classification: TriageClassification;
   duplicate_analysis: TriageDuplicateAnalysis;
+  body_quote: string;
 }
 
 export interface ValidationIssue {
@@ -179,6 +180,13 @@ export function validateTriageAnalysis(input: unknown): ValidationResult<TriageA
     }
   }
 
+  if (!isNonEmptyString(input["body_quote"])) {
+    issues.push({
+      path: "body_quote",
+      message: "must be a non-empty string",
+    });
+  }
+
   if (issues.length > 0) {
     return { ok: false, issues };
   }
@@ -199,6 +207,7 @@ export function validateTriageAnalysis(input: unknown): ValidationResult<TriageA
         similarity_reason: (duplicateAnalysis as Record<string, unknown>)["similarity_reason"] as string,
         recommended_action: (duplicateAnalysis as Record<string, unknown>)["recommended_action"] as RecommendedAction,
       },
+      body_quote: input["body_quote"] as string,
     },
   };
 }
