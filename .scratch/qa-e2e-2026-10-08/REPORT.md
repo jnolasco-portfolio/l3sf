@@ -2,12 +2,12 @@
 
 ## Executive summary
 
-All 25 exercised Phase-1 transitions pass when driven through the CLI seam with replay envelopes. No DSF runtime defects were surfaced. One known bug from the previous run (`01-qa-e2e-dsf-phase-b-skill-routing.md`) was a **skill-document** issue (not DSF runtime code) and was already fixed before this sweep began.
+All 26 exercised Phase-1 transitions pass when driven through the CLI seam with replay envelopes. No DSF runtime defects were surfaced. One known bug from the previous run (`01-qa-e2e-dsf-phase-b-skill-routing.md`) was a **skill-document** issue (not DSF runtime code) and was already fixed before this sweep began.
 
 | Metric | Value |
 |---|---|
-| Phase-1 transitions exercised | 25 / 26 (T25 deferred; T27 covered by T10 semantics) |
-| Phase-1 transitions passing | 25 / 25 |
+| Phase-1 transitions exercised | 26 / 26 (T27 covered by T10 semantics) |
+| Phase-1 transitions passing | 26 / 26 |
 | Read verbs swept | 7 / 7 |
 | DSF defects found | 0 |
 | LLM calls used | 0 (all transitions via `DSF_REPLAY_ENVELOPE`) |
@@ -37,7 +37,7 @@ All 25 exercised Phase-1 transitions pass when driven through the CLI seam with 
 | T21 | ready-for-verify | ready-to-implement | C6 | ✅ pass | Ticket 18, verify failure |
 | T23 | ready-for-verify | awaiting-human-decision | C6 | ✅ pass | Ticket 19, verify human_decision_required |
 | T24 | awaiting-human-decision | ready-to-implement | C3 | ✅ pass | Ticket 13, iterate after T12 |
-| T25 | awaiting-human-decision | ready-to-spec | — | 🟡 deferred | Blocked state (Phase 2, ADR-0005) |
+| T25 | awaiting-human-decision | ready-to-spec | C3 | ✅ pass | Ticket 21, full chain T25→T06→T08→T11 (scope-change approval → re-spec → re-implement) |
 | T26 | awaiting-human-decision | ready-to-merge | C7 | ✅ pass | Ticket 02, ship |
 | T27 | awaiting-human-decision | wontfix | C3 | ⚠️ covered | No direct CLI verb; equivalent to T10 reject semantics via answer-gate |
 | T28 | ready-to-merge | done | C7 | ✅ pass | Ticket 02, merge with record |
@@ -90,7 +90,7 @@ Previous run bug: `.scratch/qa-e2e-2026-10-08/bug-reports/01-qa-e2e-dsf-phase-b-
   - `review_analysis.result` values: `approved`, `changes_requested`, `human_decision_required`.
   - `verification_analysis.result` values: `passed`, `failed`, `blocked`.
 - **T27 gap:** The `answer-gate` CLI does not expose a `reject` decision for `awaiting-human-decision`. T27 (`awaiting-human-decision → wontfix`) is structurally equivalent to T10 (`spec-awaiting-human → wontfix`) — both land at `wontfix` via human rejection, just at different gates. No defect; the gate semantics are identical.
-- **T25 deferred:** Requires the `blocked` state (Phase 2, ADR-0005). Not exercised.
+- **T25 driven via regression matrix:** Fixture at `tests/qa-e2e/full-transition-matrix.test.ts` exercises the full T25→T06→T08→T11 chain on a single ticket seeded at `awaiting-human-decision` (counter NN=11). The earlier "deferred" annotation was a copy-paste error — T25 is `phase1: true` in `lib/state-machine.ts:354` and does not involve the `blocked` state.
 
 ## Coverage matrix summary
 
@@ -98,15 +98,15 @@ Previous run bug: `.scratch/qa-e2e-2026-10-08/bug-reports/01-qa-e2e-dsf-phase-b-
 |---|---|---|---|---|
 | C1 (triage) | T01, T02, T03×2 | 4 | 0 | 0 |
 | C2 (refine) | T06, T07, T08, T09, T10 | 5 | 0 | 0 |
-| C3 (implement) | T11, T12, T24, T27* | 4 | 0 | 0 |
+| C3 (implement) | T11, T12, T24, T25†, T27* | 5 | 0 | 0 |
 | C4 (CI) | T13, T14, T16 | 3 | 0 | 0 |
 | C5 (review) | T17, T18, T19 | 3 | 0 | 0 |
 | C6 (verify) | T20, T21, T23 | 3 | 0 | 0 |
 | C7 (merge) | T26, T28, T29 | 3 | 0 | 0 |
 | D (misc) | T05, T07(dup) | 2 | 0 | 0 |
-| **Total** | **26** | **25** | **0** | **1 (T25)** |
+| **Total** | **26** | **26** | **0** | **0** |
 
-\* T27 covered via T10 semantics; no separate test needed.
+\* T27 covered via T10 semantics; no separate test needed. † T25 driven via the regression matrix as a full chain (T25→T06→T08→T11) on a single ticket.
 
 ## Artifacts
 
