@@ -66,15 +66,55 @@ dsf boot-check --repo=/path/to/dark-factory
 The Harness dogfoods against its own source repo (`--repo=<DSF_HOME>`
 succeeds at boot-check).
 
-## 2. Configure the model (environment)
+## 2. Setup a target
 
-DSF subgraphs call an LLM. Configure the provider before the first
-`dsf run`. `dsf setup` drops a `.env.example` template at the target
-and adds `/.env` to `.gitignore` so the workflow is: copy, fill in,
-source — no committed secrets.
+`dsf setup` is the per-target bootstrap. Run it once per Target repo
+inside the directory you want to drive:
 
 ```sh
 cd /path/to/target-repo
+dsf setup
+```
+
+From a TTY the verb spawns `opencode tui` with a banner naming the
+`setup-matt-pocock-skills` skill — pick your tracker (GitHub / GitLab /
+local / other), triage-label policy, and context layout, and the skill
+authors the per-target docs surface.
+
+For scripted / CI onboarding, run non-interactive:
+
+```sh
+dsf setup --non-interactive \
+  --tracker=github --labels=keep --layout=single
+```
+
+Required flags in non-interactive mode: `--tracker`, `--labels`,
+`--layout`. `--force` overwrites existing `docs/agents/*.md` files.
+`--dry-run` prints the would-write list as JSON without writing.
+`--agent-file=claude` switches the agent file from the default
+`AGENTS.md` to `CLAUDE.md`.
+
+`dsf setup` writes (idempotently):
+
+- `AGENTS.md` (or `CLAUDE.md`) with the `## Agent skills` block
+- `docs/agents/issue-tracker.md`
+- `docs/agents/triage-labels.md`
+- `docs/agents/domain.md`
+- `.env.example` — provider env-key template (see §3)
+- `/.env` and `/.opencode/opencode.json` appended to `.gitignore`
+
+`dsf setup` auto-inits git if the directory is not a repo
+(`git init`). If the repo has no prior commits, setup makes an
+initial commit (`chore: initial commit with dsf scaffold`) so other
+Engine verbs accept the target.
+
+## 3. Configure provider / model
+
+DSF subgraphs call an LLM. After `dsf setup`, copy the dropped
+`.env.example` to `.env`, fill in keys for one provider, and source
+the file:
+
+```sh
 cp .env.example .env
 $EDITOR .env            # fill in the keys for one provider; remove the other block
 set -a; source .env; set +a   # or: export $(grep -v '^#' .env | xargs)
@@ -100,42 +140,37 @@ A `.env` file is the credential store. `dsf.config.json` holds
 non-secret model pinning. Putting `apiKey` in `dsf.config.json` would
 risk leaking it via `git add`.
 
-## 3. Drive a Target repo (first ticket, end-to-end)
+## 4. Drive a Target repo (first ticket, end-to-end)
 
 ```sh
 cd /path/to/target-repo
 
-# 1. (in your coding CLI) Write the per-target docs surface: the `AGENTS.md`
-#    `## Agent skills` block plus `docs/agents/{issue-tracker,triage-labels,
-#    domain}.md`. Idempotent — safe to re-run.
-dsf setup  # or: /setup-matt-pocock-skills (upstream skill directly)
-
-# 2. Intake a raw request as a new ticket (ticket 01 under feature
+# 1. Intake a raw request as a new ticket (ticket 01 under feature
 # `hello-world`). Refine runs, lands the ticket at spec-awaiting-human.
 dsf run --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
         --feature=hello-world
 
-# 3. See what's blocking on you.
+# 2. See what's blocking on you.
 dsf pending --approvals
 # 01  hello-world  spec-awaiting-human  …
 
-# 4. Approve the spec Refine produced (Refine printed the exact versions
+# 3. Approve the spec Refine produced (Refine printed the exact versions
 # in the ticket body — pass them back to bind the approval).
 dsf answer-gate 01 --feature=hello-world \
   --decision=approve_refinement --spec-version=<from-ticket> \
   --acceptance-criteria-version=<from-ticket>
 
-# 5. Drive the rest of the workers. Use one verb per step:
+# 4. Drive the rest of the workers. Use one verb per step:
 #    - `dsf resume <NN>`   : interactive — one step, exits at gates.
 #    - `dsf tick <NN>`     : cron-safe — one step, never blocks on gates.
 #    - `dsf drive <NN>`    : loop — runs until a gate or --until state.
 dsf resume 01 --feature=hello-world
 # … after each worker completes, re-run; the final gate is merge approval.
 
-# 6. Ship.
+# 5. Ship.
 dsf answer-gate 01 --feature=hello-world --decision=ship
 
-# 7. Inspect the audit history.
+# 6. Inspect the audit history.
 dsf audit 01 --feature=hello-world
 ```
 
@@ -148,7 +183,7 @@ That's the loop: `dsf resume` (interactive), `dsf tick` / `dsf drive`
 `--repo` defaults to the git-toplevel of cwd; omit it when running `dsf`
 in the target repo's root.
 
-## 4. The two human gates
+## 5. The two human gates
 
 | Gate | Ticket state | Who crosses it | Decisions |
 | --- | --- | --- | --- |
@@ -159,7 +194,7 @@ Workers never cross these. `dsf dispatch` at a gate state exits with
 `TICKET_NOT_DISPATCHABLE` and writes no audit event. The only way across
 is `dsf answer-gate`. Full decision semantics in `docs/guide.md`.
 
-## 5. Spec'ing features: `/to-spec` and `/to-tickets`
+## 6. Spec'ing features: `/to-spec` and `/to-tickets`
 
 Both skills are run **by you in your coding CLI** before the Engine
 sees the tickets. They are not Engine verbs.
@@ -179,7 +214,7 @@ have a raw request with no spec yet, either run `/to-spec` first or
 skip both and intake the raw request directly with `dsf run --prompt=`
 or `dsf intake --feature=<slug> --identity=<file>`.
 
-## 6. About opencode
+## 7. About opencode
 
 **Opencode is not part of the Harness.** The workflow runtime
 (`dsf run`, `dsf dispatch`, `dsf resume`, `dsf answer-gate`, `dsf status`,
