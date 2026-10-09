@@ -55,7 +55,22 @@ interface SetupPlan {
     readonly content: string;
   };
   readonly agentFile: "CLAUDE.md" | "AGENTS.md";
+  // Path the verb resolves for `dsf.config.json`. When the file is absent,
+  // the stub is added to `writes`; when present, the verb skips it and
+  // surfaces the path in the success/dry-run summary so the caller can see
+  // why it was left alone. --force does NOT bypass the skip.
+  readonly dsfConfigPath: string;
+  readonly skippedDsfConfig: boolean;
 }
+
+// Minimal `dsf.config.json` model stub. Dropped into the target on `dsf
+// setup` so the first `dsf run` after bootstrap doesn't hit `SPAWN_FAILED —
+// triage subgraph could not resolve a model`. The stub pins
+// `openai/<your-model-on-the-gateway>`; README § Environment documents how
+// to swap in anthropic/<id> or any other provider/model pair the harness
+// resolves via `lib/ai/provider.ts:getModel`.
+const DSF_CONFIG_STUB =
+  '{\n  "model": "openai/<your-model-on-the-gateway>"\n}\n';
 
 // Interactive banner naming the skill the human should invoke. Single line.
 const INTERACTIVE_BANNER =
@@ -186,10 +201,30 @@ function planWrites(args: {
   const block = buildAgentSkillsBlock();
   const merged = mergeAgentSkillsBlock(existing, block);
 
+  // `dsf.config.json` — drop a minimal model stub when absent. When one
+  // exists the verb leaves it alone and reports the skip in the success
+  // summary; --force does not bypass the skip (overwriting a user's model
+  // config silently would be a footgun). The stub lists no other sections
+  // (workspace, policy) — those ship only when the user opts in by editing
+  // the file.
+  const dsfConfigPath = join(repo, "dsf.config.json");
+  let skippedDsfConfig = false;
+  if (existsSync(dsfConfigPath)) {
+    skippedDsfConfig = true;
+  } else {
+    writes.push({
+      path: dsfConfigPath,
+      source: "<builtin model stub>",
+      content: DSF_CONFIG_STUB,
+    });
+  }
+
   return {
     writes,
     agentMerge: { path: agentPath, content: merged },
     agentFile,
+    dsfConfigPath,
+    skippedDsfConfig,
   };
 }
 
@@ -260,6 +295,15 @@ function emitDryRun(
       path: plan.agentMerge.path,
     }),
   );
+  if (plan.skippedDsfConfig) {
+    lines.push(
+      JSON.stringify({
+        kind: "would-skip",
+        path: plan.dsfConfigPath,
+        reason: "file already exists",
+      }),
+    );
+  }
   args.stdout.write(lines.join("\n") + "\n");
   return Promise.resolve(0);
 }
@@ -395,6 +439,7 @@ async function applyPlan(
     JSON.stringify({
       kind: "wrote",
       files: [...plan.writes.map((w) => w.path), plan.agentMerge.path],
+      ...(plan.skippedDsfConfig ? { skipped: ["dsf.config.json"] } : {}),
     }) + "\n",
   );
   return 0;

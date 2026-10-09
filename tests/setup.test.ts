@@ -616,6 +616,165 @@ test("setup: --force overwrites existing files", async () => {
   }
 });
 
+// ---- 10a. dsf.config.json model stub ------------------------------------
+
+test("setup: --non-interactive drops dsf.config.json model stub when absent", async () => {
+  // The stub exists so the first `dsf run` after bootstrap doesn't hit
+  // `SPAWN_FAILED — triage subgraph could not resolve a model`.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      const configPath = join(dir, "dsf.config.json");
+      assert.equal(
+        existsSync(configPath),
+        true,
+        "dsf.config.json should be created on setup",
+      );
+      const written = readFileSync(configPath, "utf8");
+      const parsed = JSON.parse(written) as { model?: unknown };
+      assert.equal(
+        typeof parsed.model,
+        "string",
+        "stub must include a string model field",
+      );
+      assert.ok(
+        (parsed.model as string).startsWith("openai/"),
+        `stub model should default to an openai/ id; got '${parsed.model}'`,
+      );
+      // Success payload lists dsf.config.json in `files` and has no skip.
+      const payload = JSON.parse(stdout.text().trim());
+      assert.equal(payload.kind, "wrote");
+      assert.ok(
+        payload.files.includes(configPath),
+        `success payload should list dsf.config.json in files; got ${JSON.stringify(payload.files)}`,
+      );
+      assert.equal(
+        payload.skipped,
+        undefined,
+        "no skip entry expected when the stub was written",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive skips existing dsf.config.json without refusing", async () => {
+  // When the user already owns a `dsf.config.json`, the verb must NOT
+  // refuse with `SETUP_FILES_EXIST` and must NOT overwrite the file.
+  // The path is surfaced in the success payload's `skipped` array.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  const userContent =
+    '{\n  "model": "anthropic/claude-sonnet-4-5",\n  "workspace": {}\n}\n';
+  writeFileSync(join(dir, "dsf.config.json"), userContent);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      // File untouched.
+      assert.equal(
+        readFileSync(join(dir, "dsf.config.json"), "utf8"),
+        userContent,
+        "user's dsf.config.json should be preserved verbatim",
+      );
+      // Success payload reports the skip.
+      const payload = JSON.parse(stdout.text().trim());
+      assert.equal(payload.kind, "wrote");
+      assert.deepEqual(
+        payload.skipped,
+        ["dsf.config.json"],
+        `success payload should list dsf.config.json in skipped; got ${JSON.stringify(payload.skipped)}`,
+      );
+      assert.ok(
+        !payload.files.includes(join(dir, "dsf.config.json")),
+        "dsf.config.json should NOT be in files when skipped",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: --non-interactive with --force still does not overwrite dsf.config.json", async () => {
+  // --force overwrites the docs/agents/*.md files but must NOT overwrite
+  // the user's `dsf.config.json` — overwriting model config silently would
+  // be a footgun. The user deletes the file themselves to re-run setup.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  const userContent =
+    '{\n  "model": "anthropic/claude-sonnet-4-5"\n}\n';
+  writeFileSync(join(dir, "dsf.config.json"), userContent);
+  try {
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(
+        [
+          "setup",
+          "--non-interactive",
+          "--tracker=github",
+          "--labels=keep",
+          "--layout=single",
+          "--force",
+        ],
+        { cwd: dir, stdout, stderr },
+      );
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      assert.equal(
+        readFileSync(join(dir, "dsf.config.json"), "utf8"),
+        userContent,
+        "--force must not overwrite user's dsf.config.json",
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      _resetDsfHomeCacheForTests();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 // ---- 10. Default agent-file creation (ticket 18) -----------------------
 
 test("setup: --non-interactive creates AGENTS.md when neither CLAUDE.md nor AGENTS.md exists", async () => {

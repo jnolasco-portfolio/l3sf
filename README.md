@@ -66,7 +66,38 @@ dsf boot-check --repo=/path/to/dark-factory
 The Harness dogfoods against its own source repo (`--repo=<DSF_HOME>`
 succeeds at boot-check).
 
-## 2. Drive a Target repo (first ticket, end-to-end)
+## 2. Configure the model (environment)
+
+DSF subgraphs call an LLM. Configure the provider once per shell session
+(or in your shell profile) before the first `dsf run`. Resolution
+precedence (first match wins):
+
+1. `DSF_MODEL` env var, e.g. `anthropic/claude-sonnet-4-5`.
+2. `dsf.config.json` `model` field — a `"<provider>/<id>"` string or a
+   `{ "<role>": "<provider>/<id>" }` per-role map. Walked up from cwd;
+   per-role keys beat the top-level string.
+3. Built-in default (`openai/agnes-2.5-flash`).
+
+Provider env vars:
+
+- **Anthropic** (`anthropic/<id>`): uses the built-in adapter. Set
+  `ANTHROPIC_API_KEY`.
+- **OpenAI-compatible gateway** (`openai/<id>`): requires
+  `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`) and `DSF_OPENAI_API_KEY`
+  (or `OPENAI_API_KEY`).
+
+`dsf setup` drops a minimal `dsf.config.json` so the first `dsf run`
+after bootstrap doesn't fail with `SPAWN_FAILED — triage subgraph could
+not resolve a model`. Edit the stub's `model` field to pin your
+provider/model, or set env vars above and delete `dsf.config.json`.
+
+```json
+{
+  "model": "anthropic/claude-sonnet-4-5"
+}
+```
+
+## 3. Drive a Target repo (first ticket, end-to-end)
 
 ```sh
 cd /path/to/target-repo
@@ -79,7 +110,7 @@ dsf setup  # or: /setup-matt-pocock-skills (upstream skill directly)
 # 2. Intake a raw request as a new ticket (ticket 01 under feature
 # `hello-world`). Refine runs, lands the ticket at spec-awaiting-human.
 dsf run --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
-        --feature=hello-world --repo=$PWD
+        --feature=hello-world
 
 # 3. See what's blocking on you.
 dsf pending --approvals
@@ -111,7 +142,10 @@ That's the loop: `dsf resume` (interactive), `dsf tick` / `dsf drive`
 
 `dsf run --prompt=-` reads the prompt from stdin if you prefer a heredoc.
 
-## 3. The two human gates
+`--repo` defaults to the git-toplevel of cwd; omit it when running `dsf`
+in the target repo's root.
+
+## 4. The two human gates
 
 | Gate | Ticket state | Who crosses it | Decisions |
 | --- | --- | --- | --- |
@@ -122,7 +156,7 @@ Workers never cross these. `dsf dispatch` at a gate state exits with
 `TICKET_NOT_DISPATCHABLE` and writes no audit event. The only way across
 is `dsf answer-gate`. Full decision semantics in `docs/guide.md`.
 
-## 4. Spec'ing features: `/to-spec` and `/to-tickets`
+## 5. Spec'ing features: `/to-spec` and `/to-tickets`
 
 Both skills are run **by you in your coding CLI** before the Engine
 sees the tickets. They are not Engine verbs.
@@ -142,7 +176,7 @@ have a raw request with no spec yet, either run `/to-spec` first or
 skip both and intake the raw request directly with `dsf run --prompt=`
 or `dsf intake --feature=<slug> --identity=<file>`.
 
-## 5. About opencode
+## 6. About opencode
 
 **Opencode is not part of the Harness.** The workflow runtime
 (`dsf run`, `dsf dispatch`, `dsf resume`, `dsf answer-gate`, `dsf status`,
