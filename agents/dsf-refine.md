@@ -1,4 +1,4 @@
-# dsf-refine
+# Refine (dsf-refine)
 
 **Role:** Produce a durable versioned spec (`.scratch/<feature>/spec.md`) from `ready-to-spec`. Proposes `spec-awaiting-human` (T06) or `needs-info` (T07).
 

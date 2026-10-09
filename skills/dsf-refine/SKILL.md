@@ -1,6 +1,6 @@
 ---
 name: refine
-description: Write a durable, versioned specification at .scratch/<feature>/spec.md for a ready-to-spec ticket, covering the full 18-section template, after running the dsf-research sub-skill, and emit a RefineAnalysis.
+description: Refine a `ready-to-spec` ticket into a versioned `.scratch/<feature>/spec.md` (all 18 sections) and emit a `RefineAnalysis`. Triggers: ticket enters `ready-to-spec`, or human returns T09 `request_changes`.
 ---
 
 # refine
@@ -105,6 +105,8 @@ Then a `# <ticket-title>` narrative paragraph and the 18 `## ` sections in templ
 - Bump `acceptance_criteria_version` whenever the acceptance criteria change — independently from `spec_version`.
 - Revisions after `request_changes` must bump and must name the requested change in the audit trail.
 
+Append a changelog entry to the file's `## Changelog` section using `appendChangelogEntry` in `lib/refine-spec.ts`. First T06 writes an entry even if the spec is empty. See `envelope.md` § "changelog entry format" for the full shape.
+
 ### 7. Write honest acceptance criteria
 
 Each `testable_acceptance_criteria` entry must be verifiable: `Given <context>, when <action>, then <observable outcome>`. If a criterion cannot be stated that way, it belongs in `open_questions`, not in the criteria list. `open_questions` is a first-class section — write named questions with owners or resolution paths, not placeholders.
@@ -118,27 +120,27 @@ Each `testable_acceptance_criteria` entry must be verifiable: `Given <context>, 
 
 Use `_(<tag>)_` markers from `lib/refine-analysis.ts:ACCEPTANCE_CRITERION_MARKER_PATTERN` (`lifted`, `refined`, `appended`, `dropped`, `lifted-from-source`, `researched`). The render strips markers from the body checklist but keeps them in spec.md and in `## Source notes`.
 
-### 8. Write the changelog entry
-
-After writing spec.md, append a changelog entry to the file's `## Changelog` section using `appendChangelogEntry` in `lib/refine-spec.ts`. First T06 writes an entry even if the spec is empty. See `envelope.md` § "changelog entry format" for the full shape.
-
-### 9. Choose a proposed state
+### 8. Choose a proposed state
 
 - `spec-awaiting-human` (T06) — spec complete and honest. The Orchestrator transitions and pauses for human approval.
 - `needs-info` (T07) — essential context is missing and you will not fabricate scope. List the questions in `reason`.
 
-### 10. Emit the envelope
+### 9. Emit the envelope
 
-Build the `agent_result` envelope per `envelope.md`. Required: `spec_version`, `acceptance_criteria_version`, `elements` covering all 18 sections, a `self_assessment` block, per-AC refinement note events (when any AC is `_(refined)_`), per-ticket ADR-narrowing note event, and `output_artifacts` with the spec as `type: "specification"`. The Orchestrator reads your claimed file, checks `specMetadataMatches`, then runs the decision procedure. Approval transitions T06 → T08 per the Orchestrator.
+The refine pass is complete when the envelope is emitted and contains:
 
-You do not write the ticket file, commit, push, or open a PR.
+- `proposed_state`: `spec-awaiting-human` (T06) or `needs-info` (T07).
+- `refine_analysis.spec_version` and `acceptance_criteria_version` matching what the file contains.
+- `refine_analysis.elements` covering all 18 sections.
+- `refine_analysis.self_assessment` with `scope`, `ac_coverage`, `adr_refs`, `glossary_terms`, `risks`, `risk_count`.
+- Per-AC refinement `note` events for every AC marked `_(refined)_` (see `envelope.md`).
+- A per-ticket `applicable_adrs` `note` event with `narrowing_rationale` (see `envelope.md`).
+- `output_artifacts` containing the spec with `type: "specification"`.
+
+Field shape and validation: `envelope.md`. You do not write the ticket file, commit, push, or open a PR. The Orchestrator runs the T06 → T08 decision procedure.
 
 ## Hard rules
 
 - Transition to T06 or T07 only. Anything else fails the state-machine guard.
-- Every template section must be present. A missing section is a hard rejection.
 - Claim only versions written into the file. The Orchestrator verifies `specMetadataMatches` before dispatching.
 - Write only to `.scratch/<feature>/spec.md`. The agent's allowlist is `read`, `glob`, `grep`, `write`, `skill_run`.
-- Under-specified requests go back as T07 (`needs-info`). Do not invent scope.
-- Skip the research phase only when the ticket carries `**Research: false**`. Otherwise call `skill_run('dsf-research')`.
-- Lift source content once per ticket — either `body-lift` or `source-pointer-lift`. Do not read both.
