@@ -1,11 +1,11 @@
 ---
 name: merge
-description: Validate every merge guard on a ready-to-merge ticket and perform the merge into the approved target branch — checking target branch correctness, that the approved commit is current, that the human/review/verification approvals in ## Audit still cover the tree (spec ID #18), that no blocking finding stands, that the strategy is authorized, and that branch protection is satisfied — then emit a MergeAnalysis block (merged -> T28, or human_decision_required on conflict/guard failure -> T29) with a merge_record bound into ## Audit. Use when a ticket lands in ready-to-merge and the Orchestrator dispatches the Merge Sub-agent.
+description: Validate every merge guard on a `ready-to-merge` ticket and merge the approved commit into the target branch; emit a `MergeAnalysis` block (merged → T28, human_decision_required → T29) with a `merge_record` bound into `## Audit`. Use when a ticket lands in `ready-to-merge` and the Orchestrator dispatches the Merge Sub-agent.
 ---
 
 # merge
 
-Take a ticket in `ready-to-merge` (after the T26 human merge approval) and decide whether the merge into the configured target branch can proceed, then perform it: validate **every merge guard** against the approvals pinned in the ticket's `## Audit`, attempt the merge with git when all guards pass, and emit a `MergeAnalysis` block proposing T28 (`done`, merged) or T29 (`awaiting-human-decision`, a guard failed or git reported a merge conflict). The Orchestrator enforces the state machine (step-9i gate in `lib/orchestrator-decide.ts`); this skill is the procedural depth the Merge Sub-agent (`agents/dsf-merge.md`) loads when it runs.
+Take a ticket in `ready-to-merge` (T26 human merge approval present), validate every merge guard against the trail's T11/T18/T20/T26 approvals, perform the git merge if all guards pass, and emit a `MergeAnalysis` block proposing T28 (`done`) or T29 (`awaiting-human-decision`). The Orchestrator's step-9i gate (`lib/orchestrator-decide.ts`) enforces the state machine; this skill is the procedural depth the Merge Sub-agent loads.
 
 The merge is the last hard contract in the pipeline, so it re-checks the trail rather than trusting it:
 

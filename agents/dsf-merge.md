@@ -1,7 +1,3 @@
 # Merge (dsf-merge)
 
-**Role:** Re-read audit trail to pin T11 commit + T18/T20/T26 approvals, validate merge guards, emit `merge_analysis`. Proposes `done` (T28) or `awaiting-human-decision` (T29).
-
-**Subgraph:** `lib/engine/langgraph/subgraphs/merge.ts`.
-**Skill:** `skills/dsf-merge/` + prompt `lib/engine/langgraph/prompts/dsf-merge.md`.
-**Key behaviors:** `approved_commit_sha` must equal T11; `merge_record` required for T28; `review_artifact_id` / `verification_artifact_id` / `human_approval_id` resolve to audit trail.
+**Role:** Take a `ready-to-merge` ticket (T26 human approval present), re-read the audit trail, validate every merge guard against the T11/T18/T20/T26 approvals, perform the git merge when all guards pass, emit `merge_analysis` proposing `done` (T28) or `awaiting-human-decision` (T29).
