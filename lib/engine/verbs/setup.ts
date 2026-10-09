@@ -72,6 +72,22 @@ interface SetupPlan {
 const DSF_CONFIG_STUB =
   '{\n  "model": "openai/<your-model-on-the-gateway>"\n}\n';
 
+// Drop the stub at `repoPath/dsf.config.json` when absent. Used by both
+// the interactive and non-interactive paths so first-time bootstrap
+// behavior is identical. Returns whether the file already existed (true)
+// or was just written (false). --force does NOT overwrite — overwriting a
+// user's model config silently would be a footgun; delete the file and
+// re-run `dsf setup` to re-scaffold.
+function ensureDsfConfigStub(repoPath: string): {
+  readonly path: string;
+  readonly existed: boolean;
+} {
+  const path = join(repoPath, "dsf.config.json");
+  if (existsSync(path)) return { path, existed: true };
+  writeFileSync(path, DSF_CONFIG_STUB);
+  return { path, existed: false };
+}
+
 // Interactive banner naming the skill the human should invoke. Single line.
 const INTERACTIVE_BANNER =
   "dsf setup: launching opencode tui — invoke the dsf-setup-matt-pocock-skills skill to scaffold this repo's docs.\n";
@@ -201,17 +217,17 @@ function planWrites(args: {
   const block = buildAgentSkillsBlock();
   const merged = mergeAgentSkillsBlock(existing, block);
 
-  // `dsf.config.json` — drop a minimal model stub when absent. When one
-  // exists the verb leaves it alone and reports the skip in the success
-  // summary; --force does not bypass the skip (overwriting a user's model
-  // config silently would be a footgun). The stub lists no other sections
+  // `dsf.config.json` — record intent to drop a minimal model stub when
+  // absent. The actual write happens in `applyPlan` (planning stays
+  // filesystem-free per the function's contract). When the file exists the
+  // verb leaves it alone and reports the skip in the success summary;
+  // --force does not bypass the skip (overwriting a user's model config
+  // silently would be a footgun). The stub lists no other sections
   // (workspace, policy) — those ship only when the user opts in by editing
   // the file.
   const dsfConfigPath = join(repo, "dsf.config.json");
-  let skippedDsfConfig = false;
-  if (existsSync(dsfConfigPath)) {
-    skippedDsfConfig = true;
-  } else {
+  const skippedDsfConfig = existsSync(dsfConfigPath);
+  if (!skippedDsfConfig) {
     writes.push({
       path: dsfConfigPath,
       source: "<builtin model stub>",
@@ -607,6 +623,11 @@ async function spawnInteractiveTui(
   // $DSF_HOME path is not committed.
   ensureTargetSkillRegistration(dsfHome, repoPath);
   appendPerTargetGitignoreEntry(repoPath);
+  // Drop `dsf.config.json` stub before the TUI starts so it lands
+  // regardless of how the interview ends (success, cancellation, opencode
+  // not installed). Idempotent — skipped when the user already owns the
+  // file.
+  ensureDsfConfigStub(repoPath);
 
   args.stdout.write(INTERACTIVE_BANNER);
 

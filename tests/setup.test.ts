@@ -307,6 +307,106 @@ process.exit(3);
   }
 });
 
+// ---- 2c. Interactive TTY path drops dsf.config.json stub ----------------
+
+test("setup: interactive TTY path drops dsf.config.json model stub when absent", async () => {
+  // Mirrors §2a but asserts the post-bootstrap side effect the user
+  // expects from `dsf setup`: a `dsf.config.json` model stub is dropped at
+  // the target's git-toplevel before opencode TUI spawns, so the first
+  // `dsf run` after the interview doesn't hit SPAWN_FAILED.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  try {
+    const mockSource = `#!/usr/bin/env node\nprocess.exit(0);\n`;
+    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    writeFileSync(mockPath, mockSource);
+    spawnSync("chmod", ["+x", mockPath]);
+
+    const previousBin = process.env["OPENCODE_BIN"];
+    const previousIsTTY = (process.stdin as { isTTY?: boolean }).isTTY;
+    (process.stdin as { isTTY?: boolean }).isTTY = true;
+    process.env["OPENCODE_BIN"] = mockPath;
+
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["setup"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      const configPath = join(dir, "dsf.config.json");
+      assert.equal(
+        existsSync(configPath),
+        true,
+        "interactive setup must drop dsf.config.json at the target",
+      );
+      const written = readFileSync(configPath, "utf8");
+      const parsed = JSON.parse(written) as { model?: unknown };
+      assert.equal(
+        typeof parsed.model,
+        "string",
+        "stub must include a string model field",
+      );
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
+      _resetDsfHomeCacheForTests();
+      rmSync(mockPath, { force: true });
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup: interactive TTY path skips existing dsf.config.json without overwriting", async () => {
+  // User-managed `dsf.config.json` survives a re-run of `dsf setup`. The
+  // skill interview still runs in opencode; only the stub-drop is skipped.
+  const dir = makeTempDir();
+  initGitRepo(dir);
+  const userContent = '{\n  "model": "anthropic/claude-sonnet-4-5"\n}\n';
+  writeFileSync(join(dir, "dsf.config.json"), userContent);
+  try {
+    const mockSource = `#!/usr/bin/env node\nprocess.exit(0);\n`;
+    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    writeFileSync(mockPath, mockSource);
+    spawnSync("chmod", ["+x", mockPath]);
+
+    const previousBin = process.env["OPENCODE_BIN"];
+    const previousIsTTY = (process.stdin as { isTTY?: boolean }).isTTY;
+    (process.stdin as { isTTY?: boolean }).isTTY = true;
+    process.env["OPENCODE_BIN"] = mockPath;
+
+    const previousHome = process.env["DSF_HOME"];
+    process.env["DSF_HOME"] = PROJECT_ROOT;
+    _resetDsfHomeCacheForTests();
+
+    try {
+      const { stdout, stderr } = captureStreams();
+      const code = await route(["setup"], { cwd: dir, stdout, stderr });
+      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
+      assert.equal(
+        readFileSync(join(dir, "dsf.config.json"), "utf8"),
+        userContent,
+        "user's dsf.config.json must be preserved verbatim",
+      );
+    } finally {
+      if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
+      else process.env["OPENCODE_BIN"] = previousBin;
+      if (previousHome === undefined) delete process.env["DSF_HOME"];
+      else process.env["DSF_HOME"] = previousHome;
+      (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
+      _resetDsfHomeCacheForTests();
+      rmSync(mockPath, { force: true });
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 // ---- 3. Interactive non-TTY path ---------------------------------------
 
 test("setup: from a non-TTY with no flags, refuses with SETUP_NOT_INTERACTIVE", async () => {
