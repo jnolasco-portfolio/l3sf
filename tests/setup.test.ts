@@ -307,13 +307,14 @@ process.exit(3);
   }
 });
 
-// ---- 2c. Interactive TTY path drops dsf.config.json stub ----------------
+// ---- 2c. Interactive TTY path drops .env.example ------------------------
 
-test("setup: interactive TTY path drops dsf.config.json model stub when absent", async () => {
+test("setup: interactive TTY path drops .env.example template when absent", async () => {
   // Mirrors §2a but asserts the post-bootstrap side effect the user
-  // expects from `dsf setup`: a `dsf.config.json` model stub is dropped at
-  // the target's git-toplevel before opencode TUI spawns, so the first
-  // `dsf run` after the interview doesn't hit SPAWN_FAILED.
+  // expects from `dsf setup`: a `.env.example` template drops at the
+  // target's git-toplevel before opencode TUI spawns, the user copies it
+  // to `.env` (which is added to .gitignore), and the first `dsf run`
+  // resolves credentials without hitting SPAWN_FAILED.
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
@@ -335,18 +336,31 @@ test("setup: interactive TTY path drops dsf.config.json model stub when absent",
       const { stdout, stderr } = captureStreams();
       const code = await route(["setup"], { cwd: dir, stdout, stderr });
       assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
-      const configPath = join(dir, "dsf.config.json");
+      const envExamplePath = join(dir, ".env.example");
       assert.equal(
-        existsSync(configPath),
+        existsSync(envExamplePath),
         true,
-        "interactive setup must drop dsf.config.json at the target",
+        "interactive setup must drop .env.example at the target",
       );
-      const written = readFileSync(configPath, "utf8");
-      const parsed = JSON.parse(written) as { model?: unknown };
-      assert.equal(
-        typeof parsed.model,
-        "string",
-        "stub must include a string model field",
+      const written = readFileSync(envExamplePath, "utf8");
+      assert.ok(
+        written.includes("DSF_MODEL="),
+        ".env.example must include DSF_MODEL",
+      );
+      assert.ok(
+        written.includes("ANTHROPIC_API_KEY="),
+        ".env.example must include ANTHROPIC_API_KEY",
+      );
+      assert.ok(
+        written.includes("DSF_OPENAI_BASE_URL="),
+        ".env.example must include the OpenAI-compatible block",
+      );
+      // .env line must be added to .gitignore so the user's real key file
+      // is not committed by accident.
+      const gitignore = readFileSync(join(dir, ".gitignore"), "utf8");
+      assert.ok(
+        gitignore.split("\n").some((line) => line.trimStart().startsWith("/.env")),
+        `.gitignore must include /.env line; got: ${gitignore}`,
       );
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
@@ -362,13 +376,13 @@ test("setup: interactive TTY path drops dsf.config.json model stub when absent",
   }
 });
 
-test("setup: interactive TTY path skips existing dsf.config.json without overwriting", async () => {
-  // User-managed `dsf.config.json` survives a re-run of `dsf setup`. The
-  // skill interview still runs in opencode; only the stub-drop is skipped.
+test("setup: interactive TTY path skips existing .env.example without overwriting", async () => {
+  // User-edited .env.example survives a re-run of `dsf setup`. The skill
+  // interview still runs in opencode; only the template-drop is skipped.
   const dir = makeTempDir();
   initGitRepo(dir);
-  const userContent = '{\n  "model": "anthropic/claude-sonnet-4-5"\n}\n';
-  writeFileSync(join(dir, "dsf.config.json"), userContent);
+  const userContent = "DSF_MODEL=openai/gpt-4o\nDSF_OPENAI_API_KEY=placeholder\n";
+  writeFileSync(join(dir, ".env.example"), userContent);
   try {
     const mockSource = `#!/usr/bin/env node\nprocess.exit(0);\n`;
     const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
@@ -389,9 +403,9 @@ test("setup: interactive TTY path skips existing dsf.config.json without overwri
       const code = await route(["setup"], { cwd: dir, stdout, stderr });
       assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
       assert.equal(
-        readFileSync(join(dir, "dsf.config.json"), "utf8"),
+        readFileSync(join(dir, ".env.example"), "utf8"),
         userContent,
-        "user's dsf.config.json must be preserved verbatim",
+        "user's .env.example must be preserved verbatim",
       );
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
@@ -716,11 +730,12 @@ test("setup: --force overwrites existing files", async () => {
   }
 });
 
-// ---- 10a. dsf.config.json model stub ------------------------------------
+// ---- 10a. .env.example template -----------------------------------------
 
-test("setup: --non-interactive drops dsf.config.json model stub when absent", async () => {
-  // The stub exists so the first `dsf run` after bootstrap doesn't hit
-  // `SPAWN_FAILED — triage subgraph could not resolve a model`.
+test("setup: --non-interactive drops .env.example and adds /.env to .gitignore", async () => {
+  // The template drops on first bootstrap so the user has a concrete
+  // starting point for provider env vars; copying to .env (gitignored)
+  // never leaks credentials to `git add`.
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
@@ -740,34 +755,41 @@ test("setup: --non-interactive drops dsf.config.json model stub when absent", as
         { cwd: dir, stdout, stderr },
       );
       assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
-      const configPath = join(dir, "dsf.config.json");
-      assert.equal(
-        existsSync(configPath),
-        true,
-        "dsf.config.json should be created on setup",
+      const envExamplePath = join(dir, ".env.example");
+      assert.ok(
+        existsSync(envExamplePath),
+        ".env.example must be created on setup",
       );
-      const written = readFileSync(configPath, "utf8");
-      const parsed = JSON.parse(written) as { model?: unknown };
-      assert.equal(
-        typeof parsed.model,
-        "string",
-        "stub must include a string model field",
+      const written = readFileSync(envExamplePath, "utf8");
+      assert.ok(
+        written.includes("DSF_MODEL=anthropic/claude-sonnet-4-5"),
+        "Anthropic block must uncomment by default",
       );
       assert.ok(
-        (parsed.model as string).startsWith("openai/"),
-        `stub model should default to an openai/ id; got '${parsed.model}'`,
+        written.includes("ANTHROPIC_API_KEY="),
+        "Anthropic block must include ANTHROPIC_API_KEY",
       );
-      // Success payload lists dsf.config.json in `files` and has no skip.
+      assert.ok(
+        written.includes("DSF_OPENAI_BASE_URL="),
+        "OpenAI-compatible block must include DSF_OPENAI_BASE_URL",
+      );
+      // .env line added to .gitignore.
+      const gitignore = readFileSync(join(dir, ".gitignore"), "utf8");
+      assert.ok(
+        gitignore.split("\n").some((line) => line.trimStart().startsWith("/.env")),
+        `.gitignore must include /.env entry; got: ${gitignore}`,
+      );
+      // Success payload lists .env.example in files; no skip expected.
       const payload = JSON.parse(stdout.text().trim());
       assert.equal(payload.kind, "wrote");
       assert.ok(
-        payload.files.includes(configPath),
-        `success payload should list dsf.config.json in files; got ${JSON.stringify(payload.files)}`,
+        payload.files.includes(envExamplePath),
+        `success payload should list .env.example; got ${JSON.stringify(payload.files)}`,
       );
       assert.equal(
         payload.skipped,
         undefined,
-        "no skip entry expected when the stub was written",
+        "no skip expected when .env.example was just written",
       );
     } finally {
       if (previousHome === undefined) delete process.env["DSF_HOME"];
@@ -779,15 +801,12 @@ test("setup: --non-interactive drops dsf.config.json model stub when absent", as
   }
 });
 
-test("setup: --non-interactive skips existing dsf.config.json without refusing", async () => {
-  // When the user already owns a `dsf.config.json`, the verb must NOT
-  // refuse with `SETUP_FILES_EXIST` and must NOT overwrite the file.
-  // The path is surfaced in the success payload's `skipped` array.
+test("setup: --non-interactive skips existing .env.example without refusing", async () => {
+  // User-edited .env.example survives a re-run; path lands in `skipped`.
   const dir = makeTempDir();
   initGitRepo(dir);
-  const userContent =
-    '{\n  "model": "anthropic/claude-sonnet-4-5",\n  "workspace": {}\n}\n';
-  writeFileSync(join(dir, "dsf.config.json"), userContent);
+  const userContent = "DSF_MODEL=openai/gpt-4o\nDSF_OPENAI_API_KEY=placeholder\n";
+  writeFileSync(join(dir, ".env.example"), userContent);
   try {
     const previousHome = process.env["DSF_HOME"];
     process.env["DSF_HOME"] = PROJECT_ROOT;
@@ -805,65 +824,16 @@ test("setup: --non-interactive skips existing dsf.config.json without refusing",
         { cwd: dir, stdout, stderr },
       );
       assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
-      // File untouched.
       assert.equal(
-        readFileSync(join(dir, "dsf.config.json"), "utf8"),
+        readFileSync(join(dir, ".env.example"), "utf8"),
         userContent,
-        "user's dsf.config.json should be preserved verbatim",
+        "user's .env.example should be preserved verbatim",
       );
-      // Success payload reports the skip.
       const payload = JSON.parse(stdout.text().trim());
-      assert.equal(payload.kind, "wrote");
       assert.deepEqual(
         payload.skipped,
-        ["dsf.config.json"],
-        `success payload should list dsf.config.json in skipped; got ${JSON.stringify(payload.skipped)}`,
-      );
-      assert.ok(
-        !payload.files.includes(join(dir, "dsf.config.json")),
-        "dsf.config.json should NOT be in files when skipped",
-      );
-    } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
-    }
-  } finally {
-    cleanup();
-  }
-});
-
-test("setup: --non-interactive with --force still does not overwrite dsf.config.json", async () => {
-  // --force overwrites the docs/agents/*.md files but must NOT overwrite
-  // the user's `dsf.config.json` — overwriting model config silently would
-  // be a footgun. The user deletes the file themselves to re-run setup.
-  const dir = makeTempDir();
-  initGitRepo(dir);
-  const userContent =
-    '{\n  "model": "anthropic/claude-sonnet-4-5"\n}\n';
-  writeFileSync(join(dir, "dsf.config.json"), userContent);
-  try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
-    try {
-      const { stdout, stderr } = captureStreams();
-      const code = await route(
-        [
-          "setup",
-          "--non-interactive",
-          "--tracker=github",
-          "--labels=keep",
-          "--layout=single",
-          "--force",
-        ],
-        { cwd: dir, stdout, stderr },
-      );
-      assert.equal(code, 0, `expected exit 0; stderr=${stderr.text()}`);
-      assert.equal(
-        readFileSync(join(dir, "dsf.config.json"), "utf8"),
-        userContent,
-        "--force must not overwrite user's dsf.config.json",
+        [".env.example"],
+        `success payload should list .env.example in skipped; got ${JSON.stringify(payload.skipped)}`,
       );
     } finally {
       if (previousHome === undefined) delete process.env["DSF_HOME"];

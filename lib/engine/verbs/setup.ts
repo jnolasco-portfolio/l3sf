@@ -55,37 +55,64 @@ interface SetupPlan {
     readonly content: string;
   };
   readonly agentFile: "CLAUDE.md" | "AGENTS.md";
-  // Path the verb resolves for `dsf.config.json`. When the file is absent,
+  // Path the verb resolves for `.env.example`. When the file is absent,
   // the stub is added to `writes`; when present, the verb skips it and
-  // surfaces the path in the success/dry-run summary so the caller can see
-  // why it was left alone. --force does NOT bypass the skip.
-  readonly dsfConfigPath: string;
-  readonly skippedDsfConfig: boolean;
+  // surfaces the path in the success/dry-run summary so the caller can
+  // see why it was left alone. --force does NOT bypass the skip.
+  readonly envExamplePath: string;
+  readonly skippedEnvExample: boolean;
 }
 
-// Minimal `dsf.config.json` model stub. Dropped into the target on `dsf
-// setup` so the first `dsf run` after bootstrap doesn't hit `SPAWN_FAILED —
-// triage subgraph could not resolve a model`. The stub pins
-// `openai/<your-model-on-the-gateway>`; README § Environment documents how
-// to swap in anthropic/<id> or any other provider/model pair the harness
-// resolves via `lib/ai/provider.ts:getModel`.
-const DSF_CONFIG_STUB =
-  '{\n  "model": "openai/<your-model-on-the-gateway>"\n}\n';
+// `.env.example` template — provider/model env keys a fresh DSF target
+// needs before the first `dsf run`. Comments mark each block so users
+// pick one provider and remove (or comment out) the other. The template
+// is commit-friendly (no real keys); users copy `.env.example` → `.env`
+// (gitignored) and fill in the credentials.
+const DSF_ENV_EXAMPLE_STUB = `# DSF provider/model env vars. Pick one provider and remove
+# the unused block. .env.example is committed; copy to .env (gitignored)
+# and fill in credentials before running \`dsf run\`.
 
-// Drop the stub at `repoPath/dsf.config.json` when absent. Used by both
-// the interactive and non-interactive paths so first-time bootstrap
-// behavior is identical. Returns whether the file already existed (true)
-// or was just written (false). --force does NOT overwrite — overwriting a
-// user's model config silently would be a footgun; delete the file and
-// re-run `dsf setup` to re-scaffold.
-function ensureDsfConfigStub(repoPath: string): {
+# --- Anthropic (built-in adapter; no base URL needed) ---
+DSF_MODEL=anthropic/claude-sonnet-4-5
+ANTHROPIC_API_KEY=
+
+# --- OpenAI-compatible gateway ---
+# DSF_MODEL=openai/<your-model>
+# DSF_OPENAI_BASE_URL=
+# DSF_OPENAI_API_KEY=
+`;
+
+// Drop the `.env.example` template at `repoPath/.env.example` when absent.
+// Used by both the interactive and non-interactive paths so first-time
+// bootstrap behavior is identical. Returns whether the file already
+// existed (true) or was just written (false). --force does NOT overwrite
+// — overwriting a user-edited template silently would be a footgun;
+// delete the file and re-run `dsf setup` to re-scaffold.
+function ensureDsfEnvExampleStub(repoPath: string): {
   readonly path: string;
   readonly existed: boolean;
 } {
-  const path = join(repoPath, "dsf.config.json");
+  const path = join(repoPath, ".env.example");
   if (existsSync(path)) return { path, existed: true };
-  writeFileSync(path, DSF_CONFIG_STUB);
+  writeFileSync(path, DSF_ENV_EXAMPLE_STUB);
   return { path, existed: false };
+}
+
+// Append a `.env` line to .gitignore when missing so users can copy
+// .env.example → .env without committing real credentials. Idempotent —
+// anchored on the leading `/.env` token (matches both `.env` and
+// `.env.local`-style files that start with `.env`).
+function appendEnvGitignoreEntry(repoPath: string): void {
+  const gitignorePath = join(repoPath, ".gitignore");
+  const existing = existsSync(gitignorePath)
+    ? readFileSync(gitignorePath, "utf8")
+    : "";
+  if (existing.split("\n").some((line) => line.trimStart().startsWith("/.env"))) {
+    return;
+  }
+  const sep = existing.length === 0 || existing.endsWith("\n") ? "" : "\n";
+  const block = `${sep}/.env  # Local secrets; copy .env.example and fill in\n`;
+  writeFileSync(gitignorePath, existing + block);
 }
 
 // Interactive banner naming the skill the human should invoke. Single line.
@@ -217,21 +244,19 @@ function planWrites(args: {
   const block = buildAgentSkillsBlock();
   const merged = mergeAgentSkillsBlock(existing, block);
 
-  // `dsf.config.json` — record intent to drop a minimal model stub when
+  // `.env.example` — record intent to drop the provider/env template when
   // absent. The actual write happens in `applyPlan` (planning stays
   // filesystem-free per the function's contract). When the file exists the
   // verb leaves it alone and reports the skip in the success summary;
-  // --force does not bypass the skip (overwriting a user's model config
-  // silently would be a footgun). The stub lists no other sections
-  // (workspace, policy) — those ship only when the user opts in by editing
-  // the file.
-  const dsfConfigPath = join(repo, "dsf.config.json");
-  const skippedDsfConfig = existsSync(dsfConfigPath);
-  if (!skippedDsfConfig) {
+  // --force does not bypass the skip (overwriting a user-edited template
+  // silently would be a footgun).
+  const envExamplePath = join(repo, ".env.example");
+  const skippedEnvExample = existsSync(envExamplePath);
+  if (!skippedEnvExample) {
     writes.push({
-      path: dsfConfigPath,
-      source: "<builtin model stub>",
-      content: DSF_CONFIG_STUB,
+      path: envExamplePath,
+      source: "<builtin .env.example stub>",
+      content: DSF_ENV_EXAMPLE_STUB,
     });
   }
 
@@ -239,8 +264,8 @@ function planWrites(args: {
     writes,
     agentMerge: { path: agentPath, content: merged },
     agentFile,
-    dsfConfigPath,
-    skippedDsfConfig,
+    envExamplePath,
+    skippedEnvExample,
   };
 }
 
@@ -311,11 +336,11 @@ function emitDryRun(
       path: plan.agentMerge.path,
     }),
   );
-  if (plan.skippedDsfConfig) {
+  if (plan.skippedEnvExample) {
     lines.push(
       JSON.stringify({
         kind: "would-skip",
-        path: plan.dsfConfigPath,
+        path: plan.envExamplePath,
         reason: "file already exists",
       }),
     );
@@ -451,11 +476,14 @@ async function applyPlan(
   // carries an absolute $DSF_HOME path, so it must be added to .gitignore.
   ensureTargetSkillRegistration(dsfHome, repoPath);
   appendPerTargetGitignoreEntry(repoPath);
+  // `.env.example` is the committed template; `.env` carries real keys and
+  // must be gitignored so a `cp .env.example .env && edit .env` never leaks.
+  appendEnvGitignoreEntry(repoPath);
   args.stdout.write(
     JSON.stringify({
       kind: "wrote",
       files: [...plan.writes.map((w) => w.path), plan.agentMerge.path],
-      ...(plan.skippedDsfConfig ? { skipped: ["dsf.config.json"] } : {}),
+      ...(plan.skippedEnvExample ? { skipped: [".env.example"] } : {}),
     }) + "\n",
   );
   return 0;
@@ -623,11 +651,13 @@ async function spawnInteractiveTui(
   // $DSF_HOME path is not committed.
   ensureTargetSkillRegistration(dsfHome, repoPath);
   appendPerTargetGitignoreEntry(repoPath);
-  // Drop `dsf.config.json` stub before the TUI starts so it lands
+  // Drop the .env.example template before the TUI starts so it lands
   // regardless of how the interview ends (success, cancellation, opencode
   // not installed). Idempotent — skipped when the user already owns the
   // file.
-  ensureDsfConfigStub(repoPath);
+  ensureDsfEnvExampleStub(repoPath);
+  // `.env` carries real keys; keep it out of the next `git add`.
+  appendEnvGitignoreEntry(repoPath);
 
   args.stdout.write(INTERACTIVE_BANNER);
 

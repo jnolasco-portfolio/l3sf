@@ -68,34 +68,37 @@ succeeds at boot-check).
 
 ## 2. Configure the model (environment)
 
-DSF subgraphs call an LLM. Configure the provider once per shell session
-(or in your shell profile) before the first `dsf run`. Resolution
-precedence (first match wins):
+DSF subgraphs call an LLM. Configure the provider before the first
+`dsf run`. `dsf setup` drops a `.env.example` template at the target
+and adds `/.env` to `.gitignore` so the workflow is: copy, fill in,
+source — no committed secrets.
 
-1. `DSF_MODEL` env var, e.g. `anthropic/claude-sonnet-4-5`.
-2. `dsf.config.json` `model` field — a `"<provider>/<id>"` string or a
-   `{ "<role>": "<provider>/<id>" }` per-role map. Walked up from cwd;
-   per-role keys beat the top-level string.
-3. Built-in default (`openai/agnes-2.5-flash`).
+```sh
+cd /path/to/target-repo
+cp .env.example .env
+$EDITOR .env            # fill in the keys for one provider; remove the other block
+set -a; source .env; set +a   # or: export $(grep -v '^#' .env | xargs)
+```
 
-Provider env vars:
+Provider env vars (model id format: `provider/<id>`):
 
-- **Anthropic** (`anthropic/<id>`): uses the built-in adapter. Set
-  `ANTHROPIC_API_KEY`.
+- **Anthropic** (`anthropic/<id>`): built-in adapter. Set
+  `DSF_MODEL=anthropic/claude-sonnet-4-5` and `ANTHROPIC_API_KEY`.
 - **OpenAI-compatible gateway** (`openai/<id>`): requires
   `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`) and `DSF_OPENAI_API_KEY`
-  (or `OPENAI_API_KEY`).
+  (or `OPENAI_API_KEY`), plus `DSF_MODEL=openai/<your-model>`.
 
-`dsf setup` drops a minimal `dsf.config.json` so the first `dsf run`
-after bootstrap doesn't fail with `SPAWN_FAILED — triage subgraph could
-not resolve a model`. Edit the stub's `model` field to pin your
-provider/model, or set env vars above and delete `dsf.config.json`.
+Resolution precedence (first match wins):
 
-```json
-{
-  "model": "anthropic/claude-sonnet-4-5"
-}
-```
+1. `DSF_MODEL` env var.
+2. `dsf.config.json` `model` field — a `"<provider>/<id>"` string or a
+   `{ "<role>": "<provider>/<id>" }` per-role map, walked up from cwd.
+   Optional team-shared config; `dsf setup` does not create it.
+3. Built-in default (`openai/agnes-2.5-flash`).
+
+A `.env` file is the credential store. `dsf.config.json` holds
+non-secret model pinning. Putting `apiKey` in `dsf.config.json` would
+risk leaking it via `git add`.
 
 ## 3. Drive a Target repo (first ticket, end-to-end)
 
