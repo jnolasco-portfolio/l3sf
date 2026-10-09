@@ -168,11 +168,51 @@ This writes (idempotently):
 - `docs/agents/issue-tracker.md`
 - `docs/agents/triage-labels.md`
 - `docs/agents/domain.md`
+- `.env.example` (only when absent) — provider env-key template; the
+  user's own copy lives in `.env`, which `dsf setup` adds to
+  `.gitignore` so credentials never land in a commit
+- `/.env` and `/.opencode/opencode.json` appended to `.gitignore`
 
 Nothing else from the Harness lands in the Target. `bin/`, `lib/`,
 `skills/`, `prompts/` all stay in `DSF_HOME`. The retired `dsf tui --scaffold`
 form is gone — `dsf setup` is now the canonical entry point for target
 repos.
+
+### Provider / model credentials
+
+DSF subgraphs call an LLM provider. `dsf setup` drops a `.env.example`
+template at the target so the workflow is: copy, fill in, source — no
+committed secrets.
+
+```sh
+cd /path/to/target-repo
+cp .env.example .env
+$EDITOR .env
+set -a; source .env; set +a
+```
+
+The template ships two commented blocks, one per supported provider.
+Pick one, fill in the keys, leave the other commented:
+
+- **Anthropic** (`anthropic/<id>`) — uses the built-in adapter. Set
+  `DSF_MODEL=anthropic/claude-sonnet-4-5` and `ANTHROPIC_API_KEY`. No
+  base URL required.
+- **OpenAI-compatible gateway** (`openai/<id>`) — requires
+  `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`), `DSF_OPENAI_API_KEY`
+  (or `OPENAI_API_KEY`), and `DSF_MODEL=openai/<your-model>`.
+
+Resolution precedence (first match wins):
+
+1. `DSF_MODEL` env var.
+2. `dsf.config.json` `model` field — a `"<provider>/<id>"` string or a
+   `{ "<role>": "<provider>/<id>" }` per-role map, walked up from cwd.
+   Optional team-shared config; `dsf setup` does not create it.
+3. Built-in default (`openai/agnes-2.5-flash`).
+
+Why two surfaces? Credentials go in `.env` (or shell `export`); model
+pinning goes in `dsf.config.json`. Putting `apiKey` in
+`dsf.config.json` would invite `git add`-ing the key to a remote —
+`dsf.config.json` ships as a commit-friendly file.
 
 ---
 
@@ -485,6 +525,32 @@ correctly resolved).
 Should not happen on Phase 1 transitions. If it does, file a bug —
 the audit log is the canonical record and every accepted transition
 must produce one.
+
+**`SPAWN_FAILED — <role> subgraph could not resolve a model (input.model / replay cassette / getModel)`**
+
+`lib/ai/provider.ts:getModel` failed to construct the model. Either
+the env vars don't match the provider you've pinned, or the pinned
+provider model id is unknown.
+
+Quick triage:
+
+1. Check `DSF_MODEL` (env or in `dsf.config.json`). If unset, the
+   harness falls back to the built-in default
+   (`openai/agnes-2.5-flash`), which requires an OpenAI-compatible
+   gateway.
+2. For `anthropic/<id>` — confirm `ANTHROPIC_API_KEY` is set in the
+   shell that runs `dsf`.
+3. For `openai/<id>` — confirm `DSF_OPENAI_BASE_URL` (or
+   `OPENAI_BASE_URL`) **and** `DSF_OPENAI_API_KEY` (or `OPENAI_API_KEY`)
+   are set. Without both, `resolveOpenAIConfig()` throws
+   `MODEL_NOT_CONFIGURED` and the dispatch wraps it as `SPAWN_FAILED`.
+4. If `DSF_MODEL` names an unknown provider, `providerFactory`
+   returns undefined and the resolver throws
+   `MODEL_NOT_CONFIGURED`. Use one of the wired providers
+   (`anthropic`, `openai`) — see `lib/ai/provider.ts`.
+
+Run `dsf setup` if you don't have a `.env` yet; it drops
+`.env.example` and adds `/.env` to `.gitignore`.
 
 ---
 
