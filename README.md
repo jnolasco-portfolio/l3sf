@@ -153,6 +153,11 @@ A `.env` file is the credential store. `dsf.config.json` holds
 non-secret model pinning. Putting `apiKey` in `dsf.config.json` would
 risk leaking it via `git add`.
 
+Before you commit a route as the default, vet it against the role probe
+matrix: `npm run eval-model -- --model=<id> --base-url=<url>` (see
+`skills/eval-model/SKILL.md`). Model-route verdicts are
+quantization-specific, not family-wide.
+
 ## 4. Drive a Target repo (first ticket, end-to-end)
 
 ```sh
