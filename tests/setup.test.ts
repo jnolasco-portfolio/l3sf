@@ -762,16 +762,16 @@ test("setup: --non-interactive drops .env.example and adds /.env to .gitignore",
       );
       const written = readFileSync(envExamplePath, "utf8");
       assert.ok(
-        written.includes("DSF_MODEL=anthropic/claude-sonnet-4-5"),
-        "Anthropic block must uncomment by default",
+        written.includes("DSF_MODEL=openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M"),
+        "OpenAI-compatible block must uncomment by default",
       );
       assert.ok(
         written.includes("ANTHROPIC_API_KEY="),
         "Anthropic block must include ANTHROPIC_API_KEY",
       );
       assert.ok(
-        written.includes("DSF_OPENAI_BASE_URL="),
-        "OpenAI-compatible block must include DSF_OPENAI_BASE_URL",
+        written.includes("DSF_OPENAI_BASE_URL=http://localhost:13305/v1"),
+        "OpenAI-compatible block must default to the local Lemonade endpoint",
       );
       // .env line added to .gitignore.
       const gitignore = readFileSync(join(dir, ".gitignore"), "utf8");

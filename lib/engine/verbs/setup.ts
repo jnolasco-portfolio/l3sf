@@ -77,14 +77,14 @@ const DSF_ENV_EXAMPLE_STUB = `# DSF provider/model env vars. Pick one provider a
 # values from the parent shell win, so a CI runner with explicit env
 # still overrides a stale .env.
 
-# --- Anthropic (built-in adapter; no base URL needed) ---
-DSF_MODEL=anthropic/claude-sonnet-4-5
-ANTHROPIC_API_KEY=
+# --- OpenAI-compatible gateway (default: local Lemonade) ---
+DSF_MODEL=openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M
+DSF_OPENAI_BASE_URL=http://localhost:13305/v1
+DSF_OPENAI_API_KEY=
 
-# --- OpenAI-compatible gateway ---
-# DSF_MODEL=openai/<your-model>
-# DSF_OPENAI_BASE_URL=
-# DSF_OPENAI_API_KEY=
+# --- Anthropic (built-in adapter; no base URL needed) ---
+# DSF_MODEL=anthropic/claude-sonnet-4-5
+# ANTHROPIC_API_KEY=
 `;
 
 // Drop the `.env.example` template at `repoPath/.env.example` when absent.
