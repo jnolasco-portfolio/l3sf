@@ -27,7 +27,7 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { access } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { dirname, basename, resolve } from "node:path";
+import { dirname, basename, relative, resolve } from "node:path";
 
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
 import type { AuditEvent } from "../../audit-log.ts";
@@ -332,6 +332,10 @@ export function renderPromptArgs(args: {
 //   - downstream roles (implement) read the spec from `.scratch/.../spec.md`.
 // Only `specification` artifacts are materialized, and only when they carry
 // inline content. A canonical artifact is left untouched.
+//
+// Ticket 18 / spec-path-misplacement: when the Sub-agent's claimed `uri`
+// resolves outside `<cwd>/.scratch/`, the engine relocates the write to
+// the canonical fallback instead of producing a stray at the wrong path.
 export async function hydrateSpecArtifacts(args: {
   envelope: Envelope;
   cwd: string;
@@ -351,10 +355,17 @@ export async function hydrateSpecArtifacts(args: {
       content: string;
     };
     const wantsTarget = inline.uri !== undefined && !inline.uri.startsWith("inline://");
-    const targetPath =
-      inline.uri !== undefined && !inline.uri.startsWith("inline://")
-        ? resolve(cwd, inline.uri)
-        : fallbackPath;
+    let targetPath: string;
+    if (wantsTarget) {
+      const claimed = resolve(cwd, inline.uri!);
+      // Trust a `uri` only when it stays inside `.scratch/`. A path
+      // outside that surface (e.g. `<feature>/spec.md` from a Sub-agent
+      // that dropped the `.scratch/` prefix) is relocated to the
+      // canonical fallback instead of producing a stray.
+      targetPath = isUnderScratch(claimed, cwd) ? claimed : fallbackPath;
+    } else {
+      targetPath = fallbackPath;
+    }
 
     await mkdir(dirname(targetPath), { recursive: true });
     await writeFile(targetPath, inline.content, "utf8");
@@ -366,6 +377,16 @@ export async function hydrateSpecArtifacts(args: {
     // Canonicalize: drop the transient inline payload once it is on disk.
     delete (inline as { content?: string }).content;
   }
+}
+
+// Returns true when `resolved` is the scratch root itself or a path
+// nested under `<cwd>/.scratch/`. Defends against a Sub-agent
+// returning a `uri` that escapes the durable-spec surface (ticket 18 /
+// spec-path-misplacement).
+function isUnderScratch(resolved: string, cwd: string): boolean {
+  const rel = relative(cwd, resolved);
+  if (rel.startsWith("..") || rel.includes("..\\")) return false;
+  return rel === ".scratch" || rel.startsWith(".scratch/");
 }
 
 // Runs one dispatch under the per-ticket `flock`. The lock covers both the

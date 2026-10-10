@@ -402,3 +402,43 @@ test("dispatch: T06 renders the body checklist from spec.md (replace mode)", () 
     cleanup();
   }
 });
+
+// Ticket 18 / spec-path-misplacement: when a Sub-agent's claimed `uri`
+// resolves outside `<cwd>/.scratch/` (e.g. `<feature>/spec.md` after
+// dropping the `.scratch/` prefix), the engine relocates the write to
+// the canonical fallback instead of producing a stray.
+test("dispatch: refine hydrates a stray uri outside .scratch to the canonical fallback", () => {
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    const strayUri = `${FEATURE}/spec.md`;
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      refineEnvelope({ uri: strayUri }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 0, `expected T06 applied; stderr: ${result.stderr}`);
+    const fallback = join(dir, ".scratch", FEATURE, "spec.md");
+    const stray = join(dir, FEATURE, "spec.md");
+    assert.ok(existsSync(fallback), "spec must land at the canonical fallback");
+    assert.equal(readFileSync(fallback, "utf8"), SPEC_CONTENT);
+    assert.equal(
+      existsSync(stray),
+      false,
+      "no stray spec.md may remain at <cwd>/<feature>/spec.md",
+    );
+  } finally {
+    cleanup();
+  }
+});
