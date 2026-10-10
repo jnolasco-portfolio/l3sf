@@ -52,7 +52,7 @@ test("triage contract: output schema rejects an unknown work_type", () => {
 test("triage contract: RoleTooling lists only canonical tool names", () => {
   assert.deepEqual(
     RoleTooling.tools,
-    ["read_file", "write_todo"],
+    ["read_file", "search_files", "search_content", "write_todo"],
   );
   assert.ok(RoleTooling.tools.every((name) => TOOL_NAMES.includes(name)));
 });
