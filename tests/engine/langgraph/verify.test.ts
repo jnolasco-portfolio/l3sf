@@ -228,7 +228,7 @@ test("verify subgraph: tool-loop → emit returns a valid verify envelope (all c
     operation_id: "op-verify-1",
   }) as VerifySubgraphState;
 
-  assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "verify");
   const parseResult = VerificationAnalysisSchema.safeParse(result.envelope.verification_analysis);
@@ -307,10 +307,11 @@ test("verify subgraph: passed verdict with a failed criterion is rejected by the
   );
 });
 
-test("verify subgraph: a non-verify envelope is auto-corrected to kind verify in the toolLoop node", async () => {
-  // Output.object accepts any DispatchEnvelope kind; the verify toolLoop guards
-  // that the model actually returned its own role's kind by auto-correcting
-  // (BUG-10 fix — repair loop removed).
+test("verify subgraph: a non-verify envelope is rejected at phase 2 parse (flat arm schema)", async () => {
+  // The two-phase loop (ADR-0026) hands the model the flat per-role
+  // VerifyEnvelopeSchema in phase 2. A triage-kind envelope violates the
+  // kind literal at parse and the subgraph throws NoObjectGeneratedError
+  // — no kind auto-correct, no silent repair. The dispatch refuses.
   const triageEnvelope = {
     ...VALID_VERIFY_ENVELOPE,
     kind: "triage",
@@ -334,15 +335,16 @@ test("verify subgraph: a non-verify envelope is auto-corrected to kind verify in
   const { model } = makeQueueModel([JSON.stringify(triageEnvelope)]);
   const graph = buildVerifySubgraph({ model, retryDelayMs: 0 });
 
-  const result = await graph.invoke({
-    role: "verify",
-    prompt: "- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify",
-    cwd: "/tmp/dsf-sandbox",
-    operation_id: "op-verify-5",
-  }) as VerifySubgraphState;
-
-  assert.notStrictEqual(result.envelope, null);
-  assert.equal(result.envelope.kind, "verify", "kind should be auto-corrected to verify");
+  await assert.rejects(
+    graph.invoke({
+      role: "verify",
+      prompt: "- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify",
+      cwd: "/tmp/dsf-sandbox",
+      operation_id: "op-verify-5",
+    }),
+    /No object generated/,
+    "wrong-kind envelope must fail phase-2 parse against the flat VerifyEnvelopeSchema",
+  );
 });
 
 // TODO: flaky due to ToolLoopAgent error handling — tested via transient-retry.ts unit tests
@@ -392,7 +394,7 @@ test("verify subgraph: runAgent({role:'verify', model}) routing returns Envelope
     prompt: "- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify",
     model,
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "verify");
   assert.equal(envelope.operation_id, "op-verify-1");

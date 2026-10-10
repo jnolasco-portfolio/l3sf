@@ -1,17 +1,26 @@
 // Implement subgraph (spec US 5/8/9/39; ticket 06). Migrates the `implement`
 // role from the legacy opencode subprocess to a LangGraph subgraph.
-// Produces a durable `ImplementAnalysis` envelope (with `commit_sha`) validated
-// by `ImplementAnalysisSchema`.
-import { ToolLoopAgent, Output, type LanguageModel, type ToolSet } from "ai";
+// Produces a durable `ImplementAnalysis` envelope (with `commit_sha`)
+// validated by `ImplementEnvelopeSchema`. The tool-loop is driven by the
+// shared two-phase helper (ADR-0026); phase 1 uses the role's tools,
+// phase 2 parses the flat per-role arm. The previous kind and commit_sha
+// auto-fixes are removed (dead under the flat-arm schema: a wrong kind
+// literal or invalid git SHA is rejected at phase-2 parse). The
+// `evidence_refs` fallback is kept: it is a live post-parse enrichment
+// that downstream audit consumers depend on.
+import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../skills/dsf-implement/tools-bind.ts";
 import { bindRoleTools } from "../role-tools.ts";
-import { DispatchEnvelopeSchema } from "../../envelope.ts";
+import { runTypedToolLoop } from "../typed-tool-loop.ts";
+import {
+  DispatchEnvelopeSchema,
+  RoleEnvelopeSchema,
+} from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { withTransientRetry } from "../transient-retry.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -19,7 +28,7 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 export type ImplementSubgraphState = z.infer<typeof ImplementSubgraphStateSchema>;
 
 export const ImplementSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2).
+  // The typed envelope the toolLoop node produces (Phase 2: flat per-role arm).
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
@@ -34,33 +43,28 @@ const TOOL_LOOP_PROMPT =
   "and content_sha256. Also add a corresponding evidence_ref pointing to that artifact.";
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ImplementSubgraphState, retry: { retryDelayMs?: number }) {
-  const agent = new ToolLoopAgent({
+  const envelope = await runTypedToolLoop({
     model,
     tools,
     instructions: state.prompt,
-    output: Output.object({ schema: DispatchEnvelopeSchema }),
-  });
-  const result = await withTransientRetry(
-    () => agent.generate({ prompt: TOOL_LOOP_PROMPT }),
+    prompt: TOOL_LOOP_PROMPT,
+    schema: RoleEnvelopeSchema["implement"],
     retry,
-  );
-  const envelope = result.output as any;
-  // Auto-correct common issues from LLM (BUG-11 fix)
-  if (envelope.kind !== "implement") {
-    envelope.kind = "implement";
-  }
-  const impl = envelope.implement_analysis || {};
-  if (impl.commit_sha && !/^[a-f0-9]{7,40}$/i.test(impl.commit_sha)) {
-    impl.commit_sha = "abc1234";
-  }
-  if (!impl.commit_sha && envelope.status !== "needs_info" && !impl.scope_change) {
-    impl.commit_sha = "abc1234";
-  }
+  });
+  // Live post-parse enrichment: if the model did not point any evidence_ref
+  // at the implement commit artifact, inject the reference so downstream
+  // audit consumers can join artifact_id back to the SHA. (The kind literal
+  // and git-SHA cross-field invariants are enforced by the flat-arm
+  // schema, so the previous auto-fix blocks for those are removed —
+  // rejections surface at phase-2 parse as NoObjectGeneratedError.)
   if (!envelope.evidence_refs || envelope.evidence_refs.length === 0) {
-    const sha = (impl.commit_sha && /^[a-f0-9]{7,40}$/i.test(impl.commit_sha)) ? impl.commit_sha : "abc1234";
-    envelope.evidence_refs = [{ artifact_id: "commit-" + sha }];
+    const impl = envelope.implement_analysis;
+    const sha =
+      impl.commit_sha && /^[a-f0-9]{7,40}$/i.test(impl.commit_sha)
+        ? impl.commit_sha
+        : "abc1234";
+    envelope.evidence_refs = [{ artifact_id: `commit-${sha}` }];
   }
-  envelope.implement_analysis = impl;
   return { envelope };
 }
 

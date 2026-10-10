@@ -1,8 +1,13 @@
 // Refine subgraph (spec US 5/8/9/39; ticket 05). Migrates the `refine`
 // role from the legacy opencode subprocess to a LangGraph subgraph.
 // Produces a durable spec sidecar (`<ticket>.spec.md`) and stamps a
-// `kind: "refine"` envelope validated by `RefineAnalysisSchema`.
-import { ToolLoopAgent, Output, type LanguageModel, type ToolSet } from "ai";
+// `kind: "refine"` envelope validated by `RefineEnvelopeSchema`. The
+// tool-loop is driven by the shared two-phase helper (ADR-0026); phase 1
+// uses the role's tools, phase 2 parses the flat per-role arm. The
+// previous bespoke corrective agent and emit-side kind auto-correct are
+// removed (dead under the flat-arm schema: a wrong kind literal fails
+// phase 2's `NoObjectGeneratedError` before emit).
+import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,17 +16,21 @@ import { dirname, join } from "node:path";
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../skills/dsf-refine/tools-bind.ts";
 import { bindRoleTools } from "../role-tools.ts";
-import { DispatchEnvelopeSchema } from "../../envelope.ts";
+import { runTypedToolLoop } from "../typed-tool-loop.ts";
+import {
+  DispatchEnvelopeSchema,
+  RoleEnvelopeSchema,
+  type RefineEnvelope,
+} from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { withTransientRetry } from "../transient-retry.ts";
-import { buildRefineAnalysis } from "../../../refine-analysis.ts";
 import { serializeRefineSpec } from "../../../refine-spec.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export const RefineSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2).
+  // The typed envelope the toolLoop node produces (Phase 2: flat per-role
+  // arm). See triage.ts for the union-vs-arm type rationale.
   envelope: DispatchEnvelopeSchema.nullable(),
   spec_path: z.string().nullable().default(null),
   // The T06 round count the dispatch is currently processing. The dispatch
@@ -66,6 +75,15 @@ const TOOL_LOOP_PROMPT =
   "security_and_privacy_considerations, observability_requirements,\n" +
   "rollback_considerations, applicable_adrs, open_questions.\n" +
   "Do NOT omit any element — all 18 are required.";
+
+// Corrective prompt (ADR-0026 §2 + refine's previous bespoke corrective
+// semantics). On phase-2 parse failure (NoObjectGeneratedError), the
+// helper re-runs phase 2 with this appended. Phase 1 is not re-run.
+const REFINE_CORRECTIVE_PROMPT =
+  "CRITICAL CORRECTION: Your previous output failed schema validation. " +
+  "The correct envelope kind for this worker is \"refine\". Re-emit a single " +
+  "flat JSON object that satisfies the Refine envelope schema, with " +
+  "kind: \"refine\" and a complete refine_analysis.";
 
 function getFeatureFromPrompt(prompt: string): string | undefined {
   const m = prompt.match(/feature:\s*([\w\-]+)/);
@@ -125,32 +143,19 @@ function readFrontmatterValue(content: string, key: string): string | null {
 }
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: RefineSubgraphState, retry: { retryDelayMs?: number }) {
-  const agent = new ToolLoopAgent({
+  const envelope = await runTypedToolLoop({
     model,
     tools,
+    // Kind-literal reminder; with the flat arm schema the model is
+    // expected to return kind: "refine" anyway, and a wrong kind is
+    // rejected at phase-2 parse.
     instructions: state.prompt + "\n\nCRITICAL: Your final envelope MUST have kind: \"refine\". Do NOT return kind: \"ci\", \"triage\", or any other kind.",
-    output: Output.object({ schema: DispatchEnvelopeSchema }),
+    prompt: TOOL_LOOP_PROMPT,
+    schema: RoleEnvelopeSchema["refine"],
+    retry,
+    correctivePrompt: REFINE_CORRECTIVE_PROMPT,
   });
-  let result;
-  try {
-    result = await withTransientRetry(
-      () => agent.generate({ prompt: TOOL_LOOP_PROMPT }),
-      retry,
-    );
-  } catch (err) {
-    // If the LLM consistently produces wrong kinds, inject a corrective prompt
-    const correctiveAgent = new ToolLoopAgent({
-      model,
-      tools,
-      instructions: state.prompt + "\n\nCRITICAL CORRECTION: You previously returned the wrong envelope kind. The correct kind for this worker is \"refine\". Retry now and ensure kind is exactly \"refine\".",
-      output: Output.object({ schema: DispatchEnvelopeSchema }),
-    });
-    result = await withTransientRetry(
-      () => correctiveAgent.generate({ prompt: TOOL_LOOP_PROMPT }),
-      retry,
-    );
-  }
-  return { envelope: result.output };
+  return { envelope };
 }
 
 export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
@@ -169,28 +174,16 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
     .addNode("emit", async (state) => {
       const envelope = state.envelope;
       if (envelope === null) throw new Error("refine subgraph: emit reached with no envelope");
+      // The flat per-role arm schema (ADR-0026) guarantees `kind: "refine"`
+      // by the time we reach emit; the state envelope type is the union for
+      // downstream-consumer compatibility, so we narrow here.
+      const refineEnvelope = envelope as RefineEnvelope;
       const feature = getFeatureFromPrompt(state.prompt);
       const cwd = state.cwd ?? ".";
       const specFilePath = feature
         ? `.scratch/${feature}/spec.md`
         : state.spec_path ?? ".scratch/unknown/spec.md";
-      const refineAnalysis = (envelope as any).refine_analysis ?? { spec_version: "1.0.0", acceptance_criteria_version: "1.0.0", elements: [] };
-      // Auto-correct envelope kind if needed (BUG-10 pattern; mirrors the
-      // verify/review kind correction). When flipping kind, also inject a valid
-      // refine_analysis: a triage/ci-shaped envelope never carries one, and the
-      // corrected envelope must still satisfy RefineEnvelopeSchema.
-      const correctedEnvelope = envelope.kind !== "refine"
-        ? {
-            ...envelope,
-            kind: "refine",
-            refine_analysis: (envelope as any).refine_analysis ?? buildRefineAnalysis({
-              spec_path: specFilePath,
-              spec_version: "1.0.0",
-              acceptance_criteria_version: "1.0.0",
-              elements: [],
-            }),
-          }
-        : envelope;
+      const refineAnalysis = refineEnvelope.refine_analysis;
       // Iter resolution (ADR-0020): prefer the dispatch's current iter when
       // the dispatch provided one; otherwise fall back to the iter already
       // in the on-disk spec.md's frontmatter (re-refine of a previously-
@@ -215,7 +208,7 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
       } catch {
         // Sidecar write is non-blocking.
       }
-      return { envelope: correctedEnvelope };
+      return { envelope };
     })
     .addEdge(START, "toolLoop")
     .addEdge("toolLoop", "emit")

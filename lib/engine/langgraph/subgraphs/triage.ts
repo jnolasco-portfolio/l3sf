@@ -1,16 +1,21 @@
 // Triage subgraph (spec US 5/8/9/39; ticket 04). Implements the per-role
-// skeleton `tool-loop → emit` (Phase 2: plan/repair/give-up nodes removed):
-
-import { ToolLoopAgent, Output, type LanguageModel, type ToolSet } from "ai";
+// skeleton `tool-loop → emit` driven by the shared two-phase typed tool loop
+// (ADR-0026). Phase 1 runs the role's tool loop with no `output`; phase 2
+// parses the final envelope against the flat per-role `TriageEnvelopeSchema`
+// (no union on the wire — llama.cpp can serve both phases).
+import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../skills/dsf-triage/tools-bind.ts";
 import { bindRoleTools } from "../role-tools.ts";
-import { DispatchEnvelopeSchema } from "../../envelope.ts";
+import { runTypedToolLoop } from "../typed-tool-loop.ts";
+import {
+  DispatchEnvelopeSchema,
+  RoleEnvelopeSchema,
+} from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { withTransientRetry } from "../transient-retry.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -18,15 +23,18 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 export type TriageSubgraphState = z.infer<typeof TriageSubgraphStateSchema>;
 
 export const TriageSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2: Output.object).
-  // Null until toolLoop completes; if toolLoop emitted invalid output, the
-  // node throws and the subgraph does not proceed to emit.
+  // The typed envelope the toolLoop node produces (Phase 2: flat per-role
+  // arm). Null until toolLoop completes; if toolLoop emitted invalid output,
+  // the node throws and the subgraph does not proceed to emit. The state
+  // type is the union (downstream consumers read it as such); the flat arm
+  // is assignable to the union.
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
 /**
- * The tool-loop user prompt. The model generates the final typed envelope
- * directly via Output.object({ schema: DispatchEnvelopeSchema }).
+ * The tool-loop user prompt. Phase 1 runs the agent with this prompt and
+ * the role's tools; phase 2 re-prompts the model to emit the final typed
+ * envelope as a single flat JSON object.
  */
 const TOOL_LOOP_USER_PROMPT =
   "Verify the triage analysis against the ticket using your tools, then " +
@@ -34,19 +42,15 @@ const TOOL_LOOP_USER_PROMPT =
   "CRITICAL: proposed_state must be exactly one of: \"needs-info\", \"ready-to-spec\", or \"wontfix\". Never return an empty string.";
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: TriageSubgraphState, retry: { retryDelayMs?: number }) {
-  const agent = new ToolLoopAgent({
+  const envelope = await runTypedToolLoop({
     model,
     tools,
     instructions: state.prompt,
-    output: Output.object({ schema: DispatchEnvelopeSchema }),
-  });
-  const result = await withTransientRetry(
-    () => agent.generate({ prompt: TOOL_LOOP_USER_PROMPT }),
+    prompt: TOOL_LOOP_USER_PROMPT,
+    schema: RoleEnvelopeSchema["triage"],
     retry,
-  );
-  // Phase 2: Output.object() gives us a typed, validated DispatchEnvelope
-  // directly — no <agent_result> parsing, no repair loop.
-  return { envelope: result.output };
+  });
+  return { envelope };
 }
 
 export interface TriageSubgraphOptions {

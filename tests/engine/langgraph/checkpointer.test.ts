@@ -223,7 +223,7 @@ test("checkpointer: different threadIds produce independent runs", async () => {
     assert.ok(envelopeB !== null);
     assert.equal(envelopeB.kind, "triage");
     // Thread B ran exactly one toolLoop model call (its checkpoint is independent).
-    assert.equal(b.calls.length, 1);
+    assert.equal(b.calls.length, 2, "expected one phase-1 call and one phase-2 call");
   } finally {
     checkpointer.close();
     rmSync(runsDir, { recursive: true, force: true });

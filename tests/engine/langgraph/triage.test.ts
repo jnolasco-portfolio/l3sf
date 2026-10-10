@@ -150,7 +150,7 @@ test("triage subgraph: tool-loop → emit returns a valid typed triage envelope"
     operation_id: "op-triage-1",
   }) as TriageSubgraphState;
 
-  assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "triage");
   assert.equal(result.envelope.operation_id, "op-001");
@@ -244,7 +244,7 @@ test("triage subgraph: runAgent({role:'triage', model}) routing returns Envelope
     prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
     model,
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "triage");
   assert.equal(envelope.operation_id, "op-001");

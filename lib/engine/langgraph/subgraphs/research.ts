@@ -1,58 +1,41 @@
-// Research subgraph (ADR-0017; ticket ##). Produces a typed
-// ResearchArtifact envelope covering external dependencies, codebase
-// anchors, implementation recommendations, and ADR-compliance notes.
-// Called from dsf-refine via skill_run; runs in-process; no new
-// state, no new dispatch entry.
-import { ToolLoopAgent, Output, type LanguageModel, type ToolSet } from "ai";
+// Research subgraph (ADR-0017). Direct two-phase typed tool loop
+// (ADR-0026) against the read-only research toolset. Phase 1 runs the
+// agent with `context7_query` and `web_search`; phase 2 parses the final
+// `ResearchArtifact` envelope against the flat `ResearchArtifactSchema`.
+// research is invoked from dsf-refine via `skill_run('dsf-research', ...)`;
+// it is on the `dsf run --feature=hello-world --prompt=...` critical path,
+// so it is in scope for the llama.cpp compatibility fix.
+import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../skills/dsf-research/tools-bind.ts";
 import { bindRoleTools } from "../role-tools.ts";
-import { DispatchEnvelopeSchema } from "../../envelope.ts";
+import { runTypedToolLoop } from "../typed-tool-loop.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { withTransientRetry } from "../transient-retry.ts";
-import { ResearchArtifactSchema } from "../../../../skills/dsf-research/schemas.ts";
+import {
+  ResearchArtifactSchema,
+} from "../../../../skills/dsf-research/schemas.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export const ResearchSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  envelope: DispatchEnvelopeSchema.nullable(),
-  research_artifact: z.unknown().nullable().default(null),
+  // The flat research artifact phase 2 parses from the model. Null until
+  // the tool loop completes; if phase 2's parse fails, the node throws
+  // and the dispatch refuses.
+  research_artifact: ResearchArtifactSchema.nullable(),
 });
 
 export type ResearchSubgraphState = z.infer<typeof ResearchSubgraphStateSchema>;
 
-export interface ResearchSubgraphOptions {
-  model?: LanguageModel;
-  tools?: ToolSet;
-  toolDeps?: ToolDeps;
-  policyGate?: PolicyGate;
-  retryDelayMs?: number;
-  checkpointer?: BaseCheckpointSaver;
-}
-
 const TOOL_LOOP_PROMPT =
-  "Produce a typed ResearchArtifact envelope for the ticket.\n\n" +
-  "The ResearchArtifact envelope MUST contain four arrays:\n" +
-  "  - external_dependencies: libraries the ticket uses, each with\n" +
-  "    { name, context7_id (or null if not found), version (or null),\n" +
-  "    why (1-sentence role in this ticket), surface (API surface\n" +
-  "    the implementer will touch, or null) }.\n" +
-  "  - codebase_anchors: files / modules / patterns in the repo this\n" +
-  "    ticket touches, each with { path, role (1-sentence),\n" +
-  "    lines (line range, or null) }.\n" +
-  "  - recommendations: implementation guidance grounded in\n" +
-  "    library / API knowledge, each with { topic, advice (1-3\n" +
-  "    sentences), rationale (1-sentence why), source_url (web source\n" +
-  "    URL or null) }.\n" +
-  "  - adr_compliance: per-ADR check, each with { adr_id (format\n" +
-  "    ADR-NNNN), status ('compliant' | 'violation' | 'ambiguous'),\n" +
-  "    detail }.\n\n" +
-  "Use read_file, search_files, search_content for repo scan.\n" +
-  "Use context7_query for library metadata.\n" +
+  "Produce a ResearchArtifact envelope for the requested ticket.\n\n" +
+  "For each library the ticket names, call context7_query and emit a\n" +
+  "matching external_dependencies entry (cap: research_max_results per\n" +
+  "library, default 5). If context7 returns nothing, emit context7_id: null,\n" +
+  "surface: null — refine proceeds; the implementer does the API discovery.\n" +
   "Use web_search ONLY when context7 returns nothing OR the ticket\n" +
   "explicitly references web-verifiable behavior. Cite source URLs\n" +
   "for any web-derived recommendations.\n\n" +
@@ -65,23 +48,21 @@ async function toolLoopNode(
   tools: ToolSet,
   state: ResearchSubgraphState,
   retry: { retryDelayMs?: number },
-): Promise<Partial<ResearchSubgraphState>> {
+) {
   // Research is read-only — strip write-capable tools defensively even
   // though RoleTooling already omits them.
   const readOnlyTools: ToolSet = Object.fromEntries(
     Object.entries(tools).filter(([name]) => !name.endsWith("_patch")),
   );
-  const agent = new ToolLoopAgent({
+  const research_artifact = await runTypedToolLoop({
     model,
     tools: readOnlyTools,
     instructions: state.prompt,
-    output: Output.object({ schema: ResearchArtifactSchema }),
-  });
-  const result = await withTransientRetry(
-    () => agent.generate({ prompt: TOOL_LOOP_PROMPT }),
+    prompt: TOOL_LOOP_PROMPT,
+    schema: ResearchArtifactSchema,
     retry,
-  );
-  return { research_artifact: result.output };
+  });
+  return { research_artifact };
 }
 
 // Research is invoked from dsf-refine via skill_run. The research subgraph
@@ -110,4 +91,13 @@ export function buildResearchSubgraph(
     .addEdge(START, "toolLoop")
     .addEdge("toolLoop", END)
     .compile(checkpointer ? { checkpointer } : undefined);
+}
+
+export interface ResearchSubgraphOptions {
+  model?: LanguageModel;
+  tools?: ToolSet;
+  toolDeps?: ToolDeps;
+  policyGate?: PolicyGate;
+  retryDelayMs?: number;
+  checkpointer?: BaseCheckpointSaver;
 }

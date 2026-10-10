@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z, type ZodType } from "zod";
 
 import {
   HUMAN_GATE_DECISIONS,
@@ -385,42 +385,42 @@ export const CiAnalysisSchema = z
     },
   );
 
-const TriageEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const TriageEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("triage"),
   triage_analysis: TriageAnalysisSchema,
 });
 
-const RefineEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const RefineEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("refine"),
   refine_analysis: RefineAnalysisSchema,
 });
 
-const ImplementEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const ImplementEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("implement"),
   implement_analysis: ImplementAnalysisSchema,
 });
 
-const ReviewEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const ReviewEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("review"),
   review_analysis: ReviewAnalysisSchema,
 });
 
-const VerifyEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const VerifyEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("verify"),
   verification_analysis: VerificationAnalysisSchema,
 });
 
-const MergeEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const MergeEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("merge"),
   merge_analysis: MergeAnalysisSchema,
 });
 
-const CiEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const CiEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("ci"),
   ci_analysis: CiAnalysisSchema,
 });
 
-const HumanGateEnvelopeSchema = EnvelopeFrameSchema.extend({
+export const HumanGateEnvelopeSchema = EnvelopeFrameSchema.extend({
   kind: z.literal("human_gate"),
   refine_approval: HumanGateApprovalSchema,
 });
@@ -435,6 +435,28 @@ export const DispatchEnvelopeSchema = z.discriminatedUnion("kind", [
   MergeEnvelopeSchema,
   HumanGateEnvelopeSchema,
 ]);
+
+// Flat per-role arm registry. The two-phase tool loop (ADR-0026) hands the
+// model a single flat object schema for the role it is serving; the union
+// above stays the authoritative source for downstream consumers
+// (cassette, dispatch, refine/implement github-path). The union is composed
+// from the same arms exported here — no schema duplication.
+//
+// `as const` preserves each arm's ZodObject identity so
+// `z.infer<typeof RoleEnvelopeSchema["triage"]>` resolves to
+// `TriageEnvelope`. `satisfies` enforces that every `EnvelopeKind` has an
+// arm and that every value is a ZodType, without widening the property
+// types.
+export const RoleEnvelopeSchema = {
+  triage: TriageEnvelopeSchema,
+  refine: RefineEnvelopeSchema,
+  implement: ImplementEnvelopeSchema,
+  ci: CiEnvelopeSchema,
+  review: ReviewEnvelopeSchema,
+  verify: VerifyEnvelopeSchema,
+  merge: MergeEnvelopeSchema,
+  human_gate: HumanGateEnvelopeSchema,
+} as const satisfies Record<EnvelopeKind, ZodType>;
 
 export type DispatchEnvelope = z.infer<typeof DispatchEnvelopeSchema>;
 export type TriageEnvelope = z.infer<typeof TriageEnvelopeSchema>;

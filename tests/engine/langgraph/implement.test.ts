@@ -197,7 +197,7 @@ test("implement subgraph: tool-loop → emit returns a valid implement envelope 
     operation_id: "op-implement-1",
   }) as ImplementSubgraphState;
 
-  assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "implement");
   assert.equal(result.envelope.operation_id, "op-003");
@@ -324,7 +324,7 @@ test("implement subgraph: runAgent({role:'implement', model}) routing returns En
     prompt: "- ticket_path: .scratch/engine-inversion/issues/03-implement-test.md\n- current_state: ready-to-implement",
     model,
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "implement");
   assert.equal(envelope.operation_id, "op-003");
@@ -350,7 +350,7 @@ test("implement subgraph: real git repo fixture — emits valid commit_sha", asy
       operation_id: "op-implement-fixture",
     }) as ImplementSubgraphState;
 
-    assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+    assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
     assert.notStrictEqual(result.envelope, null);
     assert.equal(result.envelope.kind, "implement");
     const sha = result.envelope.implement_analysis.commit_sha;

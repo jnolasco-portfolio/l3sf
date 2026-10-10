@@ -273,7 +273,7 @@ test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a 
       operation_id: "op-refine-1",
     }) as RefineSubgraphState;
 
-    assert.equal(callCount(), 2, "expected one tool call then one envelope");
+    assert.equal(callCount(), 3, "expected phase 1 (tool call + final text) then phase 2 (envelope)");
     assert.equal(patchInputs.length, 1, "the sub-agent should have written the spec via apply_patch");
     assert.notStrictEqual(result.envelope, null, "envelope must be present");
     assert.equal(result.envelope.kind, "refine");
@@ -635,11 +635,13 @@ test("refine subgraph: malformed emission is rejected (repair loop removed)", as
   }
 });
 
-test("refine subgraph: a non-refine envelope is auto-corrected to kind refine in emit", async () => {
-  // Output.object accepts any DispatchEnvelope kind; the refine emit node guards
-  // that the tool loop actually returned its own role's kind by auto-correcting
-  // (BUG-10 pattern) and injecting a valid refine_analysis so the repaired
-  // envelope still satisfies RefineEnvelopeSchema.
+test("refine subgraph: a non-refine envelope is rejected at phase 2 parse (flat arm schema)", async () => {
+  // The two-phase loop (ADR-0026) hands the model the flat per-role
+  // RefineEnvelopeSchema in phase 2. A triage-kind envelope violates the
+  // kind literal at parse and the subgraph throws NoObjectGeneratedError
+  // — the previous emit-side kind auto-correct + injected refine_analysis
+  // (BUG-10 pattern) is removed because it is dead under the flat-arm
+  // schema. The dispatch refuses.
   const cwd = "/tmp/dsf-sandbox-refine-kind";
   try {
     const triageEnvelope = {
@@ -665,18 +667,15 @@ test("refine subgraph: a non-refine envelope is auto-corrected to kind refine in
     const { model } = makeQueueModel([JSON.stringify(triageEnvelope)]);
     const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
 
-    const result = await graph.invoke({
-      role: "refine",
-      prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
-      cwd,
-      operation_id: "op-refine-3",
-    }) as RefineSubgraphState;
-
-    assert.notStrictEqual(result.envelope, null);
-    assert.equal(result.envelope.kind, "refine", "kind should be auto-corrected to refine");
-    assert.ok(
-      result.envelope.refine_analysis && result.envelope.refine_analysis.elements,
-      "corrected envelope must carry a valid refine_analysis",
+    await assert.rejects(
+      graph.invoke({
+        role: "refine",
+        prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+        cwd,
+        operation_id: "op-refine-3",
+      }),
+      /No object generated/,
+      "wrong-kind envelope must fail phase-2 parse against the flat RefineEnvelopeSchema",
     );
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -690,7 +689,7 @@ test("refine subgraph: runAgent({role:'refine', model}) routing returns Envelope
     prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
     model,
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "refine");
   assert.ok(typeof envelope.operation_id === "string" && envelope.operation_id.length > 0);

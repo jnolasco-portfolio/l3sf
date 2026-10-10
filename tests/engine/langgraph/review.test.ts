@@ -218,7 +218,7 @@ test("review subgraph: tool-loop → emit returns a valid review envelope with f
     operation_id: "op-review-1",
   }) as ReviewSubgraphState;
 
-  assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "review");
   assert.equal(result.envelope.operation_id, "op-004");
@@ -282,10 +282,11 @@ test("review subgraph: changes_requested without a blocking finding is rejected 
   );
 });
 
-test("review subgraph: a non-review envelope is auto-corrected to kind review in the toolLoop node", async () => {
-  // Output.object accepts any DispatchEnvelope kind; the review toolLoop guards
-  // that the model actually returned its own role's kind by auto-correcting
-  // (BUG-10 pattern — repair loop removed).
+test("review subgraph: a non-review envelope is rejected at phase 2 parse (flat arm schema)", async () => {
+  // The two-phase loop (ADR-0026) hands the model the flat per-role
+  // ReviewEnvelopeSchema in phase 2. A triage-kind envelope violates the
+  // kind literal at parse and the subgraph throws NoObjectGeneratedError
+  // — no kind auto-correct, no silent repair. The dispatch refuses.
   const triageEnvelope = {
     ...VALID_REVIEW_ENVELOPE,
     kind: "triage",
@@ -309,15 +310,16 @@ test("review subgraph: a non-review envelope is auto-corrected to kind review in
   const { model } = makeQueueModel([JSON.stringify(triageEnvelope)]);
   const graph = buildReviewSubgraph({ model, retryDelayMs: 0 });
 
-  const result = await graph.invoke({
-    role: "review",
-    prompt: "- ticket_path: .scratch/engine-inversion/issues/04-review-test.md\n- current_state: ready-for-review",
-    cwd: "/tmp/dsf-sandbox",
-    operation_id: "op-review-5",
-  }) as ReviewSubgraphState;
-
-  assert.notStrictEqual(result.envelope, null);
-  assert.equal(result.envelope.kind, "review", "kind should be auto-corrected to review");
+  await assert.rejects(
+    graph.invoke({
+      role: "review",
+      prompt: "- ticket_path: .scratch/engine-inversion/issues/04-review-test.md\n- current_state: ready-for-review",
+      cwd: "/tmp/dsf-sandbox",
+      operation_id: "op-review-5",
+    }),
+    /No object generated/,
+    "wrong-kind envelope must fail phase-2 parse against the flat ReviewEnvelopeSchema",
+  );
 });
 
 test("review subgraph: failed status is auto-corrected to succeeded and advances proposed_state", async () => {
@@ -408,7 +410,7 @@ test("review subgraph: runAgent({role:'review', model}) routing returns Envelope
     prompt: "- ticket_path: .scratch/engine-inversion/issues/04-review-test.md\n- current_state: ready-for-review",
     model,
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "review");
   assert.equal(envelope.operation_id, "op-004");
@@ -445,7 +447,7 @@ test("review subgraph: real git repo fixture — emits valid findings envelope",
       operation_id: "op-review-fixture",
     }) as ReviewSubgraphState;
 
-    assert.equal(calls.length, 1, "expected exactly one toolLoop model call");
+    assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
     assert.notStrictEqual(result.envelope, null);
     assert.equal(result.envelope.kind, "review");
     const sha = result.envelope.review_analysis.reviewed_commit_sha;

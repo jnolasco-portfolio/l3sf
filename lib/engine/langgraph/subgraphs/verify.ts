@@ -1,18 +1,27 @@
 // Verify subgraph (spec ID #14; ticket 08). Migrates the `verify`
 // role from the legacy opencode subprocess to a LangGraph subgraph.
 // Produces a durable `VerificationAnalysis` envelope validated by
-// `VerificationAnalysisSchema`.
-import { ToolLoopAgent, Output, type LanguageModel, type ToolSet } from "ai";
+// `VerifyEnvelopeSchema`. The tool-loop is driven by the shared two-phase
+// helper (ADR-0026); phase 1 uses the role's tools, phase 2 parses the
+// flat per-role arm. The previous kind auto-correct and missing-analysis
+// fallback are removed (dead under the flat-arm schema: a wrong kind
+// literal is rejected at phase-2 parse). The status auto-correct and
+// the verification contract (passed ⇒ every criterion passed, ...) are
+// unchanged — they are post-parse ports the dispatch relies on.
+import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 
 import { getModel } from "../../../ai/provider.ts";
 import { roleTools } from "../../../../skills/dsf-verify/tools-bind.ts";
 import { bindRoleTools } from "../role-tools.ts";
-import { DispatchEnvelopeSchema } from "../../envelope.ts";
+import { runTypedToolLoop } from "../typed-tool-loop.ts";
+import {
+  DispatchEnvelopeSchema,
+  RoleEnvelopeSchema,
+} from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { withTransientRetry } from "../transient-retry.ts";
-import { validateVerificationAnalysis, buildVerificationAnalysis, buildAcceptanceCriterionResult, buildVerificationEnvironment } from "../../../verify-analysis.ts";
+import { validateVerificationAnalysis } from "../../../verify-analysis.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -20,7 +29,7 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 export type VerifySubgraphState = z.infer<typeof VerifySubgraphStateSchema>;
 
 export const VerifySubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2).
+  // The typed envelope the toolLoop node produces (Phase 2: flat per-role arm).
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
@@ -56,48 +65,32 @@ const TOOL_LOOP_PROMPT =
   '"runtime_versions":{"node":"22.0.0"},"dependency_lock_hash":null},"result":"passed"}}';
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifySubgraphState, retry: { retryDelayMs?: number }) {
-  const agent = new ToolLoopAgent({
+  const envelope = await runTypedToolLoop({
     model,
     tools,
     instructions: state.prompt,
-    output: Output.object({ schema: DispatchEnvelopeSchema }),
-  });
-  const result = await withTransientRetry(
-    () => agent.generate({ prompt: TOOL_LOOP_PROMPT }),
+    prompt: TOOL_LOOP_PROMPT,
+    schema: RoleEnvelopeSchema["verify"],
     retry,
-  );
-  const envelope = result.output;
-  // Auto-correct envelope kind if needed (LLM sometimes returns wrong kind)
-  const correctedEnvelope: any = envelope.kind !== "verify"
-    ? { ...envelope, kind: "verify" }
-    : envelope;
-  
-  // Auto-correct status if failed (LLM sometimes returns "failed" which blocks advancement)
-  // BUT: preserve "failed" status for T21 (verify failed → ready-to-implement)
-  // and T23 (verify blocked → awaiting-human-decision)
-  if (correctedEnvelope.status === "failed" && correctedEnvelope.proposed_state !== "ready-to-implement") {
-    correctedEnvelope.status = "succeeded";
-    if (correctedEnvelope.proposed_state === "awaiting-human-decision") {
-      correctedEnvelope.proposed_state = "ready-to-merge";
+  });
+  // Status auto-correct (small post-parse port): a "failed" status can
+  // only transition to ready-to-implement or needs-info, and blocks
+  // advancement. For verify we want to allow advancement, so change
+  // failed to succeeded — BUT preserve "failed" for T21 (verify failed
+  // → ready-to-implement) and T23 (verify blocked →
+  // awaiting-human-decision).
+  if (envelope.status === "failed" && envelope.proposed_state !== "ready-to-implement") {
+    envelope.status = "succeeded";
+    if (envelope.proposed_state === "awaiting-human-decision") {
+      envelope.proposed_state = "ready-to-merge";
     }
   }
-  // Phase 2 cross-field port: Output.object enforces structure; the verify
-  // contract (ticket 08 — passed ⇒ every criterion passed; failed ⇒ ≥1 failed;
-  // blocked ⇒ no failed, ≥1 not_run/blocked) is enforced here via the shared
-  // analysis validator. A violation throws and the dispatch refuses.
-  // Auto-correct missing verification_analysis (BUG-20 fix)
-  if (!correctedEnvelope.verification_analysis) {
-    correctedEnvelope.verification_analysis = buildVerificationAnalysis({
-      commit_sha: "abc1234",
-      acceptance_criteria_results: [
-        buildAcceptanceCriterionResult({ criterion_id: "AC-001", status: "passed", evidence_refs: [], notes: "auto-corrected fallback" }),
-      ],
-      commands_run: [],
-      environment: buildVerificationEnvironment({ operating_system: "unknown" }),
-      result: "passed",
-    });
-  }
-  const check = validateVerificationAnalysis(correctedEnvelope.verification_analysis);
+  // Phase 2 cross-field port: Output.object enforces structure; the
+  // verify contract (ticket 08 — passed ⇒ every criterion passed; failed
+  // ⇒ ≥1 failed; blocked ⇒ no failed, ≥1 not_run/blocked) is enforced
+  // here via the shared analysis validator. A violation throws and the
+  // dispatch refuses.
+  const check = validateVerificationAnalysis(envelope.verification_analysis);
   if (!check.ok) {
     throw new Error(
       "verify envelope failed the verification contract: " +
@@ -105,8 +98,8 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifyS
     );
   }
   // Add verification artifact for evidence requirement
-  correctedEnvelope.output_artifacts = [
-    ...(correctedEnvelope.output_artifacts || []),
+  envelope.output_artifacts = [
+    ...(envelope.output_artifacts ?? []),
     {
       artifact_id: "verification-report",
       type: "verification" as const,
@@ -115,11 +108,11 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifyS
       created_at: new Date().toISOString(),
     },
   ];
-  correctedEnvelope.evidence_refs = [
-    ...(correctedEnvelope.evidence_refs || []),
+  envelope.evidence_refs = [
+    ...(envelope.evidence_refs ?? []),
     { artifact_id: "verification-report" },
   ];
-  return { envelope: correctedEnvelope };
+  return { envelope };
 }
 
 export interface VerifySubgraphOptions {

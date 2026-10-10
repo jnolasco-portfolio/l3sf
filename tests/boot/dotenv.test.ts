@@ -120,7 +120,7 @@ console.log(JSON.stringify({ foo: process.env["DSF_TEST_FOO"], baz: process.env[
   const parsed = JSON.parse(result.stdout.trim()) as Record<string, unknown>;
   assert.equal(parsed["foo"], "bar");
   assert.equal(parsed["baz"], "qux");
-  assert.deepEqual(parsed["applied"].sort(), ["DSF_TEST_BAZ", "DSF_TEST_FOO"].sort());
+  assert.deepEqual((parsed["applied"] as string[]).sort(), ["DSF_TEST_BAZ", "DSF_TEST_FOO"].sort());
 });
 
 test("dotenv: surrounding quotes are stripped", () => {
