@@ -96,12 +96,15 @@ function makeTempGitRepo(): string {
 // triage-hallucination fix (F1) extends this to triage — its 4-step
 // procedure (read body → scan duplicates → classify → verify quote) is
 // tracked via write_todo so the agent cannot silently skip the read step.
+// Production observation: Qwen3.6-35B via Lemonade degrades to text-form
+// tool calls when given 4 tools + 8 KB prompt; triage is bounded to
+// `read_file` + `write_todo` to keep structured tool calls reliable.
 // Research binds `write_todo` too but is a sub-skill reached via
 // `skill_run`, not a `ROLE_TOOLING` entry. The deterministic roles
 // (merge, ci) remain empty.
 test("bindRoleTools binds exactly each role's declared tool subset", () => {
   const expected: Record<string, readonly string[]> = {
-    triage: ["read_file", "search_files", "search_content", "write_todo"],
+    triage: ["read_file", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "skill_run", "write_todo"],
     implement: ["read_file", "search_files", "search_content", "apply_patch", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit", "write_todo"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo"],

@@ -27,14 +27,21 @@ export type TriageOutput = z.infer<typeof TriageOutputSchema>;
 
 // The tool surface this role consumes (names from the canonical list in
 // lib/engine/seams/tools.ts). Triage is read-only against the workspace: it
-// inspects the tracker and the out-of-scope knowledge base. `write_todo`
-// (ADR-0019) is included because the triage run has 3+ ordered steps (read
-// body → scan duplicates → classify → verify quote); the prompt instructs
-// the agent to track them. `write_todo` mutates session-local agent state,
-// not the workspace, so it preserves the read-only invariant against the
-// ticket repo.
+// inspects the tracker and the out-of-scope knowledge base.
+//
+// Two tools only: `read_file` reads the ticket body (the precondition for
+// body_quote) and any candidate tickets for duplicate detection; `write_todo`
+// (ADR-0019) tracks the 4-step procedure. `search_files` and `search_content`
+// are intentionally omitted — production observation (2026-10-10, see
+// docs/adr/0026-llama-cpp-primary-inference-runtime.md O3c resolution):
+// Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS via Lemonade degrades to text-form
+// "tool_call: read_file(...)" instead of structured `tool_calls` when the
+// role is given 4 tools + an 8 KB system prompt + `tool_choice` forced to
+// `read_file`. Dropping the search tools restores reliable structured
+// tool-call emission; duplicate detection still works through `read_file`
+// against specific candidate paths the model knows.
 export const RoleTooling: { tools: readonly ToolName[] } = {
-  tools: ["read_file", "search_files", "search_content", "write_todo"],
+  tools: ["read_file", "write_todo"],
 };
 
 // Data-only registration payload for lib/engine/seams/skill-registry.ts. The

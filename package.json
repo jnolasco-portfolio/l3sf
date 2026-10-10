@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Dark Software Factory \u2014 local-LLM agentic software factory bundle",
+  "description": "Dark Software Factory — local-LLM agentic software factory bundle",
   "bin": {
     "dsf": "./bin/dsf.ts"
   },
@@ -23,10 +23,10 @@
     "zod": "^4.6.5"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.60",
-    "@ai-sdk/openai": "^4.0.75",
+    "@ai-sdk/anthropic": "^4.0.78",
+    "@ai-sdk/openai": "^4.0.91",
     "@humanwhocodes/retry": "^0.4.3",
-    "@langchain/langgraph": "^1.4.17",
+    "@langchain/langgraph": "^1.4.21",
     "@langchain/langgraph-checkpoint-sqlite": "^1.0.4",
     "ai": "^7.0.137",
     "better-sqlite3": "^13.0.3",
