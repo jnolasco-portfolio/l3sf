@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Break a plan or spec into **tracer-bullet** tickets: narrow, vertical slices of behavior.
 
-**Provenance:** A modified fork of matt-pocock's `to-tickets`. Local edits are the source of truth.
+**Provenance:** a vendored, modified fork of matt-pocock's `to-tickets` skill. Local edits are the source of truth.
 
 ## Process
 
@@ -26,13 +26,13 @@ Ground ticket titles and descriptions in `GLOSSARY.md`. Look for prefactoring op
 - **Sequence**: Declare explicit blocking edges.
 
 **Wide refactors** (expand–contract):
-For high blast-radius changes, add the new form (expand), migrate callers in batches, then delete the old form (contract).
+For high blast-radius changes, sequence it as **expand–contract**: add the new form (expand), migrate callers in batches, then delete the old form (contract).
 
 ### 4. Quiz the user
 Present the breakdown: Title, Blockers, and Delivery. **Wait for explicit approval of every ticket and edge before publishing.**
 
 ### 5. Publish
-Write one file per ticket to `.scratch/<feature>/issues/<NN>-<slug>.md`. Use the template below.
+Write one file per ticket to `.scratch/<feature-slug>/issues/<NN>-<slug>.md`. Use the template below.
 
 <local-ticket-template>
 

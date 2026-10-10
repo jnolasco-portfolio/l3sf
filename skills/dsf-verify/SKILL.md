@@ -148,6 +148,12 @@ Build the `agent_result` envelope (see `agents/dsf-orchestrator.md` § "Sub-agen
 
 After T20 or T23 a human decides ship/merge; after T21 the Implement Sub-agent fixes the failing criteria, then CI, review, and verification re-run. You return the envelope and stop.
 
+## Reference docs
+
+- `lib/verify-analysis.ts` — The verification analysis schema.
+- `agents/dsf-orchestrator.md` — Sub-agent contracts and orchestration.
+- `GLOSSARY.md` — Domain terminology and ubiquitous language.
+
 ## Hard rules
 
 - **Never verify a re-derived commit.** `commit_sha` must equal the last T11 commit in `## Audit` — a later commit can fix what the reviewed tree demonstrably failed.
