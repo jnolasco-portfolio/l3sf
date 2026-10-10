@@ -904,13 +904,89 @@ export async function dispatchUnderLock(args: {
         }
       }
 
-    const decision = decide({
+    let decision = decide({
       envelope,
       ticket: augmentedTicket,
       actor,
       timestamp,
       generateEventId: args.generateEventId,
     });
+
+    // F2 (triage-hallucination fix): when the decision layer emits
+    // `retry_with_corrective`, re-invoke the Sub-agent once with the
+    // corrective prompt appended to the role prompt, then re-decide.
+    // The budget is supplied by the decision itself (currently always 1);
+    // a second failure converts the decision to `rejection` so a
+    // persistently hallucinating model cannot loop.
+    let correctiveRoundsLeft =
+      decision.kind === "retry_with_corrective" ? decision.retryBudget : 0;
+    while (decision.kind === "retry_with_corrective" && correctiveRoundsLeft > 0) {
+      correctiveRoundsLeft -= 1;
+      try {
+        envelope = await runAgent({
+          role,
+          promptArgs: `${promptArgs}\n\n## Corrective (fired by orchestrator)\n\n${decision.correctivePrompt}`,
+          cwd: args.cwd,
+          threadId: threadIdForTicket({
+            feature: args.feature,
+            ticketNN,
+          }),
+          ticketScope: { feature: args.feature, nn: ticketNN },
+          ...mergeCtx,
+        });
+      } catch (err) {
+        // The corrective re-dispatch itself failed (e.g. transient
+        // SpawnError). Convert to a terminal rejection using the
+        // original corrective event's reason plus the new cause.
+        const reason =
+          decision.correctivePrompt +
+          ` — corrective re-dispatch failed: ${err instanceof Error ? err.message : String(err)}`;
+        return {
+          kind: "refused",
+          exitCode: 1,
+          refusalCode: "DISPATCH_FAILED",
+          message: reason,
+        };
+      }
+      // Re-render any per-role artifacts (refine body checklist, etc.)
+      // so the augmentedTicket reflects the corrective envelope.
+      if (envelope.kind === "refine") {
+        await hydrateSpecArtifacts({
+          envelope,
+          cwd: args.cwd,
+          feature: args.feature,
+        });
+      }
+      decision = decide({
+        envelope,
+        ticket: augmentedTicket,
+        actor,
+        timestamp,
+        generateEventId: args.generateEventId,
+      });
+      if (decision.kind === "retry_with_corrective" && correctiveRoundsLeft === 0) {
+        // Budget exhausted on a second failure — convert to terminal rejection.
+        const reason =
+          `corrective budget exhausted; ${decision.correctivePrompt}`;
+        decision = {
+          kind: "rejection",
+          reason,
+          auditEvent: decision.auditEvent,
+        };
+      }
+    }
+
+    // After the corrective loop, decision must be `transition` or
+    // `rejection`. If somehow a `retry_with_corrective` survives (logic
+    // bug, future contract additions), convert it to terminal rejection.
+    if (decision.kind === "retry_with_corrective") {
+      const reason = `unhandled retry_with_corrective: ${decision.correctivePrompt}`;
+      decision = {
+        kind: "rejection",
+        reason,
+        auditEvent: decision.auditEvent,
+      };
+    }
 
     if (decision.kind === "rejection") {
       // Use the augmented ticket (post-render body) so the rejection

@@ -162,6 +162,24 @@ export type Decision =
       kind: "rejection";
       reason: string;
       auditEvent: AuditEvent;
+    }
+  | {
+      /**
+       * F2 (triage-hallucination fix): the decision layer refused the
+       * envelope but the failure is recoverable. The dispatch verb
+       * (`lib/engine/verbs/dispatch.ts`) re-invokes `runAgent` once with
+       * `correctivePrompt` appended to the role prompt, then re-runs
+       * `decide` against the new envelope. Bound to `retryBudget: 1`
+       * (single corrective re-dispatch); a second failure converts to
+       * a `rejection` so a persistently hallucinating model cannot loop.
+       *
+       * Currently emitted only by the body_quote guard (T01/T02/T03).
+       * Reserved for future recoverable contract failures.
+       */
+      kind: "retry_with_corrective";
+      correctivePrompt: string;
+      auditEvent: AuditEvent;
+      retryBudget: number;
     };
 
 interface RejectionContext {
@@ -636,8 +654,15 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   root cause of the run16 ticket 03/04 failures where Triage proposed
   //   T02 for identical tickets and described content that does not exist in
   //   the ticket. The guard normalizes whitespace and checks substring match;
-  //   a hallucinated quote never matches, so the dispatch is refused with a
-  //   clear reason the model can use on retry.
+  //   a hallucinated quote never matches.
+  //
+  //   F2 (triage-hallucination fix): recoverable failures now route
+  //   through `retry_with_corrective` so the dispatch verb can re-run the
+  //   Triage Sub-agent once with a corrective prompt that points the model
+  //   back at `read_file` on the ticket body. The retry is bounded to 1;
+  //   a second failure converts to `rejection` (handled at the verb layer).
+  //   Non-recoverable shape failures (missing/short body_quote) still
+  //   reject directly — those cannot be corrected by re-prompting.
   if (transition.id === "T01" || transition.id === "T02" || transition.id === "T03") {
     const quote = inputs.agentResult.triage_analysis?.body_quote;
     if (quote === undefined || quote.trim().length < 16) {
@@ -655,15 +680,47 @@ export function decideTransition(inputs: DecideInputs): Decision {
     const normalizedBody = ctx.ticket.body.replace(/\s+/g, " ").trim();
     const normalizedQuote = quote.replace(/\s+/g, " ").trim();
     if (!normalizedBody.includes(normalizedQuote)) {
+      // Recoverable: the body_quote is well-formed but does not match the
+      // body the model actually read. Re-dispatch with a corrective prompt
+      // that names the ticket_path, inlines the actual body content (so
+      // the model can quote verbatim without needing to call read_file),
+      // and tells the model to re-emit body_quote from the inline body.
+      // `retryBudget: 1` so a second failure becomes terminal.
+      //
+      // The body inline is the ADR-0026 O3c mechanism applied at the
+      // corrective-retry boundary only — not in the initial dispatch.
+      // Production observations (2026-10-10, Qwen3.6-35B via Lemonade):
+      // the model does not call read_file even when the prompt names the
+      // path, so the corrective prompt carries the body content directly
+      // to give the model a verbatim source it can quote from. Bodies are
+      // short at this layer (a few sentences to a few paragraphs); the
+      // 4 KiB cap below guards against pathological inputs.
+      const bodyInline = ctx.ticket.body.length <= 4096
+        ? ctx.ticket.body
+        : `${ctx.ticket.body.slice(0, 4096)}\n\n[body truncated at 4096 chars; the full body lives at ${ctx.ticket.filePath}]`;
       const reason =
         `transition ${transition.id} requires triage_analysis.body_quote to ` +
         `be verbatim text from the ticket body (found ${normalizedQuote.length} ` +
-        `chars but not present in body); refusing to classify without a real ` +
-        `citation`;
+        `chars but not present in body); re-dispatching with corrective prompt`;
+      const correctivePrompt =
+        `Your previous triage_analysis.body_quote (${normalizedQuote.length} ` +
+        `chars) was not present in the ticket body at ${ctx.ticket.filePath}. ` +
+        `Re-emit body_quote as a verbatim substring (min 16 chars) of the ` +
+        `body content shown below. You may call read_file on ` +
+        `${ctx.ticket.filePath} for verification, but the body is provided ` +
+        `inline here so quoting does not depend on a tool call.\n\n` +
+        `----- BEGIN TICKET BODY (verbatim, from ${ctx.ticket.filePath}) -----\n` +
+        `${bodyInline}\n` +
+        `----- END TICKET BODY -----\n\n` +
+        `Never paraphrase, summarize, or invent content. Pick at least one ` +
+        `full sentence from the body above and copy it character-for-character ` +
+        `into body_quote. A quote that does not appear in the body will refuse ` +
+        `the dispatch on the next attempt (this is the only retry).`;
       return {
-        kind: "rejection",
-        reason,
+        kind: "retry_with_corrective",
+        correctivePrompt,
         auditEvent: buildRejectionEvent(ctx, reason),
+        retryBudget: 1,
       };
     }
   }

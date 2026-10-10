@@ -26,10 +26,15 @@ export const TriageOutputSchema = TriageAnalysisSchema;
 export type TriageOutput = z.infer<typeof TriageOutputSchema>;
 
 // The tool surface this role consumes (names from the canonical list in
-// lib/engine/seams/tools.ts). Triage is read-only: it inspects the tracker and
-// the out-of-scope knowledge base.
+// lib/engine/seams/tools.ts). Triage is read-only against the workspace: it
+// inspects the tracker and the out-of-scope knowledge base. `write_todo`
+// (ADR-0019) is included because the triage run has 3+ ordered steps (read
+// body → scan duplicates → classify → verify quote); the prompt instructs
+// the agent to track them. `write_todo` mutates session-local agent state,
+// not the workspace, so it preserves the read-only invariant against the
+// ticket repo.
 export const RoleTooling: { tools: readonly ToolName[] } = {
-  tools: ["read_file", "search_files", "search_content"],
+  tools: ["read_file", "search_files", "search_content", "write_todo"],
 };
 
 // Data-only registration payload for lib/engine/seams/skill-registry.ts. The

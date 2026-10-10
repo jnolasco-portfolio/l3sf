@@ -92,13 +92,16 @@ function makeTempGitRepo(): string {
 
 // bindRoleTools ↔ the per-role RoleTooling maps (both derived from the
 // same schema literals — pinning that the map wiring is correct). ADR-0019
-// adds `write_todo` to the 4 multi-step roles bound here (refine,
-// implement, review, verify). Research binds `write_todo` too but is a
-// sub-skill reached via `skill_run`, not a `ROLE_TOOLING` entry. Triage
-// and the deterministic roles (merge, ci) are unchanged.
+// adds `write_todo` to the multi-step roles bound here. The 2026-10-10
+// triage-hallucination fix (F1) extends this to triage — its 4-step
+// procedure (read body → scan duplicates → classify → verify quote) is
+// tracked via write_todo so the agent cannot silently skip the read step.
+// Research binds `write_todo` too but is a sub-skill reached via
+// `skill_run`, not a `ROLE_TOOLING` entry. The deterministic roles
+// (merge, ci) remain empty.
 test("bindRoleTools binds exactly each role's declared tool subset", () => {
   const expected: Record<string, readonly string[]> = {
-    triage: ["read_file", "search_files", "search_content"],
+    triage: ["read_file", "search_files", "search_content", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "skill_run", "write_todo"],
     implement: ["read_file", "search_files", "search_content", "apply_patch", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit", "write_todo"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo"],

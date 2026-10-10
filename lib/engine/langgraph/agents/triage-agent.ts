@@ -17,7 +17,13 @@ const INSTRUCTIONS =
   "You are the DSF triage worker. Classify tickets through the canonical " +
   "state machine (needs-triage → needs-info / ready-to-spec / wontfix). " +
   "Detect duplicates. Propose exactly one DSF Canonical state per ticket. " +
-  "Never write briefs (refine does). Produce the triage_analysis envelope.";
+  "Never write briefs (refine does). Produce the triage_analysis envelope.\n\n" +
+  "Preconditions:\n" +
+  "1. Before classifying, you MUST call read_file on the ticket_path from " +
+  "your context. Do not classify or quote until you have read the body.\n" +
+  "2. triage_analysis.body_quote MUST be a verbatim substring (min 16 " +
+  "chars) of what read_file returned. Never paraphrase, summarize, or " +
+  "invent content. A hallucinated quote causes the dispatch to refuse.";
 
 export const TriageAgent = new ToolLoopAgent({
   model: MODEL,

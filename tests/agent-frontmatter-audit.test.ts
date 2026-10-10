@@ -94,6 +94,9 @@ test("prompt body: triage forbids hallucinated body_quote (QA 2026-10-07 Bug 01)
   // and T03 (already-shipped) to fail silently. The fix adds a required
   // `body_quote` field to the TriageAnalysis schema and an orchestrator
   // guard that validates it is a real substring of the ticket body.
+  // F1 (2026-10-10 triage-hallucination fix) tightens the prompt further:
+  // a read_file precondition + a write_todo workflow so the agent cannot
+  // silently skip the read step that the verbatim-quote rule depends on.
   const body = readRolePrompt("dsf-triage.md");
   assert.match(
     body,
@@ -104,6 +107,21 @@ test("prompt body: triage forbids hallucinated body_quote (QA 2026-10-07 Bug 01)
     body,
     /verbatim.*ticket body|ticket body.*verbatim/i,
     "dsf-triage.md must describe body_quote as verbatim text from the ticket body",
+  );
+  assert.match(
+    body,
+    /read_file/i,
+    "dsf-triage.md must direct the agent to read_file on the ticket_path",
+  );
+  assert.match(
+    body,
+    /write_todo/,
+    "dsf-triage.md must instruct the agent to track its run via write_todo",
+  );
+  assert.match(
+    body,
+    /precondition/i,
+    "dsf-triage.md must label read_file as a precondition (not a soft suggestion)",
   );
 });
 

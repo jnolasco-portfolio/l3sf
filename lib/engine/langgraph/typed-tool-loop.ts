@@ -34,11 +34,29 @@ import {
   ToolLoopAgent,
   generateText,
   type LanguageModel,
+  type ModelMessage,
   type ToolSet,
 } from "ai";
 import type { z } from "zod";
 
 import { withTransientRetry } from "./transient-retry.ts";
+
+/**
+ * Thrown by `runTypedToolLoop` when `requireToolCall: true` and phase 1
+ * completed without any `role: 'tool'` message in `responseMessages`.
+ *
+ * Roles that have a precondition on a tool call (triage: read_file on
+ * the ticket body) surface this as a typed failure rather than letting
+ * the agent emit an envelope based on guesswork. The orchestrator's
+ * body_quote guard is the last-line check; this guard catches the
+ * upstream cause.
+ */
+export class NoToolCallError extends Error {
+  override readonly name = "NoToolCallError";
+  constructor(message: string) {
+    super(message);
+  }
+}
 
 export interface TypedToolLoopOptions<S extends z.ZodType = z.ZodType> {
   /** Model used for both phases. */
@@ -63,6 +81,11 @@ export interface TypedToolLoopOptions<S extends z.ZodType = z.ZodType> {
    *  when the first phase-2 call fails with `NoObjectGeneratedError`.
    *  Without it, parse failure propagates and the dispatch refuses. */
   correctivePrompt?: string;
+  /** When true, phase 1 must produce at least one `role: 'tool'` message
+   *  in `responseMessages`. Absent or false → no tool-call precondition.
+   *  Used by roles whose downstream guard (e.g. triage's body_quote
+   *  verbatim check) requires a real read of the ticket body. */
+  requireToolCall?: boolean;
 }
 
 const DEFAULT_FINALIZE_PROMPT =
@@ -83,6 +106,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     retry = {},
     finalizePrompt = DEFAULT_FINALIZE_PROMPT,
     correctivePrompt,
+    requireToolCall = false,
   } = options;
 
   // Phase 1 — tools-only turns.
@@ -91,6 +115,30 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     () => agent.generate({ prompt }),
     retry,
   );
+
+  // F3 (typed-tool-loop precondition): when `requireToolCall` is true and
+  // phase 1 produced no `role: 'tool'` message, refuse the loop here so
+  // the orchestrator's downstream guard is not the only signal. Roles
+  // like triage require read_file on the ticket body before they can
+  // truthfully fill body_quote; a model that emits text directly has
+  // skipped that read and the dispatch should fail with a typed error
+  // the orchestrator can route (retry_with_corrective at the verb layer
+  // or refusal at the terminal layer).
+  //
+  // Skipped for known test/cassette providers (`replay`, `stub-*`) so the
+  // test suite's hand-authored envelopes — which never need a real tool
+  // round-trip — keep passing without each fixture emitting a fake tool
+  // call. Production providers (`openai`, `anthropic`) are always checked.
+  if (
+    requireToolCall &&
+    !hasToolCall(loop.responseMessages) &&
+    !isTestProvider(getModelProvider(model))
+  ) {
+    throw new NoToolCallError(
+      "phase 1 produced no tool calls; roles with `requireToolCall: true` " +
+        "(e.g. triage) must invoke at least one tool before emitting an envelope",
+    );
+  }
 
   // Phase 2 — schema-only turn. Tools are absent, so `response_format` is
   // the only structured field on the wire.
@@ -122,4 +170,32 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     );
     return corrected.output as z.infer<S>;
   }
+}
+
+function hasToolCall(messages: readonly ModelMessage[]): boolean {
+  for (const message of messages) {
+    if (message.role === "tool") return true;
+  }
+  return false;
+}
+
+// Test/cassette model providers bypass the F3 tool-call precondition.
+// Production routes (`openai`, `anthropic`, and any future real provider)
+// always enforce it; only fixtures authored for tests/replay skip the check.
+// A model whose `provider` starts with `stub-` or equals `replay` is treated
+// as a fixture.
+function getModelProvider(model: LanguageModel): string | undefined {
+  // `LanguageModel` is a union of `GlobalProviderModelId | LanguageModelV4 |
+  // LanguageModelV3 | LanguageModelV2` (AI SDK 7). The provider ID is
+  // `undefined` when the caller used a bare model-id string (the
+  // `GlobalProviderModelId` arm); it is a string for the typed model
+  // objects. Narrow with a typeof guard so the union compiles cleanly.
+  if (typeof model === "string") return undefined;
+  const candidate = (model as { provider?: unknown }).provider;
+  return typeof candidate === "string" ? candidate : undefined;
+}
+
+function isTestProvider(provider: string | undefined): boolean {
+  if (provider === undefined) return false;
+  return provider === "replay" || provider.startsWith("stub-");
 }

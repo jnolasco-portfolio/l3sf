@@ -383,6 +383,24 @@ export async function answerGateUnderLock(args: {
       };
     }
 
+    // F2 (triage-hallucination fix): `retry_with_corrective` is a
+    // dispatch-verb-only recovery primitive — the answer-gate path
+    // (human T08/T09/T10 decisions) has no `runAgent` to re-invoke.
+    // Convert to a terminal rejection so the gate surfaces a refused
+    // outcome instead of falling through to `decision.newDraft`.
+    if (decision.kind === "retry_with_corrective") {
+      await appendAuditEventToTicketLocked(
+        args.ticketPath,
+        decision.auditEvent,
+      );
+      return {
+        kind: "refused",
+        exitCode: 1,
+        refusalCode: "GATE_REJECTED",
+        message: `retry_with_corrective is not valid at a human gate: ${decision.correctivePrompt}`,
+      };
+    }
+
     await writeTicketAtomically(args.ticketPath, decision.newDraft);
 
     return {

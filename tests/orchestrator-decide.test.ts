@@ -176,6 +176,15 @@ function assertRejectionKind(
   assert.equal(d.kind, "rejection");
 }
 
+function assertRetryWithCorrectiveKind(
+  d: ReturnType<typeof decideTransition>,
+): asserts d is Extract<
+  ReturnType<typeof decideTransition>,
+  { kind: "retry_with_corrective" }
+> {
+  assert.equal(d.kind, "retry_with_corrective");
+}
+
 test("decideTransition: legal transition T01 (needs-triage -> needs-info) is accepted", () => {
   resetCounter();
   const d = decideTransition(
@@ -216,6 +225,92 @@ test("decideTransition: legal transition T02 (needs-triage -> ready-to-spec) is 
   );
   assertTransitionKind(d);
   assert.equal(d.transitionId, "T02");
+});
+
+// F2 (triage-hallucination fix): a hallucinated body_quote is recoverable.
+// Instead of a terminal rejection, the decision layer returns
+// `retry_with_corrective` so the dispatch verb can re-invoke the Triage
+// Sub-agent once with a corrective prompt that points it at read_file.
+test("decideTransition: T02 with a body_quote that does not match the body emits retry_with_corrective (F2)", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({
+        body: "# Title\n\nAn incoming user request is dispatched to the Triage Sub-agent.\n",
+      }),
+      agentResult: makeAgentResult({
+        proposed_state: "ready-to-spec",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "valid request", recommended_action: "continue_investigation" },
+          body_quote:
+            "An invented sentence that has nothing to do with the actual ticket body content. " +
+            "It must not appear anywhere in the real ticket body to trigger the guard.",
+        },
+      }),
+    }),
+  );
+  assertRetryWithCorrectiveKind(d);
+  assert.equal(d.retryBudget, 1, "retry budget must be bounded to 1");
+  assert.match(
+    d.correctivePrompt,
+    /verbatim/,
+    "corrective prompt must restate the verbatim-quote rule",
+  );
+  assert.match(
+    d.correctivePrompt,
+    /BEGIN TICKET BODY/,
+    "corrective prompt must inline the body content so the model can quote without a tool call",
+  );
+  assert.match(
+    d.correctivePrompt,
+    /An incoming user request is dispatched to the Triage Sub-agent/,
+    "corrective prompt must carry the actual body content verbatim",
+  );
+  assert.match(
+    d.correctivePrompt,
+    /END TICKET BODY/,
+    "corrective prompt must delimit the inline body block",
+  );
+  assert.equal(d.auditEvent.event_type, "rejection");
+});
+
+test("decideTransition: T01 with a hallucinated body_quote also emits retry_with_corrective (F2)", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "needs-info",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "missing context", recommended_action: "continue_investigation" },
+          body_quote: "Some made-up prose that is not in the body whatsoever.",
+        },
+      }),
+    }),
+  );
+  assertRetryWithCorrectiveKind(d);
+});
+
+test("decideTransition: T02 with a too-short body_quote is still a terminal rejection (not recoverable)", () => {
+  // Shape failures (missing/short body_quote) cannot be corrected by
+  // re-prompting — they are static contract violations, not model
+  // misbehavior. The decision remains `rejection`.
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      agentResult: makeAgentResult({
+        proposed_state: "ready-to-spec",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "valid", recommended_action: "continue_investigation" },
+          body_quote: "too short",
+        },
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /min 16 chars/);
 });
 
 test("decideTransition: T02 with unresolved evidence refs is accepted because T02 does not require evidence", () => {

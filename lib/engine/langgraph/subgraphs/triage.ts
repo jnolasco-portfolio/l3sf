@@ -35,11 +35,32 @@ export const TriageSubgraphStateSchema = BaseSubgraphStateSchema.extend({
  * The tool-loop user prompt. Phase 1 runs the agent with this prompt and
  * the role's tools; phase 2 re-prompts the model to emit the final typed
  * envelope as a single flat JSON object.
+ *
+ * Steps 1 and 3 reinforce the read-first precondition and the verbatim
+ * body_quote rule (F1 of the triage-hallucination fix). They mirror the
+ * role-prompt body so the rule appears in BOTH the system message and the
+ * user prompt — Qwen-class models compress procedural steps buried in a
+ * long role prompt, so the same rule restated at the end of the user
+ * prompt closes that gap. F2 (orchestrator-decide.ts step 9a) catches
+ * hallucinations and re-dispatches with the body content inlined in the
+ * corrective prompt, so a model that cannot reliably call read_file
+ * still produces a verbatim body_quote on the second attempt.
  */
 const TOOL_LOOP_USER_PROMPT =
-  "Verify the triage analysis against the ticket using your tools, then " +
-  "return your final typed envelope object.\n\n" +
-  "CRITICAL: proposed_state must be exactly one of: \"needs-info\", \"ready-to-spec\", or \"wontfix\". Never return an empty string.";
+  "Step 1 (precondition): call read_file on the ticket_path from your " +
+  "context. You may not classify or quote until you have read the body.\n" +
+  "Step 2: classify per the role procedure; fill classification + " +
+  "duplicate_analysis.\n" +
+  "Step 3: triage_analysis.body_quote MUST be a verbatim substring (min " +
+  "16 chars) of what read_file returned. Never paraphrase or invent " +
+  "content.\n" +
+  "Step 4: return your final typed envelope object.\n\n" +
+  "Recovery: if your body_quote does not match the ticket body, the " +
+  "dispatch will re-invoke you once with a corrective prompt that names " +
+  "the ticket_path and tells you to call read_file again. That is the " +
+  "only retry — a second mismatch becomes a terminal refusal.\n\n" +
+  "CRITICAL: proposed_state must be exactly one of: \"needs-info\", " +
+  "\"ready-to-spec\", or \"wontfix\". Never return an empty string.";
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: TriageSubgraphState, retry: { retryDelayMs?: number }) {
   const envelope = await runTypedToolLoop({
