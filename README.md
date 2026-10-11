@@ -163,38 +163,61 @@ quantization-specific, not family-wide.
 ```sh
 cd /path/to/target-repo
 
-# 1. Intake a raw request as a new ticket (ticket 01 under feature
-# `hello-world`). Refine runs, lands the ticket at spec-awaiting-human.
-dsf run --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
-        --feature=hello-world
+# 1. Produce a ticket Refine can spec, then adopt it into the pipeline.
+# Refine needs a *lift surface* to build a spec from: either a `## Spec`
+# block or a `**Source:**` field pointing at a durable spec. The
+# spec-first chain writes one:
+#   /dsf-to-spec    -> .scratch/<feature>/intent.md, then auto-chains
+#                      dsf-refine to write .scratch/<feature>/spec.md
+#   /dsf-to-tickets -> .scratch/<feature>/issues/NN-<slug>.md, each with
+#                      a `**Source:** <spec.md>` field
+# Both run in your coding CLI. Then adopt the ticket (this runs Triage):
+dsf intake --feature=hello-world \
+  --identity=.scratch/hello-world/issues/01-add-a-greeting-endpoint.md
 
-# 2. See what's blocking on you.
+# 2. Run Refine to build the spec. The ticket carries **Source:**, so Refine
+# lifts the 18 sections and lands the ticket at the spec gate:
+dsf dispatch 01 --feature=hello-world
+# {"kind":"transition","transition_id":"T06","from_state":"ready-to-spec","to_state":"spec-awaiting-human"}
+
+# 3. See what's blocking on you.
 dsf pending --approvals
 # 01  hello-world  spec-awaiting-human  …
 
-# 3. Approve the spec Refine produced (Refine printed the exact versions
+# 4. Approve the spec Refine produced (Refine printed the exact versions
 # in the ticket body — pass them back to bind the approval).
 dsf answer-gate 01 --feature=hello-world \
   --decision=approve_refinement --spec-version=<from-ticket> \
   --acceptance-criteria-version=<from-ticket>
 
-# 4. Drive the rest of the workers. Use one verb per step:
+# 5. Drive the rest of the workers. Use one verb per step:
 #    - `dsf resume <NN>`   : interactive — one step, exits at gates.
 #    - `dsf tick <NN>`     : cron-safe — one step, never blocks on gates.
 #    - `dsf drive <NN>`    : loop — runs until a gate or --until state.
 dsf resume 01 --feature=hello-world
 # … after each worker completes, re-run; the final gate is merge approval.
 
-# 5. Ship.
+# 6. Ship.
 dsf answer-gate 01 --feature=hello-world --decision=ship
 
-# 6. Inspect the audit history.
+# 7. Inspect the audit history.
 dsf audit 01 --feature=hello-world
 ```
 
 That's the loop: `dsf resume` (interactive), `dsf tick` / `dsf drive`
 (automation) between gates, `dsf answer-gate` at gates, `dsf status` /
 `dsf pending` / `dsf audit` whenever you want to look.
+
+**The raw-prompt shortcut stops one step early.** `dsf run --prompt=`
+intakes, runs Triage, then runs Refine — but a bare prompt is not a
+lift surface, so Refine returns T07 (`needs-info`) and the verb refuses
+with `RUN_NO_GATE` instead of reporting an empty gate:
+
+```sh
+dsf run --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
+        --feature=hello-world
+# {"kind":"refused","refusalCode":"RUN_NO_GATE","message":"ticket 01 did not reach a human gate; …"}
+```
 
 `dsf run --prompt=-` reads the prompt from stdin if you prefer a heredoc.
 
@@ -212,25 +235,36 @@ Workers never cross these. `dsf dispatch` at a gate state exits with
 `TICKET_NOT_DISPATCHABLE` and writes no audit event. The only way across
 is `dsf answer-gate`. Full decision semantics in `docs/guide.md`.
 
-## 6. Spec'ing features: `/to-spec` and `/to-tickets`
+## 6. Spec'ing features: `/dsf-to-spec` and `/dsf-to-tickets`
 
-Both skills are run **by you in your coding CLI** before the Engine
-sees the tickets. They are not Engine verbs.
+Both skills are DSF-authored and run **by you in your coding CLI**
+before the Engine sees the tickets. They are not Engine verbs.
 
-- **`/to-spec`** is the **upstream matt pocock skill** (unchanged). Run
-  it on a feature idea; it writes the spec at
-  `.scratch/<feature-slug>/spec.md`.
-- **`/to-tickets`** is the **DSF-customized fork** (lives at
-  `skills/dsf-to-tickets/`). It breaks the spec into vertical-slice
-  tickets at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`,
-  numbered from `01`, blockers first. The fork's only meaningful
-  change: every ticket is stamped `Status: needs-triage` so it
-  enters the same pipeline as a raw `dsf intake` request.
+- **`/dsf-to-spec`** (`skills/dsf-to-spec/`) synthesizes the current
+  conversation into a durable spec. It writes the draft
+  `.scratch/<feature-slug>/intent.md`, then auto-chains `dsf-refine`
+  to produce the 18-section `.scratch/<feature-slug>/spec.md`
+  (ADR-0020).
+- **`/dsf-to-tickets`** (`skills/dsf-to-tickets/`) breaks a spec into
+  vertical-slice tickets at
+  `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`,
+  blockers first. Each ticket carries `**Source:** <spec.md>` and
+  `Status: needs-triage`, so it enters the same pipeline as a raw
+  `dsf intake` request.
 
-If you already have a spec, jump straight to `/to-tickets`. If you
-have a raw request with no spec yet, either run `/to-spec` first or
-skip both and intake the raw request directly with `dsf run --prompt=`
-or `dsf intake --feature=<slug> --identity=<file>`.
+Refine can only build a spec from a *lift surface*: a `## Spec` block
+in the ticket body, or a `**Source:**` field pointing at a parent spec
+(`skills/dsf-refine/SKILL.md`). Tickets from `/dsf-to-tickets` carry
+`**Source:**`. A ticket with neither surface lands at `needs-info`
+(T07) — that is why the raw-prompt shortcut in § 4 stops at
+Triage + Refine and refuses with `RUN_NO_GATE`.
+
+If you already have a spec, jump straight to `/dsf-to-tickets`. If you
+have a raw request with no spec yet, run `/dsf-to-spec` first. Adopting
+a raw request directly with `dsf run --prompt=` or
+`dsf intake --feature=<slug> --identity=<file>` is supported, but the
+ticket stops at `needs-info` until you supply a lift surface (see
+`docs/guide.md` § 9).
 
 ## 7. About opencode
 
@@ -284,7 +318,7 @@ troubleshooting in `docs/guide.md` (`OPENCODE_BIN_NOT_FOUND`,
 - Every verb, every flag (`intake`, `run`, `dispatch`, `resume`, `tick`, `drive`, `answer-gate`, `status`, `tickets`, `ticket`, `audit`, `pending`, `tui`, `setup`, `boot-check`, `policy`)
 - The two gates in full (every `--decision` value and what it does to state)
 - `needs-info` re-entry procedure
-- Intake flow vs `/to-spec`+`/to-tickets` flow
+- Intake flow vs `/dsf-to-spec`+`/dsf-to-tickets` flow
 - Audit event format
 - Migration from the ADR-0001 per-project copy-paste layout
 - Architecture primer (Worker / Engine / `dsf tui` boundaries; ADR-0011)

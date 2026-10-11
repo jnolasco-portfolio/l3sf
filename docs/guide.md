@@ -237,51 +237,48 @@ commit-friendly file by design.
 
 ## 4. Intake: getting a ticket into the pipeline
 
-Three entry points, all converging on the same state
-(`needs-triage`):
+A ticket reaches the spec gate (`spec-awaiting-human`) only if Refine can
+build the 18-section spec from a *lift surface*: a `## Spec` block in the
+ticket body (`body-lift`), or a `**Source:**` field pointing at a parent
+spec file (`source-pointer-lift`). See `skills/dsf-refine/SKILL.md` § 2.
+Which path you take depends on what you already have.
 
-**A. One-shot from a prompt string.**
+### 4.1 No spec yet: author one, then adopt the tickets
+
+Both skills are DSF-authored and run **by you in your coding CLI**
+before the Engine sees the tickets. They are not Engine verbs.
+
+- `/dsf-to-spec` (`skills/dsf-to-spec/`) synthesizes the current
+  conversation into a durable spec. It writes the draft
+  `.scratch/<feature>/intent.md`, then auto-chains `dsf-refine` to
+  produce the 18-section `.scratch/<feature>/spec.md` (ADR-0020).
+- `/dsf-to-tickets` (`skills/dsf-to-tickets/`) breaks a spec into
+  vertical-slice tickets at `.scratch/<feature>/issues/<NN>-<slug>.md`,
+  numbered from `01`, blockers first. Each ticket carries
+  `**Source:** <spec.md>` and `Status: needs-triage`.
+
+Then adopt each ticket and run Refine:
 
 ```sh
-dsf run --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
-        --feature=hello-world --repo=$PWD
+dsf intake --feature=hello-world \
+  --identity=.scratch/hello-world/issues/01-add-a-greeting-endpoint.md
+dsf dispatch 01 --feature=hello-world
 ```
 
-`dsf run --prompt=-` reads the prompt from stdin.
+`dsf intake` normalizes the body, stamps `Status: needs-triage`, appends
+an `intake normalized` audit note, then dispatches Triage
+(`needs-triage → ready-to-spec`). The follow-up `dsf dispatch` runs
+Refine; the ticket carries `**Source:**`, so Refine produces `spec.md`
+and the ticket lands at `spec-awaiting-human` (§ 5, § 7).
 
-**B. Intake from an identity file.**
+### 4.2 You already have a ticket file: adopt it
 
-```sh
-cat > /tmp/feature.md <<'EOF'
-# Add a greeting endpoint
-
-Return a canned greeting from GET /greeting.
-EOF
-
-dsf intake --feature=hello-world --identity=/tmp/feature.md
-```
-
-`dsf intake` adopts the request *before* it enters the state machine:
-normalizes the body, stamps `Status: needs-triage`, appends an
-`intake normalized` audit note, then dispatches Triage.
-
-**C. Spec-first flow (the /to-spec + /to-tickets pipeline).**
-
-Both skills are run **by you in your coding CLI** before the Engine
-sees the tickets. They are not Engine verbs.
-
-- `/to-spec` is the **upstream matt pocock skill** (unchanged).
-  Run it on a feature idea; it writes `.scratch/<feature-slug>/spec.md`.
-- `/to-tickets` is the **DSF-customized fork** (`skills/dsf-to-tickets/`).
-  It breaks the spec into vertical-slice tickets at
-  `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from
-  `01`, blockers first. The fork's only meaningful change: every
-  ticket is stamped `Status: needs-triage` so it enters the same
-  pipeline as a raw `dsf intake` request.
-
-If you have a spec, jump straight to `/to-tickets`. If you have a
-raw request with no spec yet, either run `/to-spec` first or skip
-both and use entry point A or B.
+`dsf intake --feature=<slug> --identity=<path>` adopts any local ticket
+file into the pipeline. The file **must** carry a lift surface — a
+`## Spec` block or a `**Source:**` field — or Refine has nothing to lift
+from and the ticket stops at `needs-info` (T07). A bare request file with
+neither surface cannot reach the spec gate; run `/dsf-to-spec` first
+instead.
 
 ---
 
@@ -533,6 +530,23 @@ Target must already be a git repo; run from inside the worktree or pass
 You tried to `dsf dispatch` at a gate state. The Engine refuses
 gate-state dispatch by design. Use `dsf answer-gate` instead.
 
+**`RUN_NO_GATE`**
+
+`dsf run --prompt=` ran Triage and Refine but the ticket did not land
+on a human gate, so the verb refuses (exit 1) instead of reporting an
+empty gate as success. The message names the ticket's actual state;
+`needs-info` is the common one.
+
+Cause: the ticket carries no *lift surface*, so Refine returned T07
+(`needs-info`). A raw prompt string is not a lift surface. Refine
+needs either a `## Spec` block in the ticket body or a `**Source:**`
+field pointing at a durable spec (`skills/dsf-refine/SKILL.md` § 2).
+
+Fix: produce the ticket through the spec-first chain —
+`/dsf-to-spec` then `/dsf-to-tickets` — so it carries `**Source:**`,
+then `dsf intake` it. To recover an existing ticket, add the surface
+and re-enter per § 9.
+
 **`dsf boot-check` returns something other than `{"kind":"ready"}`**
 
 The harness couldn't find its own state. Check that you're running
@@ -601,7 +615,7 @@ Then:
 
 ```sh
 /dsf-setup-matt-pocock-skills      # writes the per-target docs surface
-dsf run --prompt="..." --feature=hello-world --repo=$PWD   # resume as normal
+dsf run --prompt="..." --feature=hello-world --repo=$PWD   # intake a raw request; see § 4
 ```
 
 The Target now carries only the per-target docs surface
