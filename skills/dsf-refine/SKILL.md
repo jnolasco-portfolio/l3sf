@@ -38,6 +38,23 @@ Take a ticket in `ready-to-spec` and produce a durable, versioned specification 
 
 Every section must be present, non-empty, and honest. The Orchestrator rejects a T06 proposal whose `refine_analysis.elements` does not cover all 18.
 
+## Preconditions
+
+Before step 4 (research phase), verify the current harness exposes the engine tool surface this skill depends on:
+
+- **`skill_run`** — required to invoke `dsf-research`.
+
+If the precondition check fails, refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not hand-execute the research phase; do not produce `spec.md` from this skill when the engine surface is absent. See `docs/agents/off-engine-skill-contract.md`.
+
+## Standalone contract (off-engine invocation)
+
+When invoked outside `dsf run` / `dsf tui` — i.e. by a generic agent harness that lacks the engine tool surface — this skill's contract is deliberately reduced:
+
+- Does **not** auto-invoke `dsf-research`. The research phase is skipped; spec.md's `**Research:**` provenance line is either omitted or carries an explicit `context7=0, web_search=0, anchors=N` marker that names the absence.
+- Does **not** produce `spec.md`. The durable spec is an Engine output; off-engine writes cannot carry its provenance (T06 transition, refine envelope, `regenerateAcceptanceChecklist`).
+- If the ticket carries `**Research: false**`, the same contract applies — research opt-out is the source-content-only path; it does not exempt this skill from the engine tool surface requirement.
+- An off-engine consumer that wants the durable spec must use `dsf run --prompt` or `dsf tui`.
+
 ## Procedure
 
 ### 1. Read the request and the audit trail
@@ -144,3 +161,4 @@ Field shape and validation: `envelope.md`. You do not write the ticket file, com
 - Transition to T06 or T07 only. Anything else fails the state-machine guard.
 - Claim only versions written into the file. The Orchestrator verifies `specMetadataMatches` before dispatching.
 - Write only to `.scratch/<feature>/spec.md`. The agent's allowlist is `read`, `glob`, `grep`, `write`, `skill_run`.
+- Precondition refusal: When `skill_run` is not exposed by the current harness, refuse before the research phase with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-execute research; do not write `spec.md` from this skill.

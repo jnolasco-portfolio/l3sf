@@ -5,6 +5,23 @@ description: Produce a typed ResearchArtifact for a DSF refine pass's research p
 
 # dsf-research
 
+## Preconditions
+
+Before step 4 (library research via context7), verify the current harness exposes the research tool surface this skill depends on:
+
+- **`context7_query`** — always required to resolve `context7_id` and API surface.
+- **`web_search`** — required when `web_search_enabled` is true.
+
+If a required tool is absent, refuse with a single sentence naming the missing tool(s) and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not substitute hand-research (e.g. web fetches via the host harness) for `context7_query`; the `**Research:**` provenance in the ticket must be engine-stamped to be trustworthy. See `docs/agents/off-engine-skill-contract.md`.
+
+## Standalone contract (off-engine invocation)
+
+When invoked outside `dsf run` / `dsf tui` — i.e. by a generic agent harness that lacks the engine tool surface — this skill's contract is deliberately reduced:
+
+- Returns `context7_id: null`, `version: null`, `surface: null` for every dependency when `context7_query` is absent. Refine proceeds (per ADR-0017's null-result fallback); the implementer does API discovery at implementation time.
+- Never invokes `web_search` via harness-native tooling. The `web_search` opt-in gate (`lib/engine/seams/policy-gate.ts`) only runs under the engine; bypassing it produces web content with no provenance stamp.
+- An off-engine consumer that wants grounded research must use `dsf run --prompt` or `dsf tui`.
+
 ## Procedure
 
 ### 1. Resolve inputs
@@ -173,6 +190,7 @@ Done when: all four sections are populated; empty arrays are explicit, never omi
 | `web_search` timeout | Research returns partial artifact; refine emits a `note` audit event. |
 | Repo scan finds no anchors | `codebase_anchors: []`. Refine emits an `open_questions` entry asking whether this is greenfield work. |
 | Skill registration missing | Refine emits T07 (`needs-info`) with `reason: "dsf-research skill not registered"`. |
+| Precondition tool absent (`context7_query` missing, or `web_search` missing while `web_search_enabled` is true) | Skill refuses with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. |
 
 ## Hard rules
 
@@ -181,3 +199,4 @@ Done when: all four sections are populated; empty arrays are explicit, never omi
 - Cap at `research_max_results` per library; refuse to enumerate more.
 - Run the ADR-compliance check for every applicable ADR, even when only ADR-0001 applies.
 - Summarize; cite source URL for traceability.
+- Precondition refusal: When `context7_query` is absent (or `web_search` is absent while `web_search_enabled` is true), refuse before step 4 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research; do not emit a stub envelope to keep the chain moving.

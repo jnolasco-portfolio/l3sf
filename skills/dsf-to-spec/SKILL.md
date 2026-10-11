@@ -11,6 +11,23 @@ Synthesize the context and codebase into a specification.
 
 **Provenance:** A modified fork of matt-pocock's `to-spec`. Local edits are the source of truth.
 
+## Preconditions
+
+Before step 4 (auto-invoke refine), verify the current harness exposes the engine tool surface this skill depends on:
+
+- **`skill_run`** — required to invoke `dsf-refine`.
+
+If the precondition check fails, refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not hand-execute refine's procedure; do not produce `spec.md` from this skill when the engine surface is absent. See `docs/agents/off-engine-skill-contract.md`.
+
+## Standalone contract (off-engine invocation)
+
+When invoked outside `dsf run` / `dsf tui` — i.e. by a generic agent harness that lacks the engine tool surface — this skill's contract is deliberately reduced:
+
+- Writes `.scratch/<feature>/intent.md` only. Does **not** auto-invoke `dsf-refine`.
+- Does **not** produce `spec.md`. The durable spec is an Engine output; off-engine writes cannot carry its provenance (T06 transition, refine envelope, research envelope).
+- The Q1-B contract holds: grounded content where known, `TBD — to be filled by refine: <one-line question>` elsewhere.
+- An off-engine consumer that wants the full chain must use `dsf run --prompt` or `dsf tui`; `intent.md` alone is not a specification.
+
 ## Process
 
 ### 1. Explore and resolve
@@ -47,6 +64,7 @@ Forward refine's `spec_path` and `spec_version` in the envelope. If refine retur
 - **No Omissions**: Every section heading from `SPEC_SECTION_HEADINGS` must be present.
 - **No Fabrications**: Use TBD markers for silent areas.
 - **Auto-chain**: Every successful run must invoke `dsf-refine`.
+- **Precondition refusal**: When `skill_run` is not exposed by the current harness, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-execute refine; do not write `spec.md` from this skill.
 - **Non-interactive**: Requires `--feature` and `--conversation`. Prepend AI-disclaimer to side effects.
 
 ## Reference docs
