@@ -167,11 +167,12 @@ cd /path/to/target-repo
 # Refine needs a *lift surface* to build a spec from: either a `## Spec`
 # block or a `**Source:**` field pointing at a durable spec. The
 # spec-first chain writes one:
+#   /dsf-grill-with-docs -> sharpen the design; writes GLOSSARY.md + docs/adr/
 #   /dsf-to-spec    -> .scratch/<feature>/intent.md, then auto-chains
 #                      dsf-refine to write .scratch/<feature>/spec.md
 #   /dsf-to-tickets -> .scratch/<feature>/issues/NN-<slug>.md, each with
 #                      a `**Source:** <spec.md>` field
-# Both run in your coding CLI. Then adopt the ticket (this runs Triage):
+# All run in your coding CLI. Then adopt the ticket (this runs Triage):
 dsf intake --feature=hello-world \
   --identity=.scratch/hello-world/issues/01-add-a-greeting-endpoint.md
 
@@ -235,11 +236,16 @@ Workers never cross these. `dsf dispatch` at a gate state exits with
 `TICKET_NOT_DISPATCHABLE` and writes no audit event. The only way across
 is `dsf answer-gate`. Full decision semantics in `docs/guide.md`.
 
-## 6. Spec'ing features: `/dsf-to-spec` and `/dsf-to-tickets`
+## 6. Spec'ing features: `/dsf-grill-with-docs`, `/dsf-to-spec`, `/dsf-to-tickets`
 
-Both skills are DSF-authored and run **by you in your coding CLI**
+All three skills are DSF-authored and run **by you in your coding CLI**
 before the Engine sees the tickets. They are not Engine verbs.
 
+- **`/dsf-grill-with-docs`** (`skills/dsf-grill-with-docs/`) is the front
+  end when the design isn't settled. It pairs `dsf-grilling` (a relentless
+  interview) with `dsf-domain-modeling`, which records resolved terms in
+  `GLOSSARY.md` and drafts ADR candidates. When you confirm shared
+  understanding it hands off to `/dsf-to-spec`.
 - **`/dsf-to-spec`** (`skills/dsf-to-spec/`) synthesizes the current
   conversation into a durable spec. It writes the draft
   `.scratch/<feature-slug>/intent.md`, then auto-chains `dsf-refine`
@@ -259,12 +265,12 @@ in the ticket body, or a `**Source:**` field pointing at a parent spec
 (T07) — that is why the raw-prompt shortcut in § 4 stops at
 Triage + Refine and refuses with `RUN_NO_GATE`.
 
-If you already have a spec, jump straight to `/dsf-to-tickets`. If you
-have a raw request with no spec yet, run `/dsf-to-spec` first. Adopting
-a raw request directly with `dsf run --prompt=` or
-`dsf intake --feature=<slug> --identity=<file>` is supported, but the
-ticket stops at `needs-info` until you supply a lift surface (see
-`docs/guide.md` § 9).
+Start at `/dsf-grill-with-docs` when the design isn't settled; it hands
+off to `/dsf-to-spec`. If you already have a spec from another source,
+jump straight to `/dsf-to-tickets`. Adopting a raw request directly with
+`dsf run --prompt=` or `dsf intake --feature=<slug> --identity=<file>`
+is supported, but the ticket stops at `needs-info` until you supply a
+lift surface (see `docs/guide.md` § 9).
 
 ## 7. About opencode
 
@@ -318,7 +324,7 @@ troubleshooting in `docs/guide.md` (`OPENCODE_BIN_NOT_FOUND`,
 - Every verb, every flag (`intake`, `run`, `dispatch`, `resume`, `tick`, `drive`, `answer-gate`, `status`, `tickets`, `ticket`, `audit`, `pending`, `tui`, `setup`, `boot-check`, `policy`)
 - The two gates in full (every `--decision` value and what it does to state)
 - `needs-info` re-entry procedure
-- Intake flow vs `/dsf-to-spec`+`/dsf-to-tickets` flow
+- Intake flow vs `/dsf-grill-with-docs`+`/dsf-to-spec`+`/dsf-to-tickets` flow
 - Audit event format
 - Migration from the ADR-0001 per-project copy-paste layout
 - Architecture primer (Worker / Engine / `dsf tui` boundaries; ADR-0011)

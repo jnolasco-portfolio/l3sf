@@ -85,8 +85,10 @@ succeeds at boot-check).
 
 - Node.js + npm (the Engine runs on `tsx`)
 - git (DSF requires a git-managed Target)
-- `opencode` CLI on `PATH` (or `OPENCODE_BIN` set) — only if you
-  intend to use the bare `dsf tui` verb. Workflow verbs do not need
+- `opencode` CLI on `PATH` (or `OPENCODE_BIN` set) — required for the
+  coding-CLI skills that author specs and tickets
+  (`/dsf-grill-with-docs`, `/dsf-to-spec`, `/dsf-to-tickets`) and for
+  the bare `dsf tui` verb. The Engine's workflow verbs do not need
   opencode.
 
 ---
@@ -106,22 +108,26 @@ For a greenfield project, follow this sequence:
 ```sh
 mkdir <mono-repo-name>
 cd <mono-repo-name>
-opencode                       # or claude, coder, etc.
-```
-
-Inside the coding CLI, run `/grill-with-docs`. This skill interviews you
-about your domain, creates `GLOSSARY.md` and `docs/adr/`, and hardens your
-ubiquitous language — all before any code is written. When done, exit the
-CLI and run:
-
-```sh
 dsf setup                      # auto-inits git, writes the agent docs surface, commits if empty
 ```
 
-`dsf setup` will find an existing `GLOSSARY.md` and `docs/adr/` from
-`/grill-with-docs` and leave them untouched. It writes only the DSF
-agent-facing files (`AGENTS.md`, `docs/agents/*`). After setup, the Target
-is ready for intake.
+`dsf setup` writes the DSF agent-facing files (`AGENTS.md`,
+`docs/agents/*`) and registers the harness skills in
+`.opencode/opencode.json`, so the `dsf-*` skills resolve in the Target's
+coding CLI. It leaves any existing `GLOSSARY.md` and `docs/adr/`
+untouched. The Target is then ready for intake.
+
+Then open the coding CLI in the Target and sharpen the design before you
+adopt any ticket:
+
+```sh
+opencode                       # or claude, coder, etc.
+```
+
+Inside the CLI, run `/dsf-grill-with-docs`. It interviews you about your
+domain, creates `GLOSSARY.md` and `docs/adr/`, and hardens your ubiquitous
+language — all before any code is written. Confirming shared
+understanding hands off to `/dsf-to-spec` (§ 4.1).
 
 ### Interactive setup (TTY)
 
@@ -245,9 +251,15 @@ Which path you take depends on what you already have.
 
 ### 4.1 No spec yet: author one, then adopt the tickets
 
-Both skills are DSF-authored and run **by you in your coding CLI**
+All three skills are DSF-authored and run **by you in your coding CLI**
 before the Engine sees the tickets. They are not Engine verbs.
 
+- `/dsf-grill-with-docs` (`skills/dsf-grill-with-docs/`) is the default
+  front end. It pairs `dsf-grilling` (a relentless interview) with
+  `dsf-domain-modeling`, which records resolved terms in `GLOSSARY.md`
+  and drafts ADR candidates. It hands off to `/dsf-to-spec` once you
+  confirm shared understanding. Skip it only if you already have a spec
+  from another source.
 - `/dsf-to-spec` (`skills/dsf-to-spec/`) synthesizes the current
   conversation into a durable spec. It writes the draft
   `.scratch/<feature>/intent.md`, then auto-chains `dsf-refine` to
