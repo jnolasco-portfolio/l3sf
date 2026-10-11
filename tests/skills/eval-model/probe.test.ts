@@ -351,6 +351,47 @@ test("runRoleProbes passes end-to-end against a compliant scripted route", async
   assert.ok(run.phase1LatencyMs !== null);
 });
 
+test("production-shaped probes omit max_tokens; phase 2 sets response_format and phase 1 does not", async () => {
+  // Fidelity: production's ToolLoopAgent and Output.object set no
+  // max_tokens, so the server default applies. A hardcoded cap would
+  // false-negative a reasoning model that emits content after a long chain
+  // of thought. Phase 1 and phase 2 also never share tools + response_format
+  // (ADR-0026 grammar-compile split).
+  const bodies: Record<string, unknown>[] = [];
+  const fetchImpl: HttpFetch = async (_url, init) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    bodies.push(body);
+    const messages = (body["messages"] as readonly unknown[]) ?? [];
+    const hasTools = Array.isArray(body["tools"]) && (body["tools"] as unknown[]).length > 0;
+    if (!hasTools) {
+      if (messages.length === 1) return chatResponse({ content: "pong" });
+      return chatResponse({ content: JSON.stringify(TRIAGE_ENVELOPE) });
+    }
+    if (messages.length > 2) return chatResponse({ content: "done" });
+    return chatResponse({ toolCalls: [{ id: "c1", name: "read_file", args: `{"path":"${TICKET}"}` }] });
+  };
+  await runRoleProbes(ctxFor("triage"), envWith(fetchImpl), { requests: 0, fiveXX: 0 }, FAST);
+
+  const hasTools = (b: Record<string, unknown>): boolean =>
+    Array.isArray(b["tools"]) && (b["tools"] as unknown[]).length > 0;
+  const phase1 = bodies.filter(hasTools);
+  assert.ok(phase1.length > 0, "expected phase-1 tool requests");
+  for (const b of phase1) {
+    assert.equal(b["max_tokens"], undefined, "phase-1 must omit max_tokens");
+    assert.equal(b["response_format"], undefined, "phase 1 must not set response_format");
+  }
+
+  // Phase 2: no tools, full message history, response_format set.
+  const phase2 = bodies.filter(
+    (b) => !hasTools(b) && ((b["messages"] as unknown[]) ?? []).length > 1,
+  );
+  assert.ok(phase2.length > 0, "expected a phase-2 envelope request");
+  for (const b of phase2) {
+    assert.equal(b["max_tokens"], undefined, "phase-2 must omit max_tokens");
+    assert.ok(b["response_format"] !== undefined, "phase-2 must set response_format");
+  }
+});
+
 test("runRoleProbes fails R_args_schema when arguments break the tool schema", async () => {
   const fetchImpl: HttpFetch = async (_url, init) => {
     const body = JSON.parse(String(init.body)) as { tools?: unknown; messages?: readonly unknown[] };

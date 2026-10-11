@@ -362,7 +362,7 @@ export async function probeGrammar(
       tools: wire,
       tool_choice: { type: "function", function: { name: ctx.meta.forcedTool } },
       temperature: 0.2,
-      max_tokens: 2048,
+      // No max_tokens: production sets none, so the server default applies.
     });
     const message = firstMessage(data);
     const calls = structuredToolCalls(message);
@@ -427,7 +427,7 @@ export async function probeAuto(
       tools: wire,
       tool_choice: "auto",
       temperature: 0.2,
-      max_tokens: 2048,
+      // No max_tokens: production sets none, so the server default applies.
     });
     const message = firstMessage(data);
     const calls = structuredToolCalls(message);
@@ -507,7 +507,7 @@ export async function probeLoop(
         tools: wire,
         tool_choice: "auto",
         temperature: 0.2,
-        max_tokens: 2048,
+        // No max_tokens: production's ToolLoopAgent sets none.
       });
       const message = firstMessage(data);
       const calls = structuredToolCalls(message);
@@ -610,7 +610,9 @@ async function probeEnvelope(
       model: env.model,
       messages,
       temperature: 0.2,
-      max_tokens: 4096,
+      // No max_tokens: production's Output.object sets none, so a
+      // reasoning model that spends its budget on a chain of thought
+      // before the envelope is not falsely cut off.
       ...(withFormat && jsonSchema !== null
         ? {
             response_format: {
@@ -735,7 +737,7 @@ export async function probeLatency(
         tools: wire,
         tool_choice: "auto",
         temperature: 0.2,
-        max_tokens: 2048,
+        // No max_tokens: mirrors the phase-1 production payload.
       });
       const calls = structuredToolCalls(firstMessage(data)) ?? [];
       if (calls.some((c) => c.function.name === "read_file")) readHits += 1;

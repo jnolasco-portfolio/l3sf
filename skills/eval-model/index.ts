@@ -70,7 +70,8 @@ Flags:
 
 Env:
   DSF_EVAL_VRAM_GB           VRAM in GiB for the informational size-fit check
-  DSF_EVAL_REQUEST_TIMEOUT_MS  per-request timeout (default: 300000)
+  DSF_EVAL_REQUEST_TIMEOUT_MS  per-request timeout (default: 900000; production
+                             sends no max_tokens, so a reasoning model can be slow)
   DSF_EVAL_E2E_TIMEOUT_MS    e2e verb timeout (default: 600000)
 
 Exit codes: 0 pass · 1 conditional · 2 fail · 3 usage error
@@ -222,7 +223,7 @@ async function main(): Promise<number> {
     apiKey: input.apiKey,
     model: wire.model,
     httpFetch: defaultHttpFetch,
-    requestTimeoutMs: Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 300_000,
+    requestTimeoutMs: Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 900_000,
   };
   const config: ProbeConfig = {
     ...DEFAULT_PROBE_CONFIG,

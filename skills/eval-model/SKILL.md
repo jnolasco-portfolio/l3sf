@@ -81,7 +81,7 @@ Cross-cutting prerequisites (run once per eval, reported in the prerequisites bl
 ## Operating notes
 
 - The probes are HTTP-level. They require a reachable OpenAI-compatible endpoint and a warm model; a cold load inflates `R_latency` and can trip the 5xx rate.
-- Default per-request timeout is 300 s (`$DSF_EVAL_REQUEST_TIMEOUT_MS`); E2E verb timeout is 600 s (`$DSF_EVAL_E2E_TIMEOUT_MS`). Large models on CPU-bound hosts routinely exceed 30 s per request — raise `--max-phase1-latency-ms` for those, or read the latency numbers directly and judge.
+- Default per-request timeout is 900 s (`$DSF_EVAL_REQUEST_TIMEOUT_MS`); E2E verb timeout is 600 s (`$DSF_EVAL_E2E_TIMEOUT_MS`). The probes send no `max_tokens`, matching production (`Output.object`/`ToolLoopAgent` set none), so a reasoning model may spend a long chain of thought before emitting; the timeout, not a token cap, is what bounds a run. Large models on CPU-bound hosts routinely exceed 30 s per request — raise `--max-phase1-latency-ms` for those, or read the latency numbers directly and judge.
 - The test suite (`tests/skills/eval-model/`) stubs the HTTP layer, so `npm test` never touches a live model.
 
 ## Layout
