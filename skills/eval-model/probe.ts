@@ -859,7 +859,7 @@ export async function probePromptCache(
   }
 }
 
-// P_size_fit — model file size (from /v1/models) vs VRAM (env
+// P_size_fit — model file size (from the models endpoint) vs VRAM (env
 // DSF_EVAL_VRAM_GB). Informational: an oversized model still runs CPU-bound,
 // it is just slower (all the assessed routes were).
 //
@@ -871,12 +871,13 @@ export async function probeSizeFit(
 ): Promise<{ result: ProbeResult; modelSizeBytes: number | null; vramBytes: number | null }> {
   const t0 = Date.now();
   // `env.model` is already the provider-stripped wire id (see toWireModel),
-  // so it matches the `/v1/models` entry id directly.
+  // so it matches the models-endpoint entry id directly. baseUrl carries the
+  // `/v1` prefix, so the path is `/models` (not `/v1/models`).
   const wanted = env.model;
   let modelSizeBytes: number | null = null;
   let sizeNote = "";
   try {
-    const data = (await getJson(env, "/v1/models")) as
+    const data = (await getJson(env, "/models")) as
       | { data?: readonly ({ id?: string; size?: number } | undefined)[] }
       | undefined;
     const entries = data?.data ?? [];
@@ -887,14 +888,14 @@ export async function probeSizeFit(
       modelSizeBytes = match.size < 65536 ? match.size * 1024 ** 3 : match.size;
       sizeNote = match.size < 65536 ? `${match.size} GiB` : `${match.size} B`;
     } else {
-      sizeNote = `model '${wanted}' not listed in /v1/models`;
+      sizeNote = `model '${wanted}' not listed in the models endpoint`;
     }
   } catch (err) {
     return {
       result: result(
         "P_size_fit",
         "warn",
-        `could not read /v1/models: ${describeError(err)}; size check skipped`,
+        `could not read the models endpoint: ${describeError(err)}; size check skipped`,
         t0,
       ),
       modelSizeBytes: null,

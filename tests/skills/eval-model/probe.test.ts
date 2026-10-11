@@ -13,6 +13,7 @@ import {
   probeChat,
   probeGrammar,
   probeLatency,
+  probeSizeFit,
   runRoleProbes,
   type HttpFetch,
   type HttpResponse,
@@ -267,6 +268,48 @@ test("probeLatency reports the read_file rate", async () => {
   assert.equal(latency.samples, 2);
   assert.equal(result.status, "pass");
   assert.match(result.detail ?? "", /read_file rate 1\/2/);
+});
+
+test("probeSizeFit reads the models endpoint under the /v1 base and flags over-VRAM", async () => {
+  // Regression: baseUrl already carries `/v1`, so the path must be `/models`
+  // (not `/v1/models`, which would 404 as `/v1/v1/models`).
+  const seenUrls: string[] = [];
+  const fetchImpl: HttpFetch = async (url) => {
+    seenUrls.push(url);
+    return respond(200, {
+      data: [
+        { id: "other-model", size: 1.0 },
+        { id: "test-model", size: 7.83 },
+      ],
+    });
+  };
+  const prev = process.env["DSF_EVAL_VRAM_GB"];
+  process.env["DSF_EVAL_VRAM_GB"] = "4";
+  try {
+    const { result, modelSizeBytes, vramBytes } = await probeSizeFit(envWith(fetchImpl));
+    assert.deepEqual(seenUrls, ["http://test.local/v1/models"]);
+    assert.equal(result.status, "warn"); // 7.83 GiB > 4 GiB
+    assert.equal(modelSizeBytes, 7.83 * 1024 ** 3);
+    assert.equal(vramBytes, 4 * 1024 ** 3);
+    assert.match(result.detail ?? "", /7\.83 GiB vs 4\.00 GiB/);
+  } finally {
+    if (prev === undefined) delete process.env["DSF_EVAL_VRAM_GB"];
+    else process.env["DSF_EVAL_VRAM_GB"] = prev;
+  }
+});
+
+test("probeSizeFit passes when the model fits in VRAM", async () => {
+  const fetchImpl: HttpFetch = async () =>
+    respond(200, { data: [{ id: "test-model", size: 2.0 }] });
+  const prev = process.env["DSF_EVAL_VRAM_GB"];
+  process.env["DSF_EVAL_VRAM_GB"] = "4";
+  try {
+    const { result } = await probeSizeFit(envWith(fetchImpl));
+    assert.equal(result.status, "pass");
+  } finally {
+    if (prev === undefined) delete process.env["DSF_EVAL_VRAM_GB"];
+    else process.env["DSF_EVAL_VRAM_GB"] = prev;
+  }
 });
 
 // ---------------------------------------------------------------------------
