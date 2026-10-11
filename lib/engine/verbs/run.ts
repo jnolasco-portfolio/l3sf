@@ -13,6 +13,14 @@
 //   intake refusal          — typed refusal, exit 1 (intake-not-a-DSF-ticket,
 //                             intake-already-in-flight, intake-audit-heading-missing)
 //   resume refusal          — typed refusal, exit 1
+//   no gate reached         — typed refusal, exit 1 (`RUN_NO_GATE`). Triage +
+//                             Refine ran but the ticket did not land on a
+//                             human-gate state — the common case is Refine's
+//                             T07 (`needs-info`) when the ticket carries no
+//                             lift surface (`## Spec` block or `**Source:**`).
+//                             Reporting `kind:"gate"` with a null `gate_state`
+//                             and exit 0 would let automation read a refusal
+//                             as success.
 //   gate reached            — exit 0, summary line emitted on stdout
 import { writeFile } from "node:fs/promises";
 import { mkdtempSync } from "node:fs";
@@ -21,6 +29,7 @@ import { tmpdir } from "node:os";
 
 import { writeRefusal } from "../ticket-index.ts";
 import { dispatchIntakeAndResume, findGateAfterIntake } from "../run-runtime.ts";
+import { readTicketContent } from "../ticket-intake-helpers.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
@@ -98,6 +107,24 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       return 1;
     }
     const gate = findGateAfterIntake(intake.mirrorPath);
+    if (gate === null) {
+      // Triage + Refine completed but the ticket is not at a human gate. The
+      // verb's contract is "drive until the first gate"; a null gate means the
+      // contract was not met (Refine T07 needs-info is the common case), so
+      // refuse with a typed code instead of reporting an empty gate as success.
+      const state = readTicketContent(intake.mirrorPath)?.status ?? "unknown";
+      writeRefusal(args.stderr, {
+        kind: "refused",
+        refusalCode: "RUN_NO_GATE",
+        message:
+          `ticket ${intake.nn} did not reach a human gate; it is in state '${state}'. ` +
+          `A raw prompt carries no lift surface, so Refine returns T07 (needs-info) ` +
+          `unless the ticket has a ## Spec block or a **Source:** field. ` +
+          `Run /dsf-to-spec then /dsf-to-tickets, or supply the lift surface, before ` +
+          `refine can reach spec-awaiting-human.`,
+      });
+      return 1;
+    }
     args.stdout.write(
       JSON.stringify({
         kind: "gate",
