@@ -37,7 +37,13 @@ export class Context7UnavailableError extends Error {
 // uses `CONTEXT7_API_BASE` when set (standard context7 env var), falling
 // back to the production base.
 export class HttpContext7Client implements Context7Client {
-  constructor(private readonly apiKey: string, private readonly apiBase: string = "https://api.context7.com") {}
+  private readonly apiKey: string;
+  private readonly apiBase: string;
+
+  constructor(apiKey: string, apiBase: string = "https://api.context7.com") {
+    this.apiKey = apiKey;
+    this.apiBase = apiBase;
+  }
 
   async query(library: string, query?: string): Promise<Context7Library> {
     const url = new URL(`${this.apiBase}/resolve`);

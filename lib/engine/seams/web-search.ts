@@ -35,10 +35,13 @@ export class BraveSearchUnavailableError extends Error {
 // Real HTTP client. Reads `BRAVE_SEARCH_API_KEY` from the process environment;
 // uses `BRAVE_API_BASE` when set, falling back to the production endpoint.
 export class HttpBraveSearchClient implements BraveSearchClient {
-  constructor(
-    private readonly apiKey: string,
-    private readonly apiBase: string = "https://api.search.brave.com",
-  ) {}
+  private readonly apiKey: string;
+  private readonly apiBase: string;
+
+  constructor(apiKey: string, apiBase: string = "https://api.search.brave.com") {
+    this.apiKey = apiKey;
+    this.apiBase = apiBase;
+  }
 
   async search(query: string, maxResults: number): Promise<BraveSearchResult[]> {
     const url = "https://api.search.brave.com/res/v1/web/search";
