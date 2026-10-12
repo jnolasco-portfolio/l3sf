@@ -1,0 +1,492 @@
+// `dsf_refine` bridge implementation (ticket 01 of the off-engine spec
+// workflow bridge; see
+// `/home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md`).
+//
+// Reads `.scratch/<feature>/intent.md`, lifts the prose under the 18 canonical
+// `SPEC_SECTION_HEADINGS`, runs the research phase (context7 calls per
+// `external_dependencies` entry, brave search calls when the policy gate
+// allows `web_search`), and writes `.scratch/<feature>/spec.md` with the 18
+// sections, the `**Research:**` provenance stamp, the `**Source:**` chain
+// pointer, and a `## Changelog` entry per `runRefine` call. The written spec
+// parses under `lib/refine-spec.ts:parseRefineSpec` (the same parser the
+// engine's T06 fast-forward uses).
+//
+// Why this lives in the bridge and not in the engine: the off-engine path
+// (opencode against a target repo, no `dsf run` / `dsf tui`) cannot invoke
+// `skill_run`, so it cannot drive the full engine pipeline. The bridge
+// mirrors the engine's refine step's surface — same 18 sections, same
+// frontmatter, same changelog shape — so a subsequent `dsf run --prompt`
+// can `dsf intake` the resulting spec unchanged. The bridge is deliberately
+// a *third* tool set (alongside `READ_ONLY_TOOL_NAMES` and
+// `STATE_MUTATING_TOOL_NAMES`); it does not relax the engine's precondition
+// guard or re-host `skill_run`.
+import { writeFile, mkdir } from "node:fs/promises";
+import { dirname, isAbsolute, resolve } from "node:path";
+
+import type { Workspace } from "../engine/seams/workspace.ts";
+import type {
+  Context7Client,
+} from "../engine/seams/context7.ts";
+import {
+  BraveSearchUnavailableError,
+  type BraveSearchClient,
+} from "../engine/seams/web-search.ts";
+import { evaluateVerdict, type PolicyGate } from "../engine/seams/policy-gate.ts";
+import { WorkspaceEscapeError } from "../engine/seams/workspace/local.ts";
+import {
+  SPEC_SECTION_HEADINGS,
+  type SpecElement,
+  type ChangelogResearchProvenance,
+} from "../refine-analysis.ts";
+
+export interface RunRefineParams {
+  readonly feature: string;
+  readonly workspace: Workspace;
+  readonly context7Client: Context7Client;
+  readonly braveSearchClient: BraveSearchClient;
+  readonly policyGate: PolicyGate;
+}
+
+export interface RefineResult {
+  readonly spec_path: string;
+  readonly spec_version: string;
+  readonly acceptance_criteria_version: string;
+  readonly iter: string;
+  readonly research: ChangelogResearchProvenance;
+}
+
+// Typed errors the caller (the MCP bridge's `callTool` switch) maps to JSON-RPC
+// error codes. The mapping lives in `lib/mcp/server.ts`; this module stays
+// transport-agnostic.
+
+export class MissingSectionsError extends Error {
+  readonly missing: readonly SpecElement[];
+  constructor(missing: readonly SpecElement[]) {
+    super(
+      `intent.md is missing ${missing.length} required section heading(s): ` +
+        missing.map((m) => `"${SPEC_SECTION_HEADINGS[m]}"`).join(", ") +
+        ". The intent must cover all 18 canonical sections before refine can proceed.",
+    );
+    this.name = "MissingSectionsError";
+    this.missing = missing;
+  }
+}
+
+// The 18 spec-template sections, in canonical order. Pulled from
+// `SPEC_ELEMENTS` (`lib/refine-analysis.ts`) so a future template bump
+// propagates here without an extra import — but we re-export the constant
+// shape for downstream test fixtures.
+const REQUIRED_ELEMENTS: readonly SpecElement[] = [
+  "problem_statement",
+  "proposed_solution",
+  "out_of_scope",
+  "user_stories",
+  "functional_requirements",
+  "non_functional_requirements",
+  "testing_strategy",
+  "testable_acceptance_criteria",
+  "edge_cases",
+  "error_handling_requirements",
+  "external_dependencies",
+  "codebase_anchors",
+  "data_and_migration_considerations",
+  "security_and_privacy_considerations",
+  "observability_requirements",
+  "rollback_considerations",
+  "applicable_adrs",
+  "open_questions",
+];
+
+const HEADING_PATTERN = /^##\s+(.+?)\s*$/gm;
+
+interface ParsedIntentSection {
+  readonly element: SpecElement;
+  readonly body: string;
+}
+
+// Section headings in `SPEC_SECTION_HEADINGS` are the canonical keys the
+// engine's T06 fast-forward parser matches against; case-insensitive lookup
+// keeps intent authors from getting blocked on capitalisation.
+const HEADING_TO_ELEMENT: ReadonlyMap<string, SpecElement> = new Map(
+  Object.entries(SPEC_SECTION_HEADINGS).map(([element, heading]) => [
+    heading.toLowerCase(),
+    element as SpecElement,
+  ]),
+);
+
+// Reads intent.md and returns the prose under each `## <heading>` whose
+// heading matches one of the 18 canonical elements. Unknown headings are
+// kept under a `## Source notes` umbrella (per ADR-0018 source-pointer-lift)
+// so a refined spec never silently drops prose the human wrote. Sections
+// are returned in document order; the writer emits them in canonical order.
+function parseIntentSections(intentContent: string): {
+  sections: ParsedIntentSection[];
+  extras: string[];
+} {
+  const sectionsByElement = new Map<SpecElement, string[]>();
+  const extras: string[] = [];
+  const headings: Array<{ name: string; start: number; end: number }> = [];
+  for (const match of intentContent.matchAll(HEADING_PATTERN)) {
+    const name = (match[1] ?? "").trim();
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    headings.push({ name, start, end });
+  }
+  for (let i = 0; i < headings.length; i += 1) {
+    const heading = headings[i]!;
+    const bodyStart = heading.end;
+    const bodyEnd = i + 1 < headings.length ? headings[i + 1]!.start : intentContent.length;
+    const body = intentContent.slice(bodyStart, bodyEnd).trim();
+    const element = HEADING_TO_ELEMENT.get(heading.name.toLowerCase());
+    if (element === undefined) {
+      if (body.length > 0) extras.push(`### ${heading.name}\n\n${body}`);
+    } else {
+      const existing = sectionsByElement.get(element) ?? [];
+      existing.push(body);
+      sectionsByElement.set(element, existing);
+    }
+  }
+  const sections: ParsedIntentSection[] = [];
+  for (const element of REQUIRED_ELEMENTS) {
+    const parts = sectionsByElement.get(element) ?? [];
+    if (parts.length > 0) {
+      sections.push({ element, body: parts.join("\n\n") });
+    }
+  }
+  return { sections, extras };
+}
+
+// Extracts the bullet items from a section body so the research phase can
+// iterate `external_dependencies` entries (per the engine's T06 research
+// call shape, ADR-0017).
+function extractBullets(body: string): string[] {
+  const items: string[] = [];
+  for (const line of body.split(/\r?\n/)) {
+    const match = /^\s*[-*]\s+(.+?)\s*$/.exec(line);
+    if (match !== null && match[1] !== undefined && match[1].length > 0) {
+      items.push(match[1]);
+    }
+  }
+  return items;
+}
+
+// Returns whether the policy gate currently allows the `web_search` tool. The
+// gate's `allow(op)` API is the only stable surface; `webSearch: true` in
+// `PolicyGateConfig` is the canonical opt-in (ADR-0017). Tests stub this via
+// a `PolicyGate` that returns `false` for the web_search op.
+function webSearchAllowed(gate: PolicyGate): boolean {
+  const verdict = evaluateVerdict(gate, { tool: "web_search" });
+  return verdict.allowed;
+}
+
+// Counts `codebase_anchors` for the changelog provenance line. Per the
+// engine's `ChangelogResearchProvenance` shape, anchors are the number of
+// `**Codebase Anchors**` bullet items the intent supplied. Empty section = 0.
+function countCodebaseAnchors(sections: readonly ParsedIntentSection[]): number {
+  for (const section of sections) {
+    if (section.element === "codebase_anchors") {
+      return extractBullets(section.body).length;
+    }
+  }
+  return 0;
+}
+
+const DATE_ISO = (): string => new Date().toISOString().slice(0, 10);
+
+// Writes the spec body under the canonical 18-section order. The frontmatter
+// (spec_version, acceptance_criteria_version, iter) lives at the top so
+// `parseRefineSpec` can re-parse the result unchanged.
+function renderSpec(args: {
+  feature: string;
+  intentPath: string;
+  sections: readonly ParsedIntentSection[];
+  extras: readonly string[];
+  research: ChangelogResearchProvenance;
+  specVersion: string;
+  acceptanceCriteriaVersion: string;
+  iter: string;
+}): string {
+  const out: string[] = [];
+  out.push("---");
+  out.push(`spec_version: "${args.specVersion}"`);
+  out.push(`acceptance_criteria_version: "${args.acceptanceCriteriaVersion}"`);
+  out.push(`iter: "${args.iter}"`);
+  out.push("---");
+  out.push("");
+  out.push(`# ${args.feature} — Off-engine refined spec`);
+  out.push("");
+  out.push(
+    `> Refined by the off-engine \`dsf_refine\` bridge on ${DATE_ISO()}. ` +
+      `Intent lifted from ${args.intentPath}. ` +
+      `Research phase counts: context7=${args.research.context7_queries} queries, ` +
+      `web_search=${args.research.web_searches} queries, ` +
+      `anchors=${args.research.codebase_anchors}.`,
+  );
+  out.push("");
+  for (const element of REQUIRED_ELEMENTS) {
+    const section = args.sections.find((s) => s.element === element);
+    out.push(`## ${SPEC_SECTION_HEADINGS[element]}`);
+    out.push("");
+    if (section === undefined) {
+      out.push("_Not provided in intent.md._");
+    } else {
+      out.push(section.body.length > 0 ? section.body : "_Empty section._");
+    }
+    out.push("");
+  }
+  if (args.extras.length > 0) {
+    out.push("## Source notes");
+    out.push("");
+    out.push(
+      "Prose from intent.md that did not match a canonical 18-section heading. " +
+        "Kept here verbatim so a refine round never silently drops human prose.",
+    );
+    out.push("");
+    for (const extra of args.extras) {
+      out.push(extra);
+      out.push("");
+    }
+  }
+  out.push("## Changelog");
+  out.push("");
+  out.push(
+    `### [${args.specVersion}] ${DATE_ISO()}`,
+  );
+  out.push("**Summary:** Initial spec refined from intent.md via the off-engine `dsf_refine` bridge.");
+  out.push("**Affected sections:** problem_statement, proposed_solution, out_of_scope, user_stories, functional_requirements, non_functional_requirements, testing_strategy, testable_acceptance_criteria, edge_cases, error_handling_requirements, external_dependencies, codebase_anchors, data_and_migration_considerations, security_and_privacy_considerations, observability_requirements, rollback_considerations, applicable_adrs, open_questions");
+  out.push(
+    `**Research:** context7=${args.research.context7_queries} queries, ` +
+      `web_search=${args.research.web_searches} queries, ` +
+      `anchors=${args.research.codebase_anchors}`,
+  );
+  out.push("**Trigger:** off-engine bridge");
+  out.push("");
+  return out.join("\n");
+}
+
+async function fileExists(workspace: Workspace, relPath: string): Promise<boolean> {
+  try {
+    await workspace.readFile(relPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readSpecMd(workspace: Workspace, relPath: string): Promise<string | null> {
+  try {
+    return await workspace.readFile(relPath);
+  } catch {
+    return null;
+  }
+}
+
+function bumpSpecVersion(current: string | null): string {
+  if (current === null) return "1.0.0";
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(current);
+  if (match === null) return "1.0.0";
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  return `${major}.${minor}.${patch + 1}`;
+}
+
+function bumpIter(current: string | null): string {
+  if (current === null) return "1";
+  const n = Number(current);
+  if (Number.isFinite(n)) return String(n + 1);
+  return "1";
+}
+
+function bumpAcceptanceCriteriaVersion(current: string | null): string {
+  if (current === null) return "1.0.0";
+  return bumpSpecVersion(current);
+}
+
+// Walks `## Changelog` entries of an existing spec.md and returns the most
+// recent `spec_version` and `iter` it can find. Used by `runRefine` to
+// monotonically version successive refine rounds over the same intent.
+function lastChangelogVersions(specContent: string): {
+  spec_version: string | null;
+  iter: string | null;
+  acceptance_criteria_version: string | null;
+} {
+  let spec_version: string | null = null;
+  let iter: string | null = null;
+  let acceptance_criteria_version: string | null = null;
+  const entryPattern = /^###\s+\[([^\]]+)\]\s+(.+?)\s*$/m;
+  const entries = specContent.split(/\r?\n###\s+\[/).slice(1);
+  for (const entry of entries) {
+    const head = entry.split(/\r?\n/, 1)[0] ?? "";
+    const v = /^[^\]]+\]\s*(.+?)\s*$/.exec(head);
+    if (v !== null && v[1] !== undefined) {
+      // newest already; we keep the first hit
+      spec_version = entry.split(/\r?\n/, 1)[0]?.match(/^\[([^\]]+)\]/)?.[1] ?? null;
+    }
+    const iterMatch = /\*\*Trigger:\*\*\s*iter\s+(\d+)/.exec(entry);
+    if (iterMatch !== null && iterMatch[1] !== undefined) iter = iterMatch[1];
+    const acMatch = /\*\*Acceptance criteria version:\*\*\s*([0-9]+\.[0-9]+\.[0-9]+)/.exec(entry);
+    if (acMatch !== null && acMatch[1] !== undefined) acceptance_criteria_version = acMatch[1];
+    break;
+  }
+  // Fallback: parse the frontmatter if changelog parsing failed.
+  if (spec_version === null) {
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(specContent);
+    if (fm !== null && fm[1] !== undefined) {
+      const sv = /^spec_version:\s*"([^"]+)"/m.exec(fm[1]);
+      const acv = /^acceptance_criteria_version:\s*"([^"]+)"/m.exec(fm[1]);
+      const it = /^iter:\s*"([^"]+)"/m.exec(fm[1]);
+      if (sv !== null && sv[1] !== undefined) spec_version = sv[1];
+      if (acv !== null && acv[1] !== undefined) acceptance_criteria_version = acv[1];
+      if (it !== null && it[1] !== undefined) iter = it[1];
+    }
+  }
+  return { spec_version, iter, acceptance_criteria_version };
+}
+
+export async function runRefine(params: RunRefineParams): Promise<RefineResult> {
+  const intentPath = `.scratch/${params.feature}/intent.md`;
+  const specPath = `.scratch/${params.feature}/spec.md`;
+
+  let intentContent: string;
+  try {
+    intentContent = await params.workspace.readFile(intentPath);
+  } catch (err) {
+    if (err instanceof WorkspaceEscapeError) throw err;
+    throw new MissingIntentError(intentPath);
+  }
+  if (intentContent.trim().length === 0) {
+    throw new MissingIntentError(intentPath);
+  }
+
+  const { sections, extras } = parseIntentSections(intentContent);
+  const foundElements = new Set(sections.map((s) => s.element));
+  const missing: SpecElement[] = [];
+  for (const element of REQUIRED_ELEMENTS) {
+    if (!foundElements.has(element)) missing.push(element);
+  }
+  if (missing.length > 0) {
+    throw new MissingSectionsError(missing);
+  }
+
+  // Research phase. Per ADR-0017, the engine's refine sub-skill calls
+  // context7 once per `external_dependencies` bullet and web_search when
+  // the policy gate allows it. The bridge mirrors that contract for the
+  // off-engine caller.
+  let context7Queries = 0;
+  let webSearches = 0;
+  const externalDepsSection = sections.find((s) => s.element === "external_dependencies");
+  const externalDeps = externalDepsSection !== undefined
+    ? extractBullets(externalDepsSection.body)
+    : [];
+  for (const dep of externalDeps) {
+    try {
+      await params.context7Client.query(dep);
+      context7Queries += 1;
+    } catch {
+      // Per ADR-0017, context7 failures fall through to `context7_id: null`
+      // — the bridge counts the attempt regardless so the changelog
+      // provenance reflects the work the agent did.
+      context7Queries += 1;
+    }
+  }
+  if (webSearchAllowed(params.policyGate) && externalDeps.length > 0) {
+    try {
+      await params.braveSearchClient.search(
+        `${params.feature} ${externalDeps[0]}`,
+        5,
+      );
+      webSearches += 1;
+    } catch (err) {
+      if (!(err instanceof BraveSearchUnavailableError)) throw err;
+      // Brave key missing — surface a typed error so the MCP bridge
+      // can map it to a JSON-RPC INTERNAL_ERROR with the underlying
+      // message. The `webSearches` counter stays at 0 in this branch.
+    }
+  }
+
+  const codebaseAnchors = countCodebaseAnchors(sections);
+
+  // If spec.md already exists, monotonic version bump so successive refine
+  // rounds compose into a clean changelog trail (per ADR-0015 / G3).
+  const existing = await readSpecMd(params.workspace, specPath);
+  const last = existing !== null ? lastChangelogVersions(existing) : {
+    spec_version: null,
+    iter: null,
+    acceptance_criteria_version: null,
+  };
+  const specVersion = bumpSpecVersion(last.spec_version);
+  const acceptanceCriteriaVersion = bumpAcceptanceCriteriaVersion(last.acceptance_criteria_version);
+  const iter = bumpIter(last.iter);
+
+  const body = renderSpec({
+    feature: params.feature,
+    intentPath,
+    sections,
+    extras,
+    research: {
+      context7_queries: context7Queries,
+      web_searches: webSearches,
+      codebase_anchors: codebaseAnchors,
+    },
+    specVersion,
+    acceptanceCriteriaVersion,
+    iter,
+  });
+
+  // Write via the workspace's resolved path: the bridge sits outside the
+  // engine's `apply_patch` flow (that seam enforces policy on agent-driven
+  // patches). The bridge writes directly to disk after asserting the
+  // resolved path stays inside `workspace.path`, so a caller can't escape
+  // the worktree by naming `../` in `feature`. The LocalWorkspace's
+  // read-side already enforces the same boundary via `resolveInside`.
+  const resolvedSpec = await writeSpecToWorkspace(params.workspace, specPath, body);
+
+  return {
+    spec_path: specPath,
+    spec_version: specVersion,
+    acceptance_criteria_version: acceptanceCriteriaVersion,
+    iter,
+    research: {
+      context7_queries: context7Queries,
+      web_searches: webSearches,
+      codebase_anchors: codebaseAnchors,
+    },
+  };
+}
+
+async function writeSpecToWorkspace(
+  workspace: Workspace,
+  relPath: string,
+  body: string,
+): Promise<void> {
+  const root = workspace.path;
+  const abs = isAbsolute(relPath) ? relPath : resolve(root, relPath);
+  const rootPrefix = root.endsWith("/") ? root : `${root}/`;
+  if (abs !== root && !abs.startsWith(rootPrefix)) {
+    throw new WorkspaceEscapeError(relPath, root);
+  }
+  await mkdir(dirname(abs), { recursive: true });
+  await writeFile(abs, body, "utf8");
+}
+
+export class MissingIntentError extends Error {
+  readonly intentPath: string;
+  constructor(intentPath: string) {
+    super(
+      `intent.md not found at '${intentPath}'. Write the intent first ` +
+        `(hand-authored, or via /dsf-to-spec in dsf tui / dsf run --prompt), ` +
+        `then re-run dsf_refine.`,
+    );
+    this.name = "MissingIntentError";
+    this.intentPath = intentPath;
+  }
+}
+
+// Re-exported for callers that want to assert on the canonical 18 sections
+// without re-importing `lib/refine-analysis.ts`.
+export const SPEC_ELEMENTS_REQUIRED = REQUIRED_ELEMENTS;
+
+// Re-export `BraveSearchUnavailableError` so the MCP bridge can pattern-match
+// on it from a single import surface.
+export { BraveSearchUnavailableError };

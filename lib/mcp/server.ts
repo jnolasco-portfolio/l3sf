@@ -45,6 +45,12 @@ import {
   LocalArtifactStore,
 } from "../engine/seams/artifact-store/local.ts";
 import { TOOL_CATALOG, type ToolName } from "../engine/seams/tools.ts";
+import {
+  runRefine,
+  MissingSectionsError,
+  MissingIntentError,
+  type RefineResult,
+} from "../spec-workflow/refine.ts";
 
 // The MCP server's name. Used as the `mcp.<name>` key in opencode.json so
 // multiple DSF installs on the same machine don't collide on a hardcoded
@@ -80,6 +86,30 @@ export const STATE_MUTATING_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName
   "inspect_git_diff",
   "write_todo",
 ]);
+
+// The spec-workflow tool set (ticket 01/02 of the off-engine spec workflow
+// bridge; see
+// `/home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md`). A
+// third tool set alongside the read-only and state-mutating sets: writes
+// `spec.md` and ticket files but does not transition engine state, does not
+// touch the audit log, and does not relax the engine's precondition guard.
+// `SPEC_WORKFLOW_TOOL_NAMES` is the bridge-side equivalent of a tool-set
+// allowlist — every name the bridge advertises from this set is in
+// `SPEC_WORKFLOW_TOOL_NAMES`, no name outside it is reachable.
+export const SPEC_WORKFLOW_TOOL_NAMES = [
+  "dsf_refine",
+  "dsf_to_tickets",
+] as const;
+export type SpecWorkflowToolName = (typeof SPEC_WORKFLOW_TOOL_NAMES)[number];
+
+// All three sets are disjoint and partition the engine's `TOOL_NAMES`. The
+// test suite asserts the union equals `TOOL_NAMES`; if a new tool lands in
+// `TOOL_CATALOG` and escapes all three lists, that's a contract bug.
+export const ALL_BRIDGED_TOOL_NAMES: ReadonlyArray<string> = [
+  ...READ_ONLY_TOOL_NAMES,
+  ...SPEC_WORKFLOW_TOOL_NAMES,
+  ...STATE_MUTATING_TOOL_NAMES,
+];
 
 // JSON-RPC 2.0 error codes (the protocol's standard codes).
 const PARSE_ERROR = -32700;
@@ -209,6 +239,40 @@ function buildAdvertisedTools(): McpToolDefinition[] {
       inputSchema: z.toJSONSchema(definition.inputSchema, { target: "draft-7" }),
     });
   }
+  // The spec-workflow tools are bridge-side; they don't live in
+  // `TOOL_CATALOG`. We project their Zod schemas directly so the
+  // `tools/list` response shape is uniform.
+  const specWorkflowSchemas: Record<string, { description: string; inputSchema: z.ZodTypeAny }> = {
+    dsf_refine: {
+      description:
+        "Refine an intent.md into a durable spec.md on disk (off-engine bridge). " +
+        "Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections, " +
+        "runs the research phase (context7 per external_dependency, brave_search when " +
+        "policy allows), writes `.scratch/<feature>/spec.md` with a `**Research:**` " +
+        "provenance stamp, a `**Source:**` chain pointer, and a `## Changelog` entry.",
+      inputSchema: z.object({ feature: z.string().min(1) }),
+    },
+    dsf_to_tickets: {
+      description:
+        "Slice a refined spec.md into per-ticket files (off-engine bridge). " +
+        "Reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` " +
+        "and `## User Stories` sections, and writes one upstream-shape ticket per " +
+        "item at `.scratch/<feature>/issues/NN-<slug>.md`. Tickets are parseable by " +
+        "`dsf intake` on the next `dsf run --prompt`.",
+      inputSchema: z.object({ feature: z.string().min(1) }),
+    },
+  };
+  for (const name of SPEC_WORKFLOW_TOOL_NAMES) {
+    const def = specWorkflowSchemas[name];
+    if (def === undefined) {
+      throw new Error(`spec-workflow tool '${name}' is missing its schema definition`);
+    }
+    advertised.push({
+      name,
+      description: def.description,
+      inputSchema: z.toJSONSchema(def.inputSchema, { target: "draft-7" }),
+    });
+  }
   return advertised;
 }
 
@@ -270,6 +334,28 @@ function callErrorToResult(err: unknown): ToolsCallResult {
       true,
     );
   }
+  if (err instanceof MissingSectionsError) {
+    return encodeCallResult(
+      {
+        error: "MissingSections",
+        message: err.message,
+        missing: err.missing,
+      },
+      true,
+    );
+  }
+  if (err instanceof MissingIntentError) {
+    return encodeCallResult(
+      { error: "MissingIntent", message: err.message, path: err.intentPath },
+      true,
+    );
+  }
+  if (err instanceof SpecWorkflowToolNotYetImplementedError) {
+    return encodeCallResult(
+      { error: "NotYetImplemented", message: err.message, tool: err.toolName },
+      true,
+    );
+  }
   if (err instanceof PolicyDeniedError) {
     return encodeCallResult(
       { error: "PolicyDenied", message: err.message, kind: err.kind },
@@ -305,10 +391,29 @@ export class ToolNotAvailableError extends Error {
   constructor(toolName: string) {
     super(
       `tool '${toolName}' is not available on the read-only MCP bridge; ` +
-        `the bridge exposes only ${READ_ONLY_TOOL_NAMES.join(", ")}. ` +
+        `the bridge exposes only ${READ_ONLY_TOOL_NAMES.join(", ")} ` +
+        `and ${SPEC_WORKFLOW_TOOL_NAMES.join(", ")} (the spec-workflow tool set). ` +
         `Use dsf run --prompt or dsf tui for state-mutating tools.`,
     );
     this.name = "ToolNotAvailableError";
+    this.toolName = toolName;
+  }
+}
+
+// Thrown by the spec-workflow dispatcher when a tool in
+// `SPEC_WORKFLOW_TOOL_NAMES` is named but the ticket that implements its
+// body has not yet landed. The first occurrence is ticket 02
+// (`dsf_to_tickets`) — ticket 01 advertises both tools but only wires up
+// `dsf_refine`. The contract test in `tests/mcp/server.test.ts` catches a
+// caller that hits the un-wired tool before the second ticket merges.
+export class SpecWorkflowToolNotYetImplementedError extends Error {
+  readonly toolName: string;
+  constructor(toolName: string) {
+    super(
+      `spec-workflow tool '${toolName}' is advertised but not yet implemented ` +
+        `on this build of the bridge. Wait for the ticket that wires its body to land.`,
+    );
+    this.name = "SpecWorkflowToolNotYetImplementedError";
     this.toolName = toolName;
   }
 }
@@ -332,84 +437,115 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   // identical so a model trained on the engine catalog behaves the same
   // way here.
   async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
-    if (!isReadOnlyTool(name)) {
-      throw new ToolNotAvailableError(name);
-    }
-    switch (name) {
-      case "read_file": {
-        const path = stringArg(args, "path");
-        return await workspace.readFile(path);
-      }
-      case "search_files": {
-        const pattern = stringArg(args, "pattern");
-        const path = optionalStringArg(args, "path");
-        const entries = await workspace.listFiles(path);
-        if (pattern.length === 0) {
-          return entries.map((e) => ({ path: e.path, sizeBytes: e.sizeBytes }));
+    if (isReadOnlyTool(name)) {
+      switch (name) {
+        case "read_file": {
+          const path = stringArg(args, "path");
+          return await workspace.readFile(path);
         }
-        return entries
-          .filter((e) => globMatch(pattern, e.path))
-          .map((e) => ({ path: e.path, sizeBytes: e.sizeBytes }));
-      }
-      case "search_content": {
-        const query = stringArg(args, "query");
-        const path = optionalStringArg(args, "path");
-        return await workspace.searchContent(query, path);
-      }
-      case "context7_query": {
-        const library = stringArg(args, "library");
-        const query = optionalStringArg(args, "query");
-        return await context7.query(library, query);
-      }
-      case "web_search": {
-        // Gate BEFORE the call so a denied call never reaches the network
-        // (AC-3: same refusal as the engine when disabled).
-        const verdict = gate.allow({ tool: "web_search" });
-        const allowed =
-          verdict === true || (typeof verdict === "object" && (verdict as { allow: boolean }).allow === true);
-        if (!allowed) {
-          throw new PolicyDeniedError(
-            { tool: "web_search" },
-            "deny",
-            "web_search is disabled by the policy gate (set dsf.config.json policy.webSearch: true or DSF_POLICY='{\"webSearch\":true}')",
+        case "search_files": {
+          const pattern = stringArg(args, "pattern");
+          const path = optionalStringArg(args, "path");
+          const entries = await workspace.listFiles(path);
+          if (pattern.length === 0) {
+            return entries.map((e) => ({ path: e.path, sizeBytes: e.sizeBytes }));
+          }
+          return entries
+            .filter((e) => globMatch(pattern, e.path))
+            .map((e) => ({ path: e.path, sizeBytes: e.sizeBytes }));
+        }
+        case "search_content": {
+          const query = stringArg(args, "query");
+          const path = optionalStringArg(args, "path");
+          return await workspace.searchContent(query, path);
+        }
+        case "context7_query": {
+          const library = stringArg(args, "library");
+          const query = optionalStringArg(args, "query");
+          return await context7.query(library, query);
+        }
+        case "web_search": {
+          // Gate BEFORE the call so a denied call never reaches the network
+          // (AC-3: same refusal as the engine when disabled).
+          const verdict = gate.allow({ tool: "web_search" });
+          const allowed =
+            verdict === true || (typeof verdict === "object" && (verdict as { allow: boolean }).allow === true);
+          if (!allowed) {
+            throw new PolicyDeniedError(
+              { tool: "web_search" },
+              "deny",
+              "web_search is disabled by the policy gate (set dsf.config.json policy.webSearch: true or DSF_POLICY='{\"webSearch\":true}')",
+            );
+          }
+          const query = stringArg(args, "query");
+          const maxResults = optionalNumberArg(args, "max_results") ?? 5;
+          return await braveSearch.search(query, maxResults);
+        }
+        case "list_artifacts": {
+          const ticketId = optionalStringArg(args, "ticket_id");
+          const records = await artifactStore.list(
+            ticketId !== undefined ? { ticketId } : {},
           );
+          return records.map((r) => ({
+            id: r.id,
+            type: r.type,
+            created_at: r.created_at,
+            sha256: r.sha256,
+            ...(r.ticketId !== undefined ? { ticketId: r.ticketId } : {}),
+          }));
         }
-        const query = stringArg(args, "query");
-        const maxResults = optionalNumberArg(args, "max_results") ?? 5;
-        return await braveSearch.search(query, maxResults);
-      }
-      case "list_artifacts": {
-        const ticketId = optionalStringArg(args, "ticket_id");
-        const records = await artifactStore.list(
-          ticketId !== undefined ? { ticketId } : {},
-        );
-        return records.map((r) => ({
-          id: r.id,
-          type: r.type,
-          created_at: r.created_at,
-          sha256: r.sha256,
-          ...(r.ticketId !== undefined ? { ticketId: r.ticketId } : {}),
-        }));
-      }
-      case "read_artifact": {
-        const artifactId = stringArg(args, "artifact_id");
-        const record = await artifactStore.get(artifactId);
-        return {
-          id: record.id,
-          type: record.type,
-          created_at: record.created_at,
-          sha256: record.sha256,
-          content: new TextDecoder().decode(record.bytes),
-        };
-      }
-      default: {
-        // Exhaustiveness check: if a future name lands in
-        // READ_ONLY_TOOL_NAMES without a case, TypeScript fails the
-        // build.
-        const _exhaustive: never = name;
-        throw new ToolNotAvailableError(String(_exhaustive));
+        case "read_artifact": {
+          const artifactId = stringArg(args, "artifact_id");
+          const record = await artifactStore.get(artifactId);
+          return {
+            id: record.id,
+            type: record.type,
+            created_at: record.created_at,
+            sha256: record.sha256,
+            content: new TextDecoder().decode(record.bytes),
+          };
+        }
+        default: {
+          // Exhaustiveness check: if a future name lands in
+          // READ_ONLY_TOOL_NAMES without a case, TypeScript fails the
+          // build.
+          const _exhaustive: never = name;
+          throw new ToolNotAvailableError(String(_exhaustive));
+        }
       }
     }
+    if (isSpecWorkflowTool(name)) {
+      switch (name) {
+        case "dsf_refine": {
+          const feature = specWorkflowStringArg(args, "feature");
+          const result: RefineResult = await runRefine({
+            feature,
+            workspace,
+            context7Client: context7,
+            braveSearchClient: braveSearch,
+            policyGate: gate,
+          });
+          return {
+            spec_path: result.spec_path,
+            spec_version: result.spec_version,
+            acceptance_criteria_version: result.acceptance_criteria_version,
+            iter: result.iter,
+            research: result.research,
+          };
+        }
+        case "dsf_to_tickets": {
+          // Implemented in ticket 02 — surface a typed unavailability so the
+          // contract test catches any caller that tries to use it before
+          // ticket 02 lands.
+          throw new SpecWorkflowToolNotYetImplementedError(name);
+        }
+        default: {
+          const _exhaustive: never = name;
+          throw new ToolNotAvailableError(String(_exhaustive));
+        }
+      }
+    }
+    throw new ToolNotAvailableError(name);
   }
 
   async function handleToolsList(id: string | number): Promise<JsonRpcResponse> {
@@ -534,6 +670,22 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
 
 function isReadOnlyTool(name: string): name is ReadOnlyToolName {
   return (READ_ONLY_TOOL_NAMES as readonly string[]).includes(name);
+}
+
+function isSpecWorkflowTool(name: string): name is SpecWorkflowToolName {
+  return (SPEC_WORKFLOW_TOOL_NAMES as readonly string[]).includes(name);
+}
+
+// `spec-workflow` tools share the same `{ feature: string }` argument
+// shape; the helper below extracts it. Unlike the read-only helpers, this
+// lives next to the dispatch switch because the spec-workflow tools don't
+// pull from `TOOL_CATALOG`.
+function specWorkflowStringArg(args: Record<string, unknown>, key: string): string {
+  const value = args[key];
+  if (typeof value !== "string" || value.length === 0) {
+    throw new TypeError(`tools/call: missing required string argument '${key}'`);
+  }
+  return value;
 }
 
 function stringArg(args: Record<string, unknown>, key: string): string {
