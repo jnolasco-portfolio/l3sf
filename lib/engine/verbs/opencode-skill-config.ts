@@ -56,11 +56,19 @@ const SCHEMA_URL = "https://opencode.ai/config.json";
 // The argv to launch the partial read-only MCP bridge. Pinned to
 // `tsx <DSF_HOME>/bin/dsf-mcp.ts` because the project runs uncompiled
 // (tsconfig `noEmit: true`); a future build step would swap this for
-// `["node", "<DSF_HOME>/bin/dsf-mcp.js"]`.
+// `["node", "<DSF_HOME>/bin/dsf-mcp.js"]`. The `tsx` binary path is
+// resolved against `<DSF_HOME>/node_modules/.bin/tsx` (an absolute
+// path) so `ChildProcess.spawn` does not depend on the harness's
+// `PATH` — without this, the subprocess fails with
+// `NotFound: ChildProcess.spawn (tsx ...)` because `tsx` is a
+// devDependency and is not on `PATH` for non-npm-script invocations.
 function defaultMcpEntry(dsfHome: string): McpServerEntry {
   return {
     type: "local",
-    command: ["tsx", join(dsfHome, "bin", "dsf-mcp.ts")],
+    command: [
+      join(dsfHome, "node_modules", ".bin", "tsx"),
+      join(dsfHome, "bin", "dsf-mcp.ts"),
+    ],
   };
 }
 

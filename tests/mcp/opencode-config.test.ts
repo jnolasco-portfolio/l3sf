@@ -52,7 +52,7 @@ test("mcp: ensureDsfSkillRegistration writes mcp.<serverName> with the bin comma
     assert.ok(mcpEntry, "mcp entry must be written");
     assert.equal(mcpEntry.type, "local");
     assert.deepEqual(mcpEntry.command, [
-      "tsx",
+      join(fakeHome, "node_modules", ".bin", "tsx"),
       join(fakeHome, "bin", "dsf-mcp.ts"),
     ]);
   } finally {
@@ -150,7 +150,7 @@ test("mcp: ensureTargetSkillRegistration writes mcp.<serverName> on the target (
     const mcpEntry = parsed.mcp[MCP_SERVER_NAME];
     assert.ok(mcpEntry, "mcp entry must be written");
     assert.deepEqual(mcpEntry.command, [
-      "tsx",
+      join(home, "node_modules", ".bin", "tsx"),
       join(home, "bin", "dsf-mcp.ts"),
     ]);
     assert.deepEqual(parsed.skills, [`${home}/skills`]);
