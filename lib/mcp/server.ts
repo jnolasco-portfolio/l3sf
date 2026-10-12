@@ -51,6 +51,11 @@ import {
   MissingIntentError,
   type RefineResult,
 } from "../spec-workflow/refine.ts";
+import {
+  runToTickets,
+  SpecNotFoundError,
+  type ToTicketsResult,
+} from "../spec-workflow/to-tickets.ts";
 
 // The MCP server's name. Used as the `mcp.<name>` key in opencode.json so
 // multiple DSF installs on the same machine don't collide on a hardcoded
@@ -350,6 +355,12 @@ function callErrorToResult(err: unknown): ToolsCallResult {
       true,
     );
   }
+  if (err instanceof SpecNotFoundError) {
+    return encodeCallResult(
+      { error: "SpecNotFound", message: err.message, path: err.specPath },
+      true,
+    );
+  }
   if (err instanceof SpecWorkflowToolNotYetImplementedError) {
     return encodeCallResult(
       { error: "NotYetImplemented", message: err.message, tool: err.toolName },
@@ -534,10 +545,15 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
           };
         }
         case "dsf_to_tickets": {
-          // Implemented in ticket 02 — surface a typed unavailability so the
-          // contract test catches any caller that tries to use it before
-          // ticket 02 lands.
-          throw new SpecWorkflowToolNotYetImplementedError(name);
+          const feature = specWorkflowStringArg(args, "feature");
+          const result: ToTicketsResult = await runToTickets({
+            feature,
+            workspace,
+          });
+          return {
+            issue_paths: result.issue_paths,
+            count: result.count,
+          };
         }
         default: {
           const _exhaustive: never = name;

@@ -14,7 +14,7 @@
 //   - a harness that fails to bind the server fails open (no crash)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -836,3 +836,105 @@ test("mcp: dsf_refine missing intent is a typed MissingIntent error (ticket 01)"
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("mcp: dsf_to_tickets happy path writes a typed ToTicketsResult (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+  try {
+    const specDir = join(tmp, ".scratch", "sliced");
+    mkdirSync(specDir, { recursive: true });
+    writeFileSync(
+      join(specDir, "spec.md"),
+      FIXTURE_SPEC,
+      "utf8",
+    );
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(20, "tools/call", {
+          name: "dsf_to_tickets",
+          arguments: { feature: "sliced" },
+        })),
+      ),
+    );
+    assert.equal(response?.id, 20);
+    assert.ok(response?.result !== undefined, "result expected on happy path");
+    const payload = JSON.parse(
+      (response!.result as { content: Array<{ text: string }> }).content[0]!.text,
+    ) as { issue_paths: string[]; count: number };
+    assert.equal(payload.count, 4);
+    assert.equal(payload.issue_paths.length, 4);
+    for (const rel of payload.issue_paths) {
+      const abs = join(tmp, rel);
+      assert.ok(existsSync(abs), `${abs} must exist`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("mcp: dsf_to_tickets missing feature is a typed INVALID_PARAMS-style refusal (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+  try {
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(21, "tools/call", {
+          name: "dsf_to_tickets",
+          arguments: {},
+        })),
+      ),
+    );
+    assert.equal(response?.id, 21);
+    const result = response!.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(result.isError, true);
+    const payload = JSON.parse(result.content[0]!.text) as { message?: string };
+    assert.match(payload.message ?? "", /missing required string argument 'feature'/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("mcp: dsf_to_tickets missing spec is a typed SpecNotFound error (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+  try {
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(22, "tools/call", {
+          name: "dsf_to_tickets",
+          arguments: { feature: "no-spec-here" },
+        })),
+      ),
+    );
+    assert.equal(response?.id, 22);
+    const result = response!.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(result.isError, true);
+    const payload = JSON.parse(result.content[0]!.text) as { error?: string; path?: string };
+    assert.equal(payload.error, "SpecNotFound");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+const FIXTURE_SPEC = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+iter: "1"
+---
+
+# Sample spec
+
+## Functional Requirements
+
+- FR-1: Greeting endpoint
+- FR-2: Healthz endpoint
+
+## User Stories
+
+- As a developer, I want greeting canned JSON
+- As a maintainer, I want healthz 200
+
+## Open Questions
+
+None.
+`;
