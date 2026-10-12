@@ -3,7 +3,6 @@
 **What to build:** A new module `lib/spec-workflow/to-tickets.ts` exports `runToTickets({ feature, workspace })` that reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` and `## User Stories` sections (each FR or story becomes a candidate ticket), and writes one ticket file per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01`, with `**Status:** needs-triage`, `**Source:** spec.md`, a body excerpt from the parent spec, and `## Audit` empty. The slicing heuristic mirrors the upstream `dsf-to-tickets` shape. `lib/mcp/server.ts` exposes this as the `dsf_to_tickets` MCP tool with a Zod schema `{ feature: string }`, added to `SPEC_WORKFLOW_TOOL_NAMES`. From the user's perspective: after `dsf_refine` has written `spec.md`, the user runs `dsf_to_tickets` in the same opencode session and gets a populated `issues/` directory; a subsequent `dsf run --prompt` against the target repo intakes the tickets via `dsf intake` at T01.
 
 **Source:** /home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md
-**Source spec:** .scratch/off-engine-spec-workflow-bridge/spec.md
 **Research:** context7=0, web_search=0, anchors=lib/spec-workflow/refine.ts (ticket 01), lib/mcp/server.ts, lib/refine-spec.ts, lib/engine/seams/workspace/local.ts, lib/ticket-file.ts, tests/mcp/server.test.ts
 **Resolved Libraries:** none
 **Applicable ADRs:** ADR-0001, ADR-0018, ADR-0020

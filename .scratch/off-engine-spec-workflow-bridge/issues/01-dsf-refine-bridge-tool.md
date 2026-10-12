@@ -3,7 +3,6 @@
 **What to build:** A new module `lib/spec-workflow/refine.ts` exports `runRefine({ feature, workspace, context7Client, braveClient, policyGate })` that reads `.scratch/<feature>/intent.md`, parses the 18 section headings from `SPEC_SECTION_HEADINGS`, runs the research phase (calling `Context7Client.query` per `external_dependencies` entry and `BraveSearchClient.search` when `policyGate.allowsWebSearch()`), and writes `.scratch/<feature>/spec.md` with the 18 sections, the `**Research:**` provenance stamp, the `**Source:**` chain pointer, and the `## Changelog` entry. `lib/mcp/server.ts` exposes this as the `dsf_refine` MCP tool with a Zod schema `{ feature: string }`. The tool is added to a new `SPEC_WORKFLOW_TOOL_NAMES` exported set alongside `READ_ONLY_TOOL_NAMES` and `STATE_MUTATING_TOOL_NAMES`. From the user's perspective: an opencode session against a target repo can run `dsf_refine` on a hand-written or dsf-to-spec-written `intent.md` and get a durable `spec.md` on disk with grounded research, without leaving the opencode session.
 
 **Source:** /home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md
-**Source spec:** .scratch/off-engine-spec-workflow-bridge/spec.md
 **Research:** context7=0, web_search=0, anchors=lib/mcp/server.ts, lib/refine-analysis.ts, lib/refine-spec.ts, lib/engine/seams/{context7,web-search,workspace/local,artifact-store/local,policy-gate}.ts, tests/mcp/server.test.ts, tests/skills/off-engine-guard.test.ts
 **Resolved Libraries:** none
 **Applicable ADRs:** ADR-0001, ADR-0017, ADR-0018, ADR-0020
