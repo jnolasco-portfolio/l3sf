@@ -24,6 +24,7 @@ function readSkill(slug: string): string {
 const TO_SPEC = readSkill("dsf-to-spec");
 const REFINE = readSkill("dsf-refine");
 const RESEARCH = readSkill("dsf-research");
+const TO_TICKETS = readSkill("dsf-to-tickets");
 
 test("dsf-to-spec precondition: documents skill_run as required, names dsf run / dsf tui path", () => {
   assert.match(TO_SPEC, /## Preconditions/, "dsf-to-spec must have a Preconditions section");
@@ -216,4 +217,69 @@ test("docs/agents/off-engine-skill-contract.md describes the partial read-only M
     /compatible with.*precondition guard|precondition guard.*compatible/i,
     "doc must say the bridge is compatible with (not a replacement for) the precondition guard",
   );
+});
+
+// --- ADR-0028: spec-workflow bridge tools, chain-skill refusal preserved ---
+
+test("ADR-0028: the chain skills still refuse the auto-chain off-engine (regression pin)", () => {
+  // The three chain skills that have an auto-chain (dsf-to-spec →
+  // dsf-refine → dsf-research) must keep their precondition refusal. A
+  // future change that silently relaxes any of these breaks the
+  // off-engine contract this ADR preserves. `dsf-to-tickets` is a
+  // single-step skill with no auto-chain; it is pinned separately.
+  for (const [slug, body] of [
+    ["dsf-to-spec", TO_SPEC],
+    ["dsf-refine", REFINE],
+    ["dsf-research", RESEARCH],
+  ] as const) {
+    assert.match(body, /## Preconditions/, `${slug} must keep its Preconditions section`);
+    assert.match(body, /Precondition refusal/, `${slug} must keep the precondition refusal wording`);
+    assert.match(
+      body,
+      /dsf run --prompt|dsf tui/,
+      `${slug} precondition refusal must name the engine invocation path`,
+    );
+  }
+});
+
+test("ADR-0028: bridge tools/list includes dsf_refine and dsf_to_tickets (via stub seam)", async () => {
+  // The MCP bridge's advertised set must include the spec-workflow tools
+  // alongside the read-only subset. We import the server module lazily so
+  // a missing seam client doesn't crash the test runner; the stubbed
+  // `createMcpServer({})` returns a server whose advertisedTools is the
+  // full partition projection.
+  const { createMcpServer } = await import("../../lib/mcp/server.ts");
+  const server = createMcpServer();
+  const names = new Set(server.advertisedTools.map((t) => t.name));
+  assert.ok(names.has("dsf_refine"), "bridge must advertise dsf_refine");
+  assert.ok(names.has("dsf_to_tickets"), "bridge must advertise dsf_to_tickets");
+});
+
+test("ADR-0028: dsf-to-tickets is a single-step skill (no auto-chain) — pinning the contract", () => {
+  // dsf-to-tickets does not have a `## Preconditions` section because it
+  // is a single-step skill: it slices a spec into tickets and stops. The
+  // pin below asserts that it has not grown an auto-chain (e.g. silently
+  // started calling dsf-refine or dsf-research), which would re-introduce
+  // the silent-degradation bug the off-engine contract prevents.
+  assert.doesNotMatch(TO_TICKETS, /Auto-invoke|auto-invoke/, "dsf-to-tickets must not auto-invoke another skill");
+  // It is, however, a chain skill by intent — it lives in the chain — so
+  // the off-engine contract still applies: it cannot reach skill_run, and
+  // the off-engine-skill-contract.md doc pins its off-engine behaviour.
+  assert.match(TO_TICKETS, /matt-pocock|tracer-bullet/);
+});
+
+test("ADR-0028: off-engine-skill-contract.md documents the spec-workflow tool set", () => {
+  const doc = readFileSync(
+    join(PROJECT_ROOT, "docs", "agents", "off-engine-skill-contract.md"),
+    "utf8",
+  );
+  assert.match(
+    doc,
+    /## Spec workflow tool set/,
+    "doc must have a 'Spec workflow tool set' section",
+  );
+  assert.match(doc, /SPEC_WORKFLOW_TOOL_NAMES/, "doc must name the constant");
+  assert.match(doc, /`dsf_refine`/, "doc must name dsf_refine");
+  assert.match(doc, /`dsf_to_tickets`/, "doc must name dsf_to_tickets");
+  assert.match(doc, /Three-set partition|three-set partition/, "doc must describe the partition invariant");
 });
