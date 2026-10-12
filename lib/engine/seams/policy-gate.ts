@@ -122,6 +122,21 @@ export function defaultPolicyGate(config: PolicyGateConfig | undefined | null): 
   return {
     name: "default-policy",
     allow: (op) => {
+      // webSearch opt-in (ADR-0017). The schema's `webSearch` field is
+      // opt-in: when the config omits it, web_search calls are denied
+      // before the seam client is reached. This is the only place the
+      // flag is enforced — the engine's `defaultPolicyGate` is the seam
+      // the off-Engine MCP bridge mirrors (ticket 03, AC-4).
+      if (op.tool === "web_search" && config.webSearch !== true) {
+        return {
+          allow: false,
+          kind: "deny",
+          reason:
+            `web_search is disabled by the policy gate ` +
+            `(set dsf.config.json policy.webSearch: true or ` +
+            `DSF_POLICY='{"webSearch":true}')`,
+        };
+      }
       if (allowCommands.length > 0 && op.command !== undefined) {
         if (!allowCommands.some((entry) => commandMatchesPrefix(op.command!, entry))) {
           return {

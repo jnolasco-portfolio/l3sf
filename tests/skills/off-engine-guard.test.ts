@@ -174,3 +174,46 @@ test("docs/agents/off-engine-skill-contract.md exists and describes the contract
   assert.match(doc, /context7_query/, "doc must name the missing-tool vocabulary");
   assert.match(doc, /skill_run/, "doc must name the auto-chain tool");
 });
+
+test("docs/agents/off-engine-skill-contract.md describes the partial read-only MCP bridge (ticket 03)", () => {
+  const doc = readFileSync(
+    join(PROJECT_ROOT, "docs", "agents", "off-engine-skill-contract.md"),
+    "utf8",
+  );
+  assert.match(
+    doc,
+    /## The partial read-only MCP bridge/,
+    "doc must have a 'partial read-only MCP bridge' section",
+  );
+  assert.match(doc, /bin\/dsf-mcp\.ts/, "doc must name the bridge entry point");
+  // The subset is named explicitly in the doc.
+  for (const tool of [
+    "read_file",
+    "search_files",
+    "search_content",
+    "context7_query",
+    "web_search",
+    "list_artifacts",
+    "read_artifact",
+  ]) {
+    assert.match(doc, new RegExp(`\`${tool}\``), `doc must name the ${tool} tool`);
+  }
+  // The absent state-mutating tools are also named.
+  for (const tool of [
+    "skill_run",
+    "apply_patch",
+    "create_commit",
+    "run_tests",
+    "run_typecheck",
+    "inspect_git_diff",
+    "write_todo",
+  ]) {
+    assert.match(doc, new RegExp(`\`${tool}\``), `doc must name the absent ${tool} tool`);
+  }
+  // The precondition-guard relationship is preserved.
+  assert.match(
+    doc,
+    /compatible with.*precondition guard|precondition guard.*compatible/i,
+    "doc must say the bridge is compatible with (not a replacement for) the precondition guard",
+  );
+});

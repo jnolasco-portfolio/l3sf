@@ -325,7 +325,9 @@ test("tui: ensureTargetSkillRegistration creates the per-target opencode.json on
 });
 
 test("tui: ensureTargetSkillRegistration is a no-op when content already matches", () => {
-  // AC-2: idempotent on re-run.
+  // AC-2: idempotent on re-run. The partial read-only MCP bridge
+  // (ticket 03) adds an `mcp.dsf` entry; the no-op path requires the
+  // existing file to already carry it.
   const dir = makeTempDir();
   const fakeHome = makeTempDir();
   try {
@@ -334,6 +336,12 @@ test("tui: ensureTargetSkillRegistration is a no-op when content already matches
     const desired = {
       $schema: "https://opencode.ai/config.json",
       skills: [`${fakeHome}/skills`],
+      mcp: {
+        dsf: {
+          type: "local",
+          command: ["tsx", `${fakeHome}/bin/dsf-mcp.ts`],
+        },
+      },
     };
     writeFileSync(targetFile, JSON.stringify(desired, null, 2));
     const before = readFileSync(targetFile, "utf8");
@@ -347,7 +355,8 @@ test("tui: ensureTargetSkillRegistration is a no-op when content already matches
 
 test("tui: ensureTargetSkillRegistration preserves unrelated keys when merging", () => {
   // AC-3: a pre-existing opencode.json with mcp/model/provider must keep
-  // those keys verbatim.
+  // those keys verbatim. The partial read-only MCP bridge (ticket 03)
+  // adds an `mcp.dsf` entry but every other `mcp.<name>` key survives.
   const dir = makeTempDir();
   const fakeHome = makeTempDir();
   try {
@@ -364,7 +373,12 @@ test("tui: ensureTargetSkillRegistration preserves unrelated keys when merging",
     const wrote = ensureTargetSkillRegistration(fakeHome, dir);
     assert.equal(wrote, true, "stale skills array must trigger a rewrite");
     const parsed = JSON.parse(readFileSync(targetFile, "utf8"));
-    assert.deepEqual(parsed.mcp, existing.mcp, "mcp key must survive the merge");
+    assert.deepEqual(
+      parsed.mcp.github,
+      existing.mcp.github,
+      "mcp.github entry must survive the merge",
+    );
+    assert.ok(parsed.mcp.dsf, "mcp.dsf must be added by the bridge");
     assert.equal(parsed.model, existing.model, "model key must survive the merge");
     assert.deepEqual(parsed.provider, existing.provider, "provider key must survive the merge");
     assert.deepEqual(parsed.skills, [`${fakeHome}/skills`], "skills key must be replaced");

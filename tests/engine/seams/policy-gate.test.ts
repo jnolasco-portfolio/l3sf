@@ -37,6 +37,36 @@ test("policy-gate seam: config schema parses allowlists and rejects unknown keys
   assert.throws(() => PolicyGateConfigSchema.parse({ nope: 1 }), z.ZodError);
 });
 
+test("policy-gate seam: defaultPolicyGate denies web_search when webSearch opt-in is absent (ADR-0017)", () => {
+  // The `webSearch` config field is opt-in (ADR-0017). A gate built from
+  // a config that omits the field denies `web_search` calls; the seam
+  // never reaches the network. This is the engine's
+  // `lib/engine/seams/policy-gate.ts` opt-in posture mirrored by the
+  // partial read-only MCP bridge (ticket 03).
+  const gate = defaultPolicyGate({ allowCommands: ["npm test"] });
+  const verdict = gate.allow({ tool: "web_search" });
+  assert.notEqual(verdict, true, "web_search without opt-in must NOT be allowed");
+  if (typeof verdict === "object") {
+    assert.equal(verdict.allow, false);
+    assert.equal(verdict.kind, "deny");
+    assert.match(verdict.reason, /web_search is disabled/);
+  }
+});
+
+test("policy-gate seam: defaultPolicyGate allows web_search when webSearch: true is set (ADR-0017)", () => {
+  const gate = defaultPolicyGate({ webSearch: true });
+  assert.equal(gate.allow({ tool: "web_search" }), true);
+});
+
+test("policy-gate seam: defaultPolicyGate(null) falls through to allowAllGate (pre-ticket-12 behaviour)", () => {
+  // A null / undefined config returns allowAllGate (the pre-ticket-12
+  // default), which allows every op including web_search. Production
+  // callers always pass a config; this is the no-config safety net.
+  const gate = defaultPolicyGate(null);
+  assert.equal(gate, allowAllGate);
+  assert.equal(gate.allow({ tool: "web_search" }), true);
+});
+
 test("policy-gate seam: evaluateVerdict maps booleans, denies, and asks", () => {
   const alwaysTrue: PolicyGate = { name: "true", allow: () => true };
   assert.deepEqual(evaluateVerdict(alwaysTrue, { tool: "run", command: "x" }), { allowed: true });
