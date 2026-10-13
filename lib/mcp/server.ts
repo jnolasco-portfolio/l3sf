@@ -288,6 +288,21 @@ function callErrorToResult(err: unknown): ToolsCallResult {
       true,
     );
   }
+  if (err instanceof InvalidParamsError) {
+    // Argument-validation failure. Mirror the JSON-RPC `INVALID_PARAMS`
+    // (-32602) code in the payload so off-engine callers can match the
+    // same code that the top-level protocol layer uses for malformed
+    // params (see `handleToolsCall` → `fail(id, INVALID_PARAMS, ...)`).
+    return encodeCallResult(
+      {
+        error: "InvalidParams",
+        message: err.message,
+        code: err.code,
+        param: err.paramName,
+      },
+      true,
+    );
+  }
   // Unknown error — keep the message but drop the stack. The protocol
   // forbids embedding arbitrary text in `error.data`; a text content block
   // with the message is the right channel.
@@ -310,6 +325,25 @@ export class ToolNotAvailableError extends Error {
     );
     this.name = "ToolNotAvailableError";
     this.toolName = toolName;
+  }
+}
+
+// Argument-validation failure (QA bug 06 — missing-feature-internal-error).
+// Thrown by `stringArg` / `optionalStringArg` / `optionalNumberArg` when a
+// required tool argument is missing, blank, or the wrong type. Mapped by
+// `callErrorToResult` to `{ error: "InvalidParams", message, code: -32602 }`
+// — the JSON-RPC `INVALID_PARAMS` code (mirroring the top-level protocol
+// layer) so off-engine callers can distinguish "you called it wrong" from
+// an internal fault. Previously these failures fell through to a plain
+// `InternalError` because the helpers threw `TypeError` and the dispatch
+// table only handles named error classes.
+export class InvalidParamsError extends Error {
+  readonly code = -32602;
+  readonly paramName: string;
+  constructor(message: string, paramName: string) {
+    super(message);
+    this.name = "InvalidParamsError";
+    this.paramName = paramName;
   }
 }
 
@@ -539,7 +573,10 @@ function isReadOnlyTool(name: string): name is ReadOnlyToolName {
 function stringArg(args: Record<string, unknown>, key: string): string {
   const value = args[key];
   if (typeof value !== "string" || value.length === 0) {
-    throw new TypeError(`tools/call: missing required string argument '${key}'`);
+    throw new InvalidParamsError(
+      `tools/call: missing required string argument '${key}'`,
+      key,
+    );
   }
   return value;
 }
@@ -548,7 +585,10 @@ function optionalStringArg(args: Record<string, unknown>, key: string): string |
   const value = args[key];
   if (value === undefined) return undefined;
   if (typeof value !== "string") {
-    throw new TypeError(`tools/call: argument '${key}' must be a string`);
+    throw new InvalidParamsError(
+      `tools/call: argument '${key}' must be a string`,
+      key,
+    );
   }
   return value;
 }
@@ -557,7 +597,10 @@ function optionalNumberArg(args: Record<string, unknown>, key: string): number |
   const value = args[key];
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new TypeError(`tools/call: argument '${key}' must be a number`);
+    throw new InvalidParamsError(
+      `tools/call: argument '${key}' must be a number`,
+      key,
+    );
   }
   return value;
 }
