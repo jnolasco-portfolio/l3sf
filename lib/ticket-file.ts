@@ -1239,10 +1239,14 @@ export function computeAcceptanceChecklistUpdate(args: {
   readonly mode: ChecklistRenderMode;
   readonly operationId: string;
   readonly transitionId: "T06" | "T09";
+  // Workspace-relative ticket path for audit events (ticket 09). Defaults to
+  // `ticket.filePath` when omitted. Supports both the dispatch verb and the
+  // ticket-index path (which already hands relative paths).
+  readonly ticketPathRelative?: string | null;
 }):
   | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
   | { ok: false; reason: string } {
-  const { ticket, specContent, mode, operationId, transitionId } = args;
+  const { ticket, specContent, mode, operationId, transitionId, ticketPathRelative } = args;
   const parsedSpec = parseAcceptanceCriteriaFromSpec(specContent);
   if (parsedSpec.specVersion.length === 0) {
     return {
@@ -1275,7 +1279,7 @@ export function computeAcceptanceChecklistUpdate(args: {
   const changed = newBody !== ticket.body;
   const auditEvent: AuditEvent = {
     event_id: `regenerate-ac-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ticket_id: ticket.filePath,
+    ticket_id: ticketPathRelative ?? ticket.filePath,
     event_type: "note",
     transition_id: transitionId,
     from_state: "",
@@ -1304,8 +1308,10 @@ export async function regenerateAcceptanceChecklist(args: {
   readonly mode: ChecklistRenderMode;
   readonly operationId: string;
   readonly transitionId: "T06" | "T09";
+  // Workspace-relative ticket path for audit events (ticket 09).
+  readonly ticketPathRelative?: string | null;
 }): Promise<RegenerateChecklistResult> {
-  const { ticketPath, specPath, mode, operationId, transitionId } = args;
+  const { ticketPath, specPath, mode, operationId, transitionId, ticketPathRelative } = args;
   const [ticket, specContent] = await Promise.all([
     readTicket(ticketPath),
     readFile(specPath, "utf8"),
@@ -1316,6 +1322,7 @@ export async function regenerateAcceptanceChecklist(args: {
     mode,
     operationId,
     transitionId,
+    ticketPathRelative,
   });
   if (!result.ok) {
     throw new Error(`regenerateAcceptanceChecklist: ${result.reason}`);

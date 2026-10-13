@@ -121,6 +121,9 @@ export interface DecideInputs {
   actor: DecisionActor;
   timestamp: string;
   generateEventId: () => string;
+  // Workspace-relative ticket path for audit events (ticket 09). Defaults to
+  // `ticket.filePath` when omitted.
+  ticketPathRelative?: string | null;
 }
 
 // The envelope-shaped view of `decideTransition`: takes a typed `Envelope`
@@ -137,6 +140,8 @@ export interface DecideEnvelopeInputs {
   actor: DecisionActor;
   timestamp: string;
   generateEventId: () => string;
+  // Workspace-relative ticket path for audit events (ticket 09).
+  ticketPathRelative?: string | null;
 }
 
 export function decide(inputs: DecideEnvelopeInputs): Decision {
@@ -146,6 +151,7 @@ export function decide(inputs: DecideEnvelopeInputs): Decision {
     actor: inputs.actor,
     timestamp: inputs.timestamp,
     generateEventId: inputs.generateEventId,
+    ticketPathRelative: inputs.ticketPathRelative,
   });
 }
 
@@ -188,6 +194,16 @@ interface RejectionContext {
   actor: DecisionActor;
   timestamp: string;
   generateEventId: () => string;
+  // Workspace-relative ticket path for audit events (ticket 09).
+  ticketPathRelative?: string | null;
+}
+
+// Returns workspace-relative ticket id for audit events when provided;
+// otherwise falls back to `ticket.filePath`. Normalizes dispatch paths
+// where the verb hands an absolute path but downstream consumers join on
+// the relative form.
+function eventTicketId(ctx: RejectionContext): string {
+  return ctx.ticketPathRelative ?? ctx.ticket.filePath;
 }
 
 function buildRejectionEvent(
@@ -196,7 +212,7 @@ function buildRejectionEvent(
 ): AuditEvent {
   return {
     event_id: ctx.generateEventId(),
-    ticket_id: ctx.ticket.filePath,
+    ticket_id: eventTicketId(ctx),
     event_type: "rejection",
     transition_id: "",
     from_state: ctx.ticket.status,
@@ -216,7 +232,7 @@ function buildTransitionEvent(
 ): AuditEvent {
   return {
     event_id: ctx.generateEventId(),
-    ticket_id: ctx.ticket.filePath,
+    ticket_id: eventTicketId(ctx),
     event_type: "transition",
     transition_id: transition.id,
     from_state: transition.from,
@@ -241,7 +257,7 @@ function buildPolicyAutoFireEvent(
 ): AuditEvent {
   return {
     event_id: ctx.generateEventId(),
-    ticket_id: ctx.ticket.filePath,
+    ticket_id: eventTicketId(ctx),
     event_type: "transition",
     transition_id: transitionId,
     from_state: ctx.ticket.status,
@@ -411,6 +427,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
     actor: inputs.actor,
     timestamp: inputs.timestamp,
     generateEventId: inputs.generateEventId,
+    ticketPathRelative: inputs.ticketPathRelative,
   };
 
   // Step 1: load the current canonical ticket state.

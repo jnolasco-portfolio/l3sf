@@ -160,6 +160,11 @@ test("audit: missing NN exits 1 with TICKET_NOT_SPECIFIED", () => {
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_SPECIFIED");
+    // Part 1 AC: usage line names <NN> so users know the verb requires a ticket number.
+    assert.ok(
+      parsed.message?.includes("<NN>"),
+      "refusal message should name <NN> in the usage hint",
+    );
   } finally {
     cleanup();
   }

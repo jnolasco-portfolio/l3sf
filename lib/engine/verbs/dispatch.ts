@@ -429,6 +429,11 @@ export async function dispatchUnderLock(args: {
 }): Promise<DecisionOutcome> {
   return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
+    // Workspace-relative ticket path for audit events (ticket 09).
+    // When dispatch hands an absolute path (CLI resolves from the issue index),
+    // audit events embed this relative form so downstream consumers join on
+    // `ticket_id` consistently regardless of verb.
+    const ticketPathRelative = relative(args.cwd, args.ticketPath);
     const role = roleForState(ticket.status);
     if (role === null) {
       return {
@@ -463,7 +468,7 @@ export async function dispatchUnderLock(args: {
             approvedCommitSha:
               implementationCommitFromAudit(ticket.auditEvents) ?? undefined,
             mergeRecordCtx: {
-              ticket_id: ticket.filePath,
+              ticket_id: ticketPathRelative,
               review_artifact_id:
                 reviewApprovalFromAudit(ticket.auditEvents) ?? "review-unknown",
               verification_artifact_id:
@@ -657,7 +662,7 @@ export async function dispatchUnderLock(args: {
         if (seam.kind === "refused") {
           const event: AuditEvent = {
             event_id: args.generateEventId(),
-            ticket_id: ticket.filePath,
+            ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
             from_state: ticket.status,
@@ -715,7 +720,7 @@ export async function dispatchUnderLock(args: {
         err instanceof DispatchError ? err.code : "DISPATCH_FAILED";
       const event: AuditEvent = {
         event_id: args.generateEventId(),
-        ticket_id: ticket.filePath,
+        ticket_id: ticketPathRelative,
         event_type: "rejection",
         transition_id: "",
         from_state: ticket.status,
@@ -782,7 +787,7 @@ export async function dispatchUnderLock(args: {
         if (!rendered.ok) {
           const rejectionEvent: AuditEvent = {
             event_id: args.generateEventId(),
-            ticket_id: ticket.filePath,
+            ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
             from_state: ticket.status,
@@ -834,7 +839,7 @@ export async function dispatchUnderLock(args: {
         if (!result.ok) {
           const rejectionEvent: AuditEvent = {
             event_id: args.generateEventId(),
-            ticket_id: ticket.filePath,
+            ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
             from_state: ticket.status,
@@ -875,7 +880,7 @@ export async function dispatchUnderLock(args: {
         if (!result.ok) {
           const rejectionEvent: AuditEvent = {
             event_id: args.generateEventId(),
-            ticket_id: ticket.filePath,
+            ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
             from_state: ticket.status,
@@ -910,6 +915,7 @@ export async function dispatchUnderLock(args: {
       actor,
       timestamp,
       generateEventId: args.generateEventId,
+      ticketPathRelative,
     });
 
     // F2 (triage-hallucination fix): when the decision layer emits
@@ -957,13 +963,14 @@ export async function dispatchUnderLock(args: {
           feature: args.feature,
         });
       }
-      decision = decide({
-        envelope,
-        ticket: augmentedTicket,
-        actor,
-        timestamp,
-        generateEventId: args.generateEventId,
-      });
+        decision = decide({
+          envelope,
+          ticket: augmentedTicket,
+          actor,
+          timestamp,
+          generateEventId: args.generateEventId,
+          ticketPathRelative,
+        });
       if (decision.kind === "retry_with_corrective" && correctiveRoundsLeft === 0) {
         // Budget exhausted on a second failure — convert to terminal rejection.
         const reason =
