@@ -382,6 +382,7 @@ async function applyOrRemoveHandler(
     );
     try {
       await writeTicketAtomically(entry.absolutePath, {
+        preamble: ticket.preamble,
         status: ticket.status,
         body: newBody,
         auditEvents: [...ticket.auditEvents, event],

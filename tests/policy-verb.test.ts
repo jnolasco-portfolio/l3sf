@@ -37,6 +37,7 @@ function makeTicket(overrides: Partial<ParsedTicket> = {}): ParsedTicket {
   return {
     filePath: "/repo/.scratch/auto-policy/issues/01-x.md",
     status: "ready-to-implement",
+    preamble: "",
     body: "# 01: x\n",
     auditEvents: [],
     evidenceSha: null,

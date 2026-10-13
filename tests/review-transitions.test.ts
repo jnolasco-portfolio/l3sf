@@ -131,6 +131,7 @@ function inputs(
     ticket: {
       filePath: REVIEW_TICKET_ID,
       status: "ready-for-review",
+      preamble: "",
       body: TICKET_BODY,
       auditEvents: [],
       evidenceSha: null,

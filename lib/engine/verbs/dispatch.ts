@@ -995,6 +995,7 @@ export async function dispatchUnderLock(args: {
       // still has the pre-render body; the dispatch verb owns the
       // post-render body until the final write.
       const draft: TicketDraft = {
+        preamble: augmentedTicket.preamble,
         status: augmentedTicket.status,
         body: augmentedTicket.body,
         auditEvents: [...augmentedTicket.auditEvents, decision.auditEvent],

@@ -166,6 +166,7 @@ function inputs(overrides: Partial<DecideInputs>): DecideInputs {
     ticket: {
       filePath: VERIFY_TICKET_ID,
       status: "ready-for-verify",
+      preamble: "",
       body: TICKET_BODY,
       auditEvents: [t11Event()],
       evidenceSha: null,

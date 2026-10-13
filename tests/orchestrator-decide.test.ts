@@ -82,6 +82,7 @@ function makeTicket(overrides: Partial<ParsedTicket> = {}): ParsedTicket {
   return {
     filePath: ".scratch/dsf-v0/issues/03-x.md",
     status: "needs-triage",
+    preamble: "",
     body: "# Title\n\nAn incoming user request is dispatched to the Triage Sub-agent.\n",
     auditEvents: [],
     evidenceSha: null,
