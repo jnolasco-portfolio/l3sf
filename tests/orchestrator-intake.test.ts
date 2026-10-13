@@ -271,7 +271,12 @@ test("intake normalizes a free-form Local Markdown body: rewrites Status to need
   assert.equal(audits[0]?.path, ".scratch/foo/issues/01-bar.md");
 });
 
-test("intake case B preserves the body and rewrites the first non-blank line to Status: needs-triage", async () => {
+test("intake case B with no Status: line: prepends Status: needs-triage and preserves the prior header text", async () => {
+  // Regression for ticket 02 (intake-h1-clobber). The pre-fix code
+  // rewrote the first NON-BLANK line, which destroyed the H1 / first
+  // heading on canonical-layout tickets. With the fix, intake only
+  // touches the line matching STATUS_LINE_PATTERN (or prepends when none
+  // is present) — no other byte of the body changes.
   const writes: Array<{ path: string; content: string }> = [];
   const result = await intake({
     featureSlug: "foo",
@@ -299,15 +304,120 @@ test("intake case B preserves the body and rewrites the first non-blank line to 
   assert.equal(writes.length, 1);
   const written = writes[0]?.content ?? "";
   assert.ok(
-    written.includes("Status: needs-triage"),
-    "should rewrite the first non-blank line",
+    written.startsWith("Status: needs-triage\n\n"),
+    "Status: needs-triage is prepended (the body has no Status: line to replace)",
   );
   assert.ok(
-    !written.includes("Some prior header"),
-    "should overwrite the prior header text",
+    written.includes("Some prior header"),
+    "the prior header is preserved, not overwritten",
   );
-  assert.ok(written.includes("Body text"), "should preserve the body");
-  assert.ok(written.includes("## Audit"), "should preserve the existing heading");
+  assert.ok(written.includes("Body text"), "the body is preserved");
+  assert.ok(written.includes("## Audit"), "the existing ## Audit heading is preserved");
+  // Exactly one Status: line — the bug produced two (the prepended one
+  // + the original `**Status:**` that survived in the body).
+  const statusCount = (written.match(/^Status:\s/gm) ?? []).length;
+  assert.equal(statusCount, 1, "exactly one Status: line in the normalized body");
+});
+
+test("intake case B with canonical-layout body: rewrites the EXISTING Status: line and preserves the H1", async () => {
+  // Regression for ticket 02 / qa-e2e-2026-10-13. The QA sweep hit this
+  // on a bridge ticket where the body was already DSF-shaped (H1 + the
+  // metadata block, then a `**Status:** needs-triage` line further down,
+  // then `## Audit`). The pre-fix code rewrote the H1 with
+  // `Status: needs-triage` and left the original `**Status:**` as body
+  // — two Status: lines and no title. The fix targets the line matching
+  // STATUS_LINE_PATTERN, not the first non-blank line.
+  const writes: Array<{ path: string; content: string }> = [];
+  const result = await intake({
+    featureSlug: "g6",
+    identity: ".scratch/g6/issues/01-bridge.md",
+    kind: "local",
+    fetch: async () => ({
+      body: [
+        "# 01: bridge ticket",
+        "",
+        "**Source:** .scratch/g6/spec.md",
+        "**Parent:** parent",
+        "",
+        "**Status:** needs-triage",
+        "",
+        "Some body content.",
+        "",
+        "## Audit",
+        "",
+      ].join("\n"),
+      sourceIdentity: ".scratch/g6/issues/01-bridge.md",
+    }),
+    writeMirror: async (path, content) => {
+      writes.push({ path, content });
+    },
+    appendAudit: async () => {},
+  });
+  assert.equal(result.kind, "ready");
+  if (result.kind !== "ready") return;
+  assert.equal(result.case, "B");
+  const written = writes[0]?.content ?? "";
+  assert.ok(
+    written.includes("# 01: bridge ticket"),
+    "the H1 title survives intake",
+  );
+  assert.ok(
+    written.includes("**Source:** .scratch/g6/spec.md"),
+    "the **Source:** pointer survives intake",
+  );
+  // The `**Status:**` line is normalized to plain `Status:` (the
+  // serializer-friendly form). The bolded form is transitional.
+  assert.ok(
+    !written.includes("**Status:**"),
+    "the bolded **Status:** form is normalized to plain Status:",
+  );
+  // Exactly one Status: line — the bug produced two (the original
+  // `**Status:**` plus a new prepended `Status:`).
+  const statusCount = (written.match(/^Status:\s/gm) ?? []).length;
+  assert.equal(statusCount, 1, "exactly one Status: line in the normalized body");
+  assert.ok(
+    written.includes("Some body content."),
+    "the body survives intake",
+  );
+  assert.ok(written.includes("## Audit"), "the existing ## Audit heading is preserved");
+});
+
+test("intake case B canonical-layout body: rewrite preserves the title when the existing Status carries a non-`needs-triage` value", async () => {
+  // If the body already carries a `Status:` line with a different
+  // value, intake rewrites that line to `needs-triage` while keeping the
+  // H1, metadata block, body, and `## Audit` section intact.
+  const writes: Array<{ path: string; content: string }> = [];
+  await intake({
+    featureSlug: "g6",
+    identity: ".scratch/g6/issues/01-x.md",
+    kind: "local",
+    fetch: async () => ({
+      body: [
+        "# 01: x",
+        "",
+        "**Source:** spec.md",
+        "",
+        "Status: ready-to-spec",
+        "",
+        "Body.",
+        "",
+        "## Audit",
+        "",
+      ].join("\n"),
+      sourceIdentity: ".scratch/g6/issues/01-x.md",
+    }),
+    writeMirror: async (path, content) => {
+      writes.push({ path, content });
+    },
+    appendAudit: async () => {},
+  });
+  const written = writes[0]?.content ?? "";
+  assert.ok(written.includes("# 01: x"), "H1 preserved");
+  assert.match(
+    written,
+    /^# 01: x\n\n\*\*Source:\*\* spec\.md\n\nStatus: needs-triage\n/,
+    "canonical layout byte-equal up to the rewritten Status line",
+  );
 });
 
 test("intake refuses with intake.not_a_dsf_ticket for a wayfinder body and never writes", async () => {

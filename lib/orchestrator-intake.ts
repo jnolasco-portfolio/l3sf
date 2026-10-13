@@ -1,5 +1,5 @@
 import { posix as pathPosix } from "node:path";
-import { parseTicketContent } from "./ticket-file.ts";
+import { parseTicketContent, STATUS_LINE_PATTERN } from "./ticket-file.ts";
 import type { AuditEvent } from "./audit-log.ts";
 import type { TrackerKind } from "./tracker-config.ts";
 
@@ -226,11 +226,21 @@ export async function intake(opts: IntakeOptions): Promise<IntakeOutcome> {
 
   let normalized: string;
   if (classification.case === "B") {
+    // Rewrite an existing Status line in place, or prepend one when the
+    // body has none. Never overwrite the first non-blank line — that
+    // clobbers the H1 on canonical-layout tickets and leaves a duplicate
+    // Status line in the body (QA bug intake-h1-clobber).
     const lines = body.split("\n");
-    const idx = lines.findIndex((l) => l.trim().length > 0);
-    normalized = lines
-      .map((l, i) => (i === idx ? "Status: needs-triage" : l))
-      .join("\n");
+    const statusIdx = lines.findIndex((l) => STATUS_LINE_PATTERN.test(l));
+    if (statusIdx >= 0) {
+      normalized = lines
+        .map((l, i) => (i === statusIdx ? "Status: needs-triage" : l))
+        .join("\n");
+    } else {
+      let b = body;
+      if (!b.endsWith("\n")) b += "\n";
+      normalized = `Status: needs-triage\n\n${b}`;
+    }
   } else {
     let b = body;
     if (b.startsWith("---")) {
