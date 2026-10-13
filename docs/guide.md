@@ -16,7 +16,8 @@ machine, every verb, every gate decision, and troubleshooting.
 - [8. Observability: status, pending, audit](#8-observability-status-pending-audit)
 - [9. needs-info: re-entering after triage/refine asked for context](#9-needs-info-re-entering-after-triage-or-refine-asked-for-context)
 - [10. Troubleshooting](#10-troubleshooting)
-- [11. Migration from ADR-0001 (per-project copy-paste)](#11-migration-from-adr-0001-per-project-copy-paste)
+- [11. Off-engine tooling: the MCP bridge and the chain skills](#11-off-engine-tooling-the-mcp-bridge-and-the-chain-skills)
+- [12. Migration from ADR-0001 (per-project copy-paste)](#12-migration-from-adr-0001-per-project-copy-paste)
 
 ---
 
@@ -606,7 +607,82 @@ Run `dsf setup` if you don't have a `.env` yet; it drops
 
 ---
 
-## 11. Migration from ADR-0001 (per-project copy-paste)
+## 11. Off-engine tooling: the MCP bridge and the chain skills
+
+DSF ships a partial MCP bridge and a reduced contract for the four chain skills. Together they let a user on a target repo (no `dsf tui`, no `dsf run --prompt` reachable) do real work — read files, run grounded research, refine an intent, slice a spec into tickets — without falling back to silently-degraded copies of the engine's tools.
+
+### What "off-engine" means
+
+An off-engine invocation is any path that does not have the dsf runtime's tool surface available. The four chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) each carry a `## Preconditions` section that names the engine tool they need and a `## Standalone contract` section that documents what they do when the precondition is absent. The full contract is at [`docs/agents/off-engine-skill-contract.md`](agents/off-engine-skill-contract.md); the load-bearing tests are at `tests/skills/off-engine-guard.test.ts` and `tests/mcp/server.test.ts`.
+
+### The MCP bridge
+
+The bridge (`bin/dsf-mcp.ts`, ADR-0001 ticket 03 + ADR-0028) advertises exactly the tools in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES`:
+
+| Set | Members | What it does |
+|---|---|---|
+| `READ_ONLY_TOOL_NAMES` | `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact` | Read-only research and file access. The same seams the engine's research sub-skill uses. |
+| `SPEC_WORKFLOW_TOOL_NAMES` | `dsf_refine`, `dsf_to_tickets` | Writes `.scratch/<feature>/spec.md` and per-ticket files off-engine. Does not transition state. (ADR-0028.) |
+| `STATE_MUTATING_TOOL_NAMES` | `skill_run`, `apply_patch`, `create_commit`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `write_todo` | **Deliberately absent.** Naming one returns a typed `ToolNotAvailable` JSON-RPC result. |
+
+A tool in `TOOL_NAMES` that escapes all three lists is a contract bug — `tests/mcp/server.test.ts` asserts the union property.
+
+### Wiring the bridge into a target repo
+
+`dsf tui` and `dsf setup` write the per-target wiring via `ensureDsfSkillRegistration` / `ensureTargetSkillRegistration` (`lib/engine/verbs/opencode-skill-config.ts`). The wiring is one entry in the target's `opencode.json`:
+
+```json
+{
+  "mcp": {
+    "dsf": {
+      "type": "local",
+      "command": ["tsx", "<DSF_HOME>/bin/dsf-mcp.ts"]
+    }
+  }
+}
+```
+
+The merge preserves pre-existing `mcp.<other>`, `model`, `provider`, and `theme` keys. `dsf setup` adds the file to the target's `.gitignore` (the absolute `$DSF_HOME` path is machine-specific and would pin other developers to one install location); `dsf tui` does not.
+
+### Using the chain skills off-engine
+
+The four chain skills still refuse the auto-chain off-engine:
+
+- `dsf-to-spec` writes `intent.md` only; refuses the auto-chain to `dsf-refine`.
+- `dsf-refine` skips the research phase; refuses to produce `spec.md`.
+- `dsf-research` returns `context7_id: null`; never invokes `web_search` via harness-native tooling.
+- `dsf-to-tickets` slices the spec into tracer-bullets; single-step, no auto-chain.
+
+The bridge picks up where the chain skills stop: an off-engine user can run `/dsf-to-spec` to get `intent.md`, then call `dsf_refine` via MCP to write `spec.md`, then call `dsf_to_tickets` to slice it into per-ticket files. A subsequent `dsf run --prompt` (or `dsf tui`) drives the tickets through the canonical pipeline via `dsf intake`. **The bridge is a parallel surface, not a back-door.**
+
+### Typed errors
+
+The bridge maps each spec-workflow failure to a JSON-RPC envelope with a stable `error` discriminator:
+
+| Error | Trigger | Recovery |
+|---|---|---|
+| `MissingIntent` | `.scratch/<feature>/intent.md` is absent or empty. | Run `/dsf-to-spec` first, or hand-author the intent. |
+| `MissingSections` | `intent.md` is missing one or more of the 18 canonical section headings. | The error names the missing sections; the model can prompt the user for the gaps. |
+| `SpecNotFound` | `.scratch/<feature>/spec.md` is absent (only `dsf_to_tickets`). | Run `dsf_refine` first. |
+| `BraveSearchUnavailable` | Policy gate allows `web_search` but the seam cannot authenticate. | Set `BRAVE_SEARCH_API_KEY`, or disable `webSearch` in policy. |
+| `NotYetImplemented` | A spec-workflow tool is advertised but its body has not yet landed. | Wait for the ticket that wires its body. |
+| `ToolNotAvailable` | A `STATE_MUTATING_TOOL_NAMES` tool was named. | The bridge does not host state-mutating tools. Use `dsf tui` / `dsf run --prompt`. |
+
+### Troubleshooting
+
+**The bridge advertises fewer tools than expected.** Check that you're using the same `DSF_HOME` for both the bridge and the wiring. The bridge's `tools/list` projection reads the three sets from `lib/mcp/server.ts`; rebuilding the harness (or `npm link`-ing) is the fix when the sets have changed.
+
+**`MissingSections` lists headings that look correct.** The bridge matches the canonical `SPEC_SECTION_HEADINGS` verbatim. `## Error Handling Requirements` (no hyphen) and `## Error-Handling Requirements` (with hyphen) are different headings; only the canonical form (with hyphen) clears the gate. The `## Source notes` section at the bottom of `spec.md` carries any human prose whose heading does not match a canonical 18.
+
+**`SpecNotFound` even though `spec.md` is on disk.** The bridge's `workspaceRoot` must be the directory under which `.scratch/<feature>/` lives. The default is `process.cwd()`; the wiring inherits from opencode's per-session cwd. Run the bridge from the target repo root, or set `--workspaceRoot` explicitly.
+
+**Tickets written by `dsf_to_tickets` fail `dsf intake`.** Check the ticket file's `## Audit` heading — the bridge writes an empty anchor; `dsf intake` populates it. If the heading is missing entirely, the bridge shape regressed; check `lib/spec-workflow/to-tickets.ts:renderTicket`.
+
+**Three-set union test fails after a build.** A tool in `TOOL_NAMES` that escapes `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES ∪ STATE_MUTATING_TOOL_NAMES` is a contract bug. Add the new name to one of the three sets; the test will tell you which one (the message names the offending tool).
+
+---
+
+## 12. Migration from ADR-0001 (per-project copy-paste)
 
 Existing adopters that copied the bundle under ADR-0001 can switch
 to the Harness by deleting the DSF-implementation files the Target
