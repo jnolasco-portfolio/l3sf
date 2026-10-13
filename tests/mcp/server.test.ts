@@ -490,6 +490,75 @@ test("mcp: search_content finds matches and reports file:line:text", async () =>
   }
 });
 
+// QA bug 06 (missing-feature-internal-error). The bridge's `stringArg` /
+// `optionalStringArg` / `optionalNumberArg` helpers used to throw plain
+// `TypeError`, which `callErrorToResult` could not match and so fell
+// through to `InternalError`. Off-engine callers couldn't distinguish a
+// bad request from an engine fault. The fix introduces `InvalidParamsError`
+// and a typed mapping with `code: -32602` (the JSON-RPC `INVALID_PARAMS`
+// code, mirroring the top-level protocol layer).
+test("mcp: missing required arg surfaces typed InvalidParams, not InternalError (QA bug 06)", async () => {
+  const server = createMcpServer();
+  const response = parseResponse(
+    await server.handleLine(
+      JSON.stringify(
+        request(70, "tools/call", { name: "read_file", arguments: {} }),
+      ),
+    ),
+  );
+  const result = response?.result as { content: Array<{ type: string; text: string }>; isError?: boolean };
+  assert.equal(result.isError, true);
+  const parsed = JSON.parse(result.content[0]!.text) as {
+    error: string;
+    message: string;
+    code: number;
+    param: string;
+  };
+  assert.equal(parsed.error, "InvalidParams");
+  assert.equal(parsed.code, -32602);
+  assert.equal(parsed.param, "path");
+  assert.match(parsed.message, /missing required string argument 'path'/);
+});
+
+test("mcp: blank-string required arg surfaces typed InvalidParams (QA bug 06)", async () => {
+  const server = createMcpServer();
+  const response = parseResponse(
+    await server.handleLine(
+      JSON.stringify(
+        request(71, "tools/call", { name: "read_file", arguments: { path: "" } }),
+      ),
+    ),
+  );
+  const result = response?.result as { content: Array<{ type: string; text: string }>; isError?: boolean };
+  assert.equal(result.isError, true);
+  const parsed = JSON.parse(result.content[0]!.text) as { error: string; code: number };
+  assert.equal(parsed.error, "InvalidParams");
+  assert.equal(parsed.code, -32602);
+});
+
+test("mcp: wrong-type optional arg surfaces typed InvalidParams (QA bug 06)", async () => {
+  const gate: PolicyGate = defaultPolicyGate({ webSearch: true });
+  const server = createMcpServer({ policyGate: gate, braveSearchClient: makeFakeBrave() });
+  // `web_search` takes an optional `max_results: number`; a string here
+  // routes through `optionalNumberArg` and must surface InvalidParams.
+  const response = parseResponse(
+    await server.handleLine(
+      JSON.stringify(
+        request(72, "tools/call", {
+          name: "web_search",
+          arguments: { query: "x", max_results: "not-a-number" },
+        }),
+      ),
+    ),
+  );
+  const result = response?.result as { content: Array<{ type: string; text: string }>; isError?: boolean };
+  assert.equal(result.isError, true);
+  const parsed = JSON.parse(result.content[0]!.text) as { error: string; code: number; param: string };
+  assert.equal(parsed.error, "InvalidParams");
+  assert.equal(parsed.code, -32602);
+  assert.equal(parsed.param, "max_results");
+});
+
 test("mcp: search_files returns matching entries (glob)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-ws-"));
   try {
