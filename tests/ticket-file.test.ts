@@ -410,11 +410,120 @@ test("withTicketLock: serializes concurrent critical sections", async () => {
     );
     await Promise.all(promises);
     // Each pair (i, i+100) must be adjacent in the log because of the lock.
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4; i += 1) {
       const enterIdx = log.indexOf(i);
       const exitIdx = log.indexOf(i + 100);
       assert.equal(exitIdx, enterIdx + 1, `pair ${i} not adjacent: ${log.join(",")}`);
     }
+  } finally {
+    cleanup();
+  }
+});
+
+// QA bug 05 (stale-ticket-lock). When a dispatch is killed, OOM'd, or
+// SIGTERM'd mid-flight the in-memory `finally` never runs and a 0-byte
+// `<ticket>.md.lock` is left behind. Every later dispatch then waits
+// LOCK_TIMEOUT_MS and refuses with `Timed out waiting for ticket lock
+// '<path>' after <ms>ms`. The fix writes a `{pid, started_at}` holder
+// header into the lock file and reclaims stale locks (dead PID, expired
+// timestamp, or no header at all — the residue from a crashed holder)
+// before the timeout path.
+
+test("withTicketLock: reclaims a lock whose holder PID is dead (QA bug 05)", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const lockPath = ticketLockPath(path);
+    // Simulate the residue of a crashed holder: a stale lock with a
+    // dead PID and an old started_at. The next withTicketLock call
+    // must reclaim it and proceed without timing out.
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ v: 1, pid: 999_999, started_at: new Date(Date.now() - 60_000).toISOString() }),
+      "utf8",
+    );
+    let ran = false;
+    await withTicketLock(path, async () => {
+      ran = true;
+    });
+    assert.equal(ran, true, "the stale lock must be reclaimed so the section runs");
+    assert.ok(!existsSync(lockPath), "the lock must be cleaned up after success");
+  } finally {
+    cleanup();
+  }
+});
+
+test("withTicketLock: reclaims an empty 0-byte lock left by a crashed pre-header holder (QA bug 05)", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const lockPath = ticketLockPath(path);
+    // The exact residue shape the bug report describes — a 0-byte file
+    // with no holder header. The fix must reclaim it on the next
+    // dispatch without timing out.
+    writeFileSync(lockPath, "", "utf8");
+    let ran = false;
+    await withTicketLock(path, async () => {
+      ran = true;
+    });
+    assert.equal(ran, true, "an empty lock must be reclaimed so the section runs");
+    assert.ok(!existsSync(lockPath), "the lock must be cleaned up after success");
+  } finally {
+    cleanup();
+  }
+});
+
+test("withTicketLock: reclaims a lock whose started_at exceeds the stale threshold (PID-recycling guard, QA bug 05)", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const lockPath = ticketLockPath(path);
+    // Simulate PID recycling: the recorded PID is still alive (the
+    // current process), but the lock is hours old. The mtime-stale
+    // path must reclaim it.
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ v: 1, pid: process.pid, started_at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() }),
+      "utf8",
+    );
+    let ran = false;
+    await withTicketLock(path, async () => {
+      ran = true;
+    });
+    assert.equal(ran, true, "a stale-mtime lock must be reclaimed so the section runs");
+    assert.ok(!existsSync(lockPath), "the lock must be cleaned up after success");
+  } finally {
+    cleanup();
+  }
+});
+
+test("withTicketLock: timeout refusal message includes the manual reclaim command (QA bug 05)", async () => {
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const lockPath = ticketLockPath(path);
+    // Hold the lock from a real in-flight withTicketLock call, then have
+    // a second caller contend. The second caller's timeout message must
+    // include `rm -f '<lockPath>'` so operators have the reclaim command.
+    let release: () => void = () => {};
+    const blocker = withTicketLock(path, async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    // Let the blocker acquire the lock first.
+    await new Promise((r) => setTimeout(r, 20));
+    await assert.rejects(
+      () => withTicketLock(path, async () => {}),
+      (err: unknown) => {
+        if (!(err instanceof Error)) return false;
+        return err.message.includes("Timed out waiting for ticket lock") &&
+          err.message.includes(`rm -f '${lockPath}'`);
+      },
+    );
+    release();
+    await blocker;
+    assert.ok(!existsSync(lockPath), "the blocker must clean up its lock on release");
   } finally {
     cleanup();
   }

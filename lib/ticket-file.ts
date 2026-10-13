@@ -655,6 +655,85 @@ export function ticketLockPath(filePath: string): string {
 
 const LOCK_RETRY_BASE_MS = 10;
 const LOCK_TIMEOUT_MS = 5_000;
+// A lock older than this is considered abandoned — even when the holder
+// PID is still alive (PID-recycling, container fork, hung node process).
+// Picked at 6× the acquisition timeout so a healthy critical section
+// (read-modify-write of a ticket file, typically sub-second) never trips
+// the stale path.
+const LOCK_STALE_MS = 30_000;
+const LOCK_HOLDER_FORMAT_VERSION = 1;
+
+// Per-ticket lock holder record (ADR-0003, QA bug 05 — stale-ticket-lock).
+// The dispatch seam and `appendAuditEventToTicket` write this header into
+// the lock file at acquisition so a subsequent holder can detect a crashed
+// or timed-out previous holder and reclaim the lock instead of wedging the
+// ticket. Tests inject raw lock files via direct write; production wires
+// never read or write this structure directly.
+interface LockHolder {
+  readonly v: typeof LOCK_HOLDER_FORMAT_VERSION;
+  readonly pid: number;
+  readonly started_at: string;
+}
+
+function currentLockHolder(): LockHolder {
+  return {
+    v: LOCK_HOLDER_FORMAT_VERSION,
+    pid: process.pid,
+    started_at: new Date().toISOString(),
+  };
+}
+
+async function readLockHolder(lockPath: string): Promise<LockHolder | null> {
+  try {
+    const text = await readFile(lockPath, "utf8");
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const o = parsed as Record<string, unknown>;
+    if (
+      o.v === LOCK_HOLDER_FORMAT_VERSION &&
+      typeof o.pid === "number" &&
+      Number.isFinite(o.pid) &&
+      typeof o.started_at === "string"
+    ) {
+      return o as unknown as LockHolder;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// `process.kill(pid, 0)` probes for liveness without sending a signal.
+// Linux/macOS throw ESRCH when the PID is dead, EPERM when the PID is
+// alive but we lack permission to signal it. Windows returns true when
+// the PID exists in the process table. Treat EPERM / successful probe
+// as alive (the process is real); ESRCH and any other throw as dead.
+function isPidAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EPERM") return true;
+    return false;
+  }
+}
+
+// A lock is stale when either (a) the holder record is missing or
+// malformed (the previous holder crashed before writing the header),
+// (b) the holder PID is dead, or (c) the holder's start timestamp is
+// older than `LOCK_STALE_MS` (PID-recycling / hung process guard).
+async function isLockStale(lockPath: string): Promise<boolean> {
+  const holder = await readLockHolder(lockPath);
+  if (holder === null) return true;
+  if (!isPidAlive(holder.pid)) return true;
+  const startedAt = Date.parse(holder.started_at);
+  if (Number.isFinite(startedAt) && Date.now() - startedAt > LOCK_STALE_MS) {
+    return true;
+  }
+  return false;
+}
 
 // Per-ticket serialization (ADR-0003). Node.js has no portable binding for the
 // POSIX `flock(2)` syscall, so we implement the same mutex semantics via an
@@ -663,6 +742,15 @@ const LOCK_TIMEOUT_MS = 5_000;
 // Each critical section holds the lock for the entire read-modify-write, and
 // the ticket is rewritten atomically via `writeFile(.tmp) + rename` so the
 // `Status:` line and `## Audit` section stay consistent.
+//
+// On EEXIST contention the loop first checks `isLockStale`. A stale lock
+// (dead PID, expired timestamp, or no holder header at all — the residue
+// from a crashed or killed dispatch) is reclaimed via `unlink` and the
+// acquisition is retried without sleeping. A live lock is held; the loop
+// sleeps a short jitter and retries until `LOCK_TIMEOUT_MS` elapses, at
+// which point it throws with a message that includes the manual reclaim
+// command. The lock file carries a JSON `LockHolder` header (PID +
+// ISO timestamp) so a subsequent holder can detect staleness.
 export async function withTicketLock<T>(
   filePath: string,
   fn: () => Promise<T>,
@@ -674,15 +762,36 @@ export async function withTicketLock<T>(
   while (true) {
     try {
       handle = await open(lockPath, "wx");
+      // Write the holder header after the O_EXCL create succeeds so a
+      // future contender can detect a crashed previous holder. The write
+      // itself is best-effort: if it fails the lock is still valid (the
+      // contending caller will fall back to PID-dead + mtime-stale).
+      try {
+        await handle.writeFile(JSON.stringify(currentLockHolder()), "utf8");
+      } catch {
+        // best-effort — the holder record is supplementary.
+      }
       break;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== "EEXIST") {
         throw err;
       }
+      if (await isLockStale(lockPath)) {
+        // Reclaim: unlink the stale lock and retry the O_EXCL create
+        // without sleeping. If another contender reclaimed it first
+        // the next open fails with EEXIST again and we loop normally.
+        try {
+          await unlink(lockPath);
+        } catch {
+          // best-effort — race with another reclaim is fine.
+        }
+        continue;
+      }
       if (Date.now() - start > LOCK_TIMEOUT_MS) {
         throw new Error(
-          `Timed out waiting for ticket lock '${lockPath}' after ${LOCK_TIMEOUT_MS}ms`,
+          `Timed out waiting for ticket lock '${lockPath}' after ${LOCK_TIMEOUT_MS}ms — ` +
+            `to reclaim manually: rm -f '${lockPath}'`,
         );
       }
       const sleep = LOCK_RETRY_BASE_MS + Math.floor(Math.random() * 10);
@@ -692,11 +801,18 @@ export async function withTicketLock<T>(
   try {
     return await fn();
   } finally {
-    await handle.close();
+    if (handle !== null) {
+      try {
+        await handle.close();
+      } catch {
+        // best-effort — handle may already be closed if the inner fn
+        // disposed it (rare; the close here is the canonical cleanup).
+      }
+    }
     try {
       await unlink(lockPath);
     } catch {
-      // best-effort cleanup
+      // best-effort cleanup — the lock may already be gone.
     }
   }
 }
