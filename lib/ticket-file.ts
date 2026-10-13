@@ -61,6 +61,17 @@ const SOURCE_LINE_PATTERN = /^(?:\*\*Source:\*\*|Source:)\s*(\S+)\s*$/m;
 export interface ParsedTicket {
   filePath: string;
   status: TicketState;
+  /**
+   * Bytes that appeared before the `Status:` line on disk (everything from
+   * the start of the file up to the line break that immediately precedes
+   * `Status:`). Empty string when the file starts with `Status:`. The
+   * canonical ticket layout (H1 + metadata block, then `Status:`) puts
+   * the title, `**Source:**`, `**Parent:**`, severity, root-cause, and
+   * proposed-fix lines here. Capturing the bytes verbatim means a parse →
+   * serialize round-trip is byte-equal apart from the status value
+   * (ticket 01 / qa-e2e-2026-10-13).
+   */
+  preamble: string;
   body: string;
   auditEvents: AuditEvent[];
   // Phase 2: frontmatter fields for blocked state and stale-evidence tracking
@@ -75,6 +86,14 @@ export interface ParsedTicket {
 
 export interface TicketDraft {
   status: TicketState;
+  /**
+   * Mirror of `ParsedTicket.preamble`. Required so every engine write
+   * carries it through; `serializeTicket` re-emits the preamble before
+   * `Status:`. A write that drops the preamble destroys the canonical
+   * layout (H1 + metadata block + `**Source:**`) on the first engine
+   * write — ticket 01 / qa-e2e-2026-10-13.
+   */
+  preamble: string;
   body: string;
   auditEvents: AuditEvent[];
   // Phase 2: frontmatter fields
@@ -96,18 +115,36 @@ export class TicketParseError extends Error {
 
 function splitTicketSections(
   content: string,
-): { body: string; auditSection: string } {
+): { preamble: string; body: string; auditSection: string } {
   const statusMatch = STATUS_LINE_PATTERN.exec(content);
-  const statusEnd =
+  const statusStart =
     statusMatch !== null && statusMatch.index !== undefined
-      ? statusMatch.index + statusMatch[0].length
+      ? statusMatch.index
       : 0;
+  const statusEnd = statusStart + (statusMatch?.[0].length ?? 0);
 
   const auditMatch = AUDIT_HEADING_PATTERN.exec(content);
   const bodyEnd =
     auditMatch !== null && auditMatch.index !== undefined
       ? auditMatch.index
       : content.length;
+
+  // Capture the preamble: every byte from the start of the file to the
+  // start of the `Status:` line, EXCLUDING the line break that immediately
+  // precedes `Status:`. The serializer re-emits the preamble bytes
+  // verbatim followed by a single `\n` separator; skipping the trailing
+  // newline here keeps round-trip byte-equal on the canonical layout
+  // (`# NN: title\n\n**Metadata**\n\nStatus: ...` → split →
+  // serialize). Walking back over a CRLF pair keeps Windows-line-ending
+  // files byte-equal too.
+  let preambleEnd = statusStart;
+  if (preambleEnd > 0 && content[preambleEnd - 1] === "\n") {
+    preambleEnd -= 1;
+  }
+  if (preambleEnd > 0 && content[preambleEnd - 1] === "\r") {
+    preambleEnd -= 1;
+  }
+  const preamble = content.slice(0, preambleEnd);
 
   // Skip blank lines immediately after the Status line so the body never
   // re-includes the original Status: line on round-trip.
@@ -143,7 +180,7 @@ function splitTicketSections(
     auditSection = after.slice(auditStart);
   }
 
-  return { body, auditSection };
+  return { preamble, body, auditSection };
 }
 
 export async function readTicket(filePath: string): Promise<ParsedTicket> {
@@ -191,7 +228,7 @@ export function parseTicketContent(
     // Ignore frontmatter parse errors; use defaults
   }
 
-  const { body, auditSection } = splitTicketSections(content);
+  const { preamble, body, auditSection } = splitTicketSections(content);
   const parsed = parseAuditLog(auditSection);
   if (!parsed.ok) {
     throw new TicketParseError(
@@ -203,11 +240,39 @@ export function parseTicketContent(
   return {
     filePath,
     status: statusValue,
+    preamble,
     body,
     auditEvents: parsed.events,
     evidenceSha,
     evidenceRecordedAt,
     policy,
+  };
+}
+
+/**
+ * Build a `TicketDraft` from a `ParsedTicket`, carrying the preamble +
+ * status + body + frontmatter fields through verbatim. Use this when the
+ * intent is "produce a draft that, when serialized, reproduces the on-disk
+ * file apart from the audit-event delta". Without this helper the call
+ * sites routinely dropped `preamble` (ticket 01 / qa-e2e-2026-10-13) and
+ * the first engine write stripped the H1 + metadata block.
+ *
+ * `overrides` shallowly override any field — typically `status`,
+ * `auditEvents`, or `body` (when a render replaces the body).
+ */
+export function cloneParsedDraft(
+  parsed: ParsedTicket,
+  overrides: Partial<TicketDraft> = {},
+): TicketDraft {
+  return {
+    preamble: parsed.preamble,
+    status: parsed.status,
+    body: parsed.body,
+    auditEvents: [...parsed.auditEvents],
+    evidenceSha: parsed.evidenceSha,
+    evidenceRecordedAt: parsed.evidenceRecordedAt,
+    policy: parsed.policy ?? null,
+    ...overrides,
   };
 }
 
@@ -593,7 +658,17 @@ export function computeApplicableAdrsUpdate(args: {
   return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
 }
 function serializeTicket(draft: TicketDraft): string {
-  const parts: string[] = [`Status: ${draft.status}`, ""];
+  const parts: string[] = [];
+  // Re-emit the preamble (H1 + metadata block + `**Source:**` + …) before
+  // the Status line so a parse → serialize round-trip stays byte-equal on
+  // the canonical ticket layout. `draft.preamble` is the bytes captured
+  // before `Status:` on disk, with the line break that immediately
+  // precedes `Status:` already excluded; the join with the Status line
+  // re-inserts exactly one separator newline. Ticket 01 / qa-e2e-2026-10-13.
+  if (draft.preamble.length > 0) {
+    parts.push(draft.preamble);
+  }
+  parts.push(`Status: ${draft.status}`, "");
   if (draft.body.length > 0) {
     parts.push(draft.body);
     parts.push("");
@@ -710,13 +785,9 @@ export async function appendAuditEventToTicket(
   }
   return withTicketLock(filePath, async () => {
     const current = await readTicket(filePath);
-    const draft: TicketDraft = {
-      status: current.status,
-      body: current.body,
+    const draft: TicketDraft = cloneParsedDraft(current, {
       auditEvents: [...current.auditEvents, event],
-      evidenceSha: current.evidenceSha,
-      evidenceRecordedAt: current.evidenceRecordedAt,
-    };
+    });
     await writeTicketAtomically(filePath, draft);
     return { ...current, auditEvents: draft.auditEvents };
   });
@@ -737,13 +808,9 @@ export async function appendAuditEventToTicketLocked(
     throw new Error("refusing to append an invalid audit event");
   }
   const current = await readTicket(filePath);
-  const draft: TicketDraft = {
-    status: current.status,
-    body: current.body,
+  const draft: TicketDraft = cloneParsedDraft(current, {
     auditEvents: [...current.auditEvents, event],
-    evidenceSha: current.evidenceSha,
-    evidenceRecordedAt: current.evidenceRecordedAt,
-  };
+  });
   await writeTicketAtomically(filePath, draft);
   return { ...current, auditEvents: draft.auditEvents };
 }
@@ -1139,13 +1206,10 @@ export async function regenerateAcceptanceChecklist(args: {
   }
   const { newBody, auditEvent, changed } = result;
   if (changed) {
-    const draft: TicketDraft = {
-      status: ticket.status,
+    const draft: TicketDraft = cloneParsedDraft(ticket, {
       body: newBody,
       auditEvents: [...ticket.auditEvents, auditEvent],
-      evidenceSha: ticket.evidenceSha,
-      evidenceRecordedAt: ticket.evidenceRecordedAt,
-    };
+    });
     await writeTicketAtomically(ticketPath, draft);
   }
   return {

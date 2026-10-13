@@ -269,6 +269,7 @@ test("writeTicketAtomically: round-trips through readTicket", async () => {
   try {
     const path = join(dir, "01-x.md");
     const draft: TicketDraft = {
+      preamble: "",
       status: "ready-to-spec",
       body: "# Title\n\nBody content.\n",
       auditEvents: [makeEvent({ to_state: "ready-to-spec" })],
@@ -288,6 +289,7 @@ test("writeTicketAtomically: produces a consistent Status line and Audit section
   try {
     const path = join(dir, "01-x.md");
     await writeTicketAtomically(path, {
+      preamble: "",
       status: "needs-info",
       body: "# Title\n",
       auditEvents: [makeEvent()],
@@ -311,6 +313,7 @@ test("writeTicketAtomically: leaves no .tmp file behind", async () => {
   try {
     const path = join(dir, "01-x.md");
     await writeTicketAtomically(path, {
+      preamble: "",
       status: "needs-triage",
       body: "# Title\n",
       auditEvents: [],
@@ -456,6 +459,7 @@ Body content.
 
     // First write.
     await writeTicketAtomically(path, {
+      preamble: parsed1.preamble,
       status: "needs-info",
       body: parsed1.body,
       auditEvents: [makeEvent({ to_state: "needs-info" })],
@@ -467,6 +471,7 @@ Body content.
     // Second write — must not duplicate the Status line.
     const parsed2 = await readTicket(path);
     await writeTicketAtomically(path, {
+      preamble: parsed2.preamble,
       status: "needs-triage",
       body: parsed2.body,
       auditEvents: [...parsed2.auditEvents, makeEvent({ to_state: "needs-triage" })],
@@ -479,6 +484,7 @@ Body content.
     // Third write — idempotency check.
     const parsed3 = await readTicket(path);
     await writeTicketAtomically(path, {
+      preamble: parsed3.preamble,
       status: parsed3.status,
       body: parsed3.body,
       auditEvents: parsed3.auditEvents,
@@ -490,6 +496,178 @@ Body content.
     cleanup();
   }
 });
+
+// --- ticket 01: ticket-preamble-loss regression tests -------------------
+//
+// Bug 01: any non-first-line `Status:` causes the first engine write to
+// discard everything before `Status:` (the H1 + metadata block). The fix
+// preserves the preamble via a `ParsedTicket.preamble` field that
+// `serializeTicket` re-emits before `Status:`. The tests below pin the
+// round-trip and the cross-write preservation paths.
+
+test("parseTicketContent: canonical-layout ticket exposes preamble field", () => {
+  // The parser strips ONLY the immediate blank-line separator (`\n`)
+  // preceding `Status:`; the line-ending `\n` of the last metadata line
+  // is preserved in the preamble. That keeps parse → serialize
+  // round-trip byte-equal: the serializer re-emits the preamble and
+  // parts.join('\n') inserts exactly one separator newline, recreating
+  // the original blank line.
+  const content =
+    "# 01: ticket title\n" +
+    "\n" +
+    "**What to build:** description\n" +
+    "**Source:** spec.md\n" +
+    "**Severity:** High\n" +
+    "\n" +
+    "Status: ready-to-spec\n" +
+    "\n" +
+    "Body content.\n" +
+    "\n" +
+    "## Audit\n";
+  const parsed = parseTicketContent("01-x.md", content);
+  assert.equal(
+    parsed.preamble,
+    "# 01: ticket title\n\n**What to build:** description\n**Source:** spec.md\n**Severity:** High\n",
+  );
+  assert.equal(parsed.status, "ready-to-spec");
+  assert.equal(parsed.body, "Body content.");
+  assert.equal(parsed.auditEvents.length, 0);
+});
+
+test("parseTicketContent: no-preamble ticket leaves preamble empty", () => {
+  const parsed = parseTicketContent(
+    "01-x.md",
+    "Status: needs-triage\n\nbody\n\n## Audit\n",
+  );
+  assert.equal(parsed.preamble, "");
+});
+
+test("writeTicketAtomically: canonical-layout ticket round-trips byte-equally", async () => {
+  // Pin for ticket 01 AC #1: a canonical-layout ticket (`# NN: title` +
+  // metadata block, then `Status:`) round-trips through `parseTicket` ->
+  // `serializeTicket` with byte-equality apart from the status value.
+  // The canonical input omits the trailing newline after `## Audit` to
+  // match the serializer's natural output (parts.join('\n') leaves no
+  // trailing newline); the test then proves byte-equality holds once the
+  // preamble is no longer dropped.
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const canonical =
+      "# 01: ticket title\n" +
+      "\n" +
+      "**What to build:** description\n" +
+      "**Source:** spec.md\n" +
+      "**Severity:** High\n" +
+      "\n" +
+      "Status: needs-triage\n" +
+      "\n" +
+      "Body content.\n" +
+      "\n" +
+      "## Audit";
+    writeFileSync(path, canonical, "utf8");
+    const parsed1 = await readTicket(path);
+
+    // Identity write — no state change.
+    await writeTicketAtomically(path, {
+      preamble: parsed1.preamble,
+      status: parsed1.status,
+      body: parsed1.body,
+      auditEvents: parsed1.auditEvents,
+    });
+    const raw1 = readFileSync(path, "utf8");
+    assert.equal(raw1, canonical, "byte-equality after identity round-trip with preamble");
+  } finally {
+    cleanup();
+  }
+});
+
+test("writeTicketAtomically: state change preserves preamble + body + Status", async () => {
+  // Pin for ticket 01 AC #4: the `**Source:**` pointer survives the first
+  // engine write. Also covers AC #2-#3 (REJECTED/FAILED path: any write
+  // through the canonical primitives preserves the preamble so a refused
+  // dispatch that still appends a rejection audit event leaves the title,
+  // metadata, and original status line intact).
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const initial =
+      "# 01: x\n" +
+      "\n" +
+      "**Source:** spec.md\n" +
+      "**Parent:** .scratch/qa/bug-reports/x.md\n" +
+      "\n" +
+      "Status: needs-triage\n" +
+      "\n" +
+      "Body.\n" +
+      "\n" +
+      "## Audit\n";
+    writeFileSync(path, initial, "utf8");
+    const parsed = await readTicket(path);
+    await writeTicketAtomically(path, {
+      preamble: parsed.preamble,
+      status: "ready-to-spec",
+      body: parsed.body,
+      auditEvents: [
+        ...parsed.auditEvents,
+        makeEvent({ to_state: "ready-to-spec" }),
+      ],
+    });
+    const raw = readFileSync(path, "utf8");
+    assert.match(
+      raw,
+      /^# 01: x\n\n\*\*Source:\*\* spec\.md\n\*\*Parent:\*\* \.scratch\/qa\/bug-reports\/x\.md\n\nStatus: ready-to-spec\n/,
+    );
+    assert.ok(after_has_only_one_status(raw), "exactly one Status line");
+    assert.ok(after_body_preserved(raw, "Body."), "body preserved");
+    // Audit line added.
+    assert.ok(raw.includes("\n## Audit\n"), "## Audit section present");
+  } finally {
+    cleanup();
+  }
+});
+
+test("appendAuditEventToTicket: preserves preamble across dispatch-rejection audit", async () => {
+  // Pin for ticket 01 AC #2: a dispatch that appends a rejection audit
+  // event does not destroy the file's H1 / metadata block.
+  const dir = makeTempDir();
+  try {
+    const path = join(dir, "01-x.md");
+    const initial =
+      "# 01: x\n" +
+      "\n" +
+      "**Source:** spec.md\n" +
+      "**Parent:** bug-reports/x.md\n" +
+      "\n" +
+      "Status: needs-triage\n" +
+      "\n" +
+      "Body.\n" +
+      "\n" +
+      "## Audit\n";
+    writeFileSync(path, initial, "utf8");
+    await appendAuditEventToTicket(path, makeEvent({ to_state: "needs-triage" }));
+    const after = readFileSync(path, "utf8");
+    assert.ok(
+      after.includes(
+        "# 01: x\n\n**Source:** spec.md\n**Parent:** bug-reports/x.md\n\n",
+      ),
+      "preamble bytes preserved across rejection audit-event append",
+    );
+    assert.match(after, /^Status: needs-triage\n/m);
+    assert.equal((after.match(/^Status:/gm) ?? []).length, 1, "exactly one Status line");
+    assert.ok(after.includes("Body."), "body preserved");
+  } finally {
+    cleanup();
+  }
+});
+
+function after_has_only_one_status(raw: string): boolean {
+  return (raw.match(/^Status:/gm) ?? []).length === 1;
+}
+
+function after_body_preserved(raw: string, bodyText: string): boolean {
+  return raw.includes(bodyText);
+}
 
 test("parseTicketContent: tolerates no trailing newline after audit heading", () => {
   const event = makeEvent();
@@ -520,6 +698,7 @@ test("writeTicketAtomically: creates parent directories", async () => {
   try {
     const path = join(dir, "deep", "nested", "01-x.md");
     await writeTicketAtomically(path, {
+      preamble: "",
       status: "needs-triage",
       body: "# Title\n",
       auditEvents: [],

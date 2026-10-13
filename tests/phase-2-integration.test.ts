@@ -77,6 +77,7 @@ function makeTicket(status: string, extras: { evidenceSha?: string | null; evide
   return {
     filePath: ".scratch/test/issues/01-test.md",
     status: status as ParsedTicket["status"],
+    preamble: "",
     body: "# Test\n\nBody.\n",
     auditEvents: [],
     evidenceSha: extras.evidenceSha ?? null,
@@ -515,6 +516,7 @@ Blocked-At: 2025-01-01T00:00:00Z
 
     // Simulate writing a blocked ticket with metadata
     const draft = {
+      preamble: ticket.preamble,
       status: "blocked" as const,
       body: ticket.body,
       auditEvents: ticket.auditEvents,

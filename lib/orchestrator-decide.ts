@@ -529,6 +529,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
           fromState: transition.from,
           toState: transition.to,
           newDraft: {
+            preamble: ctx.ticket.preamble,
             status: transition.to,
             body: ctx.ticket.body,
             auditEvents: [
@@ -1671,6 +1672,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   // Step 11: update the canonical state.
   const auditEvent = buildTransitionEvent(ctx, transition);
   const newDraft: TicketDraft = {
+    preamble: inputs.ticket.preamble,
     status: transition.to,
     body: inputs.ticket.body,
     auditEvents: [...inputs.ticket.auditEvents, auditEvent],

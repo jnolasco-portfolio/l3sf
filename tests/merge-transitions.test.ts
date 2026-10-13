@@ -244,6 +244,7 @@ function inputs(overrides: Partial<DecideInputs>): DecideInputs {
     ticket: {
       filePath: MERGE_TICKET_ID,
       status: "ready-to-merge",
+      preamble: "",
       body: TICKET_BODY,
       auditEvents: readyToMergeAudit(),
       evidenceSha: null,
