@@ -48,7 +48,7 @@ import {
 // The bolded form is transitional: `serializeTicket` emits the plain form,
 // so the first runtime write normalizes a bolded ticket to plain. Nothing
 // is lost in that transition.
-const STATUS_LINE_PATTERN = /^(?:\*\*Status:\*\*|Status:)\s*([^\r\n]*?)\s*$/m;
+export const STATUS_LINE_PATTERN = /^(?:\*\*Status:\*\*|Status:)\s*([^\r\n]*?)\s*$/m;
 const AUDIT_HEADING_PATTERN = /^##\s+Audit\s*$/m;
 // Source pointer (ADR-0018): `**Source:** <path>` or `Source: <path>` field on
 // to-tickets-origin tickets. Triage may read the parent spec to inform
