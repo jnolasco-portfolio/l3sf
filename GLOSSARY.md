@@ -191,6 +191,41 @@ The GitHub-path T06 seam (`lib/engine/seams/refine-github-path.ts:225`). Takes s
 
 **fast-forward**:
 The T06 path that skips the Refine Sub-agent when the durable spec is already in place. The spec-probe seam (`probeLocalSpec` / `probeGhPrA`) reads the existing spec; when durable, the dispatch applies T06 directly with a `dsf-spec-probe` envelope. `regenerateAcceptanceChecklist` still fires.
+
+## Off-engine tooling
+
+**MCP bridge**:
+The partial stdio transport bridge at `bin/dsf-mcp.ts` that exposes a subset of the engine's tool surface to off-engine callers (ADR-0001 ticket 03 + ADR-0028). The bridge advertises exactly the tools in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES`; `STATE_MUTATING_TOOL_NAMES` is deliberately absent. The bridge writes `.scratch/<feature>/spec.md` and per-ticket files off-engine, does not transition engine state, does not append to `## Audit`, and does not relax the precondition guard landed in `f7e72b8`. Wiring is via an `mcp.dsf` entry in the target repo's `opencode.json`; the entry is written by `dsf tui` / `dsf setup` via `ensureDsfSkillRegistration` / `ensureTargetSkillRegistration` (`lib/engine/verbs/opencode-skill-config.ts`).
+_Avoid_: mcp server, partial bridge, off-engine MCP.
+
+**READ_ONLY_TOOL_NAMES**:
+The seven MCP tools the bridge advertises that read or run research but do not write or transition state (`lib/mcp/server.ts`): `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`. A tool in `TOOL_NAMES` that is in `READ_ONLY_TOOL_NAMES` is reachable; a tool in `STATE_MUTATING_TOOL_NAMES` is not; a tool in `SPEC_WORKFLOW_TOOL_NAMES` is reachable and writes off-engine.
+_Avoid_: read tools, mcp read tools.
+
+**STATE_MUTATING_TOOL_NAMES**:
+The seven engine tools the bridge deliberately does NOT advertise (`lib/mcp/server.ts`): `skill_run`, `apply_patch`, `create_commit`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `write_todo`. A client that names one by hand gets a typed `ToolNotAvailable` JSON-RPC result; the engine's CI / Implement / Verify subgraphs do NOT run. The set is exported so the opencode.json writer can assert the inverse property — every name in `TOOL_NAMES` that is not in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES` is in this set.
+_Avoid_: mutating tools, blocked tools.
+
+**SPEC_WORKFLOW_TOOL_NAMES**:
+The two MCP tools the bridge advertises that write spec.md and per-ticket files off-engine (ADR-0028): `dsf_refine`, `dsf_to_tickets`. Distinct from `READ_ONLY_TOOL_NAMES` because the tools write, but the writes are deliberately off the canonical state machine — no transition, no audit entry. Tickets written by `dsf_to_tickets` arrive at `needs-triage` and enter the canonical pipeline via `dsf intake` unchanged.
+_Avoid_: spec-workflow tools, bridge write tools.
+
+**dsf_refine**:
+Off-engine bridge tool (ADR-0028, `lib/spec-workflow/refine.ts`). Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections from `SPEC_SECTION_HEADINGS`, runs the research phase (context7 per `external_dependencies` entry, brave_search when `policyGate.allow({ tool: "web_search" })` resolves to allow), and writes `.scratch/<feature>/spec.md` with the 18 sections, the `**Research:**` provenance stamp, the `**Source:**` chain pointer, and a `## Changelog` entry. The written spec parses under `lib/refine-spec.ts:parseRefineSpec` (the same parser the engine's T06 fast-forward uses). Typed errors: `MissingIntent`, `MissingSections`, `BraveSearchUnavailable`.
+_Avoid_: refine, dsf-refine skill (the in-engine skill is distinct; the bridge tool is a parallel surface).
+
+**dsf_to_tickets**:
+Off-engine bridge tool (ADR-0028, `lib/spec-workflow/to-tickets.ts`). Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one upstream-shape ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**Status:** needs-triage`, `**Source:** <spec.md>`, a body excerpt, and an empty `## Audit` anchor. Re-runs are deterministic (same numbering, same content). Typed error: `SpecNotFound`.
+_Avoid_: to-tickets skill (the in-engine skill is distinct; the bridge tool is a parallel surface), bridge slicer.
+
+**off-engine**:
+Any invocation path that does not have the dsf runtime's tool surface available — a generic agent harness, an alternative IDE plugin, a copy-paste distribution per ADR-0001, or any path that does not expose the engine's `skill_run`. The chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) carry a `## Preconditions` section that names the engine tool they need and a `## Standalone contract` section that documents what they do when the precondition is absent. The MCP bridge is the parallel surface for off-engine callers who want grounded research or spec authoring without re-hosting `skill_run`. The full contract is at `docs/agents/off-engine-skill-contract.md`.
+_Avoid_: standalone, copy-paste, ADR-0001 mode.
+
+**precondition guard**:
+The Engine's refusal at the precondition boundary (landed in `f7e72b8`) that prevents an off-engine caller from re-implementing the chain skills' auto-chain or the engine's state-machine path. The guard is preserved by the off-engine contract (the four chain skills refuse the auto-chain; the bridge does not advertise `STATE_MUTATING_TOOL_NAMES`) and is regression-pinned by `tests/skills/off-engine-guard.test.ts` and `tests/mcp/server.test.ts` (three-set union property test).
+_Avoid_: silent-degradation guard, off-engine guard.
+
 ## Project quality
 
 **Dark**:

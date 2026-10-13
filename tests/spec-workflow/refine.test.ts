@@ -1,0 +1,239 @@
+// `runRefine` direct tests (ticket 01). The MCP-bridge test
+// (`tests/mcp/server.test.ts`) covers the JSON-RPC surface; this file
+// covers the seam-level contract — happy path, missing-sections, research-
+// disabled, workspace-escape, typed errors. The seam tests construct a
+// `LocalWorkspace` rooted at a temp dir so we never touch a real
+// worktree.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  runRefine,
+  MissingSectionsError,
+  MissingIntentError,
+  SPEC_ELEMENTS_REQUIRED,
+} from "../../lib/spec-workflow/refine.ts";
+import { SPEC_SECTION_HEADINGS } from "../../lib/refine-analysis.ts";
+import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
+import type { Context7Client } from "../../lib/engine/seams/context7.ts";
+import type { BraveSearchClient } from "../../lib/engine/seams/web-search.ts";
+import type { PolicyGate } from "../../lib/engine/seams/policy-gate.ts";
+
+const HEADING_TO_BODY: Record<string, string> = {
+  "Problem Statement": "We need to refine intents into durable specs off-engine.",
+  "Proposed Solution": "A bridge tool that reads intent.md, lifts the 18 sections, runs research, and writes spec.md.",
+  "Out of Scope": "Auth, billing, multi-tenant.",
+  "User Stories": "As a developer, I want this.",
+  "Functional Requirements": "- FR-1: reads intent.md\n- FR-2: writes spec.md",
+  "Non-Functional Requirements": "- NFR-1: fast",
+  "Testing Strategy": "Vitest.",
+  "Testable Acceptance Criteria": "- AC-1: parses.",
+  "Edge Cases": "- Empty intent → MissingIntentError.",
+  "Error-Handling Requirements": "- Missing intent → typed error.",
+  "External Dependencies": "- dsf runtime",
+  "Codebase Anchors": "- lib/refine-spec.ts\n- lib/mcp/server.ts",
+  "Data and Migration Considerations": "None.",
+  "Security and Privacy Considerations": "Bridge writes only to `.scratch/`.",
+  "Observability Requirements": "Changelog entry per call.",
+  "Rollback Considerations": "Refine is idempotent.",
+  "Applicable ADRs": "- ADR-0018",
+  "Open Questions": "None.",
+};
+
+const SAMPLE_INTENT = SPEC_ELEMENTS_REQUIRED
+  .map((element) => {
+    const heading = SPEC_SECTION_HEADINGS[element];
+    return `## ${heading}\n\n${HEADING_TO_BODY[heading] ?? ""}`;
+  })
+  .join("\n");
+
+interface FakeContext7 extends Context7Client {
+  calls: Array<{ library: string; query?: string }>;
+}
+function makeFakeContext7(): FakeContext7 {
+  return {
+    calls: [],
+    async query(library, query) {
+      this.calls.push({ library, ...(query !== undefined ? { query } : {}) });
+      return { context7_id: `/test/${library}`, version: "1.0.0", surface: "fake" };
+    },
+  };
+}
+
+interface FakeBrave extends BraveSearchClient {
+  calls: Array<{ query: string; maxResults: number }>;
+}
+function makeFakeBrave(): FakeBrave {
+  return {
+    calls: [],
+    async search(query, maxResults) {
+      this.calls.push({ query, maxResults });
+      return [{ title: "fake", url: "https://example.com", snippet: "snip" }];
+    },
+  };
+}
+
+function writeIntent(root: string, feature: string, content: string): void {
+  const dir = join(root, ".scratch", feature);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "intent.md"), content, "utf8");
+}
+
+test("refine: happy path writes spec.md with all 18 sections + Research + Changelog", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "alpha", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runRefine({
+      feature: "alpha",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    assert.equal(result.spec_path, ".scratch/alpha/spec.md");
+    assert.match(result.spec_version, /^\d+\.\d+\.\d+$/);
+    assert.equal(result.iter, "1");
+    assert.equal(result.research.context7_queries, 1, "1 external_dependency bullet → 1 context7 query");
+    assert.equal(result.research.codebase_anchors, 2);
+    const specPath = join(tmp, ".scratch", "alpha", "spec.md");
+    assert.ok(existsSync(specPath), "spec.md must be written to disk");
+    const content = readFileSync(specPath, "utf8");
+    assert.match(content, /^---\r?\n/);
+    assert.match(content, /spec_version: "1\.0\.0"/);
+    assert.match(content, /## Problem Statement/);
+    assert.match(content, /## Testable Acceptance Criteria/);
+    assert.match(content, /## Changelog/);
+    assert.match(content, /context7=1 queries, web_search=1 queries, anchors=2/);
+    assert.match(content, /\*\*Trigger:\*\* off-engine bridge/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: missing intent is a MissingIntentError", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    await assert.rejects(
+      () =>
+        runRefine({
+          feature: "no-such-feature",
+          workspace,
+          context7Client: makeFakeContext7(),
+          braveSearchClient: makeFakeBrave(),
+          policyGate: { name: "allow-all", allow: () => true },
+        }),
+      (err: unknown) => err instanceof MissingIntentError && err.intentPath === ".scratch/no-such-feature/intent.md",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: missing sections are reported with the full list", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    // Intent with only 1 section → 17 missing.
+    writeIntent(tmp, "thin", "## Problem Statement\n\nShort.\n");
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    await assert.rejects(
+      () =>
+        runRefine({
+          feature: "thin",
+          workspace,
+          context7Client: makeFakeContext7(),
+          braveSearchClient: makeFakeBrave(),
+          policyGate: { name: "allow-all", allow: () => true },
+        }),
+      (err: unknown) =>
+        err instanceof MissingSectionsError && err.missing.length === 17 && err.missing.includes("open_questions"),
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: research-disabled policy gate skips web_search calls", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "no-web", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const brave = makeFakeBrave();
+    const gate: PolicyGate = {
+      name: "deny-web-search",
+      allow: (op) => op.tool !== "web_search",
+    };
+    const result = await runRefine({
+      feature: "no-web",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: brave,
+      policyGate: gate,
+    });
+    assert.equal(result.research.web_searches, 0);
+    assert.equal(brave.calls.length, 0, "no web_search calls when gate denies");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: workspace escape surfaces a typed WorkspaceEscapeError", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "escaped", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    // The Workspace's readFile refuses paths that escape the root; the
+    // bridge re-throws the typed error so the MCP layer can map it.
+    await assert.rejects(
+      () =>
+        runRefine({
+          feature: "../escape",
+          workspace,
+          context7Client: makeFakeContext7(),
+          braveSearchClient: makeFakeBrave(),
+          policyGate: { name: "allow-all", allow: () => true },
+        }),
+      (err: unknown) => {
+        // The bridge surfaces the workspace's own escape error verbatim
+        // OR a MissingIntentError when the escape path doesn't resolve to
+        // a readable file. Both are typed outcomes.
+        const name = (err as { name?: string }).name;
+        return name === "WorkspaceEscapeError" || name === "MissingIntentError";
+      },
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: re-run on the same intent monotonically bumps versions", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "idem", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const params = {
+      feature: "idem",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true } as PolicyGate,
+    };
+    const first = await runRefine(params);
+    const second = await runRefine(params);
+    assert.notEqual(first.spec_version, second.spec_version, "second refine must bump spec_version");
+    assert.notEqual(first.iter, second.iter);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

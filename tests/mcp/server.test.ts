@@ -14,7 +14,7 @@
 //   - a harness that fails to bind the server fails open (no crash)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -22,6 +22,7 @@ import {
   createMcpServer,
   MCP_SERVER_NAME,
   READ_ONLY_TOOL_NAMES,
+  SPEC_WORKFLOW_TOOL_NAMES,
   STATE_MUTATING_TOOL_NAMES,
   ToolNotAvailableError,
   type JsonRpcResponse,
@@ -33,6 +34,7 @@ import {
   defaultPolicyGate,
   type PolicyGate,
 } from "../../lib/engine/seams/policy-gate.ts";
+import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
 
 // --- helpers --------------------------------------------------------------
 
@@ -81,10 +83,10 @@ function request(
 
 // --- AC-1, AC-2: tool enumeration ----------------------------------------
 
-test("mcp: server advertises exactly the read-only subset (AC-1, AC-2)", () => {
+test("mcp: server advertises exactly the read-only + spec-workflow subsets (AC-1, AC-2; ticket 01)", () => {
   const server = createMcpServer();
   const advertisedNames = server.advertisedTools.map((t) => t.name).sort();
-  const expected = [...READ_ONLY_TOOL_NAMES].sort();
+  const expected = [...READ_ONLY_TOOL_NAMES, ...SPEC_WORKFLOW_TOOL_NAMES].sort();
   assert.deepEqual(advertisedNames, expected);
 });
 
@@ -139,6 +141,28 @@ test("mcp: STATE_MUTATING_TOOL_NAMES covers every TOOL_NAMES entry not in READ_O
   }
 });
 
+test("mcp: three-set union covers TOOL_NAMES + SPEC_WORKFLOW_TOOL_NAMES (ticket 01)", () => {
+  // The bridge advertises the union of READ_ONLY and SPEC_WORKFLOW; every
+  // engine TOOL_NAMES entry not in READ_ONLY is in STATE_MUTATING. Any
+  // tool that escapes all three is a contract bug.
+  const advertised = new Set<string>([...READ_ONLY_TOOL_NAMES, ...SPEC_WORKFLOW_TOOL_NAMES]);
+  const mutating = new Set<string>(STATE_MUTATING_TOOL_NAMES);
+  const union = new Set<string>([...advertised, ...mutating]);
+  for (const name of TOOL_NAMES) {
+    assert.ok(union.has(name), `engine tool '${name}' is in none of the three sets`);
+  }
+  for (const name of SPEC_WORKFLOW_TOOL_NAMES) {
+    assert.ok(
+      advertised.has(name),
+      `spec-workflow tool '${name}' must be in the advertised set`,
+    );
+  }
+  // The advertised set must not contain STATE_MUTATING tools.
+  for (const name of STATE_MUTATING_TOOL_NAMES) {
+    assert.ok(!advertised.has(name), `state-mutating tool '${name}' leaked into advertised set`);
+  }
+});
+
 test("mcp: each advertised tool has a non-empty description and a JSON schema (AC-1)", () => {
   const server = createMcpServer();
   for (const tool of server.advertisedTools) {
@@ -177,13 +201,13 @@ test("mcp: ping returns an empty object", async () => {
   assert.deepEqual(response?.result, {});
 });
 
-test("mcp: tools/list returns the advertised tools (AC-2)", async () => {
+test("mcp: tools/list returns the advertised tools (AC-2; ticket 01)", async () => {
   const server = createMcpServer();
   const response = parseResponse(await server.handleLine(JSON.stringify(request(3, "tools/list"))));
   assert.equal(response?.id, 3);
   const result = response?.result as { tools: Array<{ name: string }> };
   const names = result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, [...READ_ONLY_TOOL_NAMES].sort());
+  assert.deepEqual(names, [...READ_ONLY_TOOL_NAMES, ...SPEC_WORKFLOW_TOOL_NAMES].sort());
 });
 
 test("mcp: method-not-found returns -32601", async () => {
@@ -709,3 +733,277 @@ test("mcp: a malformed-but-valid-JSON message is a request error, not a crash", 
 test("mcp: MCP_SERVER_NAME is the literal 'dsf'", () => {
   assert.equal(MCP_SERVER_NAME, "dsf");
 });
+
+// --- dsf_refine (ticket 01) ----------------------------------------------
+
+const SAMPLE_INTENT = `## Problem Statement
+
+We need to refine intents into durable specs off-engine.
+
+## Proposed Solution
+
+A bridge tool that reads intent.md, lifts the 18 sections, runs research,
+and writes spec.md.
+
+## Out of Scope
+
+Auth, billing, multi-tenant.
+
+## User Stories
+
+As a developer, I want to refine an intent into a spec from my coding CLI.
+
+As a maintainer, I want the spec to be parseable by dsf intake.
+
+## Functional Requirements
+
+- FR-1: The tool reads \`.scratch/<feature>/intent.md\`.
+- FR-2: The tool writes \`.scratch/<feature>/spec.md\`.
+
+## Non-Functional Requirements
+
+- NFR-1: Round-trip < 5s on a typical intent.
+
+## Testing Strategy
+
+Vitest + supertest; fixture intent.md.
+
+## Testable Acceptance Criteria
+
+- AC-1: spec.md parses under parseRefineSpec.
+- AC-2: spec.md has 18 sections.
+
+## Edge Cases
+
+- Empty intent → MissingIntentError.
+
+## Error-Handling Requirements
+
+- Missing intent → typed error, JSON-RPC INTERNAL_ERROR.
+
+## External Dependencies
+
+- dsf runtime via dsf run --prompt.
+
+## Codebase Anchors
+
+- lib/refine-spec.ts
+- lib/mcp/server.ts
+
+## Data and Migration Considerations
+
+None.
+
+## Security and Privacy Considerations
+
+Bridge writes only to \`.scratch/\`.
+
+## Observability Requirements
+
+Changelog entry per call.
+
+## Rollback Considerations
+
+Refine is idempotent; re-run drops the previous spec.
+
+## Applicable ADRs
+
+- ADR-0018 (thin-ticket-source-pointer)
+- ADR-0020 (spec-md-rename-auto-chain-fast-forward)
+
+## Open Questions
+
+None at this time.
+`;
+
+function buildSampleWorkspace(root: string): LocalWorkspace {
+  const intentDir = join(root, ".scratch", "sample-feature");
+  mkdirSync(intentDir, { recursive: true });
+  writeFileSync(join(intentDir, "intent.md"), SAMPLE_INTENT, "utf8");
+  return new LocalWorkspace({ cwd: root });
+}
+
+test("mcp: dsf_refine happy path writes a typed RefineResult-shaped response (ticket 01)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+  try {
+    const workspace = buildSampleWorkspace(tmp);
+    const server = createMcpServer({
+      workspaceRoot: tmp,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: defaultPolicyGate({ webSearch: true }),
+    });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(10, "tools/call", {
+          name: "dsf_refine",
+          arguments: { feature: "sample-feature" },
+        })),
+      ),
+    );
+    assert.equal(response?.id, 10);
+    assert.ok(response?.result !== undefined, "result expected on happy path");
+    const payload = JSON.parse(
+      (response!.result as { content: Array<{ text: string }> }).content[0]!.text,
+    ) as {
+        spec_path: string;
+        spec_version: string;
+        acceptance_criteria_version: string;
+        iter: string;
+        research: { context7_queries: number; web_searches: number; codebase_anchors: number };
+      };
+    assert.equal(payload.spec_path, ".scratch/sample-feature/spec.md");
+    assert.match(payload.spec_version, /^\d+\.\d+\.\d+$/);
+    assert.match(payload.iter, /^\d+$/);
+    assert.ok(payload.research.context7_queries >= 1, "context7 should run per external_dependency");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("mcp: dsf_refine missing feature is a typed INVALID_PARAMS-style refusal (ticket 01)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+  try {
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(11, "tools/call", {
+          name: "dsf_refine",
+          arguments: {},
+        })),
+      ),
+    );
+    assert.equal(response?.id, 11);
+    const payload = JSON.parse(
+      (response!.result as { content: Array<{ text: string }>; isError?: boolean }).content[0]!.text,
+    ) as { error?: string; message?: string };
+    assert.equal(response?.result && (response.result as { isError?: boolean }).isError, true);
+    assert.match(payload.message ?? "", /missing required string argument 'feature'/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("mcp: dsf_refine missing intent is a typed MissingIntent error (ticket 01)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+  try {
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(12, "tools/call", {
+          name: "dsf_refine",
+          arguments: { feature: "no-such-feature" },
+        })),
+      ),
+    );
+    assert.equal(response?.id, 12);
+    const result = response!.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(result.isError, true);
+    const payload = JSON.parse(result.content[0]!.text) as { error?: string; path?: string };
+    assert.equal(payload.error, "MissingIntent");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("mcp: dsf_to_tickets happy path writes a typed ToTicketsResult (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+  try {
+    const specDir = join(tmp, ".scratch", "sliced");
+    mkdirSync(specDir, { recursive: true });
+    writeFileSync(
+      join(specDir, "spec.md"),
+      FIXTURE_SPEC,
+      "utf8",
+    );
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(20, "tools/call", {
+          name: "dsf_to_tickets",
+          arguments: { feature: "sliced" },
+        })),
+      ),
+    );
+    assert.equal(response?.id, 20);
+    assert.ok(response?.result !== undefined, "result expected on happy path");
+    const payload = JSON.parse(
+      (response!.result as { content: Array<{ text: string }> }).content[0]!.text,
+    ) as { issue_paths: string[]; count: number };
+    assert.equal(payload.count, 4);
+    assert.equal(payload.issue_paths.length, 4);
+    for (const rel of payload.issue_paths) {
+      const abs = join(tmp, rel);
+      assert.ok(existsSync(abs), `${abs} must exist`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("mcp: dsf_to_tickets missing feature is a typed INVALID_PARAMS-style refusal (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+  try {
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(21, "tools/call", {
+          name: "dsf_to_tickets",
+          arguments: {},
+        })),
+      ),
+    );
+    assert.equal(response?.id, 21);
+    const result = response!.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(result.isError, true);
+    const payload = JSON.parse(result.content[0]!.text) as { message?: string };
+    assert.match(payload.message ?? "", /missing required string argument 'feature'/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("mcp: dsf_to_tickets missing spec is a typed SpecNotFound error (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+  try {
+    const server = createMcpServer({ workspaceRoot: tmp });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(22, "tools/call", {
+          name: "dsf_to_tickets",
+          arguments: { feature: "no-spec-here" },
+        })),
+      ),
+    );
+    assert.equal(response?.id, 22);
+    const result = response!.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(result.isError, true);
+    const payload = JSON.parse(result.content[0]!.text) as { error?: string; path?: string };
+    assert.equal(payload.error, "SpecNotFound");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+const FIXTURE_SPEC = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+iter: "1"
+---
+
+# Sample spec
+
+## Functional Requirements
+
+- FR-1: Greeting endpoint
+- FR-2: Healthz endpoint
+
+## User Stories
+
+- As a developer, I want greeting canned JSON
+- As a maintainer, I want healthz 200
+
+## Open Questions
+
+None.
+`;

@@ -815,6 +815,24 @@ The Orchestrator must prefer pausing in `awaiting-human-decision` (Phase 1) or `
 
 ---
 
+# Bridge surface
+
+A partial MCP bridge ships with DSF for off-engine callers. The bridge is deliberately a parallel surface to the canonical state machine: it writes artifacts (`.scratch/<feature>/spec.md`, per-ticket files) but does not transition state, does not append to `## Audit`, and does not relax the precondition guard landed in `f7e72b8`.
+
+The bridge (`bin/dsf-mcp.ts`, ADR-0001 ticket 03 + ADR-0028) exposes exactly the tools in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES` over the MCP stdio transport. `STATE_MUTATING_TOOL_NAMES` is deliberately absent.
+
+| Set | Members | Off-engine contract |
+|---|---|---|
+| `READ_ONLY_TOOL_NAMES` | `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact` | Read-only. No state changes. `web_search` is gated by the policy gate's `webSearch` opt-in (ADR-0017), same as the engine. |
+| `SPEC_WORKFLOW_TOOL_NAMES` | `dsf_refine`, `dsf_to_tickets` (ADR-0028) | Writes `.scratch/<feature>/spec.md` and per-ticket files off-engine. Tickets arrive at `needs-triage` and enter the canonical pipeline via `dsf intake` unchanged. |
+| `STATE_MUTATING_TOOL_NAMES` | `skill_run`, `apply_patch`, `create_commit`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `write_todo` | **Deliberately absent.** Naming one returns a typed `ToolNotAvailable` JSON-RPC result. The engine's CI / Implement / Verify subgraphs do not run. |
+
+A tool in `TOOL_NAMES` that escapes all three lists is a contract bug. `tests/mcp/server.test.ts` asserts the union property; the test is the regression pin for ADR-0028.
+
+The bridge maps each spec-workflow failure mode to a JSON-RPC error envelope with a stable `error` discriminator: `MissingIntent`, `MissingSections`, `SpecNotFound`, `BraveSearchUnavailable`, `NotYetImplemented`. The chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) carry their own off-engine refusal — the bridge is a parallel surface, not a back-door. The full contract is at `docs/agents/off-engine-skill-contract.md`; the load-bearing tests are at `tests/skills/off-engine-guard.test.ts` and `tests/mcp/server.test.ts` (three-set union).
+
+---
+
 # Document history
 
 - **v0.6 (this file, 2026-09-28)** — doc alignment pass. Top banner adds ADR-0012 (typed envelopes via Output.object); dispatch-primitive box updated to reflect the ADR-0012 in-process `Output.object` parse boundary and removal of the text-extraction/repair-loop layers. No semantic changes to the workflow, state machine, audit log, or invariants.

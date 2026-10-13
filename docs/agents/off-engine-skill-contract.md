@@ -69,6 +69,54 @@ A full bridge would re-host the engine's `skill_run` and re-implement the envelo
 
 The MCP bridge is **compatible with** the precondition guard landed in `f7e72b8`, not a replacement. Even when a harness sees the bridge's tools, the off-engine skills still refuse the auto-chain at `skills/dsf-to-spec/SKILL.md:Preconditions` (and `dsf-refine` / `dsf-research` analogously) — `skill_run` is the chained dispatch primitive and is not in the bridge's advertised subset. The bridge gives off-engine callers grounded research (`context7_query` + gated `web_search`); the precondition guard keeps the auto-chain on the Engine.
 
+## Spec workflow tool set
+
+The bridge grew a third tool set on top of `READ_ONLY_TOOL_NAMES` and `STATE_MUTATING_TOOL_NAMES`: `SPEC_WORKFLOW_TOOL_NAMES` (ADR-0028). The new tools write `spec.md` and per-ticket files off-engine without re-hosting `skill_run` or relaxing the precondition guard. The chain skills still refuse the auto-chain; the bridge is a parallel surface for the highest-value off-engine workflow (land a refined spec and tickets in one opencode session), not a back-door into the engine.
+
+The set ships with two tools:
+
+| Tool | What it does |
+|---|---|
+| `dsf_refine` | Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections from `SPEC_SECTION_HEADINGS` (`lib/refine-analysis.ts`), runs the research phase (context7 per `external_dependencies` bullet, brave_search when `policyGate.allow({ tool: "web_search" })` resolves to allow), and writes `.scratch/<feature>/spec.md` with the 18 sections, the `**Research:**` provenance stamp, the `**Source:**` chain pointer, and a `## Changelog` entry. The written spec parses under `lib/refine-spec.ts:parseRefineSpec` — the same parser the engine's T06 fast-forward uses. |
+| `dsf_to_tickets` | Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one upstream-shape ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**Status:** needs-triage`, `**Source:** <spec.md>`, a body excerpt, and an empty `## Audit` anchor. Re-runs are deterministic. The tickets parse under `dsf intake` unchanged on the next `dsf run --prompt`. |
+
+### Three-set partition invariant
+
+The three sets are disjoint and partition the union of the engine's `TOOL_NAMES` and the spec-workflow set. The contract pin in `tests/mcp/server.test.ts` asserts:
+
+- every entry in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES ∪ STATE_MUTATING_TOOL_NAMES` is reachable;
+- every entry in `TOOL_NAMES` is in `READ_ONLY` or `STATE_MUTATING`;
+- every entry in `SPEC_WORKFLOW_TOOL_NAMES` is in the advertised set;
+- the advertised set does not contain any `STATE_MUTATING_TOOL_NAMES` entry.
+
+A future change that drops a spec-workflow tool from the advertised set without removing the body, or that silently relaxes the chain-skill refusal, breaks the pin and fails the build.
+
+### Typed errors
+
+The spec-workflow tools raise typed errors that the bridge maps to JSON-RPC envelopes with stable `error` discriminators:
+
+- `MissingIntent` — `.scratch/<feature>/intent.md` is absent or empty.
+- `MissingSections` — `intent.md` is missing one or more of the 18 canonical section headings. The error includes the full missing-element list.
+- `SpecNotFound` — `.scratch/<feature>/spec.md` is absent (only `dsf_to_tickets`).
+- `BraveSearchUnavailable` — surfaced when the policy gate allows `web_search` but the seam cannot authenticate.
+- `NotYetImplemented` — surfaces a spec-workflow tool that is advertised but whose body has not yet landed (used during incremental rollout: ticket 01 advertises both tools but only wires `dsf_refine`).
+
+### Why this is *not* a re-host of `skill_run`
+
+The full-bridge option (re-hosting `skill_run` and re-implementing the envelope / audit / state-machine path) was rejected in ADR-0028. The bridge here writes files and returns typed results; it does not transition engine state, does not append to `## Audit`, and does not relax the precondition guard. Tickets written by `dsf_to_tickets` arrive at `needs-triage` and enter the canonical pipeline via `dsf intake` — the engine's T06 / T11 / T13 transitions remain the engine's job.
+
+### Off-engine workflow with the bridge
+
+A user on a target repo, with the bridge wired into their opencode session, can:
+
+1. Run `/dsf-grill-with-docs` to sharpen the design.
+2. Run `/dsf-to-spec` (the chain skill still writes `intent.md` and refuses the auto-chain).
+3. Call `dsf_refine` (MCP) to lift `intent.md`, run the research phase, and write `spec.md`.
+4. Call `dsf_to_tickets` (MCP) to slice `spec.md` into per-ticket files.
+5. Switch to `dsf tui` (or `dsf run --prompt`) to drive the tickets through the canonical pipeline via `dsf intake`.
+
+Steps 3 and 4 land in the same opencode session as steps 1 and 2. The engine's audit log and human approvals are untouched until step 5.
+
 ## Relationship to Engine guarantees
 
 The Engine records the provenance the skills cannot fabricate on their own:
