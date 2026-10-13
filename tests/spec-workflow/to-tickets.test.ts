@@ -74,8 +74,15 @@ test("to-tickets: happy path writes 4 numbered ticket files (FRs first, then sto
       assert.ok(existsSync(abs), `${abs} must exist`);
     }
     const firstTicket = readFileSync(join(tmp, result.issue_paths[0]!), "utf8");
-    assert.match(firstTicket, /\*\*Status:\*\* needs-triage/);
+    // Ticket 08: bridge must match the canonical `/dsf-to-tickets` template.
+    // Plain `Status:` (not bolded), AC checklist lifted from spec, no `## Comments`.
+    assert.match(firstTicket, /^Status: needs-triage$/m);
+    assert.ok(!firstTicket.includes("**Status:**"), "must not use bolded Status form");
     assert.match(firstTicket, /\*\*Source:\*\* \.scratch\/sample\/spec\.md/);
+    // AC checklist lifted from parent spec's `## Testable Acceptance Criteria`.
+    assert.ok(firstTicket.includes("- [ ] AC-1: Greeting returns {hello: 'world'}"), "must lift AC-1 from spec");
+    assert.ok(firstTicket.includes("- [ ] AC-2: Healthz returns 200"), "must lift AC-2 from spec");
+    assert.ok(!firstTicket.includes("## Comments"), "must not emit ## Comments heading");
     assert.match(firstTicket, /^## Audit$/m);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
