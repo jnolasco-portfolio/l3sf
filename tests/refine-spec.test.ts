@@ -12,6 +12,7 @@ import {
   specMetadataMatches,
   parseChangelog,
   appendChangelogEntry,
+  mergePriorChangelog,
 } from "../lib/refine-spec.ts";
 
 function makeSpecContent(sections: readonly string[], extra = ""): string {
@@ -236,4 +237,48 @@ Body.
   });
   assert.ok(result.includes("## Changelog"));
   assert.ok(result.includes("### [1.0.0] 2026-10-01"));
+});
+
+// QA bug 07 (refine-changelog-overwrite). The Refine Sub-agent re-writes
+// the spec body during its tool loop and does not reliably preserve the
+// prior `## Changelog` entries, so successive `dsf_refine` calls lose the
+// audit trail. `mergePriorChangelog` re-emits the prior entries into the
+// new body so two successive calls produce two entries in the file.
+
+test("mergePriorChangelog: preserves prior entries when the new body has no changelog (QA bug 07)", () => {
+  const previousSpec = `---\nspec_version: "1.0.0"\nacceptance_criteria_version: "1.0.0"\n---\n\n# Demo\n\n## Problem Statement\n\nInitial.\n\n## Changelog\n\n### [1.0.0] 2026-10-01\n\n**Summary:** Initial spec written for ticket 01.\n**Affected sections:** problem_statement.\n**Trigger:** T06 initial spec.\n`;
+  const newBody = `---\nspec_version: "1.0.1"\nacceptance_criteria_version: "1.0.0"\n---\n\n# Demo\n\n## Problem Statement\n\nRefined.\n`;
+  const merged = mergePriorChangelog(previousSpec, newBody);
+  // The prior entry survives.
+  assert.ok(merged.includes("### [1.0.0] 2026-10-01"), "prior entry must be preserved");
+  assert.ok(merged.includes("**Summary:** Initial spec written for ticket 01."));
+  // The new content survives.
+  assert.ok(merged.includes("Refined."));
+  // The merged body still parses to one entry (preserved order).
+  const parsed = parseChangelog(merged);
+  assert.equal(parsed.entries.length, 1);
+  assert.equal(parsed.entries[0]?.spec_version, "1.0.0");
+});
+
+test("mergePriorChangelog: preserves prior entries when the new body has a partial changelog (QA bug 07)", () => {
+  const previousSpec = `---\nspec_version: "1.0.0"\nacceptance_criteria_version: "1.0.0"\n---\n\n# Demo\n\n## Changelog\n\n### [1.0.0] 2026-10-01\n\n**Summary:** Initial spec.\n**Trigger:** T06 initial spec.\n\n### [0.9.0] 2026-09-28\n\n**Summary:** Earlier draft.\n**Trigger:** T06 initial spec.\n`;
+  const newBody = `---\nspec_version: "1.1.0"\nacceptance_criteria_version: "1.0.0"\n---\n\n# Demo\n\n## Problem Statement\n\nRefined.\n\n## Changelog\n\n### [1.1.0] 2026-10-13\n\n**Summary:** Sub-agent added a new entry.\n**Trigger:** T06.\n`;
+  const merged = mergePriorChangelog(previousSpec, newBody);
+  // New entry first (newest), then prior entries. No duplicates.
+  const parsed = parseChangelog(merged);
+  assert.equal(parsed.entries.length, 3);
+  const versions = parsed.entries.map((e) => e.spec_version);
+  assert.deepEqual(versions, ["1.1.0", "1.0.0", "0.9.0"]);
+});
+
+test("mergePriorChangelog: returns body unchanged when the prior spec has no changelog", () => {
+  const previousSpec = `---\nspec_version: "1.0.0"\nacceptance_criteria_version: "1.0.0"\n---\n\n# Demo\n\n## Problem Statement\n\nInitial.\n`;
+  const newBody = `---\nspec_version: "1.0.1"\nacceptance_criteria_version: "1.0.0"\n---\n\n# Demo\n\n## Problem Statement\n\nRefined.\n`;
+  const merged = mergePriorChangelog(previousSpec, newBody);
+  assert.equal(merged, newBody);
+});
+
+test("mergePriorChangelog: returns body unchanged when previousSpec is null", () => {
+  const newBody = `---\nspec_version: "1.0.0"\n---\n\n# Demo\n`;
+  assert.equal(mergePriorChangelog(null, newBody), newBody);
 });
