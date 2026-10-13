@@ -91,8 +91,28 @@ export class FixtureBraveSearchClient implements BraveSearchClient {
 }
 
 // Factory — chosen by the dispatch primitive based on env presence.
+//
+// The dispatch primitive wires the appropriate implementation based on
+// whether `BRAVE_SEARCH_API_KEY` is set. When the key is missing, the
+// returned client's `search()` method throws `BraveSearchUnavailableError`
+// — matching the seam's docstring (lines 11-14 above) and the bridge's
+// `callErrorToResult` mapping (`lib/mcp/server.ts:267`), which surfaces
+// the typed error to the caller instead of fabricating a successful
+// `[]` response (QA bug 04 — fabricated-web-search-provenance).
+//
+// Production wiring never instantiates `FixtureBraveSearchClient` (the
+// fixture is reachable only via direct test construction). The factory
+// itself does not throw so the MCP bridge (`bin/dsf-mcp.ts`) and other
+// eager call sites can build the client before the key is consulted —
+// only `search()` is gated on key availability.
 export function createBraveSearchClient(): BraveSearchClient {
   const key = process.env.BRAVE_SEARCH_API_KEY;
-  if (!key) return new FixtureBraveSearchClient();
+  if (!key) {
+    return {
+      async search(_query: string, _maxResults: number): Promise<BraveSearchResult[]> {
+        throw new BraveSearchUnavailableError();
+      },
+    };
+  }
   return new HttpBraveSearchClient(key);
 }
