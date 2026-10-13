@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -134,6 +134,43 @@ function ticketAuditEvents(target: string, t: SeededTicket): Record<string, unkn
     .map((l) => l.trim())
     .filter((l) => l.length > 0)
     .map((l) => JSON.parse(l));
+}
+
+// Writes a durable spec.md for the matrix feature (QA bug 03 regression:
+// spec-bearing feature → T06 fast-forward). Mirrors the fixture shape in
+// tests/engine/seams/spec-probe.test.ts (parseRefineSpec must accept it and
+// missingSpecElements must find none of the 18 template sections).
+const DURABLE_SPEC_HEADINGS = [
+  "Problem Statement", "Proposed Solution", "Out of Scope", "User Stories",
+  "Functional Requirements", "Non-Functional Requirements", "Testing Strategy",
+  "Testable Acceptance Criteria", "Edge Cases", "Error-Handling Requirements",
+  "External Dependencies", "Codebase Anchors", "Data and Migration Considerations",
+  "Security and Privacy Considerations", "Observability Requirements",
+  "Rollback Considerations", "Applicable ADRs", "Open Questions",
+] as const;
+
+function writeDurableSpec(target: string, opts: { specVersion: string; acVersion: string; iter: string }): string {
+  const body = DURABLE_SPEC_HEADINGS
+    .map((h) => `## ${h}\n\nPlaceholder content for ${h}.\n`)
+    .join("\n");
+  const content = [
+    "---",
+    `spec_version: "${opts.specVersion}"`,
+    `acceptance_criteria_version: "${opts.acVersion}"`,
+    `iter: "${opts.iter}"`,
+    "---",
+    "",
+    "# Matrix Spec",
+    "",
+    "Intro.",
+    "",
+    body,
+    "",
+  ].join("\n");
+  const specPath = join(target, SPEC_PATH_REL);
+  mkdirSync(dirname(specPath), { recursive: true });
+  writeFileSync(specPath, content, "utf8");
+  return specPath;
 }
 
 // ---------------------------------------------------------------------------
@@ -672,6 +709,49 @@ test("qa-e2e: every Phase-1 transition driven through the CLI seam (T01..T29 min
     ticket: t07, expectedTo: "needs-info",
     fn: () => dispatch(target, t07.nn, refineEnvelope(t07.nn, t07.slug, "needs-info")),
   }));
+
+  // ---- T06 fast-forward on a spec-bearing feature (QA bug 03) ----
+  // Regression pin for .scratch/qa-e2e-2026-10-13-bugs/issues/03
+  // (spec-probe-preempts-t07). The T07 row above exercised the spec-less
+  // path: the probe returns "absent", the Refine Sub-agent runs, and
+  // refine proposes needs-info. This row pins the spec-bearing path: when
+  // `.scratch/<feature>/spec.md` is durable at the dispatch's current iter,
+  // the ADR-0020 fast-forward applies T06 with a `dsf-spec-probe` envelope
+  // and the Sub-agent (and therefore T07) never runs — the ticket lands at
+  // `spec-awaiting-human` and the audit records the probe marker. T07 is
+  // only reachable for spec-less features (documented in docs/spec.md).
+  const t06ff = seedTicket(target, counter, { title: "spec-bearing-feature", status: "ready-to-spec" });
+  const durableSpecPath = writeDurableSpec(target, {
+    specVersion: SPEC_VERSION,
+    acVersion: AC_VERSION,
+    iter: "1", // fresh ticket → currentIter = (0 T06 events) + 1
+  });
+  results.push(runTransition({
+    transition: "T06(ff)", phase: "C2",
+    ticket: t06ff, expectedTo: "spec-awaiting-human",
+    fn: () => dispatch(target, t06ff.nn, refineEnvelope(t06ff.nn, t06ff.slug, "spec-awaiting-human")),
+  }));
+  {
+    const content = readFileSync(t06ff.path, "utf8");
+    assert.match(
+      content,
+      /T06 fast-forward via spec-probe/,
+      "spec-bearing T06 dispatch must record the spec-probe fast-forward marker in the audit reason",
+    );
+    assert.match(
+      content,
+      new RegExp(`evidence_refs.*artifact-spec-fast-forward-${FEATURE}-${t06ff.nn}-iter-1`),
+      "audit must carry the canonical fast-forward spec artifact as evidence_refs",
+    );
+    // The feature must not gain a second Status: line or lose its H1 —
+    // the exact shape of the clobber bug family this regression guards.
+    assert.ok(!content.includes("**Status:**"), "no bolded Status: form in the normalized ticket");
+    const statusCount = (content.match(/^Status:\s/gm) ?? []).length;
+    assert.equal(statusCount, 1, "exactly one Status: line");
+  }
+  // Restore the spec-less invariant for the remaining rows (T08+) so the
+  // rest of the matrix runs exactly as before this regression row.
+  rmSync(durableSpecPath, { force: true });
 
   // ---- T08 ----
   results.push(runTransition({
