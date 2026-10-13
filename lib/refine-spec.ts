@@ -409,6 +409,98 @@ export function appendChangelogEntry(args: {
   return content.trimEnd() + "\n\n" + CHANGELOG_HEADING + "\n\n" + entryBlock + "\n";
 }
 
+// Re-emits a parsed `ChangelogEntry` to the on-disk block format
+// `parseChangelog` reads back. Used by `mergePriorChangelog` to preserve
+// the changelog trail across refine rounds (ADR-0015 / QA bug 07).
+function entryToBlock(entry: ChangelogEntry): string {
+  const header = `### [${entry.spec_version}] ${entry.date}`;
+  const fields: string[] = [];
+  if (entry.summary.length > 0) {
+    fields.push(`**Summary:** ${entry.summary}`);
+  }
+  if (entry.affected_sections.length > 0) {
+    fields.push(
+      `**Affected sections:** ${entry.affected_sections.join(", ")}`,
+    );
+  }
+  if (entry.research != null) {
+    fields.push(
+      `**Research:** context7=${entry.research.context7_queries} queries, ` +
+        `web_search=${entry.research.web_searches} queries, ` +
+        `anchors=${entry.research.codebase_anchors}`,
+    );
+  }
+  if (entry.trigger.length > 0) {
+    fields.push(`**Trigger:** ${entry.trigger}`);
+  }
+  return `${header}\n\n${fields.join("\n")}`;
+}
+
+// Strips an existing `## Changelog` section from a body. Matches the
+// heading case-insensitively and consumes everything up to the next `## `
+// section (or end of body). Used by `mergePriorChangelog` so the new body
+// does not carry a stale or partial changelog alongside the preserved
+// prior entries.
+function removeChangelogSection(body: string): string {
+  const lines = body.split(/\r?\n/);
+  // Find the index of the line that is a `## Changelog` heading.
+  const headingLine = lines.findIndex(
+    (l) => /^##\s+changelog\s*$/i.test(l),
+  );
+  if (headingLine === -1) return body;
+  // Find the next `## ` heading AFTER the changelog heading line.
+  let nextHeadingLine = -1;
+  for (let i = headingLine + 1; i < lines.length; i += 1) {
+    if (/^##\s+/.test(lines[i] ?? "")) {
+      nextHeadingLine = i;
+      break;
+    }
+  }
+  if (nextHeadingLine === -1) {
+    // Changelog is the last section — drop everything from headingLine on.
+    return lines.slice(0, headingLine).join("\n").trimEnd();
+  }
+  // Keep the prefix before the changelog heading + the suffix from the
+  // next heading onward.
+  return lines
+    .slice(0, headingLine)
+    .concat(lines.slice(nextHeadingLine))
+    .join("\n")
+    .trimEnd();
+}
+
+// Preserves the changelog trail across refine rounds (ADR-0015 / QA bug 07
+// — refine-changelog-overwrite). The Refine Sub-agent re-writes the spec
+// body during its tool loop and does not reliably preserve the prior
+// `## Changelog` entries, so successive `dsf_refine` calls would lose the
+// audit trail. The emit node reads the pre-Sub-agent spec content via
+// `readSpecFile`, calls this helper to merge the prior changelog into the
+// new body, then hands the merged body to `serializeRefineSpec`. Entries
+// from both sides (any new ones the Sub-agent already wrote + the prior
+// entries) are preserved; duplicates (same spec_version) are de-duped by
+// keeping the Sub-agent's version. The final order is newest-first, the
+// convention `parseChangelog` reads.
+export function mergePriorChangelog(
+  previousSpec: string | null,
+  body: string,
+): string {
+  const priorEntries =
+    previousSpec === null ? [] : parseChangelog(previousSpec).entries;
+  const newEntries = parseChangelog(body).entries;
+  if (priorEntries.length === 0 && newEntries.length === 0) return body;
+  // De-dupe by spec_version, preferring the new-body version when present.
+  const newVersions = new Set<string>();
+  for (const entry of newEntries) newVersions.add(entry.spec_version);
+  const dedupedPrior = priorEntries.filter(
+    (e) => !newVersions.has(e.spec_version),
+  );
+  const merged: ChangelogEntry[] = [...newEntries, ...dedupedPrior];
+  const blocks = merged.map(entryToBlock);
+  const changelogSection = `${CHANGELOG_HEADING}\n\n${blocks.join("\n\n")}\n`;
+  const withoutChangelog = removeChangelogSection(body);
+  return `${withoutChangelog.trimEnd()}\n\n${changelogSection}`;
+}
+
 // The envelope's RefineAnalysis must match the spec file it points at: same
 // versions and no required template section missing from the file.
 export function specMetadataMatches(

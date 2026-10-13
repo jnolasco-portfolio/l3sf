@@ -23,7 +23,7 @@ import {
   type RefineEnvelope,
 } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { serializeRefineSpec } from "../../../refine-spec.ts";
+import { mergePriorChangelog, serializeRefineSpec } from "../../../refine-spec.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -221,7 +221,12 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
         spec_version: refineAnalysis.spec_version,
         acceptance_criteria_version: refineAnalysis.acceptance_criteria_version,
         iter,
-        body: readSpecBody(specFilePath, cwd) ?? "",
+        // Preserve the prior `## Changelog` trail across refine rounds
+        // (ADR-0015 / QA bug 07 — refine-changelog-overwrite). The
+        // Sub-agent's tool-loop write replaces the on-disk spec body and
+        // does not reliably carry the changelog entries, so the emit node
+        // re-emits them from the pre-write `existingSpec` snapshot.
+        body: mergePriorChangelog(existingSpec, readSpecBody(specFilePath, cwd) ?? ""),
       });
       try {
         writeSpecSidecar(specFilePath, specContent, cwd);
