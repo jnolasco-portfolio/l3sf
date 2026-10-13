@@ -118,18 +118,61 @@ function slugify(text: string): string {
     .slice(0, 60) || "untitled";
 }
 
+// Extracts the body of the `## Testable Acceptance Criteria` section from
+// spec.md content. Returns null when the section is absent. Used by
+// `renderTicket` to lift AC checklist items into the ticket body.
+function extractTestableAcceptanceCriteriaSection(
+  content: string,
+): string | null {
+  const headingPattern = /^##\s+(.+?)\s*$/gm;
+  const headings: Array<{ name: string; start: number; end: number }> = [];
+  for (const match of content.matchAll(headingPattern)) {
+    const name = (match[1] ?? "").trim();
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    headings.push({ name, start, end });
+  }
+  const target = headings.find(
+    (h) => h.name === "Testable Acceptance Criteria",
+  );
+  if (target === undefined) return null;
+  const nextHeading = headings.find((h) => h.start > target.start);
+  const end = nextHeading !== undefined ? nextHeading.start : content.length;
+  return content.slice(target.end, end);
+}
+
 // Renders one upstream-shape ticket. The shape mirrors the engine's
-// `dsf-to-tickets` output: `**Status:** needs-triage`, `**Source:**` pointer,
-// body excerpt, empty `## Audit` anchor.
+// `dsf-to-tickets` output: plain `Status: needs-triage`, `**Source:**` pointer,
+// body excerpt, empty `## Audit` anchor. The AC checklist is lifted from the
+// parent spec's `## Testable Acceptance Criteria` (ADR-0018 Y-shape).
 function renderTicket(args: {
   nn: string;
   feature: string;
   specPath: string;
   item: CandidateItem;
+  // Parent spec content used to lift the AC checklist.
+  specContent: string;
 }): string {
   const sectionName = args.item.element === "functional_requirements"
     ? "Functional Requirements"
     : "User Stories";
+  // Lift AC items from the parent spec's `## Testable Acceptance Criteria`
+  // section. The spec section may use plain bullets (`- text`) rather than
+  // the checkbox form (`- [ ] text`) that the engine's ticket writer uses;
+  // we handle both so the bridge produces checklists even when the spec
+  // author used plain bullets.
+  const acSection = extractTestableAcceptanceCriteriaSection(args.specContent);
+  const acLines = acSection !== null
+    ? acSection.split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^-\s/.test(l) && l.length > 1)
+        .map((l) => {
+          // Strip leading `- ` bullet marker, then the optional `[ ]` or `[x]` checkbox.
+          const withoutBullet = l.replace(/^-+\s*/, "").trim();
+          const withoutCheckbox = withoutBullet.replace(/^\[[ x]\]\s*/, "");
+          return `- [ ] ${withoutCheckbox}`;
+        })
+    : [];
   const lines: string[] = [];
   lines.push(`# ${args.nn}: ${args.item.title}`);
   lines.push("");
@@ -141,19 +184,18 @@ function renderTicket(args: {
   lines.push(`**Applicable ADRs:** ADR-0001, ADR-0018, ADR-0020`);
   lines.push("**Blocked by:** None (can start immediately)");
   lines.push("");
-  lines.push("**Status:** needs-triage");
+  lines.push("Status: needs-triage");
   lines.push("");
   lines.push(`Lifted from parent spec ${args.specPath} \`## ${sectionName}\` (item ${args.item.ordinal}):`);
   lines.push("");
   lines.push("> " + args.item.title);
   lines.push("");
-  // AC checklist stub — each ticket carries an empty checklist that
-  // `dsf intake` will populate from the FR's bulleted requirements on a
-  // subsequent refine round.
-  lines.push("- [ ] (TBD by /dsf-refine or human review)");
-  lines.push("");
-  lines.push("## Comments");
-  lines.push("");
+  if (acLines.length > 0) {
+    lines.push("### Acceptance Criteria");
+    lines.push("");
+    for (const ac of acLines) lines.push(ac);
+    lines.push("");
+  }
   lines.push("## Audit");
   lines.push("");
   return lines.join("\n");
@@ -178,6 +220,7 @@ async function writeTickets(args: {
   workspace: Workspace;
   feature: string;
   specPath: string;
+  specContent: string;
   candidates: readonly CandidateItem[];
 }): Promise<string[]> {
   const issuesDir = join(args.workspace.path, ".scratch", args.feature, "issues");
@@ -200,6 +243,7 @@ async function writeTickets(args: {
       feature: args.feature,
       specPath: args.specPath,
       item: candidate,
+      specContent: args.specContent,
     });
     await writeFile(absPath, content, "utf8");
     written.push(relPath);
@@ -215,6 +259,7 @@ export async function runToTickets(params: RunToTicketsParams): Promise<ToTicket
     workspace: params.workspace,
     feature: params.feature,
     specPath,
+    specContent,
     candidates,
   });
   return {
