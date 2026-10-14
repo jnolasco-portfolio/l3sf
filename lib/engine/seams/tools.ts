@@ -307,9 +307,28 @@ export function wiredToolCatalog(
     },
     run_tests: {
       ...TOOL_CATALOG.run_tests,
-      execute: (input) => {
+      execute: async (input) => {
         const { command } = input as { command?: string };
-        const argv = splitCommand(command ?? "npm test");
+        // Caller-supplied command wins. Otherwise probe
+        // `package.json` `scripts.test` so the model doesn't have to
+        // read the file itself; fall back to `npm test` if absent.
+        let resolved = command;
+        if (resolved === undefined || resolved.length === 0) {
+          try {
+            const pkgContent = await ws.readFile("package.json");
+            const pkg = JSON.parse(pkgContent);
+            const scripts = (pkg as { scripts?: unknown }).scripts;
+            if (scripts !== null && typeof scripts === "object") {
+              const test = (scripts as Record<string, unknown>)["test"];
+              if (typeof test === "string" && test.length > 0) {
+                resolved = test;
+              }
+            }
+          } catch {
+            // package.json absent or unparseable — fall through.
+          }
+        }
+        const argv = splitCommand(resolved ?? "npm test");
         return ws.run(argv[0] ?? "npm", argv.slice(1));
       },
     },
