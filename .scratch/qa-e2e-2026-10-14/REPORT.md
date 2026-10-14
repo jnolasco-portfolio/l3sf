@@ -42,6 +42,24 @@ Three live dispatches on the qa-todo-app:
 
 All three produced real commits with valid SHAs and `T11` transitions. The audit log records `evidence_refs` referencing each commit, the model's `reason` text names the spec version and acceptance criteria version, and dispatch exit is 0. Each commit only touches the implementation files — `paths: [...]` scoping keeps `.scratch/**` noise out of the staging area.
 
+## End-to-end drive (ticket 06)
+
+Drove ticket 06 (`06-invalid-input.md`) through the full happy path with `dsf drive --budget=12`:
+
+| Transition | Result |
+|---|---|
+| T02 (triage → ready-to-spec) | ✓ live |
+| T06 (refine → spec-awaiting-human) | ✓ live |
+| T08 (spec approve → ready-to-implement) | ✓ human gate |
+| T11 (implement → ready-for-ci) | ✓ live, commit `fc028f8` |
+| T13 (CI gate → ready-for-review) | ✓ deterministic |
+| T18 (review → ready-for-verify) | ✓ live, approved |
+| T19 (verify → ready-to-implement) | ✗ verify-agent contract violation |
+
+The verify agent emitted `result: "passed"` while at least one acceptance criterion was not `"passed"` in `acceptance_criteria_results`. The verification contract rejected the envelope: every required criterion must be `'passed'` when result is `'passed'`. The implementation itself is sound (the test file at `tests/invalid-input.test.ts` codifies existing router behavior and was reviewed as approved) — the verify agent emitted an inconsistent envelope.
+
+This is a separate verify-role bug, not part of the T11 work this session closed. Fix would live in `lib/engine/langgraph/prompts/dsf-verify.md` (or the verify subgraph's prompt).
+
 ## What fixed it (the eight commits this session)
 
 ```
