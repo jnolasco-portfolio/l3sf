@@ -82,6 +82,13 @@ export interface Workspace {
   readonly path: string;
 
   readFile(relPath: string): Promise<string>;
+  // Writes `content` to `relPath` inside the workspace. Creates the file if
+  // it does not exist; overwrites if it does. Policy-gated by path. Use this
+  // for new files; use `applyPatch` for exact-match hunks against an existing
+  // file. The `git apply` semantics inside `applyPatch` cannot create new
+  // files in the apply step (the agent would need to first touch them
+  // outside the patch), so this tool closes that gap.
+  writeFile(relPath: string, content: string): Promise<void>;
   listFiles(relPath?: string): Promise<readonly FileEntry[]>;
   searchContent(pattern: string, relPath?: string): Promise<readonly string[]>;
   // Applies a unified diff (git apply semantics). Policy-gated by path.

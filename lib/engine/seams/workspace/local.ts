@@ -105,6 +105,12 @@ export class LocalWorkspace implements Workspace {
       : content;
   }
 
+  async writeFile(relPath: string, content: string): Promise<void> {
+    const abs = resolveInside(this.path, relPath);
+    this.assertAllowed({ tool: "write_file", path: abs });
+    await writeFile(abs, content, "utf8");
+  }
+
   async listFiles(relPath?: string): Promise<readonly FileEntry[]> {
     const abs = relPath === undefined ? this.path : resolveInside(this.path, relPath);
     this.assertAllowed({ tool: "list_files", path: abs });

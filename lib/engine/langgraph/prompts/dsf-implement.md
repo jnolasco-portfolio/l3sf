@@ -66,9 +66,10 @@ You do not push or open a PR. You return the envelope and stop; the Orchestrator
 
 When you receive the user's call, execute the TDD cycle as a sequence of tool calls, in order. Do not spend turns planning — start writing immediately. Skip any step that does not apply to the ticket; the steps below are the canonical ordering, not a checklist you must expand.
 
-1. `apply_patch` — write the failing test (red).
-2. `run_tests` — confirm it fails for the right reason.
-3. `apply_patch` — write the minimal implementation (green).
+1. `apply_patch` — modify an existing file with exact-match hunks. Use for editing `bin/todo.js`, `tests/*.test.ts`, or any other existing target file.
+   For NEW files (e.g. a brand-new `src/storage.ts` that does not exist yet), use `write_file` instead — `apply_patch` cannot create files in a single git-apply step. `write_file` overwrites or creates.
+2. `run_tests` — confirm it fails for the right reason (or passes if no failing test was needed).
+3. `apply_patch` (or `write_file` for new files) — write the minimal implementation (green).
 4. `run_tests` — confirm it passes.
 5. `run_typecheck` — verify the suite is clean.
 6. `create_commit` — exactly one commit, capture the SHA from `git rev-parse HEAD`.

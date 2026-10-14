@@ -39,6 +39,7 @@ export const TOOL_NAMES = [
   "run_typecheck",
   "inspect_git_diff",
   "create_commit",
+  "write_file",
   "list_artifacts",
   "read_artifact",
   "skill_run",
@@ -130,6 +131,16 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
       patch: z.string().min(1),
     }),
     execute: notWired("apply_patch"),
+  },
+  write_file: {
+    name: "write_file",
+    description:
+      "Create or overwrite a file in the workspace with the given UTF-8 content. Use for new files; use `apply_patch` for exact-match hunks against an existing file. `apply_patch` cannot create files in a single step (git-apply semantics), so this tool closes that gap.",
+    inputSchema: z.object({
+      path: z.string().min(1),
+      content: z.string(),
+    }),
+    execute: notWired("write_file"),
   },
   run_tests: {
     name: "run_tests",
@@ -280,6 +291,13 @@ export function wiredToolCatalog(
       execute: (input) => {
         const { path, patch } = input as { path: string; patch: string };
         return ws.applyPatch({ from: path, to: path, diff: patch });
+      },
+    },
+    write_file: {
+      ...TOOL_CATALOG.write_file,
+      execute: (input) => {
+        const { path, content } = input as { path: string; content: string };
+        return ws.writeFile(path, content);
       },
     },
     run_tests: {

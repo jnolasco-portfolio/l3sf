@@ -136,6 +136,10 @@ export class WorktreeWorkspace implements Workspace {
     return this.inner.readFile(relPath);
   }
 
+  writeFile(relPath: string, content: string): Promise<void> {
+    return this.inner.writeFile(relPath, content);
+  }
+
   listFiles(relPath?: string): Promise<readonly FileEntry[]> {
     return this.inner.listFiles(relPath);
   }

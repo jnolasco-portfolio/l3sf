@@ -37,6 +37,7 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
     "search_files",
     "search_content",
     "apply_patch",
+    "write_file",
     "run_tests",
     "run_typecheck",
     "inspect_git_diff",

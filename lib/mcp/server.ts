@@ -85,6 +85,7 @@ export type ReadOnlyToolName = (typeof READ_ONLY_TOOL_NAMES)[number];
 export const STATE_MUTATING_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName>([
   "skill_run",
   "apply_patch",
+  "write_file",
   "create_commit",
   "run_tests",
   "run_typecheck",
