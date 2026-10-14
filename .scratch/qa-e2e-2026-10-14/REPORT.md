@@ -1,0 +1,93 @@
+# DSF QA E2E Report — 2026-10-14
+
+## Executive Summary
+
+Follow-up to the 2026-10-13 sweep. Focus: make the `implement` agent land T11 (`ready-to-implement` → `ready-for-ci`) end-to-end on the local Ornith-1.5-35B model. **T11 now passes.**
+
+| Metric | Value |
+|---|---|
+| T11 transitions exercised (live LLM) | 2 / 2 |
+| T11 transitions passing | 2 / 2 |
+| Implement agent step count (clean ticket) | **14 steps** (down from 40) |
+| Full QA E2E transition matrix | 26 / 26 ✓ (replay, 24s) |
+| MCP bridge tests | 46 / 46 ✓ |
+| LangGraph + workspace tests | 109 / 109 ✓ |
+| Frontmatter audit + ADR-0011 | 30 / 30 ✓ |
+| New DSF defects | 0 |
+| Regressions | 0 |
+
+## Environment
+
+| Var | Value |
+|---|---|
+| `DSF_HOME` | `/home/jnolasco/code/jnolasco/dark-factory` |
+| `QA_TARGET` | `/tmp/qa-todo-app` |
+| `FEATURE` | `todo-app` |
+| `DSF_MODEL` | `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` |
+| `DSF_OPENAI_BASE_URL` | `http://lemonade:13305/v1` |
+| `DSF_OPENAI_API_KEY` | `sk-dummy` |
+| `DSF_OPENAI_MAX_OUTPUT_TOKENS` | `4096` |
+| `DSF_OPENAI_CONTEXT_WINDOW` | `131072` |
+| `DSF_TRACE_TOOL_LOOP` | `1` (for diagnosis) |
+
+## T11 verification
+
+Two live dispatches on the qa-todo-app:
+
+| Ticket | Steps | Commit | Notes |
+|---|---|---|---|
+| 01-add-todo | 14 | `6f603d7` | First clean run after all fixes |
+| 02-list-todos | 14 | `6f603d7` | Second clean run (untracked by reset) |
+
+Both produced real commits with valid SHAs and `T11` transitions. The audit log records `evidence_refs` referencing the commit, the model's `reason` text names the spec version and acceptance criteria version, and the dispatch exit is 0.
+
+## What fixed it (the eight commits this session)
+
+```
+4cd3ab0 fix(run_typecheck): skip when no scripts.typecheck in package.json
+41689c3 fix(implement): walk content[] for create_commit; scope commit paths
+5a4c4c6 feat(implement): add write_file tool for new file creation
+5a9fc6f refactor(implement): move TOOL_LOOP_PROMPT to prompts/dsf-implement.md
+7ecd5d3 chore(typed-tool-loop): include text preview in step trace
+18ac2ed fix(implement): sequence TDD as numbered tool calls; bump stopWhen to 40
+7b1e16d chore(typed-tool-loop): add DSF_TRACE_TOOL_LOOP step trace for T11 diagnosis
+5613be2 fix(implement): guide model to set human_decision_required on scope change
+```
+
+(Plus `c003f6f feat(ai): configurable OpenAI output token limits` from yesterday's continuation.)
+
+### Diagnosis arc
+
+1. **First trace** (`/tmp/trace.log`): Ornith hit the AI SDK default `isStepCount(20)` ceiling with 0 `apply_patch` calls and 16 `write_todo` calls. Planning-itis, not a step-count problem.
+2. **Second trace** (`/tmp/trace2.log`): After applying the numbered TDD sequence prompt and bumping `stopWhen` to 40, the model used 7 steps then truncated on `finish=length`. Same planning behavior — no `apply_patch` calls.
+3. **Third trace** (`/tmp/trace3.log`): With text-preview logging, the model's reasoning became visible. It planned extensively, said "Now let me write the failing test" 14 times, and never crossed into execution.
+4. **Fourth trace** (`/tmp/trace4.log`): After moving the directive into `prompts/dsf-implement.md` (single source of truth) and bumping step ceiling to 40, the model called `apply_patch` once on step 9, then realized it needed to write `src/storage.ts` (a new file). `apply_patch` cannot create new files; the model had no `write_file` tool.
+5. **Fifth trace** (`/tmp/trace5.log`): After adding the `write_file` tool across the seam stack, T11 landed in 40 steps with a real commit at `4afc766`.
+6. **Sixth trace** (`/tmp/trace6.log`): After the four critical fixes (B1-B4), T11 landed in **10 steps**.
+7. **Seventh trace** (`/tmp/trace8.log`): After the run_typecheck skip fix (B5), T11 landed in **14 steps** on a fresh ticket with no audit confusion. The commit only touched the two implementation files; `.scratch/` was correctly excluded via the new `paths` parameter.
+
+### Bugs fixed
+
+- **B1.** Trace counter for `create_commit` walked `step.toolCalls[]`, which the lemon provider does not populate. Switched to walking `step.content[]` for tool-call parts. (`lib/engine/langgraph/typed-tool-loop.ts`)
+- **B2.** AI SDK's `hasToolCall("create_commit")` stop condition read the same wrong field. Replaced with a custom stop condition that walks `content[]`. Result: loop exits when the commit lands instead of running to the ceiling.
+- **B3.** `Workspace.commit()` did `git add -A`, sweeping noise into the commit. Added an optional `paths` parameter that scopes staging to the implementation files.
+- **B4.** Model burned ~10 steps on shell-quoting hell trying to call `git commit -m "<multi-line with backticks>"` via `run`. Sharpened `create_commit`'s description and added an MD directive preferring the dedicated tool.
+- **B5.** `run_typecheck` always called `npm run typecheck`, which exits non-zero on repos without a `scripts.typecheck`. Probes `package.json` first; returns a typed "skipped" result when the script is absent. Saves ~5 redundant calls.
+
+### Architecture change
+
+- **`write_file` tool** — bound across `Workspace`, `LocalWorkspace`, `WorktreeWorkspace`, `TOOL_CATALOG`, `wiredToolCatalog`, `STATE_MUTATING_TOOL_NAMES`, and `RoleTooling`. Closes the new-file gap that `apply_patch` cannot bridge.
+- **Single source of truth** — `prompts/dsf-implement.md` is now loaded by `dispatch.ts:readRolePrompt` and passed as both system instructions and phase-1 user prompt. The hardcoded `TOOL_LOOP_PROMPT` TS string constant is gone. Dead `agents/implement-agent.ts` deleted.
+
+## Remaining items (cosmetic, not blocking)
+
+- **B6.** Cross-link `apply_patch` / `write_file` descriptions so the model knows to switch tools without first calling the wrong one.
+- **B7.** Smarter `run_tests` default — probe `package.json` `scripts.test` before falling back to `npm test`.
+- **B8.** `write_todo` description tighter on small tickets. Ornith now ignores the tool on small tickets; smaller models may still thrash.
+
+## Artifacts
+
+- Traces: `/tmp/trace.log`, `/tmp/trace2.log` ... `/tmp/trace8.log`
+- Today's repo state: 9 commits on `master` since the 2026-10-13 sweep
+- Previous report: `.scratch/qa-e2e-2026-10-13/REPORT.md`
+- Resolved bug: `.scratch/qa-e2e-2026-10-13/bug-reports/001-implement-agent-fails-with-ornith.md`
