@@ -40,6 +40,7 @@ import {
 import type { z } from "zod";
 
 import { withTransientRetry } from "./transient-retry.ts";
+import { getOpenAIOutputLimit } from "../../ai/provider.ts";
 
 /**
  * Thrown by `runTypedToolLoop` when `requireToolCall: true` and phase 1
@@ -110,7 +111,12 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   } = options;
 
   // Phase 1 — tools-only turns.
-  const agent = new ToolLoopAgent({ model, tools, instructions });
+  const agent = new ToolLoopAgent({
+    model,
+    tools,
+    instructions,
+    maxOutputTokens: getOpenAIOutputLimit(),
+  });
   const loop = await withTransientRetry(
     () => agent.generate({ prompt }),
     retry,
@@ -151,6 +157,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
         { role: "user", content: extra ?? finalizePrompt },
       ],
       output: Output.object({ schema }),
+      maxOutputTokens: getOpenAIOutputLimit(),
     });
 
   try {

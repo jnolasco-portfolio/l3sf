@@ -44,6 +44,8 @@ export const DEFAULT_MODEL_ID = "openai/agnes-2.5-flash";
 export function resolveOpenAIConfig(): {
   readonly baseURL: string;
   readonly apiKey: string;
+  readonly maxOutputTokens: number;
+  readonly contextWindow: number;
 } {
   const baseURL =
     process.env.DSF_OPENAI_BASE_URL?.trim() ?? process.env.OPENAI_BASE_URL?.trim();
@@ -63,7 +65,22 @@ export function resolveOpenAIConfig(): {
         "(or OPENAI_API_KEY) before using an openai/ model id.",
     );
   }
-  return { baseURL, apiKey };
+  const maxOutputTokens = parsePositiveInt(
+    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS,
+    4096,
+  );
+  const contextWindow = parsePositiveInt(
+    process.env.DSF_OPENAI_CONTEXT_WINDOW,
+    131072,
+  );
+  return { baseURL, apiKey, maxOutputTokens, contextWindow };
+}
+
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim().length === 0) return fallback;
+  const parsed = Number.parseInt(value, 10);
+  if (Number.isNaN(parsed) || parsed <= 0) return fallback;
+  return parsed;
 }
 
 // Per-role fallbacks. Every role shares the sensible default today; a role
@@ -95,6 +112,25 @@ type DsfModelConfig = z.infer<typeof DsfModelConfigSchema>;
 // re-creating it on every `getModel` call.
 let anthropicProvider: AnthropicProvider | undefined;
 let openaiProvider: OpenAIProvider | undefined;
+
+// Per-provider limits (set when the OpenAI provider is created)
+let _openAILimits: { maxOutputTokens: number; contextWindow: number } | undefined;
+
+/**
+ * Returns the configured output token limit for the active OpenAI provider.
+ * Used by the tool loop to cap individual `generateText` calls so a
+ * runaway model cannot exhaust the network timeout.
+ */
+export function getOpenAIOutputLimit(): number {
+  return _openAILimits?.maxOutputTokens ?? 4096;
+}
+
+/**
+ * Returns the configured context window for the active OpenAI provider.
+ */
+export function getOpenAIContextWindow(): number {
+  return _openAILimits?.contextWindow ?? 131072;
+}
 function providerFactory(name: string): ((modelId: string) => LanguageModelV4) | undefined {
   switch (name) {
     case "anthropic": {
@@ -105,8 +141,10 @@ function providerFactory(name: string): ((modelId: string) => LanguageModelV4) |
     case "openai": {
       return (modelId) => {
         if (openaiProvider === undefined) {
-          const { baseURL, apiKey } = resolveOpenAIConfig();
+          const { baseURL, apiKey, maxOutputTokens, contextWindow } = resolveOpenAIConfig();
           openaiProvider = createOpenAI({ baseURL, apiKey });
+          // Store the limits for the chat call to pick up
+          _openAILimits = { maxOutputTokens, contextWindow };
         }
         return openaiProvider.chat(modelId);
       };
