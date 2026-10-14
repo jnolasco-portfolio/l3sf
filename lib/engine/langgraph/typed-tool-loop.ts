@@ -111,16 +111,43 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   } = options;
 
   // Phase 1 — tools-only turns.
+  // Diagnose: per-step trace + post-loop summary so we can see exactly
+  // where local models (e.g. Ornith-1.5-35B) hit the default
+  // `isStepCount(20)` ceiling before completing the TDD cycle. Gated
+  // behind `DSF_TRACE_TOOL_LOOP=1` so test runs stay clean. See
+  // .scratch/qa-e2e-2026-10-13/REPORT.md "Implement Agent" section.
+  const traceToolLoop = process.env.DSF_TRACE_TOOL_LOOP === "1";
   const agent = new ToolLoopAgent({
     model,
     tools,
     instructions,
     maxOutputTokens: getOpenAIOutputLimit(),
+    onStepEnd({ stepNumber, finishReason, toolCalls }) {
+      if (!traceToolLoop) return;
+      const toolNames =
+        toolCalls?.map((c) => c.toolName).join(",") ?? "(none)";
+      process.stderr.write(
+        `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames}\n`,
+      );
+    },
   });
   const loop = await withTransientRetry(
     () => agent.generate({ prompt }),
     retry,
   );
+
+  if (traceToolLoop) {
+    const loopStepCount = (loop as { steps?: unknown[] }).steps?.length ?? 0;
+    const loopCommitCalls =
+      (loop as {
+        steps?: Array<{ toolCalls?: Array<{ toolName?: string }> }>;
+      }).steps
+        ?.flatMap((s) => s.toolCalls ?? [])
+        .filter((c) => c.toolName === "create_commit").length ?? 0;
+    process.stderr.write(
+      `[typed-tool-loop] loop ended: steps=${loopStepCount} commit_calls=${loopCommitCalls}\n`,
+    );
+  }
 
   // F3 (typed-tool-loop precondition): when `requireToolCall` is true and
   // phase 1 produced no `role: 'tool'` message, refuse the loop here so
