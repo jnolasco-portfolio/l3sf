@@ -33,6 +33,8 @@ import {
   Output,
   ToolLoopAgent,
   generateText,
+  hasToolCall as sdkHasToolCall,
+  stepCountIs,
   type LanguageModel,
   type ModelMessage,
   type ToolSet,
@@ -113,15 +115,23 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   // Phase 1 — tools-only turns.
   // Diagnose: per-step trace + post-loop summary so we can see exactly
   // where local models (e.g. Ornith-1.5-35B) hit the default
-  // `isStepCount(20)` ceiling before completing the TDD cycle. Gated
+  // `stepCountIs(20)` ceiling before completing the TDD cycle. Gated
   // behind `DSF_TRACE_TOOL_LOOP=1` so test runs stay clean. See
   // .scratch/qa-e2e-2026-10-13/REPORT.md "Implement Agent" section.
+  //
+  // `stopWhen` is bumped from the AI SDK default of 20 to 40 and adds an
+  // early-exit on `create_commit`. The implement role's TDD cycle needs
+  // ~10-15 tool turns on small tickets; Ornith-1.5-35B hit 20/20 with
+  // zero `apply_patch` calls (planning loop instead of doing), so the
+  // safety net is a hard ceiling, not a soft target. Triage/refine/iterate
+  // finish naturally well before 40 — the bump is harmless for them.
   const traceToolLoop = process.env.DSF_TRACE_TOOL_LOOP === "1";
   const agent = new ToolLoopAgent({
     model,
     tools,
     instructions,
     maxOutputTokens: getOpenAIOutputLimit(),
+    stopWhen: [stepCountIs(40), sdkHasToolCall("create_commit")],
     onStepEnd({ stepNumber, finishReason, toolCalls }) {
       if (!traceToolLoop) return;
       const toolNames =

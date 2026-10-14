@@ -33,9 +33,18 @@ export const ImplementSubgraphStateSchema = BaseSubgraphStateSchema.extend({
 });
 
 const TOOL_LOOP_PROMPT =
-  "Apply the TDD cycle to implement the approved spec: write a failing test, " +
-  "run it, apply the minimal patch, re-run until green, then commit exactly one " +
-  "change. Return your final typed envelope with implement_analysis.\n\n" +
+  "Apply the TDD cycle as a sequence of tool calls, in order. Do not spend turns " +
+  "planning — start writing immediately. Return your final typed envelope with " +
+  "implement_analysis.\n\n" +
+  "1. apply_patch: write the failing test (red).\n" +
+  "2. run_tests: confirm it fails for the right reason.\n" +
+  "3. apply_patch: write the minimal implementation (green).\n" +
+  "4. run_tests: confirm it passes.\n" +
+  "5. run_typecheck: verify the suite is clean.\n" +
+  "6. create_commit: exactly one commit, capture the SHA.\n\n" +
+  "DO NOT call write_todo on small tickets — it burns the step budget without " +
+  "producing code. Skip re-runs of run_tests once the suite is green. The failing " +
+  "test, the implementation, and one commit must all land in this single tool loop run.\n\n" +
   "CRITICAL: commit_sha must be either null (if scope_change=true) or a valid git SHA " +
   "(exactly 7-40 lowercase hex characters like \"abc1234\"). Never use fake SHAs like \"commit-...\".\n\n" +
   "CRITICAL: evidence_refs MUST contain at least one reference to a commit artifact. " +
