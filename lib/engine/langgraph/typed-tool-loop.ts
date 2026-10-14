@@ -132,12 +132,13 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     instructions,
     maxOutputTokens: getOpenAIOutputLimit(),
     stopWhen: [stepCountIs(40), sdkHasToolCall("create_commit")],
-    onStepEnd({ stepNumber, finishReason, toolCalls }) {
+    onStepEnd({ stepNumber, finishReason, toolCalls, text }) {
       if (!traceToolLoop) return;
       const toolNames =
         toolCalls?.map((c) => c.toolName).join(",") ?? "(none)";
+      const textPreview = (text ?? "").slice(0, 200).replace(/\s+/g, " ");
       process.stderr.write(
-        `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames}\n`,
+        `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames} text="${textPreview}"\n`,
       );
     },
   });
