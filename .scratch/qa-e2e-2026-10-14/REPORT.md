@@ -82,8 +82,18 @@ All three produced real commits with valid SHAs and `T11` transitions. The audit
 
 ## Remaining items (cosmetic, not blocking)
 
-- **B7.** Smarter `run_tests` default — probe `package.json` `scripts.test` before falling back to `npm test`. The model already probes by step 3; savings are small.
-- **B8.** `write_todo` description tighter on small tickets. The MD directive already says "DO NOT call write_todo on small tickets"; Ornith follows it. Smaller models may still thrash.
+None. All B1–B8 closed this session:
+
+| Bug | Resolution commit |
+|---|---|
+| B1 trace counter walks wrong field | `41689c3` |
+| B2 `create_commit` early-exit never fires | `41689c3` |
+| B3 `git add -A` over-stages | `41689c3` |
+| B4 `run` + `git commit` shell-quoting trap | `41689c3` |
+| B5 `run_typecheck` no-script failure | `4cd3ab0` |
+| B6 apply_patch / write_file cross-link | `347a615` |
+| B7 `run_tests` default-command probe | `2420b36` |
+| B8 write_todo small-ticket guidance | `fa5f6e1` |
 
 ## Artifacts
 
