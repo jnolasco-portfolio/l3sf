@@ -314,7 +314,46 @@ export function wiredToolCatalog(
     },
     run_typecheck: {
       ...TOOL_CATALOG.run_typecheck,
-      execute: () => ws.run("npm", ["run", "typecheck"]),
+      execute: async () => {
+        // Probe for `package.json` `scripts.typecheck` first; some repos
+        // (notably small CLI scaffolds) do not declare one. Running `npm
+        // run typecheck` against an absent script exits non-zero with
+        // "Missing script" — a real exit that the model wastes steps
+        // re-attempting. Return a typed skipped result so the model can
+        // move on and record the absence in `known_limitations`.
+        const skipResult = {
+          stdout:
+            "skipped: package.json has no scripts.typecheck — typecheck step is a no-op for this repo",
+          stderr: "",
+          exitCode: 0,
+          durationMs: 0,
+          killedByTimeout: false,
+        };
+        let pkgContent: string;
+        try {
+          pkgContent = await ws.readFile("package.json");
+        } catch {
+          return {
+            ...skipResult,
+            stdout: "skipped: no package.json — typecheck step is a no-op for this repo",
+          };
+        }
+        let pkg: unknown;
+        try {
+          pkg = JSON.parse(pkgContent);
+        } catch {
+          return skipResult;
+        }
+        const scripts = (pkg as { scripts?: unknown }).scripts;
+        const typecheck =
+          scripts !== null && typeof scripts === "object"
+            ? (scripts as Record<string, unknown>)["typecheck"]
+            : undefined;
+        if (typeof typecheck !== "string" || typecheck.length === 0) {
+          return skipResult;
+        }
+        return ws.run("npm", ["run", "typecheck"]);
+      },
     },
     inspect_git_diff: {
       ...TOOL_CATALOG.inspect_git_diff,
