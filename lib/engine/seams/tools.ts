@@ -219,7 +219,7 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   write_todo: {
     name: "write_todo",
     description:
-      "Manage a task list for multi-step work (ADR-0019). WHEN TO USE: tasks with 3+ steps, multiple files, or dependencies between changes. Plan once, then track progress as you go. WHEN NOT TO USE: single-file fixes, simple questions, exploratory reads. DO NOT USE FOR: status updates to the user (just answer them directly). Only one item may be in_progress at a time — start will be rejected if another is already in progress; complete the active one first.",
+      "Manage a task list for multi-step work (ADR-0019). AVOID on small tickets — single-file fixes, simple questions, or exploratory reads do not benefit; the tool overhead burns steps without adding value. USE only when the work has 3+ distinct steps, multiple files, or dependencies that benefit from tracking. NOT for status updates to the user (just answer directly). Only one item may be in_progress at a time — start is rejected if another is in progress.",
     inputSchema: z.object({
       action: z.enum(["add", "start", "complete", "list"]),
       description: z.string().min(1).optional(),
