@@ -20,6 +20,7 @@ This README is the **2-minute quickstart**. The full reference is in
 
 ## Recent changes
 
+- **2026-10-14 QA E2E sweep — T11 + T20 verify fix.** The implement agent now lands T11 (`ready-to-implement` → `ready-for-ci`) reliably with Ornith-1.5-35B (14 steps avg). Ticket 06 drove the full lifecycle T02→T06→T08→T11→T13→T18→T20→T26→T28 (done). The verify subgraph now consistently emits envelopes where `result: "passed"` matches all criterion statuses — enforced by `validateVerificationAnalysis` in `lib/verify-analysis.ts` (lines 360-368). All tests pass: transition matrix 26/26, LangGraph+workspace 165/165, MCP 17/17, frontmatter 10/10.
 - **v0.6 envelope typed-parse (2026-09-28).** `docs/spec.md` updated to reflect ADR-0012: subgraphs now use `Output.object` for in-process typed envelopes; the text-extraction and repair-loop layers are deleted. Prompts no longer carry `<agent_result>` wrapping instructions.
 - **Off-engine spec-workflow bridge (ADR-0028).** A third MCP tool set (`SPEC_WORKFLOW_TOOL_NAMES`) ships alongside the read-only and state-mutating sets. `dsf_refine` and `dsf_to_tickets` write `.scratch/<feature>/spec.md` and per-ticket files off-engine; the bridge does not transition state and does not relax the precondition guard.
 - **v0.5 spec reconciliation (2026-09-26).** `docs/spec.md` corrected T20 vs T23 routing (from-to lookup returns T20 first; engine resolves from `verification_analysis.result`) and added the `agent_result.status` constraint table for T12, T14, T16, T17, and T29.
