@@ -45,7 +45,7 @@ import { RoleTooling as MergeTooling } from "../../../skills/dsf-merge/schemas.t
 import { roleTools as triageRoleTools } from "../../../skills/dsf-triage/tools-bind.ts";
 import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
 
-test("tools: TOOL_NAMES lists the 14 canonical tool names (spec ID #16, ADR-0017, ADR-0019)", () => {
+test("tools: TOOL_NAMES lists the 15 canonical tool names (spec ID #16, ADR-0017, ADR-0019)", () => {
   assert.deepEqual([...TOOL_NAMES], [
     "read_file",
     "search_files",
@@ -55,6 +55,7 @@ test("tools: TOOL_NAMES lists the 14 canonical tool names (spec ID #16, ADR-0017
     "run_typecheck",
     "inspect_git_diff",
     "create_commit",
+    "write_file",
     "list_artifacts",
     "read_artifact",
     "skill_run",
@@ -224,11 +225,13 @@ test("wired tools: run_tests/run_typecheck route through workspace.run with the 
         return { stdout: "ok", stderr: "", exitCode: 0, durationMs: 0, killedByTimeout: false };
       },
     });
+    // Package.json with both scripts so the probe path is exercised.
+    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "node --test", typecheck: "tsc --noEmit" } }), "utf8");
     const catalog = wiredToolCatalog(makeWiredDeps(root, ws));
     await catalog.run_tests.execute({});
     await catalog.run_tests.execute({ command: "vitest run" });
     await catalog.run_typecheck.execute({});
-    assert.deepEqual(calls, ["npm test", "vitest run", "npm run typecheck"]);
+    assert.deepEqual(calls, ["node --test", "vitest run", "npm run typecheck"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

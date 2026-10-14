@@ -339,7 +339,10 @@ test("tui: ensureTargetSkillRegistration is a no-op when content already matches
       mcp: {
         dsf: {
           type: "local",
-          command: ["tsx", `${fakeHome}/bin/dsf-mcp.ts`],
+          command: [
+            join(fakeHome, "node_modules", ".bin", "tsx"),
+            join(fakeHome, "bin", "dsf-mcp.ts"),
+          ],
         },
       },
     };

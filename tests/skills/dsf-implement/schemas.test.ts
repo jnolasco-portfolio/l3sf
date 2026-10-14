@@ -59,6 +59,7 @@ test("implement contract: RoleTooling lists only canonical tool names", () => {
     "search_files",
     "search_content",
     "apply_patch",
+    "write_file",
     "run_tests",
     "run_typecheck",
     "inspect_git_diff",

@@ -263,6 +263,31 @@ function globMatch(pattern: string, path: string): boolean {
 // counterpart of `TOOL_CATALOG`. Each body is a thin typed wrapper over one
 // Workspace / ArtifactStore / SkillRegistry method (spec Implementation
 // Decision 6); `bindTools`-style policy gating is applied by `wiredTools`.
+/**
+ * Probe `package.json` for a named script. Returns the script string if
+ * declared and non-empty; `undefined` if absent, unparseable, or empty.
+ * Suppresses all errors so callers can fall back to their own defaults.
+ */
+async function probeScript(
+  ws: Workspace,
+  key: string,
+): Promise<string | undefined> {
+  try {
+    const pkgContent = await ws.readFile("package.json");
+    const pkg = JSON.parse(pkgContent);
+    const scripts = (pkg as { scripts?: unknown }).scripts;
+    if (scripts !== null && typeof scripts === "object") {
+      const value = (scripts as Record<string, unknown>)[key];
+      if (typeof value === "string" && value.length > 0) {
+        return value;
+      }
+    }
+  } catch {
+    // package.json absent or unparseable — caller decides fallback.
+  }
+  return undefined;
+}
+
 export function wiredToolCatalog(
   deps: ToolDeps,
 ): Readonly<Record<ToolName, ToolDefinition>> {
@@ -307,6 +332,8 @@ export function wiredToolCatalog(
     },
     run_tests: {
       ...TOOL_CATALOG.run_tests,
+      // Signature changed from sync to async in commit 2420b36 to support
+      // package.json probing; callers must await the returned promise.
       execute: async (input) => {
         const { command } = input as { command?: string };
         // Caller-supplied command wins. Otherwise probe
@@ -314,19 +341,7 @@ export function wiredToolCatalog(
         // read the file itself; fall back to `npm test` if absent.
         let resolved = command;
         if (resolved === undefined || resolved.length === 0) {
-          try {
-            const pkgContent = await ws.readFile("package.json");
-            const pkg = JSON.parse(pkgContent);
-            const scripts = (pkg as { scripts?: unknown }).scripts;
-            if (scripts !== null && typeof scripts === "object") {
-              const test = (scripts as Record<string, unknown>)["test"];
-              if (typeof test === "string" && test.length > 0) {
-                resolved = test;
-              }
-            }
-          } catch {
-            // package.json absent or unparseable — fall through.
-          }
+          resolved = await probeScript(ws, "test");
         }
         const argv = splitCommand(resolved ?? "npm test");
         return ws.run(argv[0] ?? "npm", argv.slice(1));
@@ -349,27 +364,8 @@ export function wiredToolCatalog(
           durationMs: 0,
           killedByTimeout: false,
         };
-        let pkgContent: string;
-        try {
-          pkgContent = await ws.readFile("package.json");
-        } catch {
-          return {
-            ...skipResult,
-            stdout: "skipped: no package.json — typecheck step is a no-op for this repo",
-          };
-        }
-        let pkg: unknown;
-        try {
-          pkg = JSON.parse(pkgContent);
-        } catch {
-          return skipResult;
-        }
-        const scripts = (pkg as { scripts?: unknown }).scripts;
-        const typecheck =
-          scripts !== null && typeof scripts === "object"
-            ? (scripts as Record<string, unknown>)["typecheck"]
-            : undefined;
-        if (typeof typecheck !== "string" || typecheck.length === 0) {
+        const typecheck = await probeScript(ws, "typecheck");
+        if (typecheck === undefined) {
           return skipResult;
         }
         return ws.run("npm", ["run", "typecheck"]);
