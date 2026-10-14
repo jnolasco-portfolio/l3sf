@@ -8,6 +8,13 @@
 // literal or invalid git SHA is rejected at phase-2 parse). The
 // `evidence_refs` fallback is kept: it is a live post-parse enrichment
 // that downstream audit consumers depend on.
+//
+// The per-call directive (TDD sequence, scope-change status, commit_sha /
+// evidence_refs rules) lives in `lib/engine/langgraph/prompts/dsf-implement.md`
+// as the "Per-call directive" section. `dispatch.ts` reads that file and
+// passes its content here as `state.prompt`, which is used for both the
+// system instructions and the phase-1 user prompt — single markdown
+// source of truth.
 import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -32,35 +39,12 @@ export const ImplementSubgraphStateSchema = BaseSubgraphStateSchema.extend({
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
-const TOOL_LOOP_PROMPT =
-  "Apply the TDD cycle as a sequence of tool calls, in order. Do not spend turns " +
-  "planning — start writing immediately. Return your final typed envelope with " +
-  "implement_analysis.\n\n" +
-  "1. apply_patch: write the failing test (red).\n" +
-  "2. run_tests: confirm it fails for the right reason.\n" +
-  "3. apply_patch: write the minimal implementation (green).\n" +
-  "4. run_tests: confirm it passes.\n" +
-  "5. run_typecheck: verify the suite is clean.\n" +
-  "6. create_commit: exactly one commit, capture the SHA.\n\n" +
-  "DO NOT call write_todo on small tickets — it burns the step budget without " +
-  "producing code. Skip re-runs of run_tests once the suite is green. The failing " +
-  "test, the implementation, and one commit must all land in this single tool loop run.\n\n" +
-  "CRITICAL: commit_sha must be either null (if scope_change=true) or a valid git SHA " +
-  "(exactly 7-40 lowercase hex characters like \"abc1234\"). Never use fake SHAs like \"commit-...\".\n\n" +
-  "CRITICAL: evidence_refs MUST contain at least one reference to a commit artifact. " +
-  "Include an output_artifact of type \"commit\" with artifact_id, uri (pointing to .git/refs/heads/<branch>), " +
-  "and content_sha256. Also add a corresponding evidence_ref pointing to that artifact.\n\n" +
-  "CRITICAL: When proposing a scope change (proposed_state: 'awaiting-human-decision'), you MUST set " +
-  "agent_result.status to 'human_decision_required' (NOT 'failed'). A scope change is a human " +
-  "decision, not an agent failure. Set scope_change: true, scope_change_reason: '<divergence>', " +
-  "and commit_sha: null. The Orchestrator requires status='human_decision_required' for T12 to be accepted.";
-
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ImplementSubgraphState, retry: { retryDelayMs?: number }) {
   const envelope = await runTypedToolLoop({
     model,
     tools,
     instructions: state.prompt,
-    prompt: TOOL_LOOP_PROMPT,
+    prompt: state.prompt,
     schema: RoleEnvelopeSchema["implement"],
     retry,
   });

@@ -61,3 +61,20 @@ If an acceptance criterion can't be implemented in scope — required system out
 - **Every `output_artifacts[]` row must carry `artifact_id`.** The commit-record type auto-derives from `sha` (`commit-<sha>`).
 
 You do not push or open a PR. You return the envelope and stop; the Orchestrator runs CI inline afterwards.
+
+## Per-call directive
+
+When you receive the user's call, execute the TDD cycle as a sequence of tool calls, in order. Do not spend turns planning — start writing immediately. Skip any step that does not apply to the ticket; the steps below are the canonical ordering, not a checklist you must expand.
+
+1. `apply_patch` — write the failing test (red).
+2. `run_tests` — confirm it fails for the right reason.
+3. `apply_patch` — write the minimal implementation (green).
+4. `run_tests` — confirm it passes.
+5. `run_typecheck` — verify the suite is clean.
+6. `create_commit` — exactly one commit, capture the SHA from `git rev-parse HEAD`.
+
+DO NOT call `write_todo` on small tickets — it burns the step budget without producing code. Skip re-runs of `run_tests` once the suite is green. The failing test, the implementation, and one commit must all land in this single tool loop run.
+
+When you finish, your final emission must satisfy the typed envelope schema: `proposed_state` is either `ready-for-ci` (T11) or `awaiting-human-decision` (T12). On T12 set `agent_result.status` to `human_decision_required` (NOT `failed`), `scope_change: true` with a `scope_change_reason`, and `commit_sha: null`. The `evidence_refs[]` block must reference the commit row in your own `output_artifacts[]` (artifact_id `commit-<sha>`).
+
+`commit_sha` must be either `null` (when `scope_change: true`) or a valid git SHA — exactly 7-40 lowercase hex characters like `abc1234`. Never fabricate a SHA such as `commit-...`; the schema rejects it.
