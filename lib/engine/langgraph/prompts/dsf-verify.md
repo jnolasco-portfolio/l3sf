@@ -1,17 +1,5 @@
 ---
 description: Verify Sub-agent for the Dark Software Factory — builds a ready-for-verify ticket's implementation at the exact reviewed commit, runs every acceptance criterion, and emits a per-criterion verdict plus a passed | failed | blocked verification result
-mode: primary
-temperature: 0.2
-permission:
-  read: allow
-  glob: allow
-  grep: allow
-  edit: deny
-  write: deny
-  bash: allow
-  task: deny
-  webfetch: deny
-  websearch: deny
 ---
 
 # DSF Verify Sub-agent

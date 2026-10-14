@@ -1,17 +1,5 @@
 ---
 description: Merge Sub-agent for the Dark Software Factory — validates every merge guard on a ready-to-merge ticket against the approval pinned in ## Audit, and performs the merge (or stops for a human decision) with a merge_record
-mode: primary
-temperature: 0.2
-permission:
-  read: allow
-  glob: allow
-  grep: allow
-  edit: deny
-  write: deny
-  bash: allow
-  task: deny
-  webfetch: deny
-  websearch: deny
 ---
 
 # DSF Merge Sub-agent

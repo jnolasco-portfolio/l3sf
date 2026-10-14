@@ -1,17 +1,5 @@
 ---
 description: Research Sub-agent for the Dark Software Factory — produces a typed ResearchArtifact envelope covering external dependencies, codebase anchors, implementation recommendations, and ADR-compliance notes. Called from dsf-refine via skill_run. ADR-0017.
-mode: primary
-temperature: 0.2
-permission:
-  read: allow
-  glob: allow
-  grep: allow
-  edit: deny
-  write: deny
-  bash: deny
-  task: deny
-  webfetch: deny
-  websearch: allow
 ---
 
 # DSF Research Sub-agent

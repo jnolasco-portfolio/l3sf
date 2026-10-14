@@ -173,3 +173,65 @@ test("prompt body: every DSF role prompt requires artifact_id on output_artifact
     );
   }
 });
+
+// Frontmatter discipline (ticket role-prompt-source-of-truth/01). The runtime
+// never parses YAML frontmatter from `lib/engine/langgraph/prompts/dsf-*.md`
+// — only `description:` is meaningful (kept as the one human-oriented key
+// so files still self-describe when read in isolation). `mode`, `temperature`,
+// and `permission` are dead documentation; the canonical permissions live in
+// `lib/engine/harness-permissions.ts`, and temperature is a model/provider
+// concern (deferred — see ticket 01's out-of-scope note).
+
+test("prompt frontmatter: every DSF role prompt carries a non-empty description (ticket 01)", () => {
+  for (const name of DSF_ROLE_PROMPTS) {
+    const body = readRolePrompt(name);
+    // Frontmatter is between the first two `---` fences at the top of the file.
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(body);
+    assert.ok(fm !== null && fm[1] !== undefined, `${name} must have a YAML frontmatter block`);
+    const match = fm![1]!.match(/^description:\s*(.+?)\s*$/m);
+    assert.ok(match !== null, `${name} must declare a 'description:' key in frontmatter`);
+    assert.ok(
+      match![1]!.trim().length > 0,
+      `${name} must have a non-empty 'description:' value`,
+    );
+  }
+});
+
+test("prompt frontmatter: no DSF role prompt carries a 'temperature:' key (ticket 01)", () => {
+  for (const name of DSF_ROLE_PROMPTS) {
+    const body = readRolePrompt(name);
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(body);
+    assert.ok(fm !== null && fm[1] !== undefined, `${name} must have a YAML frontmatter block`);
+    assert.ok(
+      !/^temperature\s*:/m.test(fm![1]!),
+      `${name} frontmatter must not declare 'temperature:' (route/provider concern, not role)`,
+    );
+  }
+});
+
+test("prompt frontmatter: no DSF role prompt carries a top-level 'mode:' key (ticket 01)", () => {
+  for (const name of DSF_ROLE_PROMPTS) {
+    const body = readRolePrompt(name);
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(body);
+    assert.ok(fm !== null && fm[1] !== undefined, `${name} must have a YAML frontmatter block`);
+    assert.ok(
+      !/^mode\s*:/m.test(fm![1]!),
+      `${name} frontmatter must not declare a 'mode:' key (opencode-era carryover; engine does not read it)`,
+    );
+  }
+});
+
+test("prompt frontmatter: no DSF role prompt declares a 'permission:' block (ticket 01)", () => {
+  // Canonical permissions are in `lib/engine/harness-permissions.ts`. The
+  // embedded copies in the .md frontmatter drifted silently from that
+  // source, so the only safe stance is no copy at all.
+  for (const name of DSF_ROLE_PROMPTS) {
+    const body = readRolePrompt(name);
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(body);
+    assert.ok(fm !== null && fm[1] !== undefined, `${name} must have a YAML frontmatter block`);
+    assert.ok(
+      !/^permission\s*:/m.test(fm![1]!),
+      `${name} frontmatter must not declare a 'permission:' block (canonical: lib/engine/harness-permissions.ts)`,
+    );
+  }
+});
