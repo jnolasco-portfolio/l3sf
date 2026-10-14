@@ -166,8 +166,12 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   },
   create_commit: {
     name: "create_commit",
-    description: "Stage all changes and create a git commit with the given message (returns the new commit SHA).",
-    inputSchema: z.object({ message: z.string().min(1) }),
+    description:
+      "Stage the given paths (or all changes when `paths` is omitted) and create a git commit with the message (returns the new SHA). PREFER this over calling `run('git', ['commit', '-m', msg])` — the dedicated path handles multi-line / quoted messages cleanly and avoids the shell-quoting trap. Pass `paths` to scope staging when the working tree has files outside the ticket's scope (e.g. .env, .scratch, scaffold noise).",
+    inputSchema: z.object({
+      message: z.string().min(1),
+      paths: z.array(z.string().min(1)).optional(),
+    }),
     execute: notWired("create_commit"),
   },
   list_artifacts: {
@@ -319,7 +323,13 @@ export function wiredToolCatalog(
     },
     create_commit: {
       ...TOOL_CATALOG.create_commit,
-      execute: (input) => ws.commit((input as { message: string }).message),
+      execute: (input) => {
+        const { message, paths } = input as {
+          message: string;
+          paths?: readonly string[];
+        };
+        return ws.commit(message, paths);
+      },
     },
     list_artifacts: {
       ...TOOL_CATALOG.list_artifacts,

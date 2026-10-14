@@ -101,6 +101,10 @@ export interface Workspace {
   // (`git diff <base>`), or two refs (`git diff <base> <head>`), with an
   // optional pathspec. Returns the raw diff.
   gitDiff(scope?: string | GitDiffScope): Promise<string>;
-  // Stages and commits the workspace's changes. Returns the commit result.
-  commit(message: string): Promise<CommitResult>;
+  // Stages the given paths (or all changes when `paths` is undefined) and
+  // commits with the message. Returns the commit result. Pass `paths` to
+  // scope staging when the working tree has files outside the ticket's
+  // scope (e.g. noise from `.env`, `.scratch`, or unrelated scaffold) —
+  // the default `git add -A` would otherwise over-stage.
+  commit(message: string, paths?: readonly string[]): Promise<CommitResult>;
 }

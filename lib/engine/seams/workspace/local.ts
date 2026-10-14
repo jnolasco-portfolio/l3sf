@@ -205,9 +205,17 @@ export class LocalWorkspace implements Workspace {
     return result.stdout;
   }
 
-  async commit(message: string): Promise<CommitResult> {
+  async commit(message: string, paths?: readonly string[]): Promise<CommitResult> {
     this.assertAllowed({ tool: "create_commit" });
-    const add = await this.run("git", ["add", "-A"]);
+    // When `paths` is provided, scope the staging to those paths so the
+    // working tree's unrelated noise (.env, .scratch, scaffold the agent
+    // didn't touch) doesn't get swept into the commit. `git add -A` without
+    // `--` would still pick up everything.
+    const addArgs =
+      paths !== undefined && paths.length > 0
+        ? ["add", "-A", "--", ...paths]
+        : ["add", "-A"];
+    const add = await this.run("git", addArgs);
     if (add.exitCode !== 0) {
       throw new Error(
         `commit failed: git add exited ${add.exitCode}: ${add.stderr.slice(0, 300)}`,

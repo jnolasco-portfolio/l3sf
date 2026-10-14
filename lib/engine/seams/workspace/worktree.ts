@@ -164,7 +164,7 @@ export class WorktreeWorkspace implements Workspace {
     return this.inner.gitDiff(scope);
   }
 
-  commit(message: string): Promise<CommitResult> {
-    return this.inner.commit(message);
+  commit(message: string, paths?: readonly string[]): Promise<CommitResult> {
+    return this.inner.commit(message, paths);
   }
 }

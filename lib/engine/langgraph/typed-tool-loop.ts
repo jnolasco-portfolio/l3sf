@@ -33,7 +33,6 @@ import {
   Output,
   ToolLoopAgent,
   generateText,
-  hasToolCall as sdkHasToolCall,
   stepCountIs,
   type LanguageModel,
   type ModelMessage,
@@ -125,17 +124,30 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   // zero `apply_patch` calls (planning loop instead of doing), so the
   // safety net is a hard ceiling, not a soft target. Triage/refine/iterate
   // finish naturally well before 40 — the bump is harmless for them.
+  //
+  // The AI SDK's built-in `hasToolCall("create_commit")` reads
+  // `step.toolCalls[]`, which is not populated on our provider (lemonade/
+  // orca); the actual tool calls land in `step.content[]`. We walk that
+  // shape ourselves so the early-exit fires when the commit lands — the
+  // post-loop counter on the right uses the same walk.
   const traceToolLoop = process.env.DSF_TRACE_TOOL_LOOP === "1";
   const agent = new ToolLoopAgent({
     model,
     tools,
     instructions,
     maxOutputTokens: getOpenAIOutputLimit(),
-    stopWhen: [stepCountIs(40), sdkHasToolCall("create_commit")],
-    onStepEnd({ stepNumber, finishReason, toolCalls, text }) {
+    stopWhen: [
+      stepCountIs(40),
+      ({ steps }) => {
+        const last = steps[steps.length - 1];
+        if (last === undefined) return false;
+        return toolCallsOf(last).some((c) => c.toolName === "create_commit");
+      },
+    ],
+    onStepEnd({ stepNumber, finishReason, content, text }) {
       if (!traceToolLoop) return;
       const toolNames =
-        toolCalls?.map((c) => c.toolName).join(",") ?? "(none)";
+        toolCallsOf({ content }).map((c) => c.toolName).join(",") || "(none)";
       const textPreview = (text ?? "").slice(0, 200).replace(/\s+/g, " ");
       process.stderr.write(
         `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames} text="${textPreview}"\n`,
@@ -150,10 +162,8 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   if (traceToolLoop) {
     const loopStepCount = (loop as { steps?: unknown[] }).steps?.length ?? 0;
     const loopCommitCalls =
-      (loop as {
-        steps?: Array<{ toolCalls?: Array<{ toolName?: string }> }>;
-      }).steps
-        ?.flatMap((s) => s.toolCalls ?? [])
+      (loop as { steps?: ReadonlyArray<unknown> }).steps
+        ?.flatMap((s) => toolCallsOf(s))
         .filter((c) => c.toolName === "create_commit").length ?? 0;
     process.stderr.write(
       `[typed-tool-loop] loop ended: steps=${loopStepCount} commit_calls=${loopCommitCalls}\n`,
@@ -243,4 +253,40 @@ function getModelProvider(model: LanguageModel): string | undefined {
 function isTestProvider(provider: string | undefined): boolean {
   if (provider === undefined) return false;
   return provider === "replay" || provider.startsWith("stub-");
+}
+
+// Extracts the tool calls from a step result, walking both possible shapes.
+// The AI SDK's `StepResult` exposes `content[]` (a list of `ContentPart`s,
+// where tool calls are `{type: 'tool-call', toolName, ...}`) and — on some
+// surfaces — a derived `toolCalls[]`. Our provider (lemonade/orca) only
+// populates `content[]`. Prefer `toolCalls[]` when present (it is the
+// canonical index) and fall back to scanning `content[]` for tool-call
+// parts so the early-exit and the post-loop counter see every commit call.
+function toolCallsOf(
+  step: unknown,
+): ReadonlyArray<{ toolName: string }> {
+  if (typeof step !== "object" || step === null) return [];
+  const s = step as {
+    toolCalls?: ReadonlyArray<{ toolName?: unknown }>;
+    content?: ReadonlyArray<unknown>;
+  };
+  if (s.toolCalls !== undefined && s.toolCalls.length > 0) {
+    const out: { toolName: string }[] = [];
+    for (const c of s.toolCalls) {
+      if (typeof c.toolName === "string") out.push({ toolName: c.toolName });
+    }
+    return out;
+  }
+  if (s.content !== undefined) {
+    const out: { toolName: string }[] = [];
+    for (const part of s.content) {
+      if (typeof part !== "object" || part === null) continue;
+      const p = part as { type?: unknown; toolName?: unknown };
+      if (p.type === "tool-call" && typeof p.toolName === "string") {
+        out.push({ toolName: p.toolName });
+      }
+    }
+    return out;
+  }
+  return [];
 }

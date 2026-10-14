@@ -71,8 +71,8 @@ When you receive the user's call, execute the TDD cycle as a sequence of tool ca
 2. `run_tests` — confirm it fails for the right reason (or passes if no failing test was needed).
 3. `apply_patch` (or `write_file` for new files) — write the minimal implementation (green).
 4. `run_tests` — confirm it passes.
-5. `run_typecheck` — verify the suite is clean.
-6. `create_commit` — exactly one commit, capture the SHA from `git rev-parse HEAD`.
+5. `run_typecheck` — if the repo has a typecheck script (`package.json` `scripts.typecheck` or `tsc`), run it; otherwise skip and note the no-script absence in `implement_analysis.known_limitations`. Do not waste steps confirming the absence.
+6. `create_commit` — exactly one commit. PREFER `create_commit` over `run("git", ["commit", "-m", msg])`; the dedicated tool handles multi-line / quoted messages cleanly and avoids the shell-quoting trap. Pass `paths: [...]` to scope staging when the working tree has noise (`.env`, `.scratch`, scaffold the agent didn't touch). Capture the SHA from the returned `sha` field — do not run `git rev-parse` after the commit.
 
 DO NOT call `write_todo` on small tickets — it burns the step budget without producing code. Skip re-runs of `run_tests` once the suite is green. The failing test, the implementation, and one commit must all land in this single tool loop run.
 
