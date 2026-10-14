@@ -40,7 +40,11 @@ const TOOL_LOOP_PROMPT =
   "(exactly 7-40 lowercase hex characters like \"abc1234\"). Never use fake SHAs like \"commit-...\".\n\n" +
   "CRITICAL: evidence_refs MUST contain at least one reference to a commit artifact. " +
   "Include an output_artifact of type \"commit\" with artifact_id, uri (pointing to .git/refs/heads/<branch>), " +
-  "and content_sha256. Also add a corresponding evidence_ref pointing to that artifact.";
+  "and content_sha256. Also add a corresponding evidence_ref pointing to that artifact.\n\n" +
+  "CRITICAL: When proposing a scope change (proposed_state: 'awaiting-human-decision'), you MUST set " +
+  "agent_result.status to 'human_decision_required' (NOT 'failed'). A scope change is a human " +
+  "decision, not an agent failure. Set scope_change: true, scope_change_reason: '<divergence>', " +
+  "and commit_sha: null. The Orchestrator requires status='human_decision_required' for T12 to be accepted.";
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ImplementSubgraphState, retry: { retryDelayMs?: number }) {
   const envelope = await runTypedToolLoop({
