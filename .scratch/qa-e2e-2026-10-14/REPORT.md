@@ -32,14 +32,15 @@ Follow-up to the 2026-10-13 sweep. Focus: make the `implement` agent land T11 (`
 
 ## T11 verification
 
-Two live dispatches on the qa-todo-app:
+Three live dispatches on the qa-todo-app:
 
 | Ticket | Steps | Commit | Notes |
 |---|---|---|---|
-| 01-add-todo | 14 | `6f603d7` | First clean run after all fixes |
-| 02-list-todos | 14 | `6f603d7` | Second clean run (untracked by reset) |
+| 01-add-todo | 14 | `4afc766` | First clean run with all fixes applied |
+| 02-list-todos | 14 | `6f603d7` | After `run_typecheck` skip fix (B5) |
+| 03-complete-todo | 13 | `84d2c2b` | After `apply_patch` / `write_file` cross-link (B6) |
 
-Both produced real commits with valid SHAs and `T11` transitions. The audit log records `evidence_refs` referencing the commit, the model's `reason` text names the spec version and acceptance criteria version, and the dispatch exit is 0.
+All three produced real commits with valid SHAs and `T11` transitions. The audit log records `evidence_refs` referencing each commit, the model's `reason` text names the spec version and acceptance criteria version, and dispatch exit is 0. Each commit only touches the implementation files — `paths: [...]` scoping keeps `.scratch/**` noise out of the staging area.
 
 ## What fixed it (the eight commits this session)
 
@@ -81,9 +82,8 @@ Both produced real commits with valid SHAs and `T11` transitions. The audit log 
 
 ## Remaining items (cosmetic, not blocking)
 
-- **B6.** Cross-link `apply_patch` / `write_file` descriptions so the model knows to switch tools without first calling the wrong one.
-- **B7.** Smarter `run_tests` default — probe `package.json` `scripts.test` before falling back to `npm test`.
-- **B8.** `write_todo` description tighter on small tickets. Ornith now ignores the tool on small tickets; smaller models may still thrash.
+- **B7.** Smarter `run_tests` default — probe `package.json` `scripts.test` before falling back to `npm test`. The model already probes by step 3; savings are small.
+- **B8.** `write_todo` description tighter on small tickets. The MD directive already says "DO NOT call write_todo on small tickets"; Ornith follows it. Smaller models may still thrash.
 
 ## Artifacts
 
