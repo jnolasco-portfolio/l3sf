@@ -125,7 +125,8 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   },
   apply_patch: {
     name: "apply_patch",
-    description: "Apply an exact-match patch (add/edit/delete hunks) to one file.",
+    description:
+      "Apply an exact-match patch (add/edit/delete hunks) to one file. Use for files that already exist. For NEW files (paths that do not exist yet), use `write_file` instead — `git apply` cannot create files in a single step, so `apply_patch` will fail against a missing path.",
     inputSchema: z.object({
       path: z.string().min(1),
       patch: z.string().min(1),
