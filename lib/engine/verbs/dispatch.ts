@@ -285,13 +285,17 @@ export function renderPromptArgs(args: {
   feature: string;
 }): string {
   const lines: string[] = [
-    "## Context (rendered by dsf dispatch)",
+    // H3 (not H2) so role-prompt sections don't get misclassified when
+    // the parser walks the file looking for `## Phase-1 user prompt` /
+    // `## Corrective prompt (phase-2 parse failure)` boundaries — see
+    // ticket 03.
+    "### Context (rendered by dsf dispatch)",
     "",
     `- ticket_path: ${args.ticket.filePath}`,
     `- feature_slug: ${args.feature}`,
     `- current_state: ${args.ticket.status}`,
     "",
-    "## Audit tail (most recent first)",
+    "### Audit tail (most recent first)",
     "",
   ];
   if (args.ticket.auditEvents.length === 0) {

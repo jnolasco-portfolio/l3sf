@@ -1,8 +1,18 @@
-// Triage subgraph (spec US 5/8/9/39; ticket 04). Implements the per-role
-// skeleton `tool-loop → emit` driven by the shared two-phase typed tool loop
-// (ADR-0026). Phase 1 runs the role's tool loop with no `output`; phase 2
-// parses the final envelope against the flat per-role `TriageEnvelopeSchema`
-// (no union on the wire — llama.cpp can serve both phases).
+// Triage subgraph (spec US 5/8/9/39; ticket 04; migration ticket 03). Implements
+// the per-role skeleton `tool-loop → emit` driven by the shared two-phase
+// typed tool loop (ADR-0026). Phase 1 runs the role's tool loop with no
+// `output`; phase 2 parses the final envelope against the flat per-role
+// `TriageEnvelopeSchema` (no union on the wire — llama.cpp can serve both
+// phases).
+//
+// The role-prompt user-prompt text lives in
+// `lib/engine/langgraph/prompts/dsf-triage.md` under
+// `## Phase-1 user prompt` (ticket 03). We parse `state.prompt` once with
+// `parseRolePromptSections` (ticket 02) and pass the `system` and `user`
+// slots through to `runTypedToolLoop`. When the .md lacks the user section
+// (legacy fixtures, cassettes), the subgraph falls back to passing
+// `state.prompt` as the user prompt — implement.ts parity, so existing
+// tests stay green.
 import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -16,6 +26,7 @@ import {
   RoleEnvelopeSchema,
 } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
+import { parseRolePromptSections } from "../role-prompt-sections.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -31,43 +42,17 @@ export const TriageSubgraphStateSchema = BaseSubgraphStateSchema.extend({
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
-/**
- * The tool-loop user prompt. Phase 1 runs the agent with this prompt and
- * the role's tools; phase 2 re-prompts the model to emit the final typed
- * envelope as a single flat JSON object.
- *
- * Steps 1 and 3 reinforce the read-first precondition and the verbatim
- * body_quote rule (F1 of the triage-hallucination fix). They mirror the
- * role-prompt body so the rule appears in BOTH the system message and the
- * user prompt — Qwen-class models compress procedural steps buried in a
- * long role prompt, so the same rule restated at the end of the user
- * prompt closes that gap. F2 (orchestrator-decide.ts step 9a) catches
- * hallucinations and re-dispatches with the body content inlined in the
- * corrective prompt, so a model that cannot reliably call read_file
- * still produces a verbatim body_quote on the second attempt.
- */
-const TOOL_LOOP_USER_PROMPT =
-  "Step 1 (precondition): call read_file on the ticket_path from your " +
-  "context. You may not classify or quote until you have read the body.\n" +
-  "Step 2: classify per the role procedure; fill classification + " +
-  "duplicate_analysis.\n" +
-  "Step 3: triage_analysis.body_quote MUST be a verbatim substring (min " +
-  "16 chars) of what read_file returned. Never paraphrase or invent " +
-  "content.\n" +
-  "Step 4: return your final typed envelope object.\n\n" +
-  "Recovery: if your body_quote does not match the ticket body, the " +
-  "dispatch will re-invoke you once with a corrective prompt that names " +
-  "the ticket_path and tells you to call read_file again. That is the " +
-  "only retry — a second mismatch becomes a terminal refusal.\n\n" +
-  "CRITICAL: proposed_state must be exactly one of: \"needs-info\", " +
-  "\"ready-to-spec\", or \"wontfix\". Never return an empty string.";
-
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: TriageSubgraphState, retry: { retryDelayMs?: number }) {
+  // Parse the role's .md file (concatenated with promptArgs by dispatch)
+  // into system + user sections. The `user` slot, when present, is the
+  // phase-1 user prompt; otherwise fall back to system (parity with the
+  // pre-migration setup and with implement.ts's two-same-prompt call).
+  const sections = parseRolePromptSections(state.prompt);
   const envelope = await runTypedToolLoop({
     model,
     tools,
-    instructions: state.prompt,
-    prompt: TOOL_LOOP_USER_PROMPT,
+    instructions: sections.system,
+    prompt: sections.user ?? sections.system,
     schema: RoleEnvelopeSchema["triage"],
     retry,
   });

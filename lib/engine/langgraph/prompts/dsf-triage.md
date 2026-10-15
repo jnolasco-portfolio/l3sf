@@ -58,3 +58,14 @@ For tickets with source files (`**Source:**`), add an extra step: read the sourc
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 
 You do not write to the ticket file. The Orchestrator writes the ticket based on your returned envelope. You do not commit, push, or open a PR. You return the envelope and stop.
+
+## Phase-1 user prompt
+
+Step 1 (precondition): call read_file on the ticket_path from your context. You may not classify or quote until you have read the body.
+Step 2: classify per the role procedure; fill classification + duplicate_analysis.
+Step 3: triage_analysis.body_quote MUST be a verbatim substring (min 16 chars) of what read_file returned. Never paraphrase or invent content.
+Step 4: return your final typed envelope object.
+
+Recovery: if your body_quote does not match the ticket body, the dispatch will re-invoke you once with a corrective prompt that names the ticket_path and tells you to call read_file again. That is the only retry — a second mismatch becomes a terminal refusal.
+
+CRITICAL: proposed_state must be exactly one of: "needs-info", "ready-to-spec", or "wontfix". Never return an empty string.

@@ -143,12 +143,16 @@ export function probeTicketPath(ticketPath: string | undefined): string {
 // payload that reliably drove read_file → envelope during the Ornith-35B
 // assessment; other roles get the same scaffold with their own context lines.
 export function buildProbePrompt(role: RoleName, ticketPath: string): string {
+  // H3 (not H2) for the same reason `lib/engine/verbs/dispatch.ts`
+  // names these dividers — see ticket 03. The eval probe scaffold
+  // mirrors the dispatcher shape so a route evaluation probes what
+  // production actually sends.
   const base =
-    "## Context (rendered by dsf dispatch)\n\n" +
+    "### Context (rendered by dsf dispatch)\n\n" +
     `- ticket_path: ${ticketPath}\n` +
     "- feature_slug: eval-model\n" +
     "- current_state: needs-triage\n\n" +
-    "## Audit tail (most recent first)\n\n(no prior audit events)\n\n";
+    "### Audit tail (most recent first)\n\n(no prior audit events)\n\n";
   if (role === "triage") {
     return (
       base +
