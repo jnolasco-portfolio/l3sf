@@ -71,7 +71,7 @@ Before step 4 (library research via context7), verify the current harness expose
 
 If a required tool is absent, refuse with a single sentence naming the missing tool(s) and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not substitute hand-research (e.g. web fetches via the host harness) for `context7_query`; the `**Research:**` provenance in the ticket must be engine-stamped to be trustworthy. See `docs/agents/off-engine-skill-contract.md`.
 
-Precondition refusal: When `context7_query` is absent (or `web_search` is absent while `web_search_enabled` is true), refuse before step 4 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research; do not emit a stub envelope to keep the chain moving.
+Precondition refusal: When `context7_query` is absent (or `web_search` is absent while `web_search_enabled` is true), refuse before step 4 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research; do not emit a stub envelope to keep the chain moving. This is the **Precondition tool absent** failure case — the skill stops here and refine receives a refusal, not a partial artifact.
 
 ## Standalone contract (off-engine invocation)
 
@@ -117,16 +117,6 @@ Emit a typed `ResearchArtifact` envelope (`skills/dsf-research/schemas.ts` `Rese
 ```
 
 The four arrays cap at 5 entries each (`research_max_results` default). Empty arrays are explicit, never omitted. `context7_id` may be `null` when `context7_query` returns nothing — that is the documented fallback; do not omit the entry.
-
-## Failure modes
-
-| Failure | Behavior |
-|---|---|
-| `context7_query` returns nothing for a library | `context7_id: null`, `surface: null`. Refine proceeds; the implementer does the API discovery. |
-| `web_search` timeout | Research returns partial artifact; refine emits a `note` audit event. |
-| Repo scan finds no anchors | `codebase_anchors: []`. Refine emits an `open_questions` entry asking whether this is greenfield work. |
-| Skill registration missing | Refine emits T07 (`needs-info`) with `reason: "dsf-research skill not registered"`. |
-| Precondition tool absent (`context7_query` missing, or `web_search` missing while `web_search_enabled` is true) | Skill refuses with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. The chain stops here. |
 
 ## Reference
 

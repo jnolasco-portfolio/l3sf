@@ -146,16 +146,18 @@ test("dsf-research standalone contract: null context7 results, no harness-native
   );
 });
 
-test("dsf-research failure modes + hard rules: precondition refusal documented", () => {
-  assert.match(
-    RESEARCH,
-    /Precondition tool absent/,
-    "dsf-research Failure modes table must include the precondition-absent row",
-  );
+test("dsf-research hard rules: precondition refusal documented", () => {
   assert.match(
     RESEARCH,
     /Precondition refusal:/,
     "dsf-research Hard rules must include a Precondition refusal rule",
+  );
+  // The "Precondition tool absent" phrasing lives in the ## Preconditions
+  // paragraph, not a standalone table.
+  assert.match(
+    RESEARCH,
+    /Precondition tool absent/,
+    "dsf-research ## Preconditions must name the Precondition tool absent case",
   );
 });
 
