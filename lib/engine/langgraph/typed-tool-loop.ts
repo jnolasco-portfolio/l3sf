@@ -88,6 +88,12 @@ export interface TypedToolLoopOptions<S extends z.ZodType = z.ZodType> {
    *  Used by roles whose downstream guard (e.g. triage's body_quote
    *  verbatim check) requires a real read of the ticket body. */
   requireToolCall?: boolean;
+  /** Bug 05 fix: role hint forwarded to `getOpenAIOutputLimit(role)` so
+   *  per-role env overrides (`DSF_OPENAI_MAX_OUTPUT_TOKENS_<ROLE>`)
+   *  apply. The review role's envelope exceeds the default 4096 on
+   *  any non-trivial diff; a per-role override lets the loop pick a
+   *  larger budget without raising the global ceiling. */
+  role?: string;
 }
 
 const DEFAULT_FINALIZE_PROMPT =
@@ -109,6 +115,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     finalizePrompt = DEFAULT_FINALIZE_PROMPT,
     correctivePrompt,
     requireToolCall = false,
+    role,
   } = options;
 
   // Phase 1 — tools-only turns.
@@ -135,7 +142,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     model,
     tools,
     instructions,
-    maxOutputTokens: getOpenAIOutputLimit(),
+    maxOutputTokens: getOpenAIOutputLimit(role),
     stopWhen: [
       stepCountIs(40),
       ({ steps }) => {
@@ -205,7 +212,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
         { role: "user", content: extra ?? finalizePrompt },
       ],
       output: Output.object({ schema }),
-      maxOutputTokens: getOpenAIOutputLimit(),
+      maxOutputTokens: getOpenAIOutputLimit(role),
     });
 
   try {

@@ -118,6 +118,10 @@ Emit a flat envelope object whose `review_analysis` slot is the canonical `Revie
 
 `review_analysis.result` MUST be exactly one of `"approved"`, `"changes_requested"`, or `"human_decision_required"`. `severity` MUST be exactly one of `"blocking"`, `"non_blocking"`, or `"informational"`. `reviewed_commit_sha` MUST be the exact SHA in the ticket's `## Audit` T11 event — never invented. Approval requires zero `blocking` findings.
 
+## Corrective prompt (phase-2 parse failure)
+
+Your previous phase-2 response could not be parsed into the `RoleEnvelopeSchema["review"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing analysis prose inside the JSON object. Re-emit the same review in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `findings` terse (one sentence per `description`, one sentence per `impact`, one short `recommendation`); zero `blocking` findings is approval. This is the only corrective retry.
+
 ## Reference
 
 - `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Review Sub-agent`, `Review finding`, `Standards axis`, `Spec axis`.

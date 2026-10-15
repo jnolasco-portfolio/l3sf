@@ -21,6 +21,7 @@ import { join } from "node:path";
 import {
   DEFAULT_MODEL_ID,
   getModel,
+  getOpenAIOutputLimit,
   parseModelId,
   resolveModelId,
 } from "../../lib/ai/provider.ts";
@@ -189,4 +190,28 @@ test("parseModelId: splits provider/model and defaults a bare id to the default 
     provider: "openai",
     modelId: "claude-sonnet-4-5",
   });
+});
+
+test("getOpenAIOutputLimit: per-role override beats the global default (Bug 05)", () => {
+  const prev = {
+    review: process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW,
+    glob: process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS,
+  };
+  try {
+    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = "16384";
+    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS = "4096";
+    // Per-role env beats everything (returns even when the cache holds a
+    // different value, because the per-role check is the first branch).
+    assert.equal(getOpenAIOutputLimit("review"), 16384);
+    // A role with no override falls through to the cache/default (4096
+    // when the cache is unpopulated). The exact fallback is exercised
+    // by integration; here we only assert the per-role branch.
+    delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW;
+    assert.notEqual(getOpenAIOutputLimit("triage"), 16384);
+  } finally {
+    if (prev.review === undefined) delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW;
+    else process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = prev.review;
+    if (prev.glob === undefined) delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS;
+    else process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS = prev.glob;
+  }
 });

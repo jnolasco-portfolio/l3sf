@@ -120,8 +120,21 @@ let _openAILimits: { maxOutputTokens: number; contextWindow: number } | undefine
  * Returns the configured output token limit for the active OpenAI provider.
  * Used by the tool loop to cap individual `generateText` calls so a
  * runaway model cannot exhaust the network timeout.
+ *
+ * Bug 05 fix: a per-role override `DSF_OPENAI_MAX_OUTPUT_TOKENS_<ROLE>`
+ * (e.g. `DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW`) is honored before the
+ * global `DSF_OPENAI_MAX_OUTPUT_TOKENS` / hard-coded 4096 default. The
+ * review role's envelope (flat frame + `review_analysis` + `findings[]`)
+ * exceeds 4096 on any non-trivial diff and was producing a fatal
+ * `finishReason: "length"` truncation; the override lets a target bump
+ * just the heavy roles without raising the global ceiling.
  */
-export function getOpenAIOutputLimit(): number {
+export function getOpenAIOutputLimit(role?: string): number {
+  if (role !== undefined) {
+    const perRole = process.env[`DSF_OPENAI_MAX_OUTPUT_TOKENS_${role.toUpperCase()}`];
+    const parsed = parsePositiveInt(perRole);
+    if (parsed !== null) return parsed;
+  }
   return _openAILimits?.maxOutputTokens ?? 4096;
 }
 
