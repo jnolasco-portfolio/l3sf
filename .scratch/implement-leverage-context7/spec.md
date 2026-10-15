@@ -74,7 +74,7 @@ No change to `skills/dsf-implement/schemas.ts` `RoleTooling.tools` — `context7
 - [ ] AC6 _(lifted)_: `tests/agent-frontmatter-audit.test.ts` contains one new `test()` block that reads `skills/dsf-implement/schemas.ts` and asserts `RoleTooling.tools` does NOT include `context7_query` (NFR-1 regression pin).
 - [ ] AC7 _(refined)_: `node --test tests/agent-frontmatter-audit.test.ts` is green locally before the implement commit lands.
 - [ ] AC8 _(refined)_: `node --test tests/engine/langgraph/implement.test.ts` is green with the same pass count as before (no behavior regression in the subgraph).
-- [ ] AC9 _(lifted)_: One commit, conventional-commits format, naming the ticket. Commit SHA captured per `lib/implement-analysis.ts` `ImplementAnalysisSchema`. No commit of `.scratch/**`, no commit of spec files.
+- [ ] AC9 _(lifted)_: One commit, conventional-commits format, naming the ticket. Commit SHA captured per `lib/implement-analysis.ts` `ImplementAnalysisSchema`. Stage source/config/tests + the durable `.scratch/<feature>/spec.md` + the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` (initial state + this commit's `## Audit` appendix). Never stage `.scratch/**` lock/tmp files, build artifacts, or secrets.
 - [ ] AC10 _(lifted)_: `ImplementAnalysis` envelope populated with `commits[]` carrying `commit_sha` and `files_touched` (the prompt file and the test file). `proposed_state: "ready-for-ci"` (T11). `scope_change: false`. `agent_result.status: "succeeded"`. `evidence_refs[]` references `commit-<sha>`.
 
 ## Edge Cases

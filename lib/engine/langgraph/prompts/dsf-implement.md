@@ -37,8 +37,6 @@ This is a precondition for any code change in this call. Even on small tickets �
 
 When the spec names a library whose listed surface does not expose a symbol the AC depends on, record the divergence in `known_limitations` and stop at T12 (see Scope change — Library surface contradiction). Do not silently widen the work; the Orchestrator's T24/T25 path is the human decision surface.
 
-> **Off-engine branch.** When invoked from an off-engine harness that lacks `write_todo` (per `docs/agents/off-engine-skill-contract.md`), the library grounding proceeds without todo-list tracking: read each resolved library's `surface` hint from spec.md directly, record unverified bindings in `known_limitations` before the red-green cycle, and document the absent `write_todo` as a known limitation in the implement envelope. The discipline is the same; only the observation mechanism changes.
-
 ## TDD rules
 
 - Test at **seams** (public interfaces). Never against internals.
@@ -80,7 +78,7 @@ When you receive the user's call, execute the TDD cycle as a sequence of tool ca
 5. `run_typecheck` — if the repo has a typecheck script (`package.json` `scripts.typecheck` or `tsc`), run it; otherwise skip and note the no-script absence in `implement_analysis.known_limitations`. Do not waste steps confirming the absence.
 6. `create_commit` — exactly one commit. PREFER `create_commit` over `run("git", ["commit", "-m", msg])`; the dedicated tool handles multi-line / quoted messages cleanly and avoids the shell-quoting trap. Pass `paths: [...]` to scope staging when the working tree has noise (`.env`, `.scratch`, scaffold the agent didn't touch). Capture the SHA from the returned `sha` field — do not run `git rev-parse` after the commit.
 
-DO NOT call `write_todo` on small tickets — it burns the step budget without producing code. Skip re-runs of `run_tests` once the suite is green. The failing test, the implementation, and one commit must all land in this single tool loop run.
+Skip re-runs of `run_tests` once the suite is green. The failing test, the implementation, and one commit must all land in this single tool loop run.
 
 When you finish, your final emission must satisfy the typed envelope schema: `proposed_state` is either `ready-for-ci` (T11) or `awaiting-human-decision` (T12). On T12 set `agent_result.status` to `human_decision_required` (NOT `failed`), `scope_change: true` with a `scope_change_reason`, and `commit_sha: null`. The `evidence_refs[]` block must reference the commit row in your own `output_artifacts[]` (artifact_id `commit-<sha>`).
 
@@ -88,7 +86,7 @@ When you finish, your final emission must satisfy the typed envelope schema: `pr
 
 ## Preconditions
 
-Implement is reached via `skill_run('dsf-implement', { ... })` under `dsf run --prompt` / `dsf tui`, dispatched by the Orchestrator against an approved spec. The required tools (`read`, `glob`, `grep`, `write`, `edit`, `bash` for git + the repo's typecheck/test commands) are bound by `skills/dsf-implement/tools-bind.ts` and are always present in that context.
+Implement is reached via `skill_run('dsf-implement', { ... })` under `dsf run --prompt` / `dsf tui`, dispatched by the Orchestrator against an approved spec. The canonical tool allowlist lives at `skills/dsf-implement/schemas.ts` `RoleTooling.tools` (10 tools: `read_file`, `search_files`, `search_content`, `apply_patch`, `write_file`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `create_commit`, `write_todo`) and is bound by `skills/dsf-implement/tools-bind.ts`. Always present in that context.
 
 If `skill_run` is absent — i.e. an off-engine harness is invoking this prompt directly — refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Implement has no off-engine degradation story: the commit is bound to the audit-log stamp and the CI gate runs against it; an un-attested commit is a security failure.
 
