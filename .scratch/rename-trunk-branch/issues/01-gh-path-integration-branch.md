@@ -10,15 +10,33 @@
 **Applicable ADRs:** none
 **Blocked by:** None
 
-Status: needs-triage
+Status: done
 
-- [ ] `lib/engine/verbs/dispatch.ts` no longer contains the literal `"master"`; it passes `readDsfConfig(args.cwd)?.workspace?.baseBranch ?? "main"` to `proposeT06FromGhPath`.
-- [ ] `tests/engine/verbs/dispatch-gh-path.test.ts` — the refusal assertion (line ~893) matches the resolved branch (`git rev-parse main failed`), and the existing fallthrough test asserts the recorded cassette commands cite `main`.
-- [ ] A new test proves `dsf.config.json` `workspace.baseBranch` overrides the default (cassette sees the configured branch name).
-- [ ] The T06 pipeline still issues exactly 8 shell calls in the fallthrough test (no extra git call added to resolve the branch).
-- [ ] Stale `canonical: master` doc comments updated: `lib/engine/seams/refine-github-path.ts`, `lib/engine/seams/implement-github-path.ts`, `lib/engine/dispatch.ts:669`, `lib/engine/envelope_impl/schemas.ts:69`.
-- [ ] `node --test tests/engine/verbs/dispatch-gh-path.test.ts` is green locally.
-- [ ] `npm test` is green locally.
-- [ ] No behavior change on the local (Markdown tracker) dispatch path.
+- [x] `lib/engine/verbs/dispatch.ts` no longer contains the literal `"master"`; it passes `readDsfConfig(args.cwd)?.workspace?.baseBranch ?? "main"` to `proposeT06FromGhPath`.
+- [x] `tests/engine/verbs/dispatch-gh-path.test.ts` — the refusal assertion (line ~893) matches the resolved branch (`git rev-parse main failed`), and the existing fallthrough test asserts the recorded cassette commands cite `main`.
+- [x] A new test proves `dsf.config.json` `workspace.baseBranch` overrides the default (cassette sees the configured branch name).
+- [x] The T06 pipeline still issues exactly 8 shell calls in the fallthrough test (no extra git call added to resolve the branch).
+- [x] Stale `canonical: master` doc comments updated: `lib/engine/seams/refine-github-path.ts`, `lib/engine/seams/implement-github-path.ts`, `lib/engine/dispatch.ts:669`, `lib/engine/envelope_impl/schemas.ts:69`.
+- [x] `node --test tests/engine/verbs/dispatch-gh-path.test.ts` is green locally (19/19).
+- [x] `npm test` is green locally (1400 tests, 1392 pass, 8 skip, 0 fail).
+- [x] No behavior change on the local (Markdown tracker) dispatch path.
 
 ## Audit
+
+### Implement (2026-10-14)
+
+`lib/engine/verbs/dispatch.ts` gained `resolveIntegrationBranch(cwd)` — `readDsfConfig(cwd)?.workspace?.baseBranch ?? "main"` — and the GH-path fallthrough now passes its result instead of the `"master"` literal. Resolution reads config only, so no shell call was added to the pipeline (the fallthrough test still counts 8).
+
+`tests/engine/verbs/dispatch-gh-path.test.ts`:
+- The AC-2 fallthrough test asserts the recorded commands cite `main` and that no command cites `master`.
+- The AC-4 refusal test now matches `git rev-parse main failed`.
+- New test: `workspace.baseBranch: "trunk"` in `dsf.config.json` overrides the default; the cassette sees `git rev-parse trunk` and never `git rev-parse main`.
+
+Doc comments in `lib/engine/seams/refine-github-path.ts`, `lib/engine/seams/implement-github-path.ts`, `lib/engine/dispatch.ts`, and `lib/engine/envelope_impl/schemas.ts` no longer call `master` canonical.
+
+Verified:
+- `node --test tests/engine/verbs/dispatch-gh-path.test.ts` — 19 tests, 19 pass.
+- `npm test` — 1400 tests, 1392 pass, 8 skip, 0 fail (unchanged from baseline).
+- `npm run typecheck` — the same 3 pre-existing errors as before this ticket (`agent-frontmatter-audit.test.ts:252`, `dispatch.test.ts:462`, `dispatch.test.ts:475`); no new errors.
+
+Gap found in passing (not fixed — out of scope): `tests/engine/verbs/dispatch-gh-path.test.ts` is not listed in the `npm test` script, so this regression pin does not run under `npm test` (same for `tests/engine/verbs/merge-dispatch.test.ts`). It is green when run directly.
