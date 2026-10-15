@@ -6,6 +6,8 @@
 // worktree.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+
+import { normaliseAcceptanceCriteria } from "../../lib/spec-workflow/refine.ts";
 import {
   existsSync,
   mkdirSync,
@@ -236,4 +238,25 @@ test("refine: re-run on the same intent monotonically bumps versions", async () 
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("refine: normaliseAcceptanceCriteria converts `- ACn:` to `- [ ] ACn:` (Bug 02)", () => {
+  const out = normaliseAcceptanceCriteria(
+    "- AC1: given x, when y, then z\n" +
+    "- AC2: another criterion\n" +
+    "- AC3\n" +
+    "Some prose without a marker.",
+  );
+  assert.match(out, /^- \[ \] AC1: given x, when y, then z$/m);
+  assert.match(out, /^- \[ \] AC2: another criterion$/m);
+  assert.match(out, /^- \[ \] AC3:$/m);
+  assert.match(out, /^Some prose without a marker\.$/m);
+});
+
+test("refine: normaliseAcceptanceCriteria is idempotent on canonical form", () => {
+  const canonical =
+    "- [ ] AC1: x\n" +
+    "- [x] AC2: y\n" +
+    "- [dropped] AC3: z\n";
+  assert.equal(normaliseAcceptanceCriteria(canonical), canonical);
 });

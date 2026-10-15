@@ -193,6 +193,36 @@ function countCodebaseAnchors(sections: readonly ParsedIntentSection[]): number 
 
 const DATE_ISO = (): string => new Date().toISOString().slice(0, 10);
 
+// Convert plain `- ACn:` (or `- ACn`) bullets into the canonical
+// `- [ ] ACn:` form required by `parseAcceptanceCriterionLine`
+// (`lib/ticket-file.ts:1025-1053`, ADR-0014). Idempotent: lines that are
+// already in the canonical form pass through unchanged. Non-AC lines
+// (headings, blanks, nested bullets, prose) are preserved as-is.
+const AC_PLAIN_LINE = /^(-\s+)(AC\d+)(\s*:?\s*)(.*)$/;
+export function normaliseAcceptanceCriteria(body: string): string {
+  const out: string[] = [];
+  for (const raw of body.split(/\r?\n/)) {
+    const m = AC_PLAIN_LINE.exec(raw);
+    if (m === null) {
+      out.push(raw);
+      continue;
+    }
+    const [, prefix, id, sep, rest] = m as unknown as [string, string, string, string, string];
+    // Preserve the original separator (`": "` / `": ` / `":"` / `" "`)
+    // so we round-trip `- AC1: foo` and `- AC1 foo` identically and
+    // add a missing colon only when the rest is non-empty AND the
+    // original separator was empty.
+    let tail: string;
+    if (rest.length === 0) {
+      tail = sep.includes(":") ? "" : ":";
+    } else {
+      tail = sep.trim().length > 0 ? `${sep}${rest}` : `: ${rest}`;
+    }
+    out.push(`${prefix}[ ] ${id}${tail}`);
+  }
+  return out.join("\n");
+}
+
 // Writes the spec body under the canonical 18-section order. The frontmatter
 // (spec_version, acceptance_criteria_version, iter) lives at the top so
 // `parseRefineSpec` can re-parse the result unchanged.
@@ -229,8 +259,20 @@ function renderSpec(args: {
     out.push("");
     if (section === undefined) {
       out.push("_Not provided in intent.md._");
+    } else if (section.body.length === 0) {
+      out.push("_Empty section._");
+    } else if (element === "testable_acceptance_criteria") {
+      // Bug 02 fix: the engine's `parseAcceptanceCriterionLine`
+      // (`lib/ticket-file.ts:1025-1053`) requires the ADR-0014 checklist
+      // form `- [ ] ACn: …` (or `- [x]` / `- [dropped]`). Intent.md
+      // typically authors the criteria as plain `- ACn: …` bullets; the
+      // bridge lifts them verbatim, which then parses as `active=0` on
+      // the first T06 fast-forward re-render and the checklist is wiped.
+      // Normalise `- ACn:` / `- ACn` here so the spec is parseable on
+      // the first pass and downstream tickets carry a live AC contract.
+      out.push(normaliseAcceptanceCriteria(section.body));
     } else {
-      out.push(section.body.length > 0 ? section.body : "_Empty section._");
+      out.push(section.body);
     }
     out.push("");
   }
