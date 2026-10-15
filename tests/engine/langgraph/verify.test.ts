@@ -167,7 +167,7 @@ function makeQueueModel(texts: readonly string[]): { model: any; calls: string[]
   return { model, calls };
 }
 
-function makeThrowingModel(opts: { failCalls: number; thenText: string; error: AiError }): { model: any; calls: number } {
+function makeThrowingModel(opts: { failCalls: number; thenText: string; error: AiError }): { model: any; callCount: () => number } {
   let calls = 0;
   const model = {
     specificationVersion: "v4",
@@ -213,7 +213,10 @@ function makeThrowingModel(opts: { failCalls: number; thenText: string; error: A
       };
     },
   } as unknown as any;
-  return { model, calls };
+  // `calls` is a closure variable, so the counter must be read through a
+  // getter. Returning the number itself snapshots it at 0 and every
+  // "retried at least twice" assertion silently becomes unfalsifiable.
+  return { model, callCount: () => calls };
 }
 
 // ---- Test suite -------------------------------------------------------------
@@ -347,9 +350,12 @@ test("verify subgraph: a non-verify envelope is rejected at phase 2 parse (flat 
   );
 });
 
-// TODO: flaky due to ToolLoopAgent error handling — tested via transient-retry.ts unit tests
-test.skip("verify subgraph: transient retry - TIMEOUT inside tool loop retries with backoff (fast path)", async () => {
-  const { model, calls } = makeThrowingModel({
+// Regression: a transient model failure inside the tool loop is retried with
+// backoff rather than surfacing to the caller. `retryDelayMs: 0` keeps the
+// backoff sleep at zero so the assertion stays on the call count, not wall
+// clock.
+test("verify subgraph: transient retry - TIMEOUT inside tool loop retries with backoff (fast path)", async () => {
+  const { model, callCount } = makeThrowingModel({
     failCalls: 1,
     thenText: envelopeJson(),
     error: new AiError("TIMEOUT", "upstream timed out"),
@@ -363,13 +369,12 @@ test.skip("verify subgraph: transient retry - TIMEOUT inside tool loop retries w
   }) as VerifySubgraphState;
 
   assert.notStrictEqual(result.envelope, null);
-  assert.ok(calls >= 2, "expected at least 2 model calls (retry after TIMEOUT)");
+  assert.ok(callCount() >= 2, "expected at least 2 model calls (retry after TIMEOUT)");
   assert.equal(result.envelope.kind, "verify");
 });
 
-// TODO: flaky due to ToolLoopAgent error handling — tested via transient-retry.ts unit tests
-test.skip("verify subgraph: transient retry - RATE_LIMITED inside tool loop retries with backoff (fast path)", async () => {
-  const { model, calls } = makeThrowingModel({
+test("verify subgraph: transient retry - RATE_LIMITED inside tool loop retries with backoff (fast path)", async () => {
+  const { model, callCount } = makeThrowingModel({
     failCalls: 1,
     thenText: envelopeJson(),
     error: new AiError("RATE_LIMITED", "rate limit exceeded"),
@@ -383,7 +388,7 @@ test.skip("verify subgraph: transient retry - RATE_LIMITED inside tool loop retr
   }) as VerifySubgraphState;
 
   assert.notStrictEqual(result.envelope, null);
-  assert.ok(calls >= 2);
+  assert.ok(callCount() >= 2, "expected at least 2 model calls (retry after RATE_LIMITED)");
   assert.equal(result.envelope.kind, "verify");
 });
 
