@@ -83,41 +83,6 @@ Do NOT omit any element — all 18 are required.
 
 CRITICAL CORRECTION: Your previous output failed schema validation. The correct envelope kind for this worker is "refine". Re-emit a single flat JSON object that satisfies the Refine envelope schema, with kind: "refine" and a complete refine_analysis.
 
-## Reference
-
-- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `DSF agent brief`, `RefineAnalysis`, `Spec metadata`.
-- `lib/refine-analysis.ts` — `RefineAnalysisSchema`, `SPEC_ELEMENTS` (the 18 template elements), `SPEC_SECTION_HEADINGS` (canonical headings).
-- `lib/refine-spec.ts` — `parseRefineSpec` (the parser the Orchestrator runs against the file you write); `specMetadataMatches` (version verification).
-- `lib/engine/envelope_impl/schemas.ts` — `RefineAnalysisSchema` envelope shape.
-- `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`refine`).
-- `lib/engine/langgraph/subgraphs/refine.ts` — the role subgraph that consumes this prompt.
-- `envelope.md` (this folder) — emit-time reference: envelope shape, self-assessment rules, changelog format, AC markers.
-- `docs/adr/0004-refine-and-implement-contract.md`, `docs/adr/0014-refine-output-formats.md`, `docs/adr/0015-spec-elements.md`, `docs/adr/0016-acceptance-criteria-format.md`, `docs/adr/0017-research-phase-sub-skill.md`, `docs/adr/0018-thin-ticket-source-pointer.md`, `docs/adr/0019-spec-changelog.md`, `docs/adr/0020-spec-metadata-and-validation.md`, `docs/adr/0025-spec-grammar.md` — ADR guidance.
-- `docs/agents/off-engine-skill-contract.md` — the off-engine refusal wording source.
-
-## The 18-element spec template
-
-1. `problem_statement` — **Problem Statement**
-2. `proposed_solution` — **Proposed Solution**
-3. `out_of_scope` — **Out of Scope**
-4. `user_stories` — **User Stories**
-5. `functional_requirements` — **Functional Requirements**
-6. `non_functional_requirements` — **Non-Functional Requirements**
-7. `testing_strategy` — **Testing Strategy**
-8. `testable_acceptance_criteria` — **Testable Acceptance Criteria**
-9. `edge_cases` — **Edge Cases**
-10. `error_handling_requirements` — **Error-Handling Requirements**
-11. `external_dependencies` — **External Dependencies**
-12. `codebase_anchors` — **Codebase Anchors**
-13. `data_and_migration_considerations` — **Data and Migration Considerations**
-14. `security_and_privacy_considerations` — **Security and Privacy Considerations**
-15. `observability_requirements` — **Observability Requirements**
-16. `rollback_considerations` — **Rollback Considerations**
-17. `applicable_adrs` — **Applicable ADRs**
-18. `open_questions` — **Open Questions**
-
-Every section must be present, non-empty, and honest. The Orchestrator rejects a T06 proposal whose `refine_analysis.elements` does not cover all 18.
-
 ## Preconditions
 
 Before step 4 (research phase), verify the current harness exposes the engine tool surface this skill depends on:
@@ -176,6 +141,41 @@ Emit a flat envelope object whose `refine_analysis` slot is the canonical `Refin
 ```
 
 `proposed_state` MUST be exactly one of `"spec-awaiting-human"` (T06) or `"needs-info"` (T07). `refine_analysis.elements` MUST contain all 18 element names verbatim — the Orchestrator refuses T06 on any missing element.
+
+## Reference
+
+- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `DSF agent brief`, `RefineAnalysis`, `Spec metadata`.
+- `lib/refine-analysis.ts` — `RefineAnalysisSchema`, `SPEC_ELEMENTS` (the 18 template elements), `SPEC_SECTION_HEADINGS` (canonical headings).
+- `lib/refine-spec.ts` — `parseRefineSpec` (the parser the Orchestrator runs against the file you write); `specMetadataMatches` (version verification).
+- `lib/engine/envelope_impl/schemas.ts` — `RefineAnalysisSchema` envelope shape.
+- `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`refine`).
+- `lib/engine/langgraph/subgraphs/refine.ts` — the role subgraph that consumes this prompt.
+- `envelope.md` (this folder) — emit-time reference: envelope shape, self-assessment rules, changelog format, AC markers.
+- `docs/adr/0004-refine-and-implement-contract.md`, `docs/adr/0014-refine-output-formats.md`, `docs/adr/0015-spec-elements.md`, `docs/adr/0016-acceptance-criteria-format.md`, `docs/adr/0017-research-phase-sub-skill.md`, `docs/adr/0018-thin-ticket-source-pointer.md`, `docs/adr/0019-spec-changelog.md`, `docs/adr/0020-spec-metadata-and-validation.md`, `docs/adr/0025-spec-grammar.md` — ADR guidance.
+- `docs/agents/off-engine-skill-contract.md` — the off-engine refusal wording source.
+
+## The 18-element spec template
+
+1. `problem_statement` — **Problem Statement**
+2. `proposed_solution` — **Proposed Solution**
+3. `out_of_scope` — **Out of Scope**
+4. `user_stories` — **User Stories**
+5. `functional_requirements` — **Functional Requirements**
+6. `non_functional_requirements` — **Non-Functional Requirements**
+7. `testing_strategy` — **Testing Strategy**
+8. `testable_acceptance_criteria` — **Testable Acceptance Criteria**
+9. `edge_cases` — **Edge Cases**
+10. `error_handling_requirements` — **Error-Handling Requirements**
+11. `external_dependencies` — **External Dependencies**
+12. `codebase_anchors` — **Codebase Anchors**
+13. `data_and_migration_considerations` — **Data and Migration Considerations**
+14. `security_and_privacy_considerations` — **Security and Privacy Considerations**
+15. `observability_requirements` — **Observability Requirements**
+16. `rollback_considerations` — **Rollback Considerations**
+17. `applicable_adrs` — **Applicable ADRs**
+18. `open_questions` — **Open Questions**
+
+Every section must be present, non-empty, and honest. The Orchestrator rejects a T06 proposal whose `refine_analysis.elements` does not cover all 18.
 
 ## Boundary with Research
 
