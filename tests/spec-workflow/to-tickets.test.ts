@@ -19,6 +19,7 @@ import {
   runToTickets,
   SpecNotFoundError,
 } from "../../lib/spec-workflow/to-tickets.ts";
+import { parseAcceptanceCriteriaFromSpec } from "../../lib/ticket-file.ts";
 import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
 
 const FIXTURE_SPEC = `---
@@ -80,13 +81,15 @@ test("to-tickets: happy path writes 4 numbered ticket files (FRs first, then sto
     assert.ok(!firstTicket.includes("**Status:**"), "must not use bolded Status form");
     assert.match(firstTicket, /\*\*Source:\*\* \.scratch\/sample\/spec\.md/);
     // AC checklist lifted from parent spec's `## Testable Acceptance Criteria`.
-    // The bridge projects each active AC to `- [ ] AC<ordinal>: <clean text>`,
-    // stripping the `_(lifted)_` marker per ADR-0014. The source spec uses
-    // `AC-1` / `AC-2` labels; the bridge projects the ordinal position
-    // (1-based) without the source's hyphen, so the body line is
-    // `- [ ] AC1: ...` (not `- [ ] AC-1: ...`).
-    assert.ok(firstTicket.includes("- [ ] AC1: Greeting returns {hello: 'world'}"), "must lift AC1 from spec");
-    assert.ok(firstTicket.includes("- [ ] AC2: Healthz returns 200"), "must lift AC2 from spec");
+    // The bridge projects each active AC to `- [ ] <clean text>` — the exact
+    // projection `renderAcceptanceChecklist` (lib/ticket-file.ts) produces —
+    // stripping the `_(lifted)_` marker per ADR-0014. The bridge must NOT add
+    // its own `AC<n>:` ordinal: the spec already carries any label it wants,
+    // so adding one doubled it and diverged from the engine's T06 render
+    // (QA r3, Bug 03).
+    assert.ok(firstTicket.includes("- [ ] Greeting returns {hello: 'world'}"), "must lift AC1 from spec verbatim");
+    assert.ok(firstTicket.includes("- [ ] Healthz returns 200"), "must lift AC2 from spec verbatim");
+    assert.ok(!firstTicket.includes("AC1:"), "bridge must not synthesise an AC<n>: ordinal");
     assert.ok(!firstTicket.includes("_(lifted)_"), "lifted marker must be stripped from body");
     assert.ok(!firstTicket.includes("## Comments"), "must not emit ## Comments heading");
     assert.match(firstTicket, /^## Audit$/m);
@@ -124,9 +127,10 @@ test("to-tickets: idempotent re-run keeps numbering stable", async () => {
 });
 
 // Spec with ADR-0014 markers in `## Testable Acceptance Criteria`. The bridge
-// must lift the ACs into each ticket body, strip the markers, and project
-// them to `- [ ] AC<ordinal>: <clean text>` in source order. The markers
-// themselves stay in `spec.md` — only the body checklist is stripped.
+// must lift the ACs into each ticket body, strip the markers, and project them
+// to `- [ ] <clean text>` in source order — byte-identical to the engine's
+// `renderAcceptanceChecklist`. The markers themselves stay in `spec.md` — only
+// the body checklist is stripped.
 const FIXTURE_SPEC_WITH_MARKERS = `---
 spec_version: "1.0.0"
 acceptance_criteria_version: "1.0.0"
@@ -152,7 +156,7 @@ iter: "1"
 None.
 `;
 
-test("to-tickets: body AC checklist uses canonical AC<ordinal> form with markers stripped", async () => {
+test("to-tickets: body AC checklist matches the engine's projection with markers stripped", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-markers-"));
   try {
     writeSpec(tmp, "markers", FIXTURE_SPEC_WITH_MARKERS);
@@ -162,13 +166,12 @@ test("to-tickets: body AC checklist uses canonical AC<ordinal> form with markers
     const ticket = readFileSync(join(tmp, result.issue_paths[0]!), "utf8");
 
     // The checklist must appear in the body, between `Status: needs-triage`
-    // and the lifted FR excerpt. ADR-0014: ordinal is the 1-based source
-    // position over `active` ACs (the parser filters `_(dropped)_` out of
-    // `active`); markers are stripped; the source text is preserved
-    // verbatim apart from the trailing `_(<marker>)_` token.
+    // and the lifted FR excerpt. ADR-0014: the source text is preserved
+    // verbatim apart from the trailing `_(<marker>)_` token; the parser
+    // filters `_(dropped)_` out of `active`.
     const statusIdx = ticket.indexOf("Status: needs-triage");
-    const acBlockMatch = /- \[ \] AC\d+: .+/.exec(ticket);
-    assert.ok(acBlockMatch !== null, "body must contain - [ ] AC<n> lines");
+    const acBlockMatch = /- \[ \] .+/.exec(ticket);
+    assert.ok(acBlockMatch !== null, "body must contain - [ ] lines");
     const acBlockIdx = acBlockMatch!.index;
     assert.ok(statusIdx !== -1, "body must carry Status: needs-triage");
     assert.ok(acBlockIdx > statusIdx, "checklist must follow Status line");
@@ -176,15 +179,16 @@ test("to-tickets: body AC checklist uses canonical AC<ordinal> form with markers
     assert.ok(auditIdx !== -1, "body must end with ## Audit");
     assert.ok(acBlockIdx < auditIdx, "checklist must precede ## Audit");
 
-    // ACs in source order; 5th source line is dropped so only AC1..AC4
-    // appear in the active list.
-    assert.match(ticket, /- \[ \] AC1: Greeting returns \{hello: 'world'\}/);
-    assert.match(ticket, /- \[ \] AC2: Greeting returns 200 status/);
-    assert.match(ticket, /- \[ \] AC3: Healthz returns 200/);
-    assert.match(ticket, /- \[ \] AC4: Healthz sets Cache-Control: no-store/);
+    // ACs in source order, verbatim; the 5th source line is dropped so only
+    // the first four appear in the active list. No `AC<n>:` ordinal is added.
+    assert.match(ticket, /- \[ \] Greeting returns \{hello: 'world'\}/);
+    assert.match(ticket, /- \[ \] Greeting returns 200 status/);
+    assert.match(ticket, /- \[ \] Healthz returns 200/);
+    assert.match(ticket, /- \[ \] Healthz sets Cache-Control: no-store/);
+    assert.ok(!ticket.includes("AC1:"), "bridge must not synthesise an AC<n>: ordinal");
     // The dropped AC must NOT appear as an active line.
     assert.ok(
-      !/- \[ \] AC\d+: Dropped criterion/.test(ticket),
+      !/- \[ \] Dropped criterion/.test(ticket),
       "dropped ACs must not appear in the body checklist",
     );
 
@@ -248,6 +252,75 @@ test("to-tickets: empty AC section omits the checklist field", async () => {
     // Status line and Audit heading are still required.
     assert.match(ticket, /^Status: needs-triage$/m);
     assert.match(ticket, /^## Audit$/m);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+// The r3 shape: the spec's `## Testable Acceptance Criteria` already carries
+// `AC<n>:` labels (the convention the Refine prompt asks for). The bridge must
+// project them verbatim — a second ordinal doubled the label
+// (`- [ ] AC1: AC1: ...`) and diverged from the engine's T06 render, which
+// rewrites the body checklist to `- [ ] <clean text>` anyway (QA r3, Bug 03).
+const FIXTURE_SPEC_LABELLED_ACS = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+iter: "1"
+---
+
+# Labelled AC spec
+
+## Functional Requirements
+
+- FR-1: Add a greeting endpoint
+
+## Testable Acceptance Criteria
+
+- [ ] AC1: \`add "buy milk"\` creates a todo and persists it.
+- [ ] AC2: \`list\` after two adds prints both, open before done.
+- [ ] AC7: An unknown subcommand exits non-zero.
+
+## Open Questions
+
+None.
+`;
+
+test("to-tickets: labelled ACs are projected verbatim, never doubled", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-labelled-"));
+  try {
+    writeSpec(tmp, "labelled", FIXTURE_SPEC_LABELLED_ACS);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runToTickets({ feature: "labelled", workspace });
+    assert.equal(result.count, 1);
+    const ticket = readFileSync(join(tmp, result.issue_paths[0]!), "utf8");
+
+    assert.ok(
+      ticket.includes('- [ ] AC1: `add "buy milk"` creates a todo and persists it.'),
+      "the source AC1 label must be preserved verbatim",
+    );
+    assert.ok(
+      ticket.includes("- [ ] AC2: `list` after two adds prints both, open before done."),
+      "the source AC2 label must be preserved verbatim",
+    );
+    // The label is the spec's, not a renumbering: AC7 stays AC7.
+    assert.ok(
+      ticket.includes("- [ ] AC7: An unknown subcommand exits non-zero."),
+      "the bridge must not renumber a sparse label (AC7 must not become AC3)",
+    );
+    // The bug: a doubled label, and a synthesised ordinal for an unlabelled AC.
+    assert.ok(!ticket.includes("AC1: AC1:"), "no doubled AC label");
+    assert.ok(!ticket.includes("AC2: AC2:"), "no doubled AC label");
+    assert.ok(!ticket.includes("AC3: AC7:"), "no renumbered AC label");
+    assert.ok(!ticket.includes("- [ ] AC3: An unknown"), "no synthesised ordinal");
+
+    // The projection must equal the engine's, line for line: the shared
+    // invariant is `- [ ] <cleanText>` over the active parser output.
+    const parsed = parseAcceptanceCriteriaFromSpec(FIXTURE_SPEC_LABELLED_ACS);
+    for (const criterion of parsed.active) {
+      assert.ok(
+        ticket.includes(`- [ ] ${criterion.cleanText}`),
+        `bridge must emit the engine's projection for: ${criterion.cleanText}`,
+      );
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

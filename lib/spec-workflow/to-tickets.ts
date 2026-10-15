@@ -129,9 +129,14 @@ function slugify(text: string): string {
 // not a separate source. The canonical parser
 // `parseAcceptanceCriteriaFromSpec` is reused so the writer cannot drift
 // from the engine's checklist projection: each active AC becomes
-// `- [ ] AC<ordinal>: <cleanText>` in source order, with the inline
-// `_(lifted)_` / `_(refined)_` / `_(appended)_` / `_(lifted-from-source)_`
-// markers stripped (`_(dropped)_` items never enter the active list).
+// `- [ ] <cleanText>` in source order, with the inline `_(lifted)_` /
+// `_(refined)_` / `_(appended)_` / `_(lifted-from-source)_` markers
+// stripped (`_(dropped)_` items never enter the active list). This is the
+// exact projection `renderAcceptanceChecklist` produces
+// (`lib/ticket-file.ts`), so the bridge and the engine cannot disagree on
+// the checklist. A bridge that prefixed its own `AC<n>:` ordinal doubled a
+// label the spec already carried and diverged from the engine, whose T06
+// render would then rewrite the lines anyway (QA r3, Bug 03).
 // When the spec has no AC section (or no active ACs), the checklist field
 // is omitted entirely — no `- [ ]` placeholder is written.
 function renderTicket(args: {
@@ -148,10 +153,10 @@ function renderTicket(args: {
   // Lift AC items via the same parser the engine uses
   // (`lib/ticket-file.ts:parseAcceptanceCriteriaFromSpec`). The parser
   // returns the active and dropped lists separately; we only emit the
-  // active list into the body checklist.
+  // active list into the body checklist, verbatim — no added ordinal.
   const parsedAc = parseAcceptanceCriteriaFromSpec(args.specContent);
-  const acLines: string[] = parsedAc.active.map((c, idx) =>
-    `- [ ] AC${idx + 1}: ${c.cleanText}`,
+  const acLines: string[] = parsedAc.active.map(
+    (c) => `- [ ] ${c.cleanText}`,
   );
   const lines: string[] = [];
   lines.push(`# ${args.nn}: ${args.item.title}`);
