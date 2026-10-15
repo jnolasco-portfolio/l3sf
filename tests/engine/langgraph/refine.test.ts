@@ -686,14 +686,23 @@ test("refine subgraph: a non-refine envelope is rejected at phase 2 parse (flat 
 });
 
 test("refine subgraph: runAgent({role:'refine', model}) routing returns Envelope (kind refine)", async () => {
+  // Use a sandbox cwd so the refine subgraph's emit node writes the spec
+  // sidecar inside the sandbox instead of leaking `.scratch/refine-test/`
+  // into the workspace root (F7 in QA r3).
+  const cwd = "/tmp/dsf-sandbox-refine-routing";
   const { model, calls } = makeQueueModel([envelopeJson(VALID_REFINE_ENVELOPE)]);
-  const envelope = await runAgent({
-    role: "refine",
-    prompt: "- ticket_path: .scratch/refine-test/issues/02-refine-summarize.md\n- feature_slug: refine-test\n- current_state: ready-to-spec",
-    model,
-  });
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
-  assert.notStrictEqual(envelope, null);
-  assert.equal(envelope.kind, "refine");
-  assert.ok(typeof envelope.operation_id === "string" && envelope.operation_id.length > 0);
+  try {
+    const envelope = await runAgent({
+      role: "refine",
+      prompt: "- ticket_path: .scratch/refine-test/issues/02-refine-summarize.md\n- feature_slug: refine-test\n- current_state: ready-to-spec",
+      model,
+      cwd,
+    });
+    assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+    assert.notStrictEqual(envelope, null);
+    assert.equal(envelope.kind, "refine");
+    assert.ok(typeof envelope.operation_id === "string" && envelope.operation_id.length > 0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
