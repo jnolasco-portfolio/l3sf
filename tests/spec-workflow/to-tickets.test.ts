@@ -325,3 +325,98 @@ test("to-tickets: labelled ACs are projected verbatim, never doubled", async () 
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// QA r3, Bug 05: the bridge hardcoded `**Research:** context7=0, web_search=0,
+// anchors=0` and `**Resolved Libraries:** none` regardless of the spec it was
+// given, so a raw ticket contradicted the spec it was lifted from. Both lines
+// must now be derived with the engine's own readers.
+const FIXTURE_SPEC_WITH_PROVENANCE = `---
+spec_version: "1.0.1"
+acceptance_criteria_version: "1.0.1"
+iter: "2"
+---
+
+# Provenance spec
+
+## Functional Requirements
+
+- FR-1: Add a greeting endpoint
+
+## Testable Acceptance Criteria
+
+- [ ] AC1: Greeting returns {hello: 'world'}.
+
+## External Dependencies
+
+- requests@2.31.0 (/psf/requests)
+- zod@3.23.8 (/colinhacks/zod)
+
+## Changelog
+
+### [1.0.1] 2026-10-15
+
+**Summary:** Re-refined.
+**Affected sections:** functional_requirements
+**Trigger:** manual
+**Research:** context7=2 queries, web_search=0 queries, anchors=3
+
+## Open Questions
+
+None.
+`;
+
+test("to-tickets: research provenance is derived from the spec, not hardcoded zeros", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-provenance-"));
+  try {
+    writeSpec(tmp, "provenance", FIXTURE_SPEC_WITH_PROVENANCE);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runToTickets({ feature: "provenance", workspace });
+    assert.equal(result.count, 1);
+    const ticket = readFileSync(join(tmp, result.issue_paths[0]!), "utf8");
+
+    assert.ok(
+      ticket.includes("**Research:** context7=2 queries, web_search=0 queries, anchors=3"),
+      `ticket must carry the spec's research counts; got:\n${ticket}`,
+    );
+    assert.ok(
+      !ticket.includes("context7=0, web_search=0, anchors=0"),
+      "the fabricated zero line must be gone",
+    );
+    assert.ok(
+      ticket.includes("**Resolved Libraries:** requests@2.31.0 (/psf/requests), zod@3.23.8 (/colinhacks/zod)"),
+      "resolved libraries must be lifted from the spec's External Dependencies",
+    );
+    assert.ok(
+      !ticket.includes("**Resolved Libraries:** none"),
+      "the fabricated `none` line must be gone when the spec has dependencies",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("to-tickets: research and libraries lines are omitted when the spec cannot supply them", async () => {
+  // FIXTURE_SPEC has no changelog and no External Dependencies section.
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-no-provenance-"));
+  try {
+    writeSpec(tmp, "no-prov", FIXTURE_SPEC);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runToTickets({ feature: "no-prov", workspace });
+    assert.equal(result.count, 4);
+    const ticket = readFileSync(join(tmp, result.issue_paths[0]!), "utf8");
+
+    assert.ok(
+      !ticket.includes("**Research:**"),
+      "a ticket must not claim research the spec does not record",
+    );
+    assert.ok(
+      !ticket.includes("**Resolved Libraries:**"),
+      "a ticket must not claim libraries the spec does not list",
+    );
+    // The declared defaults that are not provenance are still emitted.
+    assert.match(ticket, /\*\*Applicable ADRs:\*\* ADR-0001, ADR-0018, ADR-0020/);
+    assert.match(ticket, /\*\*Blocked by:\*\* None \(can start immediately\)/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

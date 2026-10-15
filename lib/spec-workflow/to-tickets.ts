@@ -23,7 +23,12 @@ import type { Workspace } from "../engine/seams/workspace.ts";
 import { WorkspaceEscapeError } from "../engine/seams/workspace/local.ts";
 import { parseRefineSpec } from "../refine-spec.ts";
 import type { SpecElement } from "../refine-analysis.ts";
-import { parseAcceptanceCriteriaFromSpec } from "../ticket-file.ts";
+import {
+  extractResolvedLibrariesFromSpec,
+  formatResolvedLibrariesValue,
+  parseAcceptanceCriteriaFromSpec,
+  researchProvenanceFromSpec,
+} from "../ticket-file.ts";
 
 export interface RunToTicketsParams {
   readonly feature: string;
@@ -164,8 +169,23 @@ function renderTicket(args: {
   lines.push(`**What to build:** ${args.item.title}`);
   lines.push("");
   lines.push("**Source:** " + args.specPath);
-  lines.push("**Research:** context7=0, web_search=0, anchors=0");
-  lines.push("**Resolved Libraries:** none");
+  // Provenance is derived from the spec the tickets were lifted from, using
+  // the engine's own readers, so the bridge cannot contradict it. The bridge
+  // previously hardcoded `context7=0, web_search=0, anchors=0` and
+  // `**Resolved Libraries:** none` regardless of the spec, while the spec
+  // recorded the real counts; the first T06 re-render then rewrote the line
+  // (QA r3, Bug 05). Omitting a line the bridge cannot derive keeps the
+  // ticket honest and makes the first re-render a no-op.
+  const research = researchProvenanceFromSpec(args.specContent);
+  if (research !== null) {
+    lines.push(`**Research:** ${research}`);
+  }
+  const librariesValue = formatResolvedLibrariesValue(
+    extractResolvedLibrariesFromSpec(args.specContent),
+  );
+  if (librariesValue !== null) {
+    lines.push(`**Resolved Libraries:** ${librariesValue}`);
+  }
   lines.push(`**Applicable ADRs:** ADR-0001, ADR-0018, ADR-0020`);
   lines.push("**Blocked by:** None (can start immediately)");
   lines.push("");

@@ -322,6 +322,24 @@ export function extractResearchProvenance(content: string): string | null {
   return match[1].trim();
 }
 
+// Derives the `**Research:**` provenance value from a spec.md: the newest
+// changelog entry's structured research counts, else a raw `**Research:**`
+// grep. Returns null when the spec carries neither, i.e. research was skipped
+// or the spec predates the marker.
+//
+// This is the single source of truth for the value. The engine's
+// `computeResearchProvenanceUpdate` and the off-engine `to-tickets` bridge both
+// call it, so the bridge cannot fabricate a provenance that contradicts the
+// spec it lifted its tickets from (QA r3, Bug 05).
+export function researchProvenanceFromSpec(specContent: string): string | null {
+  const changelogResult = parseChangelog(specContent);
+  const entry = changelogResult.entries[0];
+  if (entry?.research != null) {
+    return `context7=${entry.research.context7_queries} queries, web_search=${entry.research.web_searches} queries, anchors=${entry.research.codebase_anchors}`;
+  }
+  return extractResearchProvenance(specContent);
+}
+
 // Resolved libraries (ADR-0018 augmentation). Extracts the
 // `**Resolved Libraries:**` field and parses each entry as `name@version
 // (context7_id)`. Returns an array of parsed entries. Returns empty array
@@ -499,12 +517,8 @@ export function computeResearchProvenanceUpdate(args: {
   | { ok: false; reason: string } {
   // Prefer the structured changelog research provenance; fall back to a
   // raw grep of the spec content if the changelog parser didn't populate it.
-  const changelogResult = parseChangelog(args.specContent);
-  const entry = changelogResult.entries[0];
-  const provenance =
-    entry?.research != null
-      ? `context7=${entry.research.context7_queries} queries, web_search=${entry.research.web_searches} queries, anchors=${entry.research.codebase_anchors}`
-      : extractResearchProvenance(args.specContent);
+  // Shared with the off-engine `to-tickets` bridge (QA r3, Bug 05).
+  const provenance = researchProvenanceFromSpec(args.specContent);
   // Bug 03 fix: the `**Research:**` line lives in the preamble (the
   // metadata block before `Status:`), not in the body. The previous
   // implementation passed `args.ticket.body` to the renderer, which
@@ -606,21 +620,32 @@ function upsertPreambleResearchLine(
   return cleaned + (cleaned.length === 0 ? "" : "\n") + line;
 }
 
+// Renders the `**Resolved Libraries:**` value (without the field prefix) as
+// `name@version (context7_id), ...`, or null when the list is empty. The
+// engine's preamble upsert and the off-engine `to-tickets` bridge share it so
+// both write the identical line (QA r3, Bug 05).
+export function formatResolvedLibrariesValue(
+  libraries: readonly ResolvedLibrary[],
+): string | null {
+  if (libraries.length === 0) return null;
+  return libraries
+    .map((l) => `${l.name}@${l.version} (${l.context7_id ?? ""})`)
+    .join(", ");
+}
+
 // Preamble-aware variant of `upsertResolvedLibrariesLine` (Bug 03).
 function upsertPreambleResolvedLibrariesLine(
   preamble: string,
   libraries: readonly ResolvedLibrary[],
 ): string {
-  if (libraries.length === 0) {
+  const value = formatResolvedLibrariesValue(libraries);
+  if (value === null) {
     return preamble.replace(
       /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m,
       "",
     ).replace(/\n{3,}/g, "\n\n");
   }
-  const entries = libraries
-    .map((l) => `${l.name}@${l.version} (${l.context7_id ?? ""})`)
-    .join(", ");
-  const line = `**Resolved Libraries:** ${entries}`;
+  const line = `**Resolved Libraries:** ${value}`;
   const replaced = preamble.replace(
     /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m,
     line,
