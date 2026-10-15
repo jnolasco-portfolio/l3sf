@@ -53,8 +53,8 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ReviewS
     // Bug 05 fix: pass the prompt's `## Corrective prompt (phase-2 parse failure)`
     // section so a truncation / parse failure in phase 2 re-runs once with a
     // corrective prompt (matching refine). Without this, the review role's
-    // large envelope exceeded the default 4096 output budget and the failure
-    // surfaced as a fatal `No object generated: could not parse the response`.
+    // large envelope could exceed the output budget and the failure surfaced
+    // as a fatal `No object generated: could not parse the response`.
     correctivePrompt: sections.corrective,
     role: "review",
   });

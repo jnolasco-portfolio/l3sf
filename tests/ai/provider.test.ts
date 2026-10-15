@@ -198,19 +198,52 @@ test("getOpenAIOutputLimit: per-role override beats the global default (Bug 05)"
     glob: process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS,
   };
   try {
-    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = "16384";
+    // 8192 is distinct from the default (16384) and from the global
+    // env (4096) so the per-role branch is observable. Prior to the
+    // default-raise, 16384 was used as the per-role value.
+    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = "8192";
     process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS = "4096";
     // Per-role env beats everything (returns even when the cache holds a
     // different value, because the per-role check is the first branch).
-    assert.equal(getOpenAIOutputLimit("review"), 16384);
-    // A role with no override falls through to the cache/default (4096
-    // when the cache is unpopulated). The exact fallback is exercised
-    // by integration; here we only assert the per-role branch.
+    assert.equal(getOpenAIOutputLimit("review"), 8192);
+    // A role with no override falls through to the cache/default.
     delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW;
-    assert.notEqual(getOpenAIOutputLimit("triage"), 16384);
+    const triageLimit = getOpenAIOutputLimit("triage");
+    assert.notEqual(
+      triageLimit,
+      8192,
+      "no per-role override means the per-role branch must not fire",
+    );
   } finally {
     if (prev.review === undefined) delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW;
     else process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = prev.review;
+    if (prev.glob === undefined) delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS;
+    else process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS = prev.glob;
+  }
+});
+
+test("getOpenAIOutputLimit: clamps per-role override to [MIN, MAX]", () => {
+  const prev = {
+    low: process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW,
+    high: process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_PLANNER,
+    glob: process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS,
+  };
+  try {
+    // Below the MIN — must clamp up, never starve the sub-agent.
+    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = "16";
+    assert.equal(getOpenAIOutputLimit("review"), 1024);
+    // Above the MAX — must clamp down, never blow up the API call.
+    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_PLANNER = "1000000";
+    assert.equal(getOpenAIOutputLimit("planner"), 32768);
+    // Negative or zero — invalid, must NOT take the per-role branch;
+    // falls through to the cache/default (16384 when cache is empty).
+    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = "-5";
+    assert.notEqual(getOpenAIOutputLimit("review"), -5);
+  } finally {
+    if (prev.low === undefined) delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW;
+    else process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW = prev.low;
+    if (prev.high === undefined) delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_PLANNER;
+    else process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS_PLANNER = prev.high;
     if (prev.glob === undefined) delete process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS;
     else process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS = prev.glob;
   }

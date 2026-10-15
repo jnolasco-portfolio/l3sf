@@ -90,8 +90,8 @@ export interface TypedToolLoopOptions<S extends z.ZodType = z.ZodType> {
   requireToolCall?: boolean;
   /** Bug 05 fix: role hint forwarded to `getOpenAIOutputLimit(role)` so
    *  per-role env overrides (`DSF_OPENAI_MAX_OUTPUT_TOKENS_<ROLE>`)
-   *  apply. The review role's envelope exceeds the default 4096 on
-   *  any non-trivial diff; a per-role override lets the loop pick a
+   *  apply. The review role's envelope can exceed the default on a
+   *  non-trivial diff; a per-role override lets the loop pick a
    *  larger budget without raising the global ceiling. */
   role?: string;
 }

@@ -65,9 +65,11 @@ export function resolveOpenAIConfig(): {
         "(or OPENAI_API_KEY) before using an openai/ model id.",
     );
   }
-  const maxOutputTokens = parsePositiveInt(
-    process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS,
-    4096,
+  const maxOutputTokens = clampOutputTokens(
+    parsePositiveInt(
+      process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS,
+      DEFAULT_OUTPUT_TOKENS,
+    ),
   );
   const contextWindow = parsePositiveInt(
     process.env.DSF_OPENAI_CONTEXT_WINDOW,
@@ -81,6 +83,23 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(value, 10);
   if (Number.isNaN(parsed) || parsed <= 0) return fallback;
   return parsed;
+}
+
+// Output-token safe guard. The default is raised from 4096 to 16384
+// because DSF's primary workload runs against local reasoning models
+// (Ornith-1.5-35B, Qwen, Llama-3, Mistral) rather than frontier models
+// — local models produce longer sub-agent envelopes per turn and need
+// more headroom than frontier models do. Values are clamped to
+// [MIN_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS] so a typo in the env var
+// (or a model with a smaller output window) cannot blow up the API
+// call or starve a sub-agent. Frontier-model operators who need less
+// can set a smaller env value; raising above MAX is silently capped.
+export const MIN_OUTPUT_TOKENS = 1024;
+export const MAX_OUTPUT_TOKENS = 32768;
+export const DEFAULT_OUTPUT_TOKENS = 16384;
+
+function clampOutputTokens(value: number): number {
+  return Math.max(MIN_OUTPUT_TOKENS, Math.min(MAX_OUTPUT_TOKENS, value));
 }
 
 // Per-role fallbacks. Every role shares the sensible default today; a role
@@ -123,19 +142,22 @@ let _openAILimits: { maxOutputTokens: number; contextWindow: number } | undefine
  *
  * Bug 05 fix: a per-role override `DSF_OPENAI_MAX_OUTPUT_TOKENS_<ROLE>`
  * (e.g. `DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW`) is honored before the
- * global `DSF_OPENAI_MAX_OUTPUT_TOKENS` / hard-coded 4096 default. The
- * review role's envelope (flat frame + `review_analysis` + `findings[]`)
- * exceeds 4096 on any non-trivial diff and was producing a fatal
- * `finishReason: "length"` truncation; the override lets a target bump
- * just the heavy roles without raising the global ceiling.
+ * global `DSF_OPENAI_MAX_OUTPUT_TOKENS` / `DEFAULT_OUTPUT_TOKENS` (16384)
+ * fallback. The review role's envelope (flat frame + `review_analysis` +
+ * `findings[]`) can exceed the default on a non-trivial diff and was
+ * producing a fatal `finishReason: "length"` truncation; the override lets
+ * a target bump just the heavy roles without raising the global ceiling.
  */
 export function getOpenAIOutputLimit(role?: string): number {
   if (role !== undefined) {
     const perRole = process.env[`DSF_OPENAI_MAX_OUTPUT_TOKENS_${role.toUpperCase()}`];
-    const parsed = parsePositiveInt(perRole);
-    if (parsed !== null) return parsed;
+    // `0` is the invalid sentinel; `parsePositiveInt` returns the fallback
+    // when the value is missing or unparseable, so a non-positive result
+    // means "no usable per-role override" and we fall through.
+    const parsed = parsePositiveInt(perRole, 0);
+    if (parsed > 0) return clampOutputTokens(parsed);
   }
-  return _openAILimits?.maxOutputTokens ?? 4096;
+  return _openAILimits?.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS;
 }
 
 /**
