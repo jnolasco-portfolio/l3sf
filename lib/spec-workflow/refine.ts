@@ -235,7 +235,16 @@ function renderSpec(args: {
   specVersion: string;
   acceptanceCriteriaVersion: string;
   iter: string;
+  // Raw contents of the prior spec.md (if any). Used to (a) diff the
+  // 18 canonical sections against this round's bodies so the new
+  // changelog entry records what actually changed, and (b) preserve the
+  // prior changelog entries so successive `dsf_refine` calls accumulate
+  // rather than overwrite. Ticket 02 (qa-e2e-dsf G2).
+  priorSpec: string | null;
 }): string {
+  const priorSections = extractPriorSpecSections(args.priorSpec);
+  const priorChangelog = extractPriorChangelogBlocks(args.priorSpec);
+
   const out: string[] = [];
   out.push("---");
   out.push(`spec_version: "${args.specVersion}"`);
@@ -289,21 +298,196 @@ function renderSpec(args: {
       out.push("");
     }
   }
+
+  // Diff vs. the prior spec.md. Sections are tagged by the per-AC
+  // provenance vocabulary (ADR-0014) — lifted / refined / appended /
+  // dropped — and the new changelog entry reports the change in those
+  // terms. When no prior spec exists, every section is "appended".
+  const diff = diffSectionsAgainstPrior(args.sections, priorSections);
+  const entry = formatChangelogEntry({
+    specVersion: args.specVersion,
+    date: DATE_ISO(),
+    iter: args.iter,
+    diff,
+    research: args.research,
+    hadPriorSpec: args.priorSpec !== null,
+  });
+
   out.push("## Changelog");
   out.push("");
-  out.push(
-    `### [${args.specVersion}] ${DATE_ISO()}`,
-  );
-  out.push("**Summary:** Initial spec refined from intent.md via the off-engine `dsf_refine` bridge.");
-  out.push("**Affected sections:** problem_statement, proposed_solution, out_of_scope, user_stories, functional_requirements, non_functional_requirements, testing_strategy, testable_acceptance_criteria, edge_cases, error_handling_requirements, external_dependencies, codebase_anchors, data_and_migration_considerations, security_and_privacy_considerations, observability_requirements, rollback_considerations, applicable_adrs, open_questions");
-  out.push(
+  out.push(entry);
+  for (const priorBlock of priorChangelog) {
+    out.push("");
+    out.push(priorBlock);
+  }
+  out.push("");
+  return out.join("\n");
+}
+
+// Parses the body of every `## <canonical-heading>` section in a prior
+// spec.md, keyed by `SpecElement`. Unknown headings are ignored — the
+// changelog accumulator only diffs the 18 canonical sections. Returns an
+// empty map when `priorSpec` is null or carries no recognised sections.
+function extractPriorSpecSections(priorSpec: string | null): Map<SpecElement, string> {
+  const out = new Map<SpecElement, string>();
+  if (priorSpec === null) return out;
+  // Strip the leading frontmatter block; the parser at `lib/refine-spec.ts`
+  // uses the same pattern, so a heading match that spans the frontmatter
+  // never lands here.
+  const fmMatch = /^---[\s\S]*?\r?\n---\r?\n?/.exec(priorSpec);
+  const body = fmMatch !== null ? priorSpec.slice(fmMatch[0].length) : priorSpec;
+  const headings: Array<{ element: SpecElement; start: number; end: number }> = [];
+  for (const match of body.matchAll(HEADING_PATTERN)) {
+    const name = (match[1] ?? "").trim();
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    const element = HEADING_TO_ELEMENT.get(name.toLowerCase());
+    if (element !== undefined) headings.push({ element, start, end });
+  }
+  for (let i = 0; i < headings.length; i += 1) {
+    const h = headings[i]!;
+    const bodyStart = h.end;
+    const bodyEnd = i + 1 < headings.length ? headings[i + 1]!.start : body.length;
+    out.set(h.element, body.slice(bodyStart, bodyEnd).trim());
+  }
+  return out;
+}
+
+// Returns the prior `## Changelog` entry blocks (each starting with
+// `### [version] date`) in document order, which the bridge then emits
+// newest-first after the new entry. Returns an empty array when the prior
+// spec has no changelog section (e.g. first call). The split is the same
+// approach `parseChangelog` uses, but returns the raw text instead of
+// structured entries so the writer round-trips fields it doesn't model
+// (e.g. `**Acceptance criteria version:**`).
+function extractPriorChangelogBlocks(priorSpec: string | null): string[] {
+  if (priorSpec === null) return [];
+  const headingPattern = /^##\s+(.+?)\s*$/gm;
+  const headings: Array<{ name: string; start: number; end: number }> = [];
+  for (const match of priorSpec.matchAll(headingPattern)) {
+    const name = (match[1] ?? "").trim();
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    headings.push({ name, start, end });
+  }
+  const target = headings.find((h) => h.name.toLowerCase() === "changelog");
+  if (target === undefined) return [];
+  const nextHeading = headings.find((h) => h.start > target.start);
+  const end = nextHeading !== undefined ? nextHeading.start : priorSpec.length;
+  const section = priorSpec.slice(target.end, end);
+  const blocks = section
+    .split(/(?=^###\s+\[)/m)
+    .map((b) => b.trim())
+    .filter((b) => b.length > 0);
+  return blocks;
+}
+
+// Section-diff result for the new changelog entry. One of the four
+// per-AC provenance markers (ADR-0014): `appended` (new in this round),
+// `lifted` (verbatim from prior), `refined` (changed wording), `dropped`
+// (removed from this round).
+export type SectionDiffMarker =
+  | "appended"
+  | "lifted"
+  | "refined"
+  | "dropped";
+
+export interface SectionDiffEntry {
+  readonly element: SpecElement;
+  readonly marker: SectionDiffMarker;
+}
+
+function diffSectionsAgainstPrior(
+  current: readonly ParsedIntentSection[],
+  prior: Map<SpecElement, string>,
+): SectionDiffEntry[] {
+  const out: SectionDiffEntry[] = [];
+  const currentByElement = new Map<SpecElement, string>();
+  for (const section of current) currentByElement.set(section.element, section.body);
+  const seen = new Set<SpecElement>();
+  for (const section of current) {
+    seen.add(section.element);
+    const prev = prior.get(section.element);
+    if (prev === undefined) {
+      out.push({ element: section.element, marker: "appended" });
+      continue;
+    }
+    if (prev === section.body) {
+      out.push({ element: section.element, marker: "lifted" });
+    } else {
+      out.push({ element: section.element, marker: "refined" });
+    }
+  }
+  for (const element of REQUIRED_ELEMENTS) {
+    if (seen.has(element)) continue;
+    if (prior.has(element)) {
+      out.push({ element, marker: "dropped" });
+    }
+  }
+  return out;
+}
+
+interface FormatEntryArgs {
+  readonly specVersion: string;
+  readonly date: string;
+  readonly iter: string;
+  readonly diff: readonly SectionDiffEntry[];
+  readonly research: ChangelogResearchProvenance;
+  readonly hadPriorSpec: boolean;
+}
+
+function formatChangelogEntry(args: FormatEntryArgs): string {
+  const lines: string[] = [];
+  lines.push(`### [${args.specVersion}] ${args.date}`);
+  lines.push("");
+  lines.push(`**Summary:** ${formatEntrySummary(args.diff, args.hadPriorSpec)}`);
+  if (args.diff.length > 0) {
+    lines.push(
+      `**Affected sections:** ${args.diff.map((d) => d.element).join(", ")}`,
+    );
+  }
+  // Dispatch actor + round context per `ChangelogEntry.trigger` shape
+  // (`lib/refine-analysis.ts`). The bridge always runs off-engine, so the
+  // actor is fixed; the round context is `iter <N>` so a reviewer can
+  // match the entry to the refine dispatch that wrote it.
+  // Trigger is emitted BEFORE Research: `parseChangelogEntryBlock`
+  // (`lib/refine-spec.ts`) shares a single global regex across lines and
+  // when Research precedes Trigger the trailing trigger line is skipped
+  // (pre-existing parser quirk; not in scope here). Placing Trigger first
+  // keeps the round-trip working for the bridge's output.
+  lines.push(`**Trigger:** off-engine bridge (iter ${args.iter})`);
+  lines.push(
     `**Research:** context7=${args.research.context7_queries} queries, ` +
       `web_search=${args.research.web_searches} queries, ` +
       `anchors=${args.research.codebase_anchors}`,
   );
-  out.push("**Trigger:** off-engine bridge");
-  out.push("");
-  return out.join("\n");
+  return lines.join("\n");
+}
+
+// One-line summary of the round. Phrased in the per-AC provenance
+// vocabulary (lifted / refined / appended / dropped) so a reviewer can
+// scan the changelog and see at a glance what the round touched.
+function formatEntrySummary(
+  diff: readonly SectionDiffEntry[],
+  hadPriorSpec: boolean,
+): string {
+  if (!hadPriorSpec) {
+    return "Initial spec refined from intent.md via the off-engine `dsf_refine` bridge.";
+  }
+  const counts: Record<SectionDiffMarker, number> = {
+    appended: 0,
+    lifted: 0,
+    refined: 0,
+    dropped: 0,
+  };
+  for (const entry of diff) counts[entry.marker] += 1;
+  const parts: string[] = [];
+  if (counts.appended > 0) parts.push(`${counts.appended} appended`);
+  if (counts.refined > 0) parts.push(`${counts.refined} refined`);
+  if (counts.dropped > 0) parts.push(`${counts.dropped} dropped`);
+  if (counts.lifted > 0) parts.push(`${counts.lifted} lifted`);
+  if (parts.length === 0) return "Spec re-emitted with no body changes (version bump only).";
+  return `Re-refined via the off-engine bridge: ${parts.join(", ")}.`;
 }
 
 async function fileExists(workspace: Workspace, relPath: string): Promise<boolean> {
@@ -474,6 +658,7 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
     specVersion,
     acceptanceCriteriaVersion,
     iter,
+    priorSpec: existing,
   });
 
   // Write via the workspace's resolved path: the bridge sits outside the

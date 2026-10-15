@@ -117,7 +117,7 @@ test("refine: happy path writes spec.md with all 18 sections + Research + Change
     assert.match(content, /## Testable Acceptance Criteria/);
     assert.match(content, /## Changelog/);
     assert.match(content, /context7=1 queries, web_search=1 queries, anchors=2/);
-    assert.match(content, /\*\*Trigger:\*\* off-engine bridge/);
+    assert.match(content, /\*\*Trigger:\*\* off-engine bridge \(iter 1\)/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -259,4 +259,96 @@ test("refine: normaliseAcceptanceCriteria is idempotent on canonical form", () =
     "- [x] AC2: y\n" +
     "- [dropped] AC3: z\n";
   assert.equal(normaliseAcceptanceCriteria(canonical), canonical);
+});
+
+// Changelog accumulation (ticket 02 / qa-e2e-dsf G2). Three successive
+// `runRefine` calls against the same `intent.md` must leave a `spec.md`
+// whose `## Changelog` carries one entry per call, newest-first, with
+// monotonically increasing `iter` and `spec_version`. Today the bridge
+// overwrites the changelog on every write, so the final file carries
+// only the most recent entry (qa-e2e-dsf bug report 01).
+test("refine: three calls accumulate one changelog entry per call (newest first)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "accum", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const params = {
+      feature: "accum",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true } as PolicyGate,
+    };
+    const first = await runRefine(params);
+    const second = await runRefine(params);
+    const third = await runRefine(params);
+    // The dispatch-reported versions must keep climbing across calls.
+    assert.equal(first.spec_version, "1.0.0");
+    assert.equal(first.iter, "1");
+    assert.equal(second.spec_version, "1.0.1");
+    assert.equal(second.iter, "2");
+    assert.equal(third.spec_version, "1.0.2");
+    assert.equal(third.iter, "3");
+
+    const specPath = join(tmp, ".scratch", "accum", "spec.md");
+    const content = readFileSync(specPath, "utf8");
+
+    // Every call must leave a `### [version] date` heading in the changelog.
+    const entryHeadings = content.match(/^###\s+\[([^\]]+)\]\s+(.+?)\s*$/gm) ?? [];
+    const entryVersions = entryHeadings.map((h) => {
+      const m = /^###\s+\[([^\]]+)\]/.exec(h);
+      return m?.[1] ?? "";
+    });
+    assert.deepEqual(
+      entryVersions,
+      ["1.0.2", "1.0.1", "1.0.0"],
+      "three entries, newest first by spec_version (strictly descending)",
+    );
+
+    // Every entry must carry an iter field that matches its spec_version's
+    // round. The writer tags the dispatch actor + iter in the trigger
+    // line; the accumulator must keep that tag on every entry.
+    const triggerLines = content.match(/\*\*Trigger:\*\*\s*[^\n]+/g) ?? [];
+    const iterValues = triggerLines
+      .map((t) => /iter\s+(\d+)/.exec(t)?.[1] ?? "")
+      .filter((s) => s.length > 0);
+    assert.deepEqual(
+      iterValues.sort((a, b) => Number(a) - Number(b)),
+      ["1", "2", "3"],
+      "one trigger tag per refine round, monotonic",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// Regression pin (ticket 02 AC). First-call scenario: no prior spec.md
+// exists, so the result carries exactly one changelog entry (the new one).
+// The writer must not throw or carry a stale read error.
+test("refine: first call (no prior spec.md) writes exactly one changelog entry", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "first", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runRefine({
+      feature: "first",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    assert.equal(result.spec_version, "1.0.0");
+    assert.equal(result.iter, "1");
+    const specPath = join(tmp, ".scratch", "first", "spec.md");
+    const content = readFileSync(specPath, "utf8");
+    const entryHeadings = content.match(/^###\s+\[([^\]]+)\]\s+(.+?)\s*$/gm) ?? [];
+    assert.equal(
+      entryHeadings.length,
+      1,
+      "first call writes exactly one changelog entry, not zero or many",
+    );
+    assert.match(content, /\*\*Trigger:\*\*\s+off-engine bridge \(iter 1\)/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
