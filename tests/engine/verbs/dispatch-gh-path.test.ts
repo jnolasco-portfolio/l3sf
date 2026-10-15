@@ -792,8 +792,8 @@ test("ticket 06: GH-path absent routes to proposeT06FromGhPath (AC-2)", async ()
       // 0: probeGhPrA's `gh pr list` → empty PR list
       { stdout: "[]" },
       // 1-7: proposeT06FromGhPath's pipeline
-      { stdout: "0123456789abcdef0123456789abcdef01234567\n" }, // git rev-parse master → base SHA
-      { stdout: "" }, // git checkout -b spec/01-... master
+      { stdout: "0123456789abcdef0123456789abcdef01234567\n" }, // git rev-parse main → base SHA
+      { stdout: "" }, // git checkout -b spec/01-... main
       { stdout: "" }, // git add .scratch/.../spec.md
       { stdout: "" }, // git commit -m "spec(01): ..."
       { stdout: "" }, // git push -u origin spec/01-...
