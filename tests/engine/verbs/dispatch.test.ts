@@ -167,13 +167,16 @@ function refineEnvelope(overrides: {
   output_artifacts?: unknown[];
   uri?: string;
   evidence_refs?: unknown[];
+  /** Override the envelope's `proposed_state` so a test can drive a state the
+   *  13-step procedure refuses (a rejection event), not just a transition. */
+  proposed_state?: string;
 }): object {
   return {
     operation_id: "op-refine-hydrate-1",
     ticket_id: TICKET_ID,
     agent: "dsf-refine",
     status: "succeeded",
-    proposed_state: "spec-awaiting-human",
+    proposed_state: overrides.proposed_state ?? "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
     reason: "specification written and covers every template element",
     output_artifacts:
@@ -454,22 +457,12 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
     // Absolute path from the issue index.
     assert.ok(ticketPath.startsWith(dir), "seeded ticket must be under cwd");
 
-    // First: drive a transition (bad envelope that still applies T06 via the
-    // inline spec hydration path — the envelope itself is trivial, the point
-    // is to capture the transition event's ticket_id).
-    const transitionPath = writeCannedEnvelope(
-      dir,
-      refineEnvelope({ content: SPEC_CONTENT, content_sha256: "abc" }),
-    );
-    const transResult = runDsf(
-      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: transitionPath },
-      "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
-    );
-    assert.equal(transResult.status, 0, `transition should succeed; stderr: ${transResult.stderr}`);
-
-    // Second: drive a rejection (bad envelope with mismatched proposed_state
-    // that the 13-step procedure refuses). The dispatch helper writes a
-    // rejection event; we compare its ticket_id against the transition event.
+    // First: drive a rejection while the ticket is still `ready-to-spec`. The
+    // envelope proposes a state the 13-step procedure refuses (`wontfix` is not
+    // a legal T06 target), so the dispatch verb appends a rejection event and
+    // the ticket stays put. Order matters: T06 moves the ticket to
+    // `spec-awaiting-human`, which is not dispatchable, so a rejection driven
+    // afterwards would short-circuit before reaching the decision step.
     const rejectPath = writeCannedEnvelope(
       dir,
       refineEnvelope({ proposed_state: "wontfix" }),
@@ -478,9 +471,18 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
       { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: rejectPath },
       "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
     );
-    // The reject path may exit non-zero (refused) or apply; either way audit
-    // events are written. We just need both events' ticket_id to match.
-    const _ = rejectResult; // result not asserted for this regression
+    // The reject path exits non-zero (refused); we only need its audit event.
+    assert.notEqual(rejectResult.status, 0, "the refused dispatch must exit non-zero");
+
+    // Second: drive a transition (bad envelope that still applies T06 via the
+    // inline spec hydration path — the envelope itself is trivial, the point
+    // is to capture the transition event's ticket_id).
+    const transitionPath = writeCannedEnvelope(dir, refineEnvelope({}));
+    const transResult = runDsf(
+      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: transitionPath },
+      "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
+    );
+    assert.equal(transResult.status, 0, `transition should succeed; stderr: ${transResult.stderr}`);
 
     // Read both audit events from the ticket's ## Audit section.
     const content = readFileSync(ticketPath, "utf8");
@@ -497,8 +499,12 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
     const transitionEvents = events.filter((e) => e.event_type === "transition");
     const rejectionEvents = events.filter((e) => e.event_type === "rejection");
     assert.ok(
-      transitionEvents.length > 0 || rejectionEvents.length > 0,
-      "audit should contain events",
+      transitionEvents.length > 0,
+      `audit must contain the transition event; got: ${JSON.stringify(events.map((e) => e.event_type))}`,
+    );
+    assert.ok(
+      rejectionEvents.length > 0,
+      `audit must contain the rejection event; got: ${JSON.stringify(events.map((e) => e.event_type))}`,
     );
 
     // Both types must use the same workspace-relative form (no leading `/`).

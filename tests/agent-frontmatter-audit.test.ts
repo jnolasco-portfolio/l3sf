@@ -38,7 +38,15 @@ const DSF_ROLE_PROMPTS = [
   "dsf-ci.md",
 ] as const;
 
-function readRolePrompt(name: (typeof DSF_ROLE_PROMPTS)[number]): string {
+// `dsf-research.md` is a role prompt that is deliberately outside
+// `DSF_ROLE_PROMPTS` — the research subgraph emits a `research_artifact`
+// envelope (`lib/engine/langgraph/subgraphs/research.ts`), not a
+// `<role>_analysis` field, so the discipline rules keyed on
+// `ROLE_ANALYSIS_FIELD` do not apply to it. It still has a role-prompt file
+// to read and a `## Phase-1 user prompt` section to carry.
+type RolePromptName = (typeof DSF_ROLE_PROMPTS)[number] | "dsf-research.md";
+
+function readRolePrompt(name: RolePromptName): string {
   return readFileSync(join(PROMPTS_DIR, name), "utf8");
 }
 
@@ -249,7 +257,7 @@ test("prompt frontmatter: no DSF role prompt declares a 'permission:' block (tic
 // split logic in each subgraph.
 
 test("prompt body: triage/refine/review/verify/research each carry a non-empty '## Phase-1 user prompt' section (ticket 02)", () => {
-  const PhaseUserRoles: ReadonlySet<(typeof DSF_ROLE_PROMPTS)[number]> = new Set([
+  const PhaseUserRoles: ReadonlySet<RolePromptName> = new Set([
     "dsf-triage.md",
     "dsf-refine.md",
     "dsf-review.md",
