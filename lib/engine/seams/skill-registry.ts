@@ -1,6 +1,6 @@
 // Skill registry (spec ID #22-23; ticket 03). The single registry table the
 // runtime looks skills up from: `defineSkill` creates + registers a
-// `Skill<I,O>`, `loadSkill(name)` reads it back. The six runtime skills are
+// `Skill<I,O>`, `loadSkill(name)` reads it back. The seven runtime skills are
 // registered with typed contracts and stub execute bodies (see the seam's
 // `stubExecute`); at dispatch time `bindSkillExecutors` swaps the stubs for
 // role-subgraph adapters (`lib/engine/langgraph/skill-executors.ts`), so the

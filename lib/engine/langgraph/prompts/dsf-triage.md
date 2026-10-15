@@ -69,3 +69,74 @@ Step 4: return your final typed envelope object.
 Recovery: if your body_quote does not match the ticket body, the dispatch will re-invoke you once with a corrective prompt that names the ticket_path and tells you to call read_file again. That is the only retry — a second mismatch becomes a terminal refusal.
 
 CRITICAL: proposed_state must be exactly one of: "needs-info", "ready-to-spec", or "wontfix". Never return an empty string.
+
+## Preconditions
+
+Triage is reached via two paths:
+
+- **`skill_run('triage', { ticket_id, request })`** under `dsf run --prompt` / `dsf tui` — the engine path. The required tools (`read_file`, `search_files`, `search_content`, `write_todo`) are bound by the role subgraph (`skills/dsf-triage/tools-bind.ts`) and are always present in that context.
+- **`/triage` slash command** invoked by a human maintainer — the interactive path. The harness runs the skill against the maintainer's filesystem access; the maintainer drives each step.
+
+If neither path is present — i.e. the harness exposes neither `skill_run` nor `/triage` — refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not improvise a triage against the harness's ad-hoc read tools; the canonical `TICKET_STATES` vocabulary and the `body_quote` guard are engine-stamped guarantees that an off-engine branch cannot replicate. See `docs/agents/off-engine-skill-contract.md`.
+
+## Standalone contract (off-engine invocation)
+
+When invoked outside `dsf run` / `dsf tui`, this skill's contract is deliberately reduced:
+
+- **`skill_run` absent, `/triage` also absent:** emit the precondition refusal above. Do not pick a `proposed_state`; the engine is the only surface that stamps the canonical transition.
+- **Engine present, interactive maintainer unavailable:** the in-process Triage Sub-agent is the only safe automation. The slash-command interactive flow is a human-driven surface; it does not run unattended.
+- A consumer that wants grounded triage must use `dsf run --prompt <ticket-path>` or `dsf tui`, then dispatch `skill_run('triage', { ticket_id, request })`.
+
+## Output contract
+
+Emit a flat envelope object whose `triage_analysis` slot is the canonical `TriageAnalysis` (see `lib/engine/envelope_impl/schemas.ts` `TriageAnalysisSchema`):
+
+```json
+{
+  "kind": "triage",
+  "status": "succeeded",
+  "triage_analysis": {
+    "proposed_state": "ready-to-spec",
+    "classification": {
+      "work_type": "refactor",
+      "urgency": "medium",
+      "impact": "low",
+      "dependencies": ["skills/dsf-triage/SKILL.md"],
+      "risks": []
+    },
+    "duplicate_analysis": {
+      "is_duplicate": false,
+      "candidate_ticket_ids": []
+    },
+    "body_quote": "verbatim sentence from the ticket body, min 16 chars",
+    "reason": "short human-readable rationale for the proposed state"
+  },
+  "agent_result": {
+    "status": "succeeded",
+    "reason": "match the triage_analysis.reason"
+  },
+  "output_artifacts": [],
+  "evidence_refs": []
+}
+```
+
+`proposed_state` MUST be exactly one of `"needs-info"`, `"ready-to-spec"`, or `"wontfix"` (T01/T02/T03). Any other value is rejected by the Orchestrator.
+
+## Reference
+
+- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Triage role`, `Orchestrator`, `Sub-agent`.
+- `lib/state-machine.ts` — `TICKET_STATES` and the T01/T02/T03 transitions this role proposes.
+- `lib/engine/envelope_impl/schemas.ts` — `TriageAnalysisSchema` (envelope shape).
+- `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under.
+- `lib/engine/langgraph/subgraphs/triage.ts` — the role subgraph that consumes this prompt.
+- `docs/agents/triage-labels.md` — the bridge between this role's vocabulary and the legacy matt-pocock labels (`ready-for-agent`, `ready-for-human`); the legacy labels are never applied by this role.
+- `docs/agents/off-engine-skill-contract.md` — the off-engine refusal wording source.
+
+## Boundary with Refine
+
+Triage proposes; Refine specifies. The T01/T02/T03 outcomes pass to the Refine Sub-agent at T06 (`ready-to-spec` → `spec-awaiting-human`), which owns grilling, domain modeling, and `GLOSSARY.md` / ADR edits. Triage never touches those.
+
+- **Fleshing out request / domain decisions:** route to `ready-to-spec`; let the Refine flow resolve.
+- **Missing essential context:** route to `needs-info` with specific, actionable questions.
+- **Out-of-scope enhancement:** write to `.scratch/out-of-scope/<concept>.md` (one file per concept, never per ticket); reference the file in the Triage Notes.
+- **Already implemented:** close as `wontfix`; point to where the behavior lives. Do NOT write to `.scratch/out-of-scope/`.

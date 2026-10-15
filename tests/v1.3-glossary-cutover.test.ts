@@ -55,8 +55,11 @@ const RUNTIME_SKILLS = [
   "skills/dsf-review/SKILL.md",
   "skills/dsf-verify/SKILL.md",
   "skills/dsf-merge/SKILL.md",
-  "skills/dsf-triage/SKILL.md",
+  "lib/engine/langgraph/prompts/dsf-triage.md",
 ] as const;
+// Note: ticket 01 of the prompt-skill-consolidation migrates `triage` to its
+// prompt file; research/refine/implement/review/verify/merge migrate in tickets
+// 02–07 and their entries point at the prompt file once each one lands.
 
 // Ticket 11 criterion 2: zero CONTEXT-FORMAT.md references in the
 // runtime/docs surface. (Test files are self-referential: this very file
