@@ -495,7 +495,7 @@ export function computeResearchProvenanceUpdate(args: {
   readonly operationId: string;
   readonly transitionId: "T06" | "T09";
 }):
-  | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
+  | { ok: true; newPreamble: string; auditEvent: AuditEvent; changed: boolean }
   | { ok: false; reason: string } {
   // Prefer the structured changelog research provenance; fall back to a
   // raw grep of the spec content if the changelog parser didn't populate it.
@@ -505,10 +505,16 @@ export function computeResearchProvenanceUpdate(args: {
     entry?.research != null
       ? `context7=${entry.research.context7_queries} queries, web_search=${entry.research.web_searches} queries, anchors=${entry.research.codebase_anchors}`
       : extractResearchProvenance(args.specContent);
-  const rendered = renderResearchProvenanceField({
-    researchProvenance: provenance,
-    existingBody: args.ticket.body,
-  });
+  // Bug 03 fix: the `**Research:**` line lives in the preamble (the
+  // metadata block before `Status:`), not in the body. The previous
+  // implementation passed `args.ticket.body` to the renderer, which
+  // appended the line to the end of the body — producing a duplicate
+  // `**Research:**` line glued (no blank line) to whatever was there
+  // (often the last `## Audit` event). Operate on the preamble instead
+  // and return the updated preamble so the dispatch verb can write it
+  // back to the right region.
+  const newPreamble = upsertPreambleResearchLine(args.ticket.preamble, provenance);
+  const changed = newPreamble !== args.ticket.preamble;
   const auditEvent: AuditEvent = {
     event_id: `regenerate-research-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     ticket_id: args.ticket.filePath,
@@ -528,7 +534,7 @@ export function computeResearchProvenanceUpdate(args: {
   if (!validateAuditEvent(auditEvent)) {
     return { ok: false, reason: "built an invalid audit event" };
   }
-  return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
+  return { ok: true, newPreamble, auditEvent, changed };
 }
 
 export function computeResolvedLibrariesUpdate(args: {
@@ -537,13 +543,14 @@ export function computeResolvedLibrariesUpdate(args: {
   readonly operationId: string;
   readonly transitionId: "T06" | "T09";
 }):
-  | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
+  | { ok: true; newPreamble: string; auditEvent: AuditEvent; changed: boolean }
   | { ok: false; reason: string } {
   const libraries = extractResolvedLibrariesFromSpec(args.specContent);
-  const rendered = renderResolvedLibrariesField({
-    resolvedLibraries: libraries,
-    existingBody: args.ticket.body,
-  });
+  // Bug 03 fix: see `computeResearchProvenanceUpdate`. `**Resolved Libraries:**`
+  // also lives in the preamble; render against the preamble and return
+  // the updated preamble.
+  const newPreamble = upsertPreambleResolvedLibrariesLine(args.ticket.preamble, libraries);
+  const changed = newPreamble !== args.ticket.preamble;
   const auditEvent: AuditEvent = {
     event_id: `regenerate-resolved-libs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     ticket_id: args.ticket.filePath,
@@ -563,7 +570,78 @@ export function computeResolvedLibrariesUpdate(args: {
   if (!validateAuditEvent(auditEvent)) {
     return { ok: false, reason: "built an invalid audit event" };
   }
-  return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
+  return { ok: true, newPreamble, auditEvent, changed };
+}
+
+// Preamble-aware variant of `upsertResearchLine` (Bug 03). The
+// `**Research:**` line lives in the ticket's preamble (the metadata
+// block before `Status:`), not in the body. Insertion mirrors the
+// body's Source-anchored logic but uses the preamble's last metadata
+// line as the anchor. When the preamble is empty, append at the end.
+function upsertPreambleResearchLine(
+  preamble: string,
+  provenance: string | null,
+): string {
+  const replaced = preamble.replace(
+    /^(?:\*\*Research:\*\*|Research:)\s*.+?\s*$/m,
+    "",
+  );
+  const cleaned = replaced !== preamble
+    ? replaced.replace(/\n{3,}/g, "\n\n")
+    : preamble;
+  if (provenance === null || provenance.length === 0) return cleaned;
+  const line = `**Research:** ${provenance}`;
+  // Anchor under `**Source:**` if present, else after the H1 title
+  // (`# NN: ...`), else at the end of the preamble.
+  const sourceMatch = /^(?:\*\*Source:\*\*|Source:)\s*.+?\s*$/m.exec(cleaned);
+  if (sourceMatch !== null && sourceMatch.index !== undefined) {
+    const after = sourceMatch.index + sourceMatch[0].length;
+    return cleaned.slice(0, after) + "\n" + line + cleaned.slice(after);
+  }
+  const h1Match = /^#\s+.+?\s*$/m.exec(cleaned);
+  if (h1Match !== null && h1Match.index !== undefined) {
+    const after = h1Match.index + h1Match[0].length;
+    return cleaned.slice(0, after) + "\n" + line + cleaned.slice(after);
+  }
+  return cleaned + (cleaned.length === 0 ? "" : "\n") + line;
+}
+
+// Preamble-aware variant of `upsertResolvedLibrariesLine` (Bug 03).
+function upsertPreambleResolvedLibrariesLine(
+  preamble: string,
+  libraries: readonly ResolvedLibrary[],
+): string {
+  if (libraries.length === 0) {
+    return preamble.replace(
+      /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m,
+      "",
+    ).replace(/\n{3,}/g, "\n\n");
+  }
+  const entries = libraries
+    .map((l) => `${l.name}@${l.version} (${l.context7_id ?? ""})`)
+    .join(", ");
+  const line = `**Resolved Libraries:** ${entries}`;
+  const replaced = preamble.replace(
+    /^(?:\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m,
+    line,
+  );
+  if (replaced !== preamble) {
+    return replaced;
+  }
+  // Anchor under `**Source:**` or `**Research:**` if present, else H1,
+  // else end of preamble.
+  const anchorRe = /^(?:\*\*Source:\*\*|Source:|\*\*Research:\*\*|Research:)\s*.+?\s*$/m;
+  const m = anchorRe.exec(preamble);
+  if (m !== null && m.index !== undefined) {
+    const after = m.index + m[0].length;
+    return preamble.slice(0, after) + "\n" + line + preamble.slice(after);
+  }
+  const h1Match = /^#\s+.+?\s*$/m.exec(preamble);
+  if (h1Match !== null && h1Match.index !== undefined) {
+    const after = h1Match.index + h1Match[0].length;
+    return preamble.slice(0, after) + "\n" + line + preamble.slice(after);
+  }
+  return preamble + (preamble.length === 0 ? "" : "\n") + line;
 }
 
 // --- Applicable ADRs render (ADR-0018 per-ticket narrowing) ---

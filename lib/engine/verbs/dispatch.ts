@@ -835,6 +835,9 @@ export async function dispatchUnderLock(args: {
       // Render research provenance and resolved libraries from spec.md
       // (ADR-0018 augmentation). Same pattern as the AC checklist render:
       // read spec.md, compute update, apply to augmentedTicket.
+      // Bug 03 fix: the compute functions now return `newPreamble`
+      // (not `newBody`); the fields live in the preamble metadata
+      // block before `Status:`.
       for (const compute of [
         () => computeResearchProvenanceUpdate({
           ticket: augmentedTicket,
@@ -876,7 +879,11 @@ export async function dispatchUnderLock(args: {
         if (result.changed) {
           augmentedTicket = {
             ...augmentedTicket,
-            body: result.newBody,
+            // Bug 03 fix: the research/libraries fields live in the
+            // preamble, so write the new preamble back instead of the
+            // body. Previously `body: result.newBody` appended a
+            // duplicate `**Research:**` line to the end of the body.
+            preamble: "newPreamble" in result ? result.newPreamble : augmentedTicket.preamble,
             auditEvents: [...augmentedTicket.auditEvents, result.auditEvent],
           };
         }
@@ -917,7 +924,11 @@ export async function dispatchUnderLock(args: {
         if (result.changed) {
           augmentedTicket = {
             ...augmentedTicket,
-            body: result.newBody,
+            // Bug 03 fix: the research/libraries fields live in the
+            // preamble, so write the new preamble back instead of the
+            // body. Previously `body: result.newBody` appended a
+            // duplicate `**Research:**` line to the end of the body.
+            preamble: "newPreamble" in result ? result.newPreamble : augmentedTicket.preamble,
             auditEvents: [...augmentedTicket.auditEvents, result.auditEvent],
           };
         }

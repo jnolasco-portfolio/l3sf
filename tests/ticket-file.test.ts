@@ -1078,7 +1078,7 @@ TBD
 });
 
 // computeResearchProvenanceUpdate: I/O wrapper
-test("computeResearchProvenanceUpdate: renders from changelog research", () => {
+test("computeResearchProvenanceUpdate: writes to the preamble, not the body (Bug 03)", () => {
   const spec = `---
 spec_version: "1.0.0"
 acceptance_criteria_version: "1.0.0"
@@ -1101,7 +1101,8 @@ TBD
   const ticket = {
     filePath: ".scratch/test/issues/01-test.md",
     status: "ready-to-spec",
-    body: "# 01: Test\n\n**What to build:** stuff\n\nStatus: needs-triage",
+    preamble: "# 01: Test\n\n**Source:** .scratch/test/spec.md",
+    body: "Status: needs-triage\n\n## Audit",
     auditEvents: [],
     evidenceSha: null,
     evidenceRecordedAt: null,
@@ -1114,12 +1115,18 @@ TBD
   });
   assert.ok(result.ok);
   if (result.ok) {
-    assert.ok(result.newBody.includes("**Research:** context7=3 queries, web_search=0 queries, anchors=2"));
+    // Bug 03 fix: the line lands in the preamble (after `**Source:**`),
+    // and the body is untouched.
+    assert.ok(result.newPreamble.includes("**Research:** context7=3 queries, web_search=0 queries, anchors=2"));
+    assert.equal(result.newPreamble.includes("Status: needs-triage"), false);
+    assert.equal(result.newPreamble.includes("## Audit"), false);
+    // No duplicate appended to the body.
+    assert.equal(result.newPreamble === ticket.preamble, false);
   }
 });
 
 // computeResolvedLibrariesUpdate: I/O wrapper
-test("computeResolvedLibrariesUpdate: renders from spec External Dependencies", () => {
+test("computeResolvedLibrariesUpdate: writes to the preamble, not the body (Bug 03)", () => {
   const spec = `---
 spec_version: "1.0.0"
 acceptance_criteria_version: "1.0.0"
@@ -1137,7 +1144,8 @@ TBD
   const ticket = {
     filePath: ".scratch/test/issues/01-test.md",
     status: "ready-to-spec",
-    body: "# 01: Test\n\n**What to build:** stuff\n\nStatus: needs-triage",
+    preamble: "# 01: Test\n\n**Source:** .scratch/test/spec.md",
+    body: "Status: needs-triage\n\n## Audit",
     auditEvents: [],
     evidenceSha: null,
     evidenceRecordedAt: null,
@@ -1150,7 +1158,8 @@ TBD
   });
   assert.ok(result.ok);
   if (result.ok) {
-    assert.ok(result.newBody.includes("**Resolved Libraries:** tanstack-query@5.0.0 (/tanstack/query)"));
+    assert.ok(result.newPreamble.includes("**Resolved Libraries:** tanstack-query@5.0.0 (/tanstack/query)"));
+    assert.equal(result.newPreamble.includes("Status: needs-triage"), false);
   }
 });
 
