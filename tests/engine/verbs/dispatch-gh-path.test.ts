@@ -853,6 +853,22 @@ test("ticket 06: GH-path absent routes to proposeT06FromGhPath (AC-2)", async ()
       /T06 \(dsf-refine via proposeT06FromGhPath\):/,
       "audit log reason must reference proposeT06FromGhPath so a grep finds GH-path fallthrough envelopes",
     );
+
+    // The integration branch is resolved (config base branch, else `main`),
+    // never the retired `master` literal. This repo has no dsf.config.json,
+    // so the pipeline cites `main`.
+    assert.ok(
+      recorded.some((c) => c.includes("git rev-parse main")),
+      `expected the GH pipeline to resolve the integration branch to main; recorded: ${JSON.stringify(recorded)}`,
+    );
+    assert.ok(
+      recorded.some((c) => c.includes("git checkout -b spec/1-gh-subagent-fallthrough main")),
+      `expected the spec branch to be cut from main; recorded: ${JSON.stringify(recorded)}`,
+    );
+    assert.ok(
+      !recorded.some((c) => c.includes("master")),
+      `no GH-path command may cite the retired branch name; recorded: ${JSON.stringify(recorded)}`,
+    );
   } finally {
     cleanup();
   }
@@ -890,8 +906,72 @@ test("ticket 06: proposeT06FromGhPath refused → DISPATCH_REJECTED (AC-4)", asy
     assert.equal(outcome.refusalCode, "DISPATCH_REJECTED");
     assert.match(
       outcome.message,
-      /git rev-parse master failed/,
-      "refusal message must reference proposeT06FromGhPath's failure mode",
+      /git rev-parse main failed/,
+      "refusal message must reference proposeT06FromGhPath's failure mode on the resolved branch",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+// AC (01): the integration branch is resolved from `dsf.config.json`
+// `workspace.baseBranch` when present — the GH pipeline never hardcodes a
+// branch name.
+test("gh-path: integration branch resolves from dsf.config.json workspace.baseBranch", async () => {
+  const dir = makeTempDir();
+  try {
+    seedGhTrackerRepo(dir);
+    writeFileSync(
+      join(dir, "dsf.config.json"),
+      JSON.stringify({ workspace: { baseBranch: "trunk" } }),
+      "utf8",
+    );
+    const ticketPath = seedReadyToSpecTicket(dir, "01", "gh-config-branch");
+
+    const subagentOverride = async () =>
+      makeSubagentEnvelope(GH_SPEC_CONTENT) as never;
+
+    const cassette: Array<{ stdout: string }> = [
+      { stdout: "[]" }, // probeGhPrA's `gh pr list` → absent
+      { stdout: "0123456789abcdef0123456789abcdef01234567\n" }, // git rev-parse trunk → base SHA
+      { stdout: "" }, // git checkout -b spec/1-gh-config-branch trunk
+      { stdout: "" }, // git add
+      { stdout: "" }, // git commit
+      { stdout: "" }, // git push
+      { stdout: JSON.stringify({ url: "https://github.com/acme/widgets/pull/7", number: 7 }) }, // gh pr create
+      { stdout: "" }, // gh issue comment
+    ];
+    const recorded: string[] = [];
+    const shellOut = async (cmd: string) => {
+      recorded.push(cmd);
+      const next = cassette.shift();
+      if (next === undefined) throw new Error("cassette exhausted: " + cmd);
+      return next;
+    };
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      ghRepo: "acme/widgets",
+      shellOut,
+      runAgentOverride: subagentOverride as never,
+    });
+
+    assert.equal(outcome.kind, "applied", JSON.stringify(outcome));
+    assert.ok(
+      recorded.some((c) => c.includes("git rev-parse trunk")),
+      `expected the configured integration branch 'trunk'; recorded: ${JSON.stringify(recorded)}`,
+    );
+    assert.ok(
+      !recorded.some((c) => c.includes("git rev-parse main")),
+      `the configured branch must win over the main default; recorded: ${JSON.stringify(recorded)}`,
+    );
+    assert.equal(
+      recorded.length,
+      8,
+      "resolving the branch must not add a shell call to the pipeline",
     );
   } finally {
     cleanup();

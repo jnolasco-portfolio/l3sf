@@ -73,7 +73,7 @@ export interface ProposeT06FromGhPathOptions {
   /** The full spec file content the Refine Sub-agent generated. The seam parses the frontmatter
    *  to recover `spec_version` / `acceptance_criteria_version` for the envelope. */
   readonly specFileContent: string;
-  /** The integration branch the spec branch is cut from (canonical: `master`). */
+  /** The integration branch the spec branch is cut from (resolved from `dsf.config.json` `workspace.baseBranch`, else `main`). */
   readonly integrationBranch: string;
   /** Optional expected versions (default: read from the spec file's frontmatter).
    *  Used to assert the frontmatter versions match what the caller's ticket description claims. */

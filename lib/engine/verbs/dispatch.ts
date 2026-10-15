@@ -71,6 +71,16 @@ import {
 } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 import { loadTrackerKind, defaultGhShellOut } from "./answer-gate-github.ts";
+import { readDsfConfig } from "../dsf-config.ts";
+
+// The GitHub-path integration branch: the configured base branch
+// (`dsf.config.json` `workspace.baseBranch`), else `main` — the same default
+// the local repository seam (`seams/repository/local.ts`) and the merge
+// subgraph (`langgraph/subgraphs/merge.ts`) use. Never hardcode a branch name:
+// the trunk is `main` on repos created since git 2.28.
+function resolveIntegrationBranch(cwd: string): string {
+  return readDsfConfig(cwd)?.workspace?.baseBranch ?? "main";
+}
 
 // The audit actor for a dispatch is the worker that ran, keyed by role. CI in
 // this phase is an engine-shell concern, so the `ci` role records the run
@@ -660,7 +670,7 @@ export async function dispatchUnderLock(args: {
           featureSlug: args.feature,
           specPath: specRelativePath,
           specFileContent,
-          integrationBranch: "master",
+          integrationBranch: resolveIntegrationBranch(args.cwd),
           shellOut: args.shellOut,
         });
         if (seam.kind === "refused") {

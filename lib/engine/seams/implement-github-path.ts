@@ -64,7 +64,7 @@ export interface ProposeT11FromGhPathOptions {
   /** The approved spec versions — recorded on the envelope for audit traceability. */
   readonly specVersion: string;
   readonly acceptanceCriteriaVersion: string;
-  /** The integration branch the implementation branch is cut from (canonical: `master`). */
+  /** The integration branch the implementation branch is cut from (resolved from `dsf.config.json` `workspace.baseBranch`, else `main`). */
   readonly integrationBranch: string;
   /** Optional expected versions (default: trust the caller's specVersion/AC).
    *  Used to assert the caller's recorded versions match the spec the T08

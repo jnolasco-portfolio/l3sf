@@ -66,7 +66,7 @@ const CanonicalOutputArtifactSchema = z.object({
 });
 
 // Commit / merge records carry no content hash — the git sha IS the
-// artifact_id, and the `uri` is a ref file (e.g. refs/heads/master). Shipped
+// artifact_id, and the `uri` is a ref file (e.g. refs/heads/main). Shipped
 // verbatim by workers on the T11 and merge paths.
 //
 // LLMs reason "sha is the id" and frequently emit `{type:"commit", sha}`
