@@ -737,9 +737,18 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
   const prompt = renderPrompt(input, workerCwd, dsfHome);
 
   return runWithCheckpointer(input, async (checkpointer) => {
+    // Bug 04 fix: derive the CI recipe from the target's package.json
+    // (install → typecheck → lint → test → build). When the target has
+    // no package.json (or no scripts), fall through to the empty-recipe
+    // path (no steps to run, result `passed` with reason "no recipe"),
+    // which is the documented no-op for non-Node projects.
+    const { readPackageScripts, ciStepsFromPackage } = await import("../../ci-runner.ts");
+    const scripts = await readPackageScripts(workerCwd);
+    const steps = scripts === null ? [] : ciStepsFromPackage(scripts);
     const graph = buildCiSubgraph({
       cwd: workerCwd,
       checkpointer: checkpointer.checkpointer,
+      steps,
     });
     const result = await graph.invoke({
       role: input.role,

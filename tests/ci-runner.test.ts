@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import {
   ciStepsFromPackage,
+  readPackageScripts,
   runCi,
   runCiStep,
   runShellCommand,
@@ -191,6 +192,52 @@ test("writeCiArtifacts: writes build-log and test-report files and returns resol
       assert.equal(canonical.content_sha256, sha256hex(readFileSync(canonical.uri.slice("file://".length), "utf8")));
       assert.equal(canonical.created_at, "2025-01-01T00:00:00Z");
     }
+  } finally {
+    cleanup();
+  }
+});
+
+test("readPackageScripts: returns null when no package.json (Bug 04)", async () => {
+  const dir = makeTempDir();
+  try {
+    const scripts = await readPackageScripts(dir);
+    assert.equal(scripts, null);
+  } finally {
+    cleanup();
+  }
+});
+
+test("readPackageScripts: returns the scripts field of a valid package.json (Bug 04)", async () => {
+  const dir = makeTempDir();
+  try {
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "demo",
+        scripts: { install: "npm ci", test: "node --test", typecheck: "tsc" },
+      }),
+    );
+    const scripts = await readPackageScripts(dir);
+    assert.deepEqual(scripts, { install: "npm ci", test: "node --test", typecheck: "tsc" });
+    // Round-trip into ciStepsFromPackage to prove the wiring end-to-end.
+    const steps = ciStepsFromPackage(scripts!);
+    assert.equal(steps.length, 3);
+    assert.equal(steps[0]?.name, "install");
+    assert.equal(steps[1]?.name, "typecheck");
+    assert.equal(steps[2]?.name, "test");
+  } finally {
+    cleanup();
+  }
+});
+
+test("readPackageScripts: returns null for malformed JSON (Bug 04)", async () => {
+  const dir = makeTempDir();
+  try {
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(join(dir, "package.json"), "{ not json");
+    const scripts = await readPackageScripts(dir);
+    assert.equal(scripts, null);
   } finally {
     cleanup();
   }

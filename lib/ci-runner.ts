@@ -153,6 +153,48 @@ export function ciStepsFromPackage(
   return steps;
 }
 
+// Read the `scripts` field of `<cwd>/package.json`. Returns `null` when
+// the file is absent, unreadable, or not valid JSON. The CI dispatcher
+// uses this to derive a recipe (Bug 04 fix): a target with no
+// `package.json` keeps the historical empty-recipe path (no steps
+// to run, result `passed` with reason "no recipe"); a target with a
+// `package.json` gets the real `ciStepsFromPackage` recipe so T14
+// (CI failure) becomes reachable for any project whose `test` script
+// exits non-zero.
+export async function readPackageScripts(
+  cwd: string,
+): Promise<Readonly<Record<string, string>> | null> {
+  const { readFile } = await import("node:fs/promises");
+  const pkgPath = resolve(cwd, "package.json");
+  let raw: string;
+  try {
+    raw = await readFile(pkgPath, "utf8");
+  } catch {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    typeof (parsed as { scripts?: unknown }).scripts !== "object" ||
+    (parsed as { scripts: unknown }).scripts === null
+  ) {
+    return null;
+  }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(
+    (parsed as { scripts: Record<string, unknown> }).scripts,
+  )) {
+    if (typeof v === "string") out[k] = v;
+  }
+  return out;
+}
+
 export function sha256hex(content: string): string {
   return createHash("sha256").update(content, "utf8").digest("hex");
 }

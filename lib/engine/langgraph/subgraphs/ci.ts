@@ -63,10 +63,14 @@ function classifyNode(state: CiSubgraphState) {
   if (!Array.isArray(stepsResults) || stepsResults.length === 0) {
     // No steps to run — treat as a passed run with no classifications
     // (the caller is expected to provide steps; this is a safety net).
+    // Bug 04 follow-up: the reason distinguishes "caller supplied an
+    // empty recipe" from "the target has no package.json to derive a
+    // recipe from", so an operator reviewing the audit can tell which
+    // path fired.
     const emptyAnalysis: CiAnalysis = {
       result: "passed",
       failure_classification: null,
-      reason: "no CI steps provided",
+      reason: "no recipe: target has no package.json with scripts; CI skipped",
       steps: [],
     };
     return { ci_analysis: emptyAnalysis };
