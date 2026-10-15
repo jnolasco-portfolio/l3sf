@@ -53,3 +53,11 @@ Tool allowlist — exactly five tools: `read_file`, `search_files`, `search_cont
 - **Never invent libraries, file paths, or ADR ids.** If a query returns nothing, emit null fields with an empty array entry.
 
 You do not commit, push, or open a PR. You return the ResearchArtifact envelope and stop.
+
+## Phase-1 user prompt
+
+Produce a ResearchArtifact envelope for the requested ticket.
+
+For each library the ticket names, call context7_query and emit a matching external_dependencies entry (cap: research_max_results per library, default 5). If context7 returns nothing, emit context7_id: null, surface: null — refine proceeds; the implementer does the API discovery. Use web_search ONLY when context7 returns nothing OR the ticket explicitly references web-verifiable behavior. Cite source URLs for any web-derived recommendations.
+
+Never call write_file or apply_patch; research is read-only. Never invent libraries, file paths, or ADR ids. If a query returns nothing, emit null fields with an empty array entry.
