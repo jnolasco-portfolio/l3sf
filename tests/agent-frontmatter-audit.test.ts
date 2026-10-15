@@ -102,6 +102,103 @@ test("prompt body: implement forbids an empty implement_analysis (ticket 23)", (
   );
 });
 
+// Ticket `implement-leverage-context7/01`: the implement Sub-agent must
+// consume the refined library bindings (`**Resolved Libraries:**`,
+// `**Research:**`) before any code edit. The Library grounding section
+// uses write_todo to enumerate each resolved library as an observable
+// step, and the T12 block gains an explicit Library surface contradiction
+// trigger so surface mismatches surface to the human gate instead of
+// widening the work in silence.
+test("prompt body: implement names Resolved Libraries and Research preamble fields (ticket 01)", () => {
+  // The implement Sub-agent reads spec.md directly, but the ticket
+  // preamble mirrors spec.md's External Dependencies via
+  // `**Resolved Libraries:**` (the cap-5 entries refine resolved via
+  // dsf-research) and the `**Research:**` provenance line. The prompt
+  // must name both so the agent knows to consume them at the Library
+  // grounding step.
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /\*\*Resolved Libraries:\*\*/,
+    "dsf-implement.md Inputs section must name the **Resolved Libraries:** preamble field",
+  );
+  assert.match(
+    body,
+    /\*\*Research:\*\*/,
+    "dsf-implement.md Inputs section must name the **Research:** preamble field",
+  );
+});
+
+test("prompt body: implement carries a Library grounding (write_todo workflow) section (ticket 01)", () => {
+  // The grounding workflow enumerates each resolved library as a
+  // write_todo item and consumes the surface hint before any code edit.
+  // The section heading and body tokens must be present so the
+  // discipline survives a future prompt rewrite.
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /## Library grounding \(write_todo workflow\)/,
+    "dsf-implement.md must carry a '## Library grounding (write_todo workflow)' section",
+  );
+  // The section body must reference the tool and the research surface
+  // hint. The section ends at the next `## ` heading or end of file.
+  const sectionMatch = /## Library grounding \(write_todo workflow\)([\s\S]*?)(?=\n## |\n*$)/.exec(body);
+  assert.ok(
+    sectionMatch !== null,
+    "dsf-implement.md Library grounding section must have a body",
+  );
+  assert.match(
+    sectionMatch![1]!,
+    /write_todo/,
+    "dsf-implement.md Library grounding section body must contain the literal 'write_todo'",
+  );
+  assert.match(
+    sectionMatch![1]!,
+    /surface/,
+    "dsf-implement.md Library grounding section body must contain the literal 'surface'",
+  );
+});
+
+test("prompt body: implement T12 block lists Library surface contradiction (ticket 01)", () => {
+  // The four T12 trigger categories: required system outside spec,
+  // dependency violates an ADR, infrastructure unspecified, and library
+  // surface contradiction (added in this ticket). The fourth trigger
+  // names the contradiction and gives a scope_change_reason template.
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /library surface contradiction/i,
+    "dsf-implement.md Scope change block must mention 'library surface contradiction'",
+  );
+  assert.match(
+    body,
+    /<name>@<version>/,
+    "dsf-implement.md Scope change block must include the '<name>@<version>' scope_change_reason template",
+  );
+});
+
+test("prompt body: implement tool allowlist does not include context7_query (NFR-1 pin)", () => {
+  // Regression pin for ticket 01's NFR-1: implement reads what research
+  // wrote; it does not re-query context7 at implementation time. Adding
+  // context7_query to implement's RoleTooling.tools is Option B from the
+  // plan; future work that flips this test to red must also update the
+  // off-engine contract (mirroring dsf-research's precondition refusal).
+  const schemasSrc = readFileSync(
+    join(PROJECT_ROOT, "skills", "dsf-implement", "schemas.ts"),
+    "utf8",
+  );
+  const allowlistMatch = /RoleTooling[\s\S]*?tools:\s*\[([\s\S]*?)\]/.exec(schemasSrc);
+  assert.ok(
+    allowlistMatch !== null,
+    "skills/dsf-implement/schemas.ts must declare RoleTooling.tools",
+  );
+  assert.doesNotMatch(
+    allowlistMatch![1]!,
+    /"context7_query"/,
+    "skills/dsf-implement/schemas.ts RoleTooling.tools must NOT include 'context7_query' (NFR-1; Option B is a future ticket)",
+  );
+});
+
 test("prompt body: triage forbids hallucinated body_quote (QA 2026-10-07 Bug 01)", () => {
   // Run16 Phase C1 tickets 03/04: Triage Sub-agent invented content that
   // does not exist in the ticket body, causing T03 (duplicate detection)
