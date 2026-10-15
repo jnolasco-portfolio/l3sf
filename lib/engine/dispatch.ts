@@ -742,7 +742,7 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
     // no package.json (or no scripts), fall through to the empty-recipe
     // path (no steps to run, result `passed` with reason "no recipe"),
     // which is the documented no-op for non-Node projects.
-    const { readPackageScripts, ciStepsFromPackage } = await import("../../ci-runner.ts");
+    const { readPackageScripts, ciStepsFromPackage } = await import("../ci-runner.ts");
     const scripts = await readPackageScripts(workerCwd);
     const steps = scripts === null ? [] : ciStepsFromPackage(scripts);
     const graph = buildCiSubgraph({
