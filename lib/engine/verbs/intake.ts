@@ -46,10 +46,7 @@ import { classifyIntake } from "../../orchestrator-intake.ts";
 import { runProductionIntake } from "../../intake-runtime.ts";
 import { writeTicketContentExclusive } from "../../ticket-file.ts";
 import { listTicketsInFeature, writeRefusal } from "../ticket-index.ts";
-import {
-  dispatchUnderLock,
-  makeEventIdGenerator,
-} from "./dispatch.ts";
+import { dispatchUnderLock } from "./dispatch.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 // Intake is all-or-nothing: when the post-stage runtime or the Triage dispatch
@@ -238,7 +235,6 @@ export const handle: VerbHandler = async (
       ticketPath: mirrorPath,
       feature,
       cwd: args.cwd,
-      generateEventId: makeEventIdGenerator(),
     });
 
     if (dispatchOutcome.kind === "refused") {

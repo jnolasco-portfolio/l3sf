@@ -12,7 +12,7 @@ import {
   type TicketFileEntry,
 } from "./ticket-index.ts";
 import { writeTicketContentExclusive } from "../ticket-file.ts";
-import { dispatchUnderLock, makeEventIdGenerator } from "./verbs/dispatch.ts";
+import { dispatchUnderLock } from "./verbs/dispatch.ts";
 
 export type IntakeOutcome =
   | { kind: "intaked"; mirrorPath: string; nn: string }
@@ -93,7 +93,6 @@ export async function dispatchIntakeAndResume(args: {
     ticketPath: mirrorPath,
     feature: args.feature,
     cwd: args.repoPath,
-    generateEventId: makeEventIdGenerator(),
   });
   if (dispatchOutcome.kind === "refused") {
     return {
@@ -112,7 +111,6 @@ export async function dispatchIntakeAndResume(args: {
     ticketPath: mirrorPath,
     feature: args.feature,
     cwd: args.repoPath,
-    generateEventId: makeEventIdGenerator(),
   });
   if (refineOutcome.kind === "refused") {
     return {

@@ -5,6 +5,7 @@ import {
   ACTOR_TYPES,
   AUDIT_EVENT_TYPES,
   appendAuditEvent,
+  canonicalTicketId,
   formatAuditSection,
   parseAuditLog,
   serializeAuditEvent,
@@ -179,4 +180,37 @@ test("appendAuditEvent: handles a section without trailing newline", () => {
   if (parsed.ok) {
     assert.deepEqual(parsed.events.map((e) => e.event_id), ["a", "b"]);
   }
+});
+
+test("canonicalTicketId: strips the workspace root to a .scratch/-anchored path", () => {
+  // QA r3 Bug 06 part (b): the dispatch decision path recorded the issue
+  // index's `relativePath` while the note/answer-gate writers recorded
+  // whichever path they were handed (often absolute). Normalizing through
+  // the path itself makes every writer agree.
+  assert.equal(
+    canonicalTicketId("/home/me/repo/.scratch/foo/issues/01-x.md"),
+    ".scratch/foo/issues/01-x.md",
+  );
+  assert.equal(
+    canonicalTicketId("/tmp/qa-todo-app/.scratch/foo/issues/06-thing.md"),
+    ".scratch/foo/issues/06-thing.md",
+  );
+  assert.equal(
+    canonicalTicketId(".scratch/foo/issues/01-x.md"),
+    ".scratch/foo/issues/01-x.md",
+  );
+});
+
+test("canonicalTicketId: normalizes Windows-style separators and preserves non-ticket paths", () => {
+  // QA r3 Bug 06 part (b): paths emitted by Node on Windows use
+  // backslashes. Audit events should still join on the canonical form.
+  assert.equal(
+    canonicalTicketId("C:\\repos\\x\\.scratch\\foo\\issues\\01-x.md"),
+    ".scratch/foo/issues/01-x.md",
+  );
+  // Paths that do not contain a `.scratch/` segment are returned unchanged
+  // (with separators normalized to `/`), so this is a safe identity for
+  // non-ticket paths.
+  assert.equal(canonicalTicketId("/etc/hosts"), "/etc/hosts");
+  assert.equal(canonicalTicketId("a\\b\\c"), "a/b/c");
 });

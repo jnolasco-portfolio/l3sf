@@ -38,6 +38,29 @@ export interface AuditEvent {
   timestamp: string;
 }
 
+/**
+ * Canonical `ticket_id` for audit events: the workspace-relative ticket path,
+ * anchored at the `.scratch/` segment.
+ *
+ * Before this (QA r3, Bug 06) two writers produced two shapes for the same
+ * ticket. The dispatch verb recorded the issue index's `relativePath`
+ * (`.scratch/<feature>/issues/<NN>-<slug>.md`) while the note and answer-gate
+ * writers recorded whichever path they were handed, which was absolute
+ * (`/home/.../.scratch/<feature>/issues/<NN>-<slug>.md`). Consumers joining on
+ * `ticket_id` saw one logical ticket split across two ids.
+ *
+ * Deriving the id from the path itself makes every writer agree without
+ * threading a workspace root through each call site. Paths that do not contain
+ * a `.scratch/` segment are returned unchanged (with separators normalized to
+ * `/`), so this is a safe identity for non-ticket paths.
+ */
+export function canonicalTicketId(filePath: string): string {
+  const normalized = filePath.replaceAll("\\", "/");
+  const marker = ".scratch/";
+  const index = normalized.indexOf(marker);
+  return index === -1 ? normalized : normalized.slice(index);
+}
+
 export interface ParseIssue {
   lineNumber: number;
   line: string;

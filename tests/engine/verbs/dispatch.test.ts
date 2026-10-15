@@ -540,6 +540,124 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
     cleanup();
   }
 });
+
+test("dispatch: event_ids are unique across multiple dispatches on the same ticket", () => {
+  // QA r3 Bug 06 part (a): `makeEventIdGenerator()` was a per-call closure
+  // starting at 0, so every `dsf dispatch` process restarted at
+  // `evt-dispatch-0001` and collided with prior runs. Production now seeds
+  // the counter from the ticket's existing audit log.
+  const dir = makeTempDir();
+  try {
+    const ticketPath = seedTicket(dir);
+    assert.ok(ticketPath.startsWith(dir), "seeded ticket must be under cwd");
+
+    // Three dispatches, each refused (the envelope proposes `wontfix`, which
+    // is not a legal T06 target from `ready-to-spec`). Each run appends one
+    // rejection event with a fresh `event_id`; the second and third must
+    // not collide with the first or each other. Keeping the ticket at
+    // `ready-to-spec` throughout lets the dispatch verb reach the
+    // decision step on every run.
+    for (let i = 0; i < 3; i += 1) {
+      const envelopePath = writeCannedEnvelope(
+        dir,
+        refineEnvelope({ proposed_state: "wontfix" }),
+      );
+      const result = runDsf(
+        { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: envelopePath },
+        "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
+      );
+      assert.notEqual(result.status, 0, `dispatch ${i} should refuse`);
+    }
+
+    const content = readFileSync(ticketPath, "utf8");
+    const auditMatch = /^##\s+Audit\s*$/m.exec(content);
+    assert.ok(auditMatch !== null, "ticket must have an Audit section");
+    const events = content
+      .slice(auditMatch.index + auditMatch[0].length)
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { event_id: string; event_type: string });
+
+    assert.equal(
+      events.length,
+      3,
+      `expected three audit events; got: ${JSON.stringify(events.map((e) => `${e.event_type}:${e.event_id}`))}`,
+    );
+    const unique = new Set(events.map((e) => e.event_id));
+    assert.equal(
+      unique.size,
+      events.length,
+      `event_ids must be unique; got: ${JSON.stringify(events.map((e) => e.event_id))}`,
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("dispatch: audit events are non-decreasing by timestamp", () => {
+  // QA r3 Bug 06 part (c): T06 render notes were appended to
+  // `augmentedTicket.auditEvents` BEFORE `decide()` appended the transition
+  // event, so the on-disk log was sorted by file-write order, not by
+  // timestamp. Note events now follow the decision event at write time.
+  const dir = makeTempDir();
+  try {
+    const ticketPath = seedTicket(dir);
+    assert.ok(ticketPath.startsWith(dir), "seeded ticket must be under cwd");
+
+    // Drive a transition (the T06 inline spec hydration path renders the
+    // AC checklist note) so the log contains both a note and a transition
+    // event with strict timestamp ordering.
+    const envelopePath = writeCannedEnvelope(dir, refineEnvelope({}));
+    const result = runDsf(
+      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: envelopePath },
+      "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
+    );
+    assert.equal(result.status, 0, `transition should succeed; stderr: ${result.stderr}`);
+
+    const content = readFileSync(ticketPath, "utf8");
+    const auditMatch = /^##\s+Audit\s*$/m.exec(content);
+    assert.ok(auditMatch !== null, "ticket must have an Audit section");
+    const events = content
+      .slice(auditMatch.index + auditMatch[0].length)
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map(
+        (l) => JSON.parse(l) as { event_type: string; timestamp: string },
+      );
+
+    // The transition event must appear before any note events in the log so
+    // its earlier timestamp is preserved by file order.
+    const transitionIndex = events.findIndex(
+      (e) => e.event_type === "transition",
+    );
+    const noteIndices = events
+      .map((e, i) => (e.event_type === "note" ? i : -1))
+      .filter((i) => i !== -1);
+    assert.ok(transitionIndex >= 0, "expected at least one transition event");
+    for (const i of noteIndices) {
+      assert.ok(
+        i > transitionIndex,
+        `note event at index ${i} must follow the transition event at index ${transitionIndex}; got events: ${JSON.stringify(events.map((e) => e.event_type))}`,
+      );
+    }
+
+    // And the timestamps themselves are non-decreasing in file order.
+    for (let i = 1; i < events.length; i += 1) {
+      const prev = events[i - 1];
+      const cur = events[i];
+      if (prev !== undefined && cur !== undefined) {
+        assert.ok(
+          prev.timestamp <= cur.timestamp,
+          `audit events must be non-decreasing by timestamp; event ${i - 1} (${prev.timestamp}) > event ${i} (${cur.timestamp})`,
+        );
+      }
+    }
+  } finally {
+    cleanup();
+  }
+});
 // The T06 gate must be backed by the file, not only by the envelope's claim.
 // `decideTransition` is a pure function with no filesystem access, so the
 // file-side check the Refine prompt promises (`dsf-refine.md`: "The Orchestrator

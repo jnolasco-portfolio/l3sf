@@ -45,7 +45,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
-import type { AuditEvent } from "../../audit-log.ts";
+import { canonicalTicketId, type AuditEvent } from "../../audit-log.ts";
 import {
   appendAuditEventToTicketLocked,
   parseTicketContent,
@@ -175,7 +175,7 @@ function buildAnswerGateEnvelope(args: {
   const agentResult: Envelope = {
     kind: "human_gate",
     operation_id: `op-answer-gate-${randomUUID()}`,
-    ticket_id: args.ticket.filePath,
+    ticket_id: canonicalTicketId(args.ticket.filePath),
     agent: "dsf-human-gate",
     status: "succeeded",
     proposed_state: args.route.to,
@@ -244,7 +244,7 @@ function buildRejectionAuditEvent(args: {
 }): AuditEvent {
   return {
     event_id: args.eventId,
-    ticket_id: args.ticket.filePath,
+    ticket_id: canonicalTicketId(args.ticket.filePath),
     event_type: "rejection",
     transition_id: "",
     from_state: args.ticket.status,
@@ -367,6 +367,7 @@ export async function answerGateUnderLock(args: {
       ticket,
       actor: ACTOR,
       timestamp: ts,
+      ticketPathRelative: canonicalTicketId(args.ticketPath),
       generateEventId: () => generateGateEventId(counter),
     });
 

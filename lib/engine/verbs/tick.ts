@@ -63,7 +63,7 @@ import {
   roleForState,
   type TicketState,
 } from "../../state-machine.ts";
-import { dispatchUnderLock, makeEventIdGenerator } from "./dispatch.ts";
+import { dispatchUnderLock } from "./dispatch.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 type OnGateMode = "pause" | "report" | "skip";
@@ -280,7 +280,6 @@ export const handle: VerbHandler = async (
     ticketPath: lookup.entry.absolutePath,
     feature: lookup.entry.feature,
     cwd: args.cwd,
-    generateEventId: makeEventIdGenerator(),
   });
 
   let timeoutHandle: NodeJS.Timeout | null = null;

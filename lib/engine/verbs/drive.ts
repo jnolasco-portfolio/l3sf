@@ -75,7 +75,7 @@ import {
   TICKET_STATES,
   type TicketState,
 } from "../../state-machine.ts";
-import { dispatchUnderLock, makeEventIdGenerator } from "./dispatch.ts";
+import { dispatchUnderLock } from "./dispatch.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 type OnGateMode = "pause" | "report" | "skip";
@@ -200,7 +200,6 @@ async function runDispatchOnce(args: {
     ticketPath: args.ticketPath,
     feature: args.feature,
     cwd: args.cwd,
-    generateEventId: makeEventIdGenerator(),
   });
 
   let timeoutHandle: NodeJS.Timeout | null = null;

@@ -30,7 +30,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { dirname, basename, relative, resolve } from "node:path";
 
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
-import type { AuditEvent } from "../../audit-log.ts";
+import { canonicalTicketId, type AuditEvent } from "../../audit-log.ts";
 import {
   appendAuditEventToTicketLocked,
   computeAcceptanceChecklistUpdate,
@@ -267,14 +267,28 @@ type DecisionOutcome =
 
 // Builds a fresh per-call event-id generator so each dispatch run produces
 // a stable sequence (`evt-dispatch-0001`, `evt-dispatch-0002`, ...) without
-// holding module-scope state. The verb's caller never sees the IDs (the
-// dispatch is single-event per run today), but keeping the seam lets the
-// audit-log wiring stay consistent when future verbs need multiple events.
+// holding module-scope state. Seeding the counter from the ticket's existing
+// audit log keeps IDs unique across multiple `dsf dispatch` invocations on
+// the same ticket (QA r3, Bug 06). Production callers pass no explicit
+// generator and rely on the default inside `dispatchUnderLock`, which seeds
+// from `readTicketFromDisk(args.ticketPath).auditEvents`. Tests inject
+// deterministic IDs.
 // Exported so the `intake` verb (ticket 04) can dispatch the Triage worker
 // against the freshly-written mirror without a second `findTicketByNN` lookup.
-export function makeEventIdGenerator(): () => string {
+export function makeEventIdGenerator(
+  existing: readonly { event_id: string }[] = [],
+): () => string {
+  const re = /^evt-dispatch-(\d+)$/;
   let counter = 0;
-  return () => `evt-dispatch-${(counter += 1).toString().padStart(4, "0")}`;
+  for (const ev of existing) {
+    const m = re.exec(ev.event_id);
+    if (m && m[1] !== undefined) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > counter) counter = n;
+    }
+  }
+  return () =>
+    `evt-dispatch-${(counter += 1).toString().padStart(4, "0")}`;
 }
 
 async function readTicketFromDisk(filePath: string): Promise<ParsedTicket> {
@@ -423,7 +437,11 @@ export async function dispatchUnderLock(args: {
   ticketPath: string;
   feature: string;
   cwd: string;
-  generateEventId: () => string;
+  // Test seam. When omitted, the lock seeds `generateEventId` from the
+  // ticket's existing audit log so IDs continue across multiple
+  // invocations on the same ticket (QA r3, Bug 06). Production callers
+  // should not set this.
+  generateEventId?: () => string;
   // GitHub-path dispatch (ticket 04 / ticket 05). Empty string on the
   // local path. Populated only when trackerKind === "github"; the verb
   // surface refuses the dispatch otherwise (see `handle` below). Ticket
@@ -447,11 +465,25 @@ export async function dispatchUnderLock(args: {
 }): Promise<DecisionOutcome> {
   return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
+    // Default event-id generator seeds from the ticket's existing audit log
+    // so IDs are unique across multiple invocations on the same ticket
+    // (QA r3, Bug 06). Tests can still inject a deterministic generator.
+    const generateEventId = args.generateEventId ?? makeEventIdGenerator(ticket.auditEvents);
     // Workspace-relative ticket path for audit events (ticket 09).
     // When dispatch hands an absolute path (CLI resolves from the issue index),
     // audit events embed this relative form so downstream consumers join on
-    // `ticket_id` consistently regardless of verb.
-    const ticketPathRelative = relative(args.cwd, args.ticketPath);
+    // `ticket_id` consistently regardless of verb. Derived from the path
+    // itself (`.scratch/` anchor) rather than `relative(args.cwd, ...)` so the
+    // id does not depend on the caller's cwd (QA r3, Bug 06).
+    const ticketPathRelative = canonicalTicketId(args.ticketPath);
+    // Note events are produced by the T06 renderers (AC checklist, research,
+    // libraries, applicable ADRs). Their `timestamp` is captured at render
+    // time, strictly later than `decide()`'s transition `timestamp` (which is
+    // captured at dispatch start). To keep the on-disk audit log in
+    // non-decreasing timestamp order, we collect note events separately and
+    // append them AFTER the decision's transition/rejection event at write
+    // time (QA r3, Bug 06).
+    const pendingNoteEvents: AuditEvent[] = [];
     const role = roleForState(ticket.status);
     if (role === null) {
       return {
@@ -679,7 +711,7 @@ export async function dispatchUnderLock(args: {
         });
         if (seam.kind === "refused") {
           const event: AuditEvent = {
-            event_id: args.generateEventId(),
+            event_id: generateEventId(),
             ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
@@ -737,7 +769,7 @@ export async function dispatchUnderLock(args: {
       const dispatchCode =
         err instanceof DispatchError ? err.code : "DISPATCH_FAILED";
       const event: AuditEvent = {
-        event_id: args.generateEventId(),
+        event_id: generateEventId(),
         ticket_id: ticketPathRelative,
         event_type: "rejection",
         transition_id: "",
@@ -814,7 +846,7 @@ export async function dispatchUnderLock(args: {
         });
         if (!verdict.ok) {
           const rejectionEvent: AuditEvent = {
-            event_id: args.generateEventId(),
+            event_id: generateEventId(),
             ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
@@ -849,7 +881,7 @@ export async function dispatchUnderLock(args: {
         });
         if (!rendered.ok) {
           const rejectionEvent: AuditEvent = {
-            event_id: args.generateEventId(),
+            event_id: generateEventId(),
             ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
@@ -874,11 +906,10 @@ export async function dispatchUnderLock(args: {
           };
         }
         if (rendered.changed) {
-          augmentedTicket = {
-            ...ticket,
-            body: rendered.newBody,
-            auditEvents: [...ticket.auditEvents, rendered.auditEvent],
-          };
+          augmentedTicket = { ...augmentedTicket, body: rendered.newBody };
+          // Note event is appended after the decision event at write time
+          // so the on-disk log is sorted by timestamp (Bug 06).
+          pendingNoteEvents.push(rendered.auditEvent);
         }
       }
       // Render research provenance and resolved libraries from spec.md
@@ -904,7 +935,7 @@ export async function dispatchUnderLock(args: {
         const result = compute();
         if (!result.ok) {
           const rejectionEvent: AuditEvent = {
-            event_id: args.generateEventId(),
+            event_id: generateEventId(),
             ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
@@ -933,8 +964,10 @@ export async function dispatchUnderLock(args: {
             // body. Previously `body: result.newBody` appended a
             // duplicate `**Research:**` line to the end of the body.
             preamble: "newPreamble" in result ? result.newPreamble : augmentedTicket.preamble,
-            auditEvents: [...augmentedTicket.auditEvents, result.auditEvent],
           };
+          // Note event is appended after the decision event at write time
+          // so the on-disk log is sorted by timestamp (Bug 06).
+          pendingNoteEvents.push(result.auditEvent);
         }
       }
     }
@@ -949,7 +982,7 @@ export async function dispatchUnderLock(args: {
         });
         if (!result.ok) {
           const rejectionEvent: AuditEvent = {
-            event_id: args.generateEventId(),
+            event_id: generateEventId(),
             ticket_id: ticketPathRelative,
             event_type: "rejection",
             transition_id: "T06",
@@ -978,8 +1011,10 @@ export async function dispatchUnderLock(args: {
             // body. Previously `body: result.newBody` appended a
             // duplicate `**Research:**` line to the end of the body.
             preamble: "newPreamble" in result ? result.newPreamble : augmentedTicket.preamble,
-            auditEvents: [...augmentedTicket.auditEvents, result.auditEvent],
           };
+          // Note event is appended after the decision event at write time
+          // so the on-disk log is sorted by timestamp (Bug 06).
+          pendingNoteEvents.push(result.auditEvent);
         }
       }
 
@@ -988,7 +1023,7 @@ export async function dispatchUnderLock(args: {
       ticket: augmentedTicket,
       actor,
       timestamp,
-      generateEventId: args.generateEventId,
+      generateEventId,
       ticketPathRelative,
     });
 
@@ -1042,7 +1077,7 @@ export async function dispatchUnderLock(args: {
           ticket: augmentedTicket,
           actor,
           timestamp,
-          generateEventId: args.generateEventId,
+          generateEventId,
           ticketPathRelative,
         });
       if (decision.kind === "retry_with_corrective" && correctiveRoundsLeft === 0) {
@@ -1079,7 +1114,15 @@ export async function dispatchUnderLock(args: {
         preamble: augmentedTicket.preamble,
         status: augmentedTicket.status,
         body: augmentedTicket.body,
-        auditEvents: [...augmentedTicket.auditEvents, decision.auditEvent],
+        // Rejection event carries `timestamp` (captured at dispatch start);
+        // any note events from the T06 renders have a later timestamp and
+        // are appended after the decision event so the on-disk log is
+        // sorted by timestamp (Bug 06).
+        auditEvents: [
+          ...augmentedTicket.auditEvents,
+          decision.auditEvent,
+          ...pendingNoteEvents,
+        ],
         evidenceSha: augmentedTicket.evidenceSha,
         evidenceRecordedAt: augmentedTicket.evidenceRecordedAt,
       };
@@ -1092,7 +1135,19 @@ export async function dispatchUnderLock(args: {
       };
     }
 
-    await writeTicketAtomically(args.ticketPath, decision.newDraft);
+    // `decision.newDraft.auditEvents` is `[...originalEvents, transitionEvent]`
+    // built from the (now-note-free) augmentedTicket. Note events from the T06
+    // renders have a later timestamp than the transition's `timestamp`, so
+    // they are appended last to keep the on-disk log in non-decreasing
+    // timestamp order (Bug 06).
+    if (pendingNoteEvents.length > 0) {
+      await writeTicketAtomically(args.ticketPath, {
+        ...decision.newDraft,
+        auditEvents: [...decision.newDraft.auditEvents, ...pendingNoteEvents],
+      });
+    } else {
+      await writeTicketAtomically(args.ticketPath, decision.newDraft);
+    }
     return {
       kind: "applied",
       exitCode: 0,
@@ -1178,7 +1233,6 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       ticketPath: lookup.entry.absolutePath,
       feature: lookup.entry.feature,
       cwd: args.cwd,
-      generateEventId: makeEventIdGenerator(),
       ghRepo,
       // Production shell-out (ticket 05). On the GH path the dispatch's
       // fast-forward branch routes probeGhPrA's three `gh` calls through

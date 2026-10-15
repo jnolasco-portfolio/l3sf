@@ -9,6 +9,7 @@ import {
 import { dirname } from "node:path";
 
 import {
+  canonicalTicketId,
   parseAuditLog,
   serializeAuditEvent,
   validateAuditEvent,
@@ -531,7 +532,7 @@ export function computeResearchProvenanceUpdate(args: {
   const changed = newPreamble !== args.ticket.preamble;
   const auditEvent: AuditEvent = {
     event_id: `regenerate-research-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ticket_id: args.ticket.filePath,
+    ticket_id: canonicalTicketId(args.ticket.filePath),
     event_type: "note",
     transition_id: args.transitionId,
     from_state: "",
@@ -567,7 +568,7 @@ export function computeResolvedLibrariesUpdate(args: {
   const changed = newPreamble !== args.ticket.preamble;
   const auditEvent: AuditEvent = {
     event_id: `regenerate-resolved-libs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ticket_id: args.ticket.filePath,
+    ticket_id: canonicalTicketId(args.ticket.filePath),
     event_type: "note",
     transition_id: args.transitionId,
     from_state: "",
@@ -743,7 +744,7 @@ export function computeApplicableAdrsUpdate(args: {
   const rendered = renderApplicableAdrsField({ applicableAdrs: adrs, existingBody: args.ticket.body });
   const auditEvent: AuditEvent = {
     event_id: `regenerate-applicable-adrs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ticket_id: args.ticket.filePath,
+    ticket_id: canonicalTicketId(args.ticket.filePath),
     event_type: "note",
     transition_id: args.transitionId,
     from_state: "",
@@ -1382,7 +1383,7 @@ export function computeAcceptanceChecklistUpdate(args: {
   const changed = newBody !== ticket.body;
   const auditEvent: AuditEvent = {
     event_id: `regenerate-ac-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ticket_id: ticketPathRelative ?? ticket.filePath,
+    ticket_id: canonicalTicketId(ticketPathRelative ?? ticket.filePath),
     event_type: "note",
     transition_id: transitionId,
     from_state: "",
