@@ -50,13 +50,17 @@ function exec(cmd: string): string {
 }
 
 const RUNTIME_SKILLS = [
-  "skills/dsf-implement/SKILL.md",
-  "skills/dsf-refine/SKILL.md",
-  "skills/dsf-review/SKILL.md",
-  "skills/dsf-verify/SKILL.md",
-  "skills/dsf-merge/SKILL.md",
-  "skills/dsf-triage/SKILL.md",
+  "lib/engine/langgraph/prompts/dsf-triage.md",
+  "lib/engine/langgraph/prompts/dsf-research.md",
+  "lib/engine/langgraph/prompts/dsf-refine.md",
+  "lib/engine/langgraph/prompts/dsf-implement.md",
+  "lib/engine/langgraph/prompts/dsf-review.md",
+  "lib/engine/langgraph/prompts/dsf-verify.md",
+  "lib/engine/langgraph/prompts/dsf-merge.md",
 ] as const;
+// Note: tickets 01–07 of the prompt-skill-consolidation migrate all seven
+// runtime prompts. The legacy `skills/<role>/SKILL.md` files are deleted;
+// `lib/engine/langgraph/prompts/<role>.md` is the single source of truth.
 
 // Ticket 11 criterion 2: zero CONTEXT-FORMAT.md references in the
 // runtime/docs surface. (Test files are self-referential: this very file

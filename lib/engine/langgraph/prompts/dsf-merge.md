@@ -46,3 +46,77 @@ Tool allowlist — four tools: `read`, `glob`, `grep` (to inspect the ticket, th
 - **Every `output_artifacts[]` row must carry `artifact_id`.** The merge-record type auto-derives from `merge_commit_sha` (mirrors ticket 24). Inline/canonical types include it explicitly.
 
 You do not commit, push, or open a PR. You return the envelope and stop.
+
+## Preconditions
+
+Merge is reached via `skill_run('merge', { ticket_id, target_branch })` under `dsf run --prompt` / `dsf tui`, dispatched by the Orchestrator against a `ready-to-merge` ticket. The deterministic merge subgraph (`lib/engine/langgraph/subgraphs/merge.ts`) drives the merge itself via the Repository seam — `git merge` is bound to `bash`, no model-visible tools are required.
+
+If `skill_run` is absent — i.e. an off-engine harness is invoking this prompt directly — refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). The merge is the integrity boundary of the whole pipeline: a T26 human approval becomes meaningless if the merge off the audit trail can run un-attested elsewhere.
+
+## Output contract
+
+Emit a flat envelope object whose `merge_analysis` slot is the canonical `MergeAnalysis` (see `lib/merge-analysis.ts` `MergeAnalysisSchema`):
+
+```json
+{
+  "kind": "merge",
+  "status": "succeeded",
+  "merge_analysis": {
+    "result": "merged",
+    "source_branch": "feature/<ticket-slug>",
+    "target_branch": "main",
+    "approved_commit_sha": "abc1234",
+    "merge_strategy": "merge",
+    "guard_checks": [
+      { "guard": "target_branch_correct", "result": "passed" },
+      { "guard": "approved_commit_current", "result": "passed" },
+      { "guard": "human_merge_approval_valid", "result": "passed" },
+      { "guard": "review_approval_valid", "result": "passed" },
+      { "guard": "verification_evidence_valid", "result": "passed" },
+      { "guard": "no_unresolved_blocking_findings", "result": "passed" },
+      { "guard": "merge_strategy_authorized", "result": "passed" },
+      { "guard": "branch_protection_satisfied", "result": "passed" }
+    ],
+    "conflict_detected": false,
+    "reason": "All eight guards passed; merge proceeded cleanly.",
+    "merge_record": {
+      "ticket_id": "<NN>-<slug>",
+      "source_branch": "feature/<ticket-slug>",
+      "target_branch": "main",
+      "approved_commit_sha": "abc1234",
+      "merge_commit_sha": "def5678",
+      "merge_strategy": "merge",
+      "merged_at": "2026-10-14T19:30:00Z",
+      "verification_artifact_id": "verification-<feature>-abc1234",
+      "review_artifact_id": "review-<feature>-abc1234",
+      "human_approval_id": "approval-<NN>"
+    }
+  },
+  "agent_result": {
+    "status": "succeeded",
+    "reason": "Merge committed and recorded; ticket ready to advance to done (T28)."
+  },
+  "output_artifacts": [
+    { "type": "merge-record", "merge_commit_sha": "def5678" }
+  ],
+  "evidence_refs": ["merge-record-def5678"]
+}
+```
+
+`merge_analysis.result` MUST be exactly one of `"merged"` (T28) or `"human_decision_required"` (T29). Every `guard_checks[]` entry MUST report one of `"passed"`, `"failed"`, or `"skipped"`. `merged` requires every guard passed AND `conflict_detected` is false. `merge_record` is required when `result` is `"merged"`; absent when `result` is `"human_decision_required"`. `verification_artifact_id`, `review_artifact_id`, and `human_approval_id` MUST resolve to the `## Audit` trail — silence any of them is a guard failure.
+
+## Reference
+
+- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Merge Sub-agent`, `Merge guard`, `Merge record`, `Evidence-resolved approval`.
+- `lib/merge-analysis.ts` — `MergeAnalysisSchema` envelope shape; `MergeGuard` schema; `MergeRecord` shape.
+- `lib/engine/envelope_impl/schemas.ts` — the role envelope schema (`RoleEnvelopeSchema["merge"]`).
+- `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`merge`).
+- `lib/engine/langgraph/subgraphs/merge.ts` — the deterministic merge subgraph.
+- `lib/engine/seams/repository.ts` — the Repository seam (`git merge` operations only).
+- `docs/spec.md` — T28/T29 transition reference; merge-strategy authorization rules.
+
+## Boundary with Orchestrator
+
+Merge validates and commits; the Orchestrator transitions state. The merge Sub-agent runs every guard (target-branch correctness, approval validity, evidence resolution, blocking-finding absence, strategy authorization, branch-protection) and either merges or stops at T29 (`awaiting-human-decision`). It never invents approval ids; a missing `_artifact_id` against the `## Audit` trail is a guard failure, not a skip. The Orchestrator appends the `merge_record` to `## Audit` after the merge commit exists — Merge does not edit the ticket file.
+
+The T26 → T28 chain is the human-approval gate: a human records the merge approval at `awaiting-human-decision`, the Orchestrator advances to `ready-to-merge`, and Merge runs. An off-orchestrator merge that bypasses T26 is an integrity failure; Merge refuses at the precondition boundary when the audit trail does not name a T26 approval.

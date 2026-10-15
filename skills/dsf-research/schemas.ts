@@ -1,6 +1,7 @@
 // Typed contract for the research runtime skill (ADR-0017; ticket ##).
-// Sibling of SKILL.md: the markdown view stays the human-readable description;
-// these Zod schemas are what the research LangGraph subgraph binds.
+// The role prompt at lib/engine/langgraph/prompts/dsf-research.md is the single
+// source of truth for the human-readable instructions; these Zod schemas are
+// what the research LangGraph subgraph binds.
 import { z } from "../../lib/zod.ts";
 
 import { makeSkill, stubExecute } from "../../lib/engine/seams/skill.ts";

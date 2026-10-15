@@ -235,7 +235,7 @@ _Avoid_: silent, unmonitored.
 ## Skill taxonomy
 
 **DSF-runtime skill**:
-A skill (`triage`, `refine`, `implement`, `review`, `verify`, `merge`) shipped by the Engine under `<DSF_HOME>/.opencode/skills/<name>/SKILL.md`. Since ADR-0011 the skills are consumed in-process via typed `roleTools` bindings (the subgraphs' tool loops) and surface to the human's `dsf tui` sessions — there is no per-spawn `OPENCODE_CONFIG_DIR` anymore. The Target never carries these skills; the install ships them once.
+A skill (`triage`, `refine`, `research`, `implement`, `review`, `verify`, `merge`) shipped by the Engine under `<DSF_HOME>/.opencode/skills/<name>/SKILL.md`. Since ADR-0011 the skills are consumed in-process via typed `roleTools` bindings (the subgraphs' tool loops) and surface to the human's `dsf tui` sessions — there is no per-spawn `OPENCODE_CONFIG_DIR` anymore. The Target never carries these skills; the install ships them once.
 _Avoid_: agent skill (overloaded).
 
 **DSF-shipped skill fork**:

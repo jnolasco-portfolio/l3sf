@@ -22,8 +22,8 @@ Tool allowlist — exactly three read-only tools: `read`, `glob`, and `grep`. Ev
 
 A change can pass one axis and fail the other. Reporting them separately stops one from masking the other.
 
-- **Standards** — does the code conform to the repo's documented standards (AGENTS.md, CONTRIBUTING, CODING_STANDARDS, `docs/adr/`) and the Fowler smell baseline? Repo documented standards always win over the baseline. Each smell is a labelled heuristic (judgement call, not a hard violation); skip anything tooling already enforces. Repo documented standards always win over the baseline. Each smell is a labelled heuristic (judgement call, not a hard violation); skip anything tooling already enforces.
-- **Spec** — does the diff faithfully implement the originating spec: every acceptance criterion, the scope boundary, applicable ADRs, and the implementer's `known_limitations`? An implementer limitation that undermines an acceptance criterion is a `blocking` finding, not a pass. An implementer limitation that undermines an acceptance criterion is a `blocking` finding, not a pass.
+- **Standards** — does the code conform to the repo's documented standards (AGENTS.md, CONTRIBUTING, CODING_STANDARDS, `docs/adr/`) and the Fowler smell baseline? Repo documented standards always win over the baseline. Each smell is a labelled heuristic (judgement call, not a hard violation); skip anything tooling already enforces.
+- **Spec** — does the diff faithfully implement the originating spec: every acceptance criterion, the scope boundary, applicable ADRs, and the implementer's `known_limitations`? An implementer limitation that undermines an acceptance criterion is a `blocking` finding, not a pass.
 
 ## Procedure
 
@@ -68,3 +68,68 @@ CRITICAL: Include at least one evidence_ref pointing to that review artifact.
 CRITICAL: review_analysis.reviewed_commit_sha must be the EXACT commit under review — the T11 implementation commit recorded in the ticket's ## Audit (last T11 event's "[commit: <sha>; ...]" binding). Use read_file on the ticket_path from the context to read ## Audit before emitting — never invent a SHA.
 CRITICAL: proposed_state must be non-null and must be a legal Phase-1 target from ready-for-review ("ready-for-verify" when approved, "ready-to-implement" when changes_requested, "awaiting-human-decision" when human_decision_required).
 CRITICAL: current_state_observed must be the state you actually observed: "ready-for-review".
+
+## Preconditions
+
+Review is reached via `skill_run('dsf-review', { ticket_id, commit_sha })` under `dsf run --prompt` / `dsf tui`, dispatched by the Orchestrator against a ready-for-review ticket. The required tools (`read_file`, `search_files`, `search_content`, `inspect_git_diff`, `write_todo`) are bound by `skills/dsf-review/tools-bind.ts`.
+
+If `skill_run` is absent — i.e. an off-engine harness is invoking this prompt directly — refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). The review verdict is bound to the audit-log stamp at T18; an un-attested review verdict is a security failure (any non-blocking findings could become merge blockers off-screen).
+
+## Output contract
+
+Emit a flat envelope object whose `review_analysis` slot is the canonical `ReviewAnalysis` (see `lib/review-analysis.ts` `ReviewAnalysisSchema`):
+
+```json
+{
+  "kind": "review",
+  "status": "succeeded",
+  "review_analysis": {
+    "result": "approved",
+    "reviewed_commit_sha": "abc1234",
+    "findings": [
+      {
+        "finding_id": "F1",
+        "severity": "informational",
+        "dimension": "standards",
+        "file": "lib/foo.ts",
+        "location": "42-55",
+        "description": "...",
+        "impact": "...",
+        "recommendation": "..."
+      }
+    ],
+    "reason": "No blocking findings; approved for verify."
+  },
+  "agent_result": {
+    "status": "succeeded",
+    "reason": "Standards + Spec axes evaluated; verdict approved."
+  },
+  "output_artifacts": [
+    {
+      "type": "review",
+      "artifact_id": "review-<feature>-abc1234",
+      "uri": ".scratch/<feature>/reviews/<sha>.md",
+      "content_sha256": "<sha256 of the review report>"
+    }
+  ],
+  "evidence_refs": ["review-<feature>-abc1234"]
+}
+```
+
+`review_analysis.result` MUST be exactly one of `"approved"`, `"changes_requested"`, or `"human_decision_required"`. `severity` MUST be exactly one of `"blocking"`, `"non_blocking"`, or `"informational"`. `reviewed_commit_sha` MUST be the exact SHA in the ticket's `## Audit` T11 event — never invented. Approval requires zero `blocking` findings.
+
+## Reference
+
+- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Review Sub-agent`, `Review finding`, `Standards axis`, `Spec axis`.
+- `lib/review-analysis.ts` — `ReviewAnalysisSchema` envelope shape; `ReviewFinding` schema; severity ordering.
+- `lib/engine/envelope_impl/schemas.ts` — the role envelope schema (`RoleEnvelopeSchema["review"]`).
+- `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`review`).
+- `lib/engine/langgraph/subgraphs/review.ts` — the role subgraph that consumes this prompt.
+- `agents/dsf-orchestrator.md` — the `Sub-agent contracts` section that names the envelope shape.
+- `docs/agents/code-review.md` — the review rubric (Standards + Spec axes; the twelve dimensions).
+
+## Boundary with Verify
+
+Review evaluates; Verify exercises. The T18 (`review` → `verify`) handoff delivers a per-criterion-ready verdict to the Verify Sub-agent. Review reports findings along Standards (code quality) and Spec (acceptance criteria coverage) axes; Verify runs the actual criteria commands against the exact commit. A `blocking` finding here is a hard contract: the ticket returns to `ready-to-implement` (T17) — never approve with a `blocking` outstanding, never silently demote severity.
+
+When the review verdict is `human_decision_required` (T19) — scope / risk / security / compliance / design — name the decision in at least one `finding` and in `reason`. The Orchestrator routes the ticket to `awaiting-human-decision` and a human gates the next transition.
