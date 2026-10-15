@@ -138,6 +138,7 @@ export interface DecideInputs {
 // per call. The three placeholders are allowlisted in
 // `tests/agent-frontmatter-audit.test.ts`.
 const CORRECTIVE_TRIAGE_BODY_QUOTE_PROMPT = loadCorrectiveBodyQuotePrompt();
+const CORRECTIVE_TRIAGE_PROPOSED_STATE_PROMPT = loadCorrectiveProposedStatePrompt();
 
 function loadCorrectiveBodyQuotePrompt(): string {
   // The corrective prompt lives next to the role prompts and is
@@ -170,6 +171,32 @@ function loadCorrectiveBodyQuotePrompt(): string {
   // file is a deployment problem, not a code-shape problem.
   throw new Error(
     `corrective-triage-body-quote prompt not found; looked at: ${candidates.join(", ")}`,
+  );
+}
+
+function loadCorrectiveProposedStatePrompt(): string {
+  // Sibling of `loadCorrectiveBodyQuotePrompt`. Resolves
+  // `corrective-triage-proposed-state.md` next to the other role prompts.
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates: string[] = [];
+  let dir = here;
+  for (let i = 0; i < 8; i += 1) {
+    candidates.push(
+      resolvePath(dir, "lib", "engine", "langgraph", "prompts", "corrective-triage-proposed-state.md"),
+    );
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  for (const candidate of candidates) {
+    try {
+      return readFileSync(candidate, "utf8");
+    } catch {
+      // try the next candidate
+    }
+  }
+  throw new Error(
+    `corrective-triage-proposed-state prompt not found; looked at: ${candidates.join(", ")}`,
   );
 }
 
@@ -485,21 +512,18 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   `(current_state, proposed_state)` via the canonical state machine.
   const proposed = inputs.agentResult.proposed_state;
   if (proposed === null || proposed === "") {
-    // Empty proposed_state is a common LLM error; default to needs-info
-    // so the ticket doesn't get stuck with an invalid transition.
-    const reason = "agent_result.proposed_state is null or empty: defaulting to needs-info";
+    // Bug 01 fix: an empty `proposed_state` is a common LLM contract error
+    // (the model emitted the rest of the envelope but left this field blank).
+    // Treat it as a recoverable contract failure and re-dispatch with a
+    // corrective prompt that names the three legal next states from
+    // `needs-triage` (T01/T02/T03). Bounded to one retry; a second failure
+    // becomes a terminal rejection (handled at the verb layer).
+    const reason = "agent_result.proposed_state is null or empty: re-dispatching with corrective prompt";
     return {
-      kind: "rejection",
-      reason,
+      kind: "retry_with_corrective",
+      correctivePrompt: CORRECTIVE_TRIAGE_PROPOSED_STATE_PROMPT,
       auditEvent: buildRejectionEvent(ctx, reason),
-    };
-  }
-  if (!isTicketState(proposed)) {
-    const reason = "agent_result.proposed_state is null: no transition proposed";
-    return {
-      kind: "rejection",
-      reason,
-      auditEvent: buildRejectionEvent(ctx, reason),
+      retryBudget: 1,
     };
   }
   if (!isTicketState(proposed)) {

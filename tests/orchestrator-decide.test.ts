@@ -419,15 +419,20 @@ test("decideTransition: stale observation (current_state_observed != ticket.stat
   assert.match(d.reason, /stale observation/);
 });
 
-test("decideTransition: null proposed_state is rejected", () => {
+test("decideTransition: null proposed_state emits retry_with_corrective (Bug 01)", () => {
   resetCounter();
   const d = decideTransition(
     inputs({
       agentResult: makeAgentResult({ proposed_state: null }),
     }),
   );
-  assertRejectionKind(d);
-  assert.match(d.reason, /proposed_state is null/);
+  assertRetryWithCorrectiveKind(d);
+  assert.match(d.auditEvent.reason ?? "", /proposed_state is null or empty/);
+  assert.equal(d.retryBudget, 1);
+  assert.ok(
+    d.correctivePrompt.includes("T01") && d.correctivePrompt.includes("T02") && d.correctivePrompt.includes("T03"),
+    "corrective prompt should name the three legal Triage next states",
+  );
 });
 
 test("decideTransition: invalid proposed_state value is rejected", () => {
@@ -438,8 +443,7 @@ test("decideTransition: invalid proposed_state value is rejected", () => {
     }),
   );
   assertRejectionKind(d);
-  // The rejection now comes from the null proposed_state check first
-  assert.match(d.reason, /proposed_state/);
+  assert.match(d.reason, /not a valid ticket state/);
 });
 
 test("decideTransition: missing evidence is rejected for T06", () => {
