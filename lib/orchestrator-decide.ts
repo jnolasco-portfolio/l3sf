@@ -1,4 +1,7 @@
 import { posix } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve as resolvePath } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   flattenEnvelope,
   type ArtifactType,
@@ -124,6 +127,50 @@ export interface DecideInputs {
   // Workspace-relative ticket path for audit events (ticket 09). Defaults to
   // `ticket.filePath` when omitted.
   ticketPathRelative?: string | null;
+}
+
+// The body_quote corrective prompt (ADR-0026 O3c) is the static prose
+// the orchestrator appends when re-dispatching Triage after a
+// hallucinated body_quote. The full template lives at
+// `lib/engine/langgraph/prompts/corrective-triage-body-quote.md`
+// (migration ticket 07). We read it once at module load and substitute
+// `{{TICKET_PATH}}` / `{{BODY_INLINE}}` / `{{PREVIOUS_QUOTE_LENGTH}}`
+// per call. The three placeholders are allowlisted in
+// `tests/agent-frontmatter-audit.test.ts`.
+const CORRECTIVE_TRIAGE_BODY_QUOTE_PROMPT = loadCorrectiveBodyQuotePrompt();
+
+function loadCorrectiveBodyQuotePrompt(): string {
+  // The corrective prompt lives next to the role prompts and is
+  // resolved the same way the engine resolves a role prompt (see
+  // `lib/engine/dispatch.ts:readRolePrompt`): walk up from `DSF_HOME`
+  // looking for the package root that ships the `prompts/` directory.
+  // In production this resolves to `<DSF_HOME>/lib/engine/langgraph/
+  // prompts/corrective-triage-body-quote.md`. In tests, `DSF_HOME` is
+  // the harness install root; the walk handles symlinks.
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates: string[] = [];
+  let dir = here;
+  for (let i = 0; i < 8; i += 1) {
+    candidates.push(
+      resolvePath(dir, "lib", "engine", "langgraph", "prompts", "corrective-triage-body-quote.md"),
+    );
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  for (const candidate of candidates) {
+    try {
+      return readFileSync(candidate, "utf8");
+    } catch {
+      // try the next candidate
+    }
+  }
+  // Refusing with a hard error beats silently embedding the prose back
+  // in TS — the audit on the .md file would still hold, but a missing
+  // file is a deployment problem, not a code-shape problem.
+  throw new Error(
+    `corrective-triage-body-quote prompt not found; looked at: ${candidates.join(", ")}`,
+  );
 }
 
 // The envelope-shaped view of `decideTransition`: takes a typed `Envelope`
@@ -720,20 +767,10 @@ export function decideTransition(inputs: DecideInputs): Decision {
         `transition ${transition.id} requires triage_analysis.body_quote to ` +
         `be verbatim text from the ticket body (found ${normalizedQuote.length} ` +
         `chars but not present in body); re-dispatching with corrective prompt`;
-      const correctivePrompt =
-        `Your previous triage_analysis.body_quote (${normalizedQuote.length} ` +
-        `chars) was not present in the ticket body at ${ctx.ticket.filePath}. ` +
-        `Re-emit body_quote as a verbatim substring (min 16 chars) of the ` +
-        `body content shown below. You may call read_file on ` +
-        `${ctx.ticket.filePath} for verification, but the body is provided ` +
-        `inline here so quoting does not depend on a tool call.\n\n` +
-        `----- BEGIN TICKET BODY (verbatim, from ${ctx.ticket.filePath}) -----\n` +
-        `${bodyInline}\n` +
-        `----- END TICKET BODY -----\n\n` +
-        `Never paraphrase, summarize, or invent content. Pick at least one ` +
-        `full sentence from the body above and copy it character-for-character ` +
-        `into body_quote. A quote that does not appear in the body will refuse ` +
-        `the dispatch on the next attempt (this is the only retry).`;
+      const correctivePrompt = CORRECTIVE_TRIAGE_BODY_QUOTE_PROMPT
+        .replaceAll("{{TICKET_PATH}}", ctx.ticket.filePath)
+        .replaceAll("{{BODY_INLINE}}", bodyInline)
+        .replaceAll("{{PREVIOUS_QUOTE_LENGTH}}", String(normalizedQuote.length));
       return {
         kind: "retry_with_corrective",
         correctivePrompt,

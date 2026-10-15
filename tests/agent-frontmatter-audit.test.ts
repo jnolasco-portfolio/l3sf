@@ -13,7 +13,7 @@
 // consumes these prompts as agents. The per-role permission policy still
 // lives in the engine gate and is pinned by `tests/engine/harness-gate.test.ts`.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -273,8 +273,16 @@ test("prompt body: triage/refine/review/verify/research each carry a non-empty '
 // substitutions. Future migrations that introduce a new placeholder
 // MUST add it here AND teach the renderer in
 // `lib/engine/langgraph/subgraphs/<role>.ts`.
+//
+// Ticket 07 added three placeholders for the orchestrator-decide
+// body_quote corrective prompt (`corrective-triage-body-quote.md`).
+// The renderer is `lib/orchestrator-decide.ts` (one-time module-load
+// read, in-place substitution at the corrective-retry boundary).
 const ALLOWED_PLACEHOLDERS: ReadonlySet<string> = new Set([
   "{{SPEC_PATH}}",
+  "{{TICKET_PATH}}",
+  "{{BODY_INLINE}}",
+  "{{PREVIOUS_QUOTE_LENGTH}}",
 ]);
 
 test("prompt body: every '{{…}}' placeholder in a role prompt is in the allowlist (ticket 05)", () => {
@@ -286,6 +294,30 @@ test("prompt body: every '{{…}}' placeholder in a role prompt is in the allowl
       assert.ok(
         ALLOWED_PLACEHOLDERS.has(placeholder),
         `${name} contains ${placeholder} which is not in the placeholder allowlist ${[...ALLOWED_PLACEHOLDERS].join(", ")}`,
+      );
+    }
+  }
+});
+
+// Ticket 07 — corrective prompt files under
+// `lib/engine/langgraph/prompts/corrective-*.md` carry their own
+// placeholders the orchestrator-decide renderer substitutes. Their
+// allowlist membership is the same audit (they're a sibling category
+// of role prompts in the same directory). The renderer must substitute
+// every placeholder the .md declares; missing substitutions would
+// leak `{{…}}` tokens to the model, which would then echo them.
+test("prompt body: every '{{…}}' placeholder in a corrective prompt file is in the allowlist (ticket 07)", () => {
+  const correctiveDir = join(PROJECT_ROOT, "lib", "engine", "langgraph", "prompts");
+  const entries = readdirSync(correctiveDir);
+  for (const entry of entries) {
+    if (!entry.startsWith("corrective-") || !entry.endsWith(".md")) continue;
+    const full = join(correctiveDir, entry);
+    const file = readFileSync(full, "utf8");
+    const found = file.match(/\{\{[A-Z_]+\}\}/g) ?? [];
+    for (const placeholder of found) {
+      assert.ok(
+        ALLOWED_PLACEHOLDERS.has(placeholder),
+        `${entry} contains ${placeholder} which is not in the placeholder allowlist ${[...ALLOWED_PLACEHOLDERS].join(", ")}`,
       );
     }
   }
