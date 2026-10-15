@@ -47,13 +47,26 @@
 
 ### Implement (2026-10-15)
 
-Commit `7c5b7862c9eee8884684ddffa8497645414fa463` — `refactor(langgraph): implement sub-agent consumes refined library bindings (ticket 01)`.
+Commit `564645f29c70a7616a88fad859491a7864ae2005` — `refactor(langgraph): implement sub-agent consumes refined library bindings (ticket 01)`.
 
 Edited `lib/engine/langgraph/prompts/dsf-implement.md`:
 - **Inputs section** (lines 18-19): two new bullets naming `**Resolved Libraries:**` and `**Research:**` as preamble fields the implement agent reads. The preamble mirrors spec.md `## External Dependencies` (cap 5 per ADR-0017) and the research provenance stamp `context7=N queries, web_search=N queries, anchors=N`.
+- **Tool allowlist** (line 11): replaced the stale "exactly six tools" header with the canonical 10-tool list from `skills/dsf-implement/schemas.ts` `RoleTooling.tools`, matching the schema exactly. `write_todo` is now named alongside the other nine tools.
 - **Library grounding (write_todo workflow)** (lines 29-38, new section between Procedure and TDD rules): four-step precondition that enumerates each resolved library as a `write_todo` item, consumes the spec.md `surface` hint per library, falls back to `node_modules/<name>/` types when `surface` is null, and only then proceeds to red-green. The single-`in_progress`-at-a-time rule from ADR-0019 keeps the agent from racing through the bindings. Closes the gap where research-resolved library bindings were dead weight at implementation time.
-- **Scope change (T12)** (line 51): fourth trigger — **Library surface contradiction**. Concrete `scope_change_reason` template: `<symbol> expected per spec; <name>@<version> exposes <actual-symbol-set>`. Routes through T24/T25 instead of silent widening or "let CI fail → T15."
-- **Reference section** (lines 141, 143): new bullets for `docs/adr/0017-research-phase-sub-skill.md` and `GLOSSARY.md` `Resolved libraries` / `Research provenance` entries.
+- **Scope change (T12)** (line 53): fourth trigger — **Library surface contradiction**. Concrete `scope_change_reason` template: `<symbol> expected per spec; <name>@<version> exposes <actual-symbol-set>`. Routes through T24/T25 instead of silent widening or "let CI fail → T15."
+- **Procedure step 4** (line 26): rewritten to match actual repo convention — spec.md tracked + ticket body landed in the same commit per ADR-0004 + the `.scratch/role-prompt-source-of-truth/` precedent.
+- **Hard rules** (line 62): rewritten to match Procedure step 4.
+- **Reference section** (lines 142-145): dropped three stale/wrong ADR citations (`docs/adr/0004-refine-and-implement-contract.md`, `docs/adr/0009-single-implementation-commit.md`, `docs/adr/0026-two-phase-typed-tool-loop.md` — none exist in the repo) and replaced with the correct path `docs/adr/0004-git-policy-tracked-specs-gitignored-state.md` plus ADR-0017 and GLOSSARY.md bullets.
+- **Preconditions** (lines 89-93): updated to name the canonical 10-tool list and `skills/dsf-implement/tools-bind.ts` binding point.
+- **Per-call directive** (line 83): deleted the stale "DO NOT call `write_todo` on small tickets" line — the new Library grounding section overrides it; keeping both created an internal contradiction.
+
+Commit `f12510d92c42e35d010a57c8b2e2e84b55b0a64e` — `chore(review): apply post-code-review fix-ups (ticket 01)`.
+
+Applied after the first code-review round (two axis review under `/code-review`). Fixes:
+- **H-NEW-A ( Standards):** Removed the inline off-engine blockquote (was line 40) that contradicted the `## Preconditions` refusal rule. The off-engine branch is governed by the existing Hard rule — refuse when `skill_run` is absent. No degraded path.
+- **H-NEW-B ( Standards):** Deleted the "DO NOT call `write_todo` on small tickets" line in Per-call directive. The Library grounding section's precondition framing overrides it; keeping both lines created an internal contradiction.
+- **H-NEW-C ( Standards):** Updated `## Preconditions` to name the canonical 10-tool list from `schemas.ts` `RoleTooling.tools` (instead of the stale "six tools" count).
+- **W1 ( Spec):** Updated spec.md AC9 and NFR-4 to match the committed convention (spec.md + ticket body in same commit per ADR-0004). Resolved the internal contradiction where NFR-4 permitted the commit shape but AC9 still forbade it.
 
 Added four discipline tests to `tests/agent-frontmatter-audit.test.ts`:
 - `prompt body: implement names Resolved Libraries and Research preamble fields (ticket 01)` — pins FR-1.
@@ -66,4 +79,4 @@ Verified:
 - `node --test tests/engine/langgraph/implement.test.ts` — 9/9 green (same as baseline; no behavior regression in the implement subgraph).
 - `node --test tests/engine/langgraph/merge.test.ts` — 4/10 green; 6 pre-existing failures on `main` (verified via `git stash` round-trip). Unrelated to this ticket.
 
-No changes outside the listed files. No change to `dispatch.ts` `renderPromptArgs`, `ImplementAnalysisSchema`, `ExternalDependencySchema`, the implement subgraph nodes, or the typed-tool-loop wiring. `.scratch/implement-leverage-context7/spec.md` (151 lines, 18 sections per ADR-0015) and `.scratch/implement-leverage-context7/issues/01-prompt-edit-and-audit-pin.md` (this file) committed in the same commit per the existing `.scratch/role-prompt-source-of-truth/` convention (ADR-0004 says spec.md is tracked; the implement prompt's "no commit of `.scratch/**`" line is an over-restriction relative to actual repo practice).
+No changes outside the listed files. No change to `dispatch.ts` `renderPromptArgs`, `ImplementAnalysisSchema`, `ExternalDependencySchema`, the implement subgraph nodes, or the typed-tool-loop wiring. `.scratch/implement-leverage-context7/spec.md` (151 lines, 18 sections per ADR-0015) and `.scratch/implement-leverage-context7/issues/01-prompt-edit-and-audit-pin.md` (this file) committed in the same commits per the `.scratch/role-prompt-source-of-truth/` convention (ADR-0004 says spec.md is tracked; the old "no commit of `.scratch/**`" line was a defensive over-restriction relative to actual repo practice).
