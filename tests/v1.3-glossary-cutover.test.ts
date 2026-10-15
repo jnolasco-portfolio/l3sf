@@ -50,17 +50,17 @@ function exec(cmd: string): string {
 }
 
 const RUNTIME_SKILLS = [
-  "skills/dsf-verify/SKILL.md",
   "skills/dsf-merge/SKILL.md",
   "lib/engine/langgraph/prompts/dsf-triage.md",
   "lib/engine/langgraph/prompts/dsf-research.md",
   "lib/engine/langgraph/prompts/dsf-refine.md",
   "lib/engine/langgraph/prompts/dsf-implement.md",
   "lib/engine/langgraph/prompts/dsf-review.md",
+  "lib/engine/langgraph/prompts/dsf-verify.md",
 ] as const;
-// Note: tickets 01–05 of the prompt-skill-consolidation migrate triage /
-// research / refine / implement / review to their prompt files; verify/merge
-// migrate in tickets 06–07.
+// Note: tickets 01–06 of the prompt-skill-consolidation migrate triage /
+// research / refine / implement / review / verify to their prompt files;
+// merge migrates in ticket 07.
 
 // Ticket 11 criterion 2: zero CONTEXT-FORMAT.md references in the
 // runtime/docs surface. (Test files are self-referential: this very file

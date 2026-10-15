@@ -1,6 +1,7 @@
 // Typed contract for the verify runtime skill (spec ID #21-23; ticket 03).
-// Sibling of SKILL.md: the markdown view stays the human-readable description;
-// these Zod schemas are what the verify LangGraph subgraph (ticket 08) binds.
+// The role prompt at lib/engine/langgraph/prompts/dsf-verify.md is the single
+// source of truth for the human-readable instructions; these Zod schemas are
+// what the verify LangGraph subgraph (ticket 08) binds.
 // The runtime consumes these contracts directly: the role subgraph binds
 // `RoleTooling`, and the registered Skill's stub execute is swapped for the
 // role-subgraph adapter at dispatch time (lib/engine/langgraph/skill-executors.ts).

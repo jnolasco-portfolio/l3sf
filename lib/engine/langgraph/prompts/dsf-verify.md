@@ -51,3 +51,69 @@ CRITICAL: verification_analysis.result must match the criterion statuses: "passe
 CRITICAL: verification_analysis.commit_sha must be the EXACT commit recorded in the ticket's ## Audit (the last T11 event's "[commit: <sha>; ...]" binding). Use read_file on the ticket_path from the context to read ## Audit before emitting — never invent a SHA. The engine rejects any other tree (exact-commit pin).
 CRITICAL: proposed_state must be non-null and must be a legal Phase-1 target from ready-for-verify ("awaiting-human-decision" when result is "passed" or "blocked", "ready-to-implement" when result is "failed").
 CRITICAL: current_state_observed must be the state you actually observed: "ready-for-verify".
+
+## Preconditions
+
+Verify is reached via `skill_run('dsf-verify', { ticket_id, commit_sha })` under `dsf run --prompt` / `dsf tui`, dispatched by the Orchestrator against a ready-for-verify ticket. The required tools (`read_file`, `search_files`, `search_content`, `run_tests`, `run_typecheck`, `read_artifact`, `write_todo`) are bound by `skills/dsf-verify/tools-bind.ts`.
+
+If `skill_run` is absent — i.e. an off-engine harness is invoking this prompt directly — refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). The verification verdict is bound to the audit-log stamp at T20; an un-attested verdict could silently greenlight a merge (T28).
+
+## Output contract
+
+Emit a flat envelope object whose `verification_analysis` slot is the canonical `VerificationAnalysis` (see `lib/verify-analysis.ts` `VerificationAnalysisSchema`):
+
+```json
+{
+  "kind": "verify",
+  "status": "succeeded",
+  "verification_analysis": {
+    "commit_sha": "abc1234",
+    "acceptance_criteria_results": [
+      {
+        "criterion_id": "AC-1",
+        "status": "passed",
+        "evidence_refs": ["verification-<feature>-abc1234"],
+        "notes": "Ran the boundary check; observed expected output."
+      }
+    ],
+    "commands_run": ["node --test tests/foo.test.ts", "tsc --noEmit"],
+    "environment": {
+      "operating_system": "linux",
+      "runtime_versions": { "node": "v24.21.0", "npm": "10.x" },
+      "dependency_lock_hash": "<sha256 of lockfile or null>"
+    },
+    "result": "passed"
+  },
+  "agent_result": {
+    "status": "succeeded",
+    "reason": "All acceptance criteria passed; ready for human approval gate."
+  },
+  "output_artifacts": [
+    {
+      "type": "verification",
+      "artifact_id": "verification-<feature>-abc1234",
+      "uri": ".scratch/<feature>/verification/<sha>.md",
+      "content_sha256": "<sha256 of the verification write-up>"
+    }
+  ],
+  "evidence_refs": ["verification-<feature>-abc1234"]
+}
+```
+
+`verification_analysis.result` MUST match the per-criterion statuses exactly: `"passed"` requires every `acceptance_criteria_results[].status === "passed"`; `"failed"` requires at least one `"failed"`; `"blocked"` requires no `"failed"` and at least one `"not_run"` or `"blocked"`. `commit_sha` MUST be the exact SHA in the ticket's `## Audit` (the last T11 event) — never re-derived. A `failed` criterion is a product failure; a `blocked`/`not_run` criterion is an environment failure; product failures win.
+
+## Reference
+
+- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Verify Sub-agent`, `Acceptance criterion`, `Verification artifact`, `Exact-commit pin`.
+- `lib/verify-analysis.ts` — `VerificationAnalysisSchema` envelope shape; `AcceptanceCriterionResult` schema; result-status derivation rules.
+- `lib/engine/envelope_impl/schemas.ts` — the role envelope schema (`RoleEnvelopeSchema["verify"]`).
+- `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`verify`).
+- `lib/engine/langgraph/subgraphs/verify.ts` — the role subgraph that consumes this prompt.
+- `agents/dsf-orchestrator.md` — the `Sub-agent contracts` section that names the envelope shape.
+- `docs/spec.md` — the T20/T21/T23 transition reference; product-failure-vs-environment-failure semantics.
+
+## Boundary with Review
+
+Verify exercises; Review evaluates. The Verify Sub-agent runs every acceptance criterion at the exact reviewed commit (the same SHA the T18 review verdict approved). Review's `findings` are advisory; Verify's per-criterion verdict is the binding gate. The review verdict `approved` does NOT guarantee a passing verification — a `blocking` Spec-axis finding at review time should already have triggered T17, but a greenlit review can still fail verification when the environment or timing shifts the criteria outcome.
+
+When a criterion is `not_run` or `blocked` — environment failure — the Orchestrator routes via T23 to `awaiting-human-decision` (a human decides whether to expand the environment, simplify the criterion, or accept `not_run`). When a criterion is `failed` — product failure — the Orchestrator routes via T21 back to `ready-to-implement`. Always pass the exact-commit pin through to `## Audit`; never re-derive the SHA.
