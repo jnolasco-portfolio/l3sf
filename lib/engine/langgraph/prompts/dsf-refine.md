@@ -92,7 +92,7 @@ Before step 4 (research phase), verify the current harness exposes the engine to
 
 If the precondition check fails, refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not hand-execute the research phase; do not produce `spec.md` from this skill when the engine surface is absent. See `docs/agents/off-engine-skill-contract.md`.
 
-Precondition refusal: When `skill_run` is absent, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not produce `spec.md` off-engine; the research phase is skipped and the spec carries the explicit absence marker `context7=0, web_search=0, anchors=N` if forced into existence.
+Precondition refusal: When `skill_run` is absent, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` or `dsf tui`. Do not produce `spec.md` from this skill when the engine surface is absent. The "Standalone contract" section below documents the off-engine branch; the in-engine run you are in right now is not that branch. Do not echo off-engine phrasing into your `reason` field, the spec frontmatter, or the audit.
 
 ## Standalone contract (off-engine invocation)
 
@@ -102,6 +102,7 @@ When invoked outside `dsf run` / `dsf tui` — by a generic agent harness that l
 - **Does **not** produce `spec.md` from this skill.** Off-engine tooling cannot stamp the `**Research:**` provenance line; writing `spec.md` here would deceive the human approval gate.
 - **Does **not** auto-invoke `dsf-research`.** Off-engine cannot reach `skill_run`, so the chain stops at refine.
 - An off-engine consumer that wants grounded refinement must use `dsf run --prompt` or `dsf tui`.
+- An off-engine run that does produce `spec.md` (against the rule above) is ungrounded and must be visibly marked: the spec frontmatter shows the run had no research, formatted as `context7=0, web_search=0, anchors=N`. In-engine runs must **never** write this marker.
 
 ## Output contract
 
@@ -180,6 +181,6 @@ Every section must be present, non-empty, and honest. The Orchestrator rejects a
 
 ## Boundary with Research
 
-Refine owns the spec; Research grounds it. Refine calls `dsf-research` via `skill_run` at step 4 of the procedure. Research returns the `ResearchArtifact` envelope; refine embeds its four arrays into the matching spec.md sections (`external_dependencies` → `## External Dependencies`, etc.). When research is unavailable (off-engine branch), refine skips step 4 and the spec carries the explicit absence marker.
+Refine owns the spec; Research grounds it. In an in-engine run, refine calls `dsf-research` via `skill_run` at step 4 of the procedure. Research returns the `ResearchArtifact` envelope; refine embeds its four arrays into the matching spec.md sections (`external_dependencies` → `## External Dependencies`, etc.). The off-engine branch (no `skill_run` available) is documented under "Standalone contract" — it does not write `spec.md` from this skill.
 
 When `skill_run` fails or returns malformed output, refine proposes `needs-info` (T07) with the failure reason; never silently widens scope to keep the chain moving.

@@ -330,3 +330,57 @@ test("prompt body: every '{{…}}' placeholder in a corrective prompt file is in
     }
   }
 });
+
+// QA r3 F3: the audit `reason` from the r3 sweep carried
+// "Off-engine: research phase skipped, absence marker
+// context7=0, web_search=0, anchors=0 applied" on an in-engine run.
+// The off-engine phrase was visible in the in-engine "Preconditions"
+// section of dsf-refine.md, so the model echoed it. The prompt now
+// fences the off-engine behavior under "Standalone contract" and
+// explicitly tells the in-engine branch not to echo the off-engine
+// text in the `reason` field, the spec frontmatter, or the audit.
+test("prompt body: refine keeps the off-engine absence marker out of the in-engine path", () => {
+  const body = readRolePrompt("dsf-refine.md");
+  const sections = parseRolePromptSections(body);
+  // The r3 model echoed the off-engine phrase because the in-engine
+  // "Preconditions" section asserted the spec "carries the explicit
+  // absence marker ... if forced into existence" — the model lifted
+  // that whole sentence into the `reason` field. The in-engine system
+  // slot must not contain that descriptive language. The marker name
+  // itself may still appear in a "do not echo" instruction; the r3
+  // symptom was the assertion that the marker was applied, not the
+  // mention of the marker.
+  assert.doesNotMatch(
+    sections.system,
+    /carries the explicit absence marker|spec carries .*absence marker/i,
+    "dsf-refine.md Preconditions must not assert that the spec carries the off-engine absence marker — the model echoed that sentence in the r3 in-engine audit reason",
+  );
+  assert.doesNotMatch(
+    sections.system,
+    /absence marker .* (?:applied|forced into existence|skipped)/i,
+    "dsf-refine.md Preconditions must not narrate the off-engine state being applied — that is what the r3 model lifted",
+  );
+  // And the in-engine section must tell the model not to echo off-engine text.
+  assert.match(
+    sections.system,
+    /Do not echo off-engine phrasing|Do not echo "research phase skipped"|Do not echo .*absence marker|does \*\*not\*\* apply to your run/i,
+    "dsf-refine.md Preconditions must explicitly tell the in-engine branch not to echo off-engine text in the `reason`",
+  );
+  // The off-engine "Standalone contract" section keeps the marker —
+  // that is its only home now.
+  const full = readFileSync(
+    new URL(
+      "../lib/engine/langgraph/prompts/dsf-refine.md",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const standaloneIdx = full.indexOf("## Standalone contract");
+  assert.ok(standaloneIdx > 0, "dsf-refine.md must keep the Standalone contract section");
+  const standaloneSection = full.slice(standaloneIdx);
+  assert.match(
+    standaloneSection,
+    /context7=0, web_search=0, anchors=N/,
+    "the off-engine absence marker must remain in the Standalone contract section",
+  );
+});
