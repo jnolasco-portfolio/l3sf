@@ -449,12 +449,9 @@ function formatChangelogEntry(args: FormatEntryArgs): string {
   // Dispatch actor + round context per `ChangelogEntry.trigger` shape
   // (`lib/refine-analysis.ts`). The bridge always runs off-engine, so the
   // actor is fixed; the round context is `iter <N>` so a reviewer can
-  // match the entry to the refine dispatch that wrote it.
-  // Trigger is emitted BEFORE Research: `parseChangelogEntryBlock`
-  // (`lib/refine-spec.ts`) shares a single global regex across lines and
-  // when Research precedes Trigger the trailing trigger line is skipped
-  // (pre-existing parser quirk; not in scope here). Placing Trigger first
-  // keeps the round-trip working for the bridge's output.
+  // match the entry to the refine dispatch that wrote it. Trigger comes
+  // before Research so the human-readable actor precedes the
+  // machine-readable provenance counts.
   lines.push(`**Trigger:** off-engine bridge (iter ${args.iter})`);
   lines.push(
     `**Research:** context7=${args.research.context7_queries} queries, ` +
