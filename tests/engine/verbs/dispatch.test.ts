@@ -110,7 +110,11 @@ The parser silently mis-handles trailing closing braces in arithmetic.
 
 Goals: a precise error. Non-Goals: new syntax.
 
-## Solution
+## User Stories
+
+US-1: as a caller, I want a positioned error so I can fix the expression.
+
+## Proposed Solution
 
 A malformed expression is rejected with a positioned diagnostic.
 
@@ -121,6 +125,10 @@ FR-1: reject \`(\` + \`)\` imbalance with a message.
 ## Non-Functional Requirements
 
 NFR-1: parse errors are deterministic.
+
+## Testing Strategy
+
+Unit tests in the parser's test file, one case per imbalance shape.
 
 ## Testable Acceptance Criteria
 
@@ -134,9 +142,13 @@ EC-1: zero-deep wrapping.
 
 EH-1: positioned error.
 
-## Dependencies
+## External Dependencies
 
 None.
+
+## Codebase Anchors
+
+\`lib/parser.ts\` (the entry point), \`tests/parser.test.ts\`.
 
 ## Data and Migration Considerations
 
@@ -170,6 +182,12 @@ function refineEnvelope(overrides: {
   /** Override the envelope's `proposed_state` so a test can drive a state the
    *  13-step procedure refuses (a rejection event), not just a transition. */
   proposed_state?: string;
+  /** Replace the inline `specification` artifact's payload. Used to make the
+   *  file on disk disagree with `refine_analysis` (QA r3, Bug 04). */
+  specContent?: string;
+  /** Merge overrides into `refine_analysis` (e.g. a version the file does not
+   *  carry). Merged last, so a caller can contradict the file on purpose. */
+  refine_analysis?: Record<string, unknown>;
 }): object {
   return {
     operation_id: "op-refine-hydrate-1",
@@ -184,7 +202,7 @@ function refineEnvelope(overrides: {
         {
           artifact_id: "artifact-spec-inline",
           type: "specification",
-          content: SPEC_CONTENT,
+          content: overrides.specContent ?? SPEC_CONTENT,
           uri: overrides.uri,
         },
       ],
@@ -200,6 +218,7 @@ function refineEnvelope(overrides: {
       spec_version: "1.0.0",
       acceptance_criteria_version: "1.1.0",
       elements: [...SPEC_ELEMENTS],
+      ...overrides.refine_analysis,
     },
   };
 }
@@ -517,6 +536,153 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
       new Set(allTicketIds).size === 1,
       `all ticket_id values must be identical; got: ${JSON.stringify(allTicketIds)}`,
     );
+  } finally {
+    cleanup();
+  }
+});
+// The T06 gate must be backed by the file, not only by the envelope's claim.
+// `decideTransition` is a pure function with no filesystem access, so the
+// file-side check the Refine prompt promises (`dsf-refine.md`: "The Orchestrator
+// reads the file you claim and checks `specMetadataMatches` before dispatching")
+// lives in the dispatch verb. These three tests are the QA r3 Bug 04 regression:
+// a run that claims every version and section while the file says otherwise must
+// not reach `spec-awaiting-human`.
+test("dispatch: T06 is refused when the spec file is missing sections the envelope claims", () => {
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    // Frontmatter agrees with the claim; the body is a single section while
+    // `refine_analysis.elements` claims all 18. This is the r3 shape: the
+    // claim passed, the file did not support it.
+    const thinSpec = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.1.0"
+---
+
+# Trailing Braces in Arithmetic Spec
+
+## Problem Statement
+
+The parser silently mis-handles trailing closing braces in arithmetic.
+`;
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      refineEnvelope({ specContent: thinSpec }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 1, "a spec that contradicts its claim must refuse T06");
+    const refusal = JSON.parse(result.stderr.trim()) as {
+      kind: string;
+      refusalCode: string;
+      message: string;
+    };
+    assert.equal(refusal.kind, "refused");
+    assert.equal(refusal.refusalCode, "SPEC_METADATA_MISMATCH");
+    assert.match(
+      refusal.message,
+      /missing required sections/,
+      "the reason must name the missing sections",
+    );
+
+    // The ticket must not have advanced, and the refusal must be auditable.
+    const ticketPath = join(dir, ".scratch", FEATURE, "issues", "01-trailing-braces.md");
+    const content = readFileSync(ticketPath, "utf8");
+    assert.match(content, /^Status: ready-to-spec$/m, "status must be unchanged");
+    const events = auditEvents(content) as Array<Record<string, unknown>>;
+    const rejection = events.find((e) => e.event_type === "rejection");
+    assert.ok(rejection, "the refusal must be recorded in ## Audit");
+    assert.equal(rejection?.transition_id, "T06");
+  } finally {
+    cleanup();
+  }
+});
+
+test("dispatch: T06 is refused when the spec file's versions differ from the claim", () => {
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      // The file carries 1.0.0/1.1.0; the envelope claims 2.0.0/2.1.0.
+      refineEnvelope({
+        refine_analysis: {
+          spec_version: "2.0.0",
+          acceptance_criteria_version: "2.1.0",
+        },
+      }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 1, "a version mismatch must refuse T06");
+    const refusal = JSON.parse(result.stderr.trim()) as {
+      refusalCode: string;
+      message: string;
+    };
+    assert.equal(refusal.refusalCode, "SPEC_METADATA_MISMATCH");
+    assert.match(refusal.message, /spec_version: envelope claims "2\.0\.0"/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("dispatch: a refine refusal (needs-info) is not blocked by the spec-claim check", () => {
+  // T07 writes no spec, but the flat arm schema still requires
+  // `refine_analysis`. The spec-claim check must be scoped to the
+  // spec-producing outcome, or it would refuse a legitimate refusal.
+  // (The absent-file branch itself is unit-tested on `verifySpecClaim`:
+  // the emit node writes a file on any spec-producing envelope, so the
+  // replay harness cannot reach absence.)
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      refineEnvelope({
+        proposed_state: "needs-info",
+        output_artifacts: [],
+        evidence_refs: [],
+      }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(
+      result.status,
+      0,
+      `a needs-info refusal must apply T07, not be refused by the spec check; stderr: ${result.stderr}`,
+    );
+    const summary = JSON.parse(result.stdout.trim()) as { transition_id: string };
+    assert.equal(summary.transition_id, "T07");
   } finally {
     cleanup();
   }

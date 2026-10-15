@@ -13,6 +13,8 @@ import {
   parseChangelog,
   appendChangelogEntry,
   mergePriorChangelog,
+  declaresSpecLocation,
+  verifySpecClaim,
 } from "../lib/refine-spec.ts";
 
 function makeSpecContent(sections: readonly string[], extra = ""): string {
@@ -322,4 +324,154 @@ test("mergePriorChangelog: returns body unchanged when the prior spec has no cha
 test("mergePriorChangelog: returns body unchanged when previousSpec is null", () => {
   const newBody = `---\nspec_version: "1.0.0"\n---\n\n# Demo\n`;
   assert.equal(mergePriorChangelog(null, newBody), newBody);
+});
+// --- declaresSpecLocation -------------------------------------------------
+//
+// The predicate two writers share: the Refine emit node (stands down when
+// another writer owns the file) and the dispatch verb (an absent local file is
+// explained only by a declared location). QA r3, Bug 04.
+
+test("declaresSpecLocation: false for no specification artifact", () => {
+  assert.equal(declaresSpecLocation([]), false);
+  assert.equal(
+    declaresSpecLocation([{ type: "patch", uri: "file:///tmp/x.patch" }]),
+    false,
+  );
+});
+
+test("declaresSpecLocation: true for a real uri or a sha with no inline content", () => {
+  assert.equal(
+    declaresSpecLocation([
+      { type: "specification", uri: "file:///repo/.scratch/f/spec.md" },
+    ]),
+    true,
+  );
+  assert.equal(
+    declaresSpecLocation([
+      { type: "specification", content_sha256: "abc123" },
+    ]),
+    true,
+  );
+});
+
+test("declaresSpecLocation: false for the inline placeholder or inline-only content", () => {
+  // `inline://` is the worker's marker for "engine, write this for me" — it is
+  // not a location the worker owns.
+  assert.equal(
+    declaresSpecLocation([
+      { type: "specification", uri: "inline://spec", content: "x" },
+    ]),
+    false,
+  );
+  assert.equal(
+    declaresSpecLocation([{ type: "specification", content: "x" }]),
+    false,
+  );
+  // A sha WITH inline content means the engine materialises it locally.
+  assert.equal(
+    declaresSpecLocation([
+      { type: "specification", content: "x", content_sha256: "abc123" },
+    ]),
+    false,
+  );
+});
+
+// --- verifySpecClaim ------------------------------------------------------
+//
+// The T06 file-side gate (QA r3, Bug 04). `specMetadataMatches` alone is a
+// claim-only check; this adds the file. Every branch is covered here because
+// the absent-file branch is unreachable through the replay harness (the emit
+// node writes a file on any spec-producing envelope).
+
+function analysisFor(overrides: {
+  spec_version?: string;
+  acceptance_criteria_version?: string;
+} = {}) {
+  return buildRefineAnalysis({
+    spec_path: ".scratch/demo/spec.md",
+    spec_version: overrides.spec_version ?? "1.0.0",
+    acceptance_criteria_version: overrides.acceptance_criteria_version ?? "1.0.0",
+  });
+}
+
+test("verifySpecClaim: ok when the file matches the claim", () => {
+  const verdict = verifySpecClaim({
+    specPath: ".scratch/demo/spec.md",
+    specContent: makeSpecContent(ALL_HEADINGS),
+    analysis: analysisFor(),
+    declaresLocation: false,
+  });
+  assert.deepEqual(verdict, { ok: true });
+});
+
+test("verifySpecClaim: absent file is ok when the envelope declares a location", () => {
+  const verdict = verifySpecClaim({
+    specPath: ".scratch/demo/spec.md",
+    specContent: null,
+    analysis: analysisFor(),
+    declaresLocation: true,
+  });
+  assert.deepEqual(verdict, { ok: true });
+});
+
+test("verifySpecClaim: absent file with no declared location is refused", () => {
+  const verdict = verifySpecClaim({
+    specPath: ".scratch/demo/spec.md",
+    specContent: null,
+    analysis: analysisFor(),
+    declaresLocation: false,
+  });
+  assert.equal(verdict.ok, false);
+  if (verdict.ok) return;
+  assert.match(verdict.reason, /is absent and the envelope declares no specification artifact/);
+});
+
+test("verifySpecClaim: a file missing canonical sections is refused", () => {
+  // The r3 shape: frontmatter agrees, the body does not back the claim.
+  const thin = makeSpecContent([SPEC_SECTION_HEADINGS.problem_statement]);
+  const verdict = verifySpecClaim({
+    specPath: ".scratch/demo/spec.md",
+    specContent: thin,
+    analysis: analysisFor(),
+    declaresLocation: false,
+  });
+  assert.equal(verdict.ok, false);
+  if (verdict.ok) return;
+  assert.match(verdict.reason, /missing required sections: proposed_solution/);
+});
+
+test("verifySpecClaim: a version mismatch is refused", () => {
+  const verdict = verifySpecClaim({
+    specPath: ".scratch/demo/spec.md",
+    specContent: makeSpecContent(ALL_HEADINGS),
+    analysis: analysisFor({ spec_version: "2.0.0" }),
+    declaresLocation: false,
+  });
+  assert.equal(verdict.ok, false);
+  if (verdict.ok) return;
+  assert.match(verdict.reason, /spec_version: envelope claims "2\.0\.0", file has "1\.0\.0"/);
+});
+
+test("verifySpecClaim: an acceptance-criteria version mismatch is refused", () => {
+  const verdict = verifySpecClaim({
+    specPath: ".scratch/demo/spec.md",
+    specContent: makeSpecContent(ALL_HEADINGS),
+    analysis: analysisFor({ acceptance_criteria_version: "9.9.9" }),
+    declaresLocation: false,
+  });
+  assert.equal(verdict.ok, false);
+  if (verdict.ok) return;
+  assert.match(verdict.reason, /acceptance_criteria_version: envelope claims "9\.9\.9"/);
+});
+
+test("verifySpecClaim: content that does not parse as a spec is refused", () => {
+  const verdict = verifySpecClaim({
+    specPath: ".scratch/demo/spec.md",
+    specContent: "# No frontmatter, no sections\n",
+    analysis: analysisFor(),
+    declaresLocation: false,
+  });
+  assert.equal(verdict.ok, false);
+  if (verdict.ok) return;
+  assert.match(verdict.reason, /does not parse as a spec/);
 });

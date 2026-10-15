@@ -514,6 +514,130 @@ export function specMetadataMatches(
   return missingSpecElementsFromSpec(spec.sections).length === 0;
 }
 
+// The structural shape of a `specification` artifact as far as this predicate
+// cares. Declared structurally (not via `OutputArtifact`) so `refine-spec.ts`
+// stays free of an `envelope.ts` import; `OutputArtifact` is assignable to it.
+export interface SpecLocationArtifact {
+  type?: string;
+  uri?: unknown;
+  content?: unknown;
+  content_sha256?: unknown;
+}
+
+// True when an envelope "declares its spec location": it ships a
+// `specification` artifact naming where the file lives, either through a real
+// `uri` (not the `inline://` placeholder the worker uses for a payload it
+// expects the engine to write) or through a canonical `content_sha256` with no
+// inline payload left to materialise.
+//
+// Two consumers must agree on this, so the predicate lives here rather than in
+// either one:
+//
+//   - the Refine subgraph's emit node stands down as a writer when another
+//     writer owns the file (`hydrateSpecArtifacts`), because two writers
+//     produced two specs;
+//   - the dispatch verb must not refuse a T06 for a file that a remote
+//     artifact legitimately owns (the GitHub path: the spec lives in the
+//     artifact store, not at a local `.scratch/` path).
+//
+// In both cases the question is the same — "did the worker name a location
+// other than the local fallback?" — so a single predicate answers it.
+export function declaresSpecLocation(
+  artifacts: readonly SpecLocationArtifact[],
+): boolean {
+  return artifacts.some((artifact) => {
+    if (artifact.type !== "specification") return false;
+    const hasRealUri =
+      typeof artifact.uri === "string" &&
+      artifact.uri.length > 0 &&
+      !artifact.uri.startsWith("inline://");
+    const hasInlineContent =
+      typeof artifact.content === "string" && artifact.content.length > 0;
+    const hasSha =
+      typeof artifact.content_sha256 === "string" &&
+      artifact.content_sha256.length > 0;
+    return hasRealUri || (hasSha && !hasInlineContent);
+  });
+}
+
+// Human-readable account of why `specMetadataMatches` returned false. Mirrors
+// the decision in `specMetadataMatches` (the predicate is the source of truth;
+// this only names which clause failed) and never returns an empty string, so a
+// caller's refusal reason always says something.
+function describeSpecMetadataMismatch(
+  analysis: RefineAnalysis,
+  spec: ParsedRefineSpec,
+): string {
+  const parts: string[] = [];
+  if (analysis.spec_version !== spec.spec_version) {
+    parts.push(
+      `spec_version: envelope claims "${analysis.spec_version}", file has "${spec.spec_version}"`,
+    );
+  }
+  if (analysis.acceptance_criteria_version !== spec.acceptance_criteria_version) {
+    parts.push(
+      `acceptance_criteria_version: envelope claims "${analysis.acceptance_criteria_version}", file has "${spec.acceptance_criteria_version}"`,
+    );
+  }
+  const missing = missingSpecElementsFromSpec(spec.sections);
+  if (missing.length > 0) {
+    parts.push(`file is missing required sections: ${missing.join(", ")}`);
+  }
+  return parts.length > 0 ? parts.join("; ") : "spec metadata does not match";
+}
+
+export type SpecClaimVerdict = { ok: true } | { ok: false; reason: string };
+
+// Decides whether a spec-producing refine run (T06) is backed by the file it
+// claims. Kept pure and separate from the dispatch verb — which owns the
+// filesystem read — so every branch is directly testable, including the
+// absent-file branch that the replay harness cannot reach (the emit node writes
+// the file on any spec-producing envelope, so absence there only occurs when a
+// real write failed).
+//
+// `declareLocation` says whether the envelope named a spec location of its own
+// (`declaresSpecLocation`); when it did, an absent local file is expected — the
+// remote artifact owns it (the GitHub path) — so there is nothing to verify.
+export function verifySpecClaim(args: {
+  specPath: string;
+  specContent: string | null;
+  analysis: RefineAnalysis;
+  declaresLocation: boolean;
+}): SpecClaimVerdict {
+  const { specPath, specContent, analysis, declaresLocation } = args;
+
+  if (specContent === null) {
+    if (declaresLocation) return { ok: true };
+    return {
+      ok: false,
+      reason:
+        `transition T06 requires the spec file at "${specPath}"; it is ` +
+        `absent and the envelope declares no specification artifact`,
+    };
+  }
+
+  const parsed = parseRefineSpec(specContent);
+  if (!parsed.ok) {
+    const issues = parsed.issues
+      .map((issue) => `${issue.path}: ${issue.message}`)
+      .join("; ");
+    return {
+      ok: false,
+      reason:
+        `transition T06 requires the spec at "${specPath}" to match ` +
+        `refine_analysis; the file does not parse as a spec: ${issues}`,
+    };
+  }
+
+  if (specMetadataMatches(analysis, parsed.spec)) return { ok: true };
+  return {
+    ok: false,
+    reason:
+      `transition T06 requires the spec at "${specPath}" to match ` +
+      `refine_analysis; ${describeSpecMetadataMismatch(analysis, parsed.spec)}`,
+  };
+}
+
 export interface SerializeRefineSpecInput {
   spec_version: string;
   acceptance_criteria_version: string;

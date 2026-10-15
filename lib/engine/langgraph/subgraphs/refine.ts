@@ -32,7 +32,11 @@ import {
   type RefineEnvelope,
 } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { mergePriorChangelog, serializeRefineSpec } from "../../../refine-spec.ts";
+import {
+  declaresSpecLocation,
+  mergePriorChangelog,
+  serializeRefineSpec,
+} from "../../../refine-spec.ts";
 import { parseRolePromptSections } from "../role-prompt-sections.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
@@ -209,24 +213,10 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
       // must stand down in that case — two writers produced two specs (the
       // worker's path plus a stray canonical one). The dispatch-verb tests
       // pin that the fallback stays absent when the worker declares a spec
-      // location.
-      const workerDeclaresSpecLocation = refineEnvelope.output_artifacts.some(
-        (artifact) => {
-          if (artifact.type !== "specification") return false;
-          const withUri = artifact as { uri?: unknown };
-          const hasRealUri =
-            typeof withUri.uri === "string" &&
-            withUri.uri.length > 0 &&
-            !withUri.uri.startsWith("inline://");
-          const withContent = artifact as { content?: unknown; content_sha256?: unknown };
-          const hasInlineContent =
-            typeof withContent.content === "string" &&
-            withContent.content.length > 0;
-          const hasSha =
-            typeof withContent.content_sha256 === "string" &&
-            withContent.content_sha256.length > 0;
-          return hasRealUri || (hasSha && !hasInlineContent);
-        },
+      // location. The predicate is shared with the dispatch verb, which uses
+      // it to decide whether a missing local file is explained (Bug 04).
+      const workerDeclaresSpecLocation = declaresSpecLocation(
+        refineEnvelope.output_artifacts,
       );
       // Iter resolution (ADR-0020): prefer the dispatch's current iter when
       // the dispatch provided one; otherwise fall back to the iter already

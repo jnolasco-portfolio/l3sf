@@ -55,6 +55,10 @@ import { runAgent, DispatchError } from "../dispatch.ts";
 import { threadIdForTicket } from "../langgraph/checkpointer.ts";
 import { buildRefineAnalysis } from "../../refine-analysis.ts";
 import {
+  declaresSpecLocation,
+  verifySpecClaim,
+} from "../../refine-spec.ts";
+import {
   probeLocalSpec,
   probeGhPrA,
   type SpecProbeResult,
@@ -786,6 +790,51 @@ export async function dispatchUnderLock(args: {
         specContent = await readFile(specPath, "utf8");
       } catch {
         specContent = null;
+      }
+      // T06 must be backed by the spec it claims. The 13-step procedure
+      // validates the envelope's `refine_analysis` (versions + element list)
+      // but is a pure function with no filesystem access, so the file-side
+      // check the Refine prompt promises — `dsf-refine.md`: "The Orchestrator
+      // reads the file you claim and checks `specMetadataMatches` before
+      // dispatching; a mismatch is rejected" — has to happen here, where the
+      // file is already read for the checklist render. Without it the claim is
+      // a self-report: a run that wrote an empty spec while claiming every
+      // version and section reached `spec-awaiting-human`, and every human gate
+      // keyed off the false claim (QA r3, Bug 04).
+      //
+      // Scoped to the spec-producing outcome: a refusal (`needs-info`) also
+      // carries a `refine_analysis` (the flat arm schema requires it) but
+      // writes no spec, so verifying it would refuse a legitimate T07.
+      if (envelope.proposed_state === "spec-awaiting-human") {
+        const verdict = verifySpecClaim({
+          specPath: envelope.refine_analysis.spec_path,
+          specContent,
+          analysis: envelope.refine_analysis,
+          declaresLocation: declaresSpecLocation(envelope.output_artifacts),
+        });
+        if (!verdict.ok) {
+          const rejectionEvent: AuditEvent = {
+            event_id: args.generateEventId(),
+            ticket_id: ticketPathRelative,
+            event_type: "rejection",
+            transition_id: "T06",
+            from_state: ticket.status,
+            to_state: ticket.status,
+            actor_type: actor.actorType,
+            actor_id: actor.actorId,
+            operation_id: envelope.operation_id,
+            reason: verdict.reason,
+            evidence_refs: [],
+            timestamp,
+          };
+          await appendAuditEventToTicketLocked(args.ticketPath, rejectionEvent);
+          return {
+            kind: "refused",
+            exitCode: 1,
+            refusalCode: "SPEC_METADATA_MISMATCH",
+            message: verdict.reason,
+          };
+        }
       }
       if (specContent === null) {
         // No spec.md on disk; proceed with the transition without a

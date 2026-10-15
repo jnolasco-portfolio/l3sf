@@ -506,6 +506,11 @@ test("tick: dispatch rejection surfaces DISPATCH_REJECTED on stderr", () => {
     );
     // Refine envelope with empty evidence_refs — the orchestrator refuses
     // T06 with DISPATCH_REJECTED when the transition requires evidence.
+    // The envelope declares a canonical spec location (sha, no inline
+    // content) so the verb's file-side spec-claim check (Bug 04) steps
+    // aside: this test is about the decision procedure's evidence
+    // requirement, not that check, and a declared location legitimately
+    // owns a file the engine does not write locally.
     const refine = {
       operation_id: "op-tick-refine-1",
       ticket_id: ".scratch/engine-inversion/issues/01-tick-verb.md",
@@ -514,7 +519,15 @@ test("tick: dispatch rejection surfaces DISPATCH_REJECTED on stderr", () => {
       proposed_state: "spec-awaiting-human",
       current_state_observed: "ready-to-spec",
       reason: "refine with no evidence_refs triggers DISPATCH_REJECTED",
-      output_artifacts: [],
+      output_artifacts: [
+        {
+          artifact_id: "artifact-spec-canonical",
+          type: "specification",
+          uri: "file:///unreachable/artifact-spec-canonical",
+          content_sha256: "a".repeat(64),
+          created_at: "2026-09-18T12:00:00Z",
+        },
+      ],
       evidence_refs: [],
       warnings: [],
       errors: [],
