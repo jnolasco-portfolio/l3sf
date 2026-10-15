@@ -19,6 +19,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
+import { parseRolePromptSections } from "../lib/engine/langgraph/role-prompt-sections.ts";
+
+function stripFrontmatter(content: string): string {
+  return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/u, "");
+}
+
 const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PROMPTS_DIR = join(PROJECT_ROOT, "lib", "engine", "langgraph", "prompts");
 
@@ -232,6 +238,30 @@ test("prompt frontmatter: no DSF role prompt declares a 'permission:' block (tic
     assert.ok(
       !/^permission\s*:/m.test(fm![1]!),
       `${name} frontmatter must not declare a 'permission:' block (canonical: lib/engine/harness-permissions.ts)`,
+    );
+  }
+});
+
+// Body-section discipline (ticket 02). Workflow-role subgraphs read the
+// phase-1 user prompt and the phase-2 corrective prompt from named
+// sections inside the role-prompt markdown. Asserting section presence
+// here pins tickets 03–07 to "add the section" rather than re-implement
+// split logic in each subgraph.
+
+test("prompt body: triage/refine/review/verify/research each carry a non-empty '## Phase-1 user prompt' section (ticket 02)", () => {
+  const PhaseUserRoles: ReadonlySet<(typeof DSF_ROLE_PROMPTS)[number]> = new Set([
+    "dsf-triage.md",
+    "dsf-refine.md",
+    "dsf-review.md",
+    "dsf-verify.md",
+    "dsf-research.md",
+  ]);
+  for (const name of PhaseUserRoles) {
+    const body = readRolePrompt(name);
+    const sections = parseRolePromptSections(stripFrontmatter(body));
+    assert.ok(
+      sections.user !== undefined && sections.user.trim().length > 0,
+      `${name} must declare a '## Phase-1 user prompt' section with body content (tickets 03–05)`,
     );
   }
 });
