@@ -10,7 +10,6 @@ import { tool, type ToolSet } from "ai";
 
 import { buildRefineSubgraph } from "../../../lib/engine/langgraph/subgraphs/refine.ts";
 import { RefineAnalysisSchema } from "../../../lib/engine/envelope.ts";
-import { AiError } from "../../../lib/ai/errors.ts";
 import { runAgent } from "../../../lib/engine/dispatch.ts";
 import { SPEC_ELEMENTS, SPEC_SECTION_HEADINGS } from "../../../lib/refine-analysis.ts";
 import { parseRefineSpec, specMetadataMatches } from "../../../lib/refine-spec.ts";
@@ -159,46 +158,6 @@ function makeQueueModel(texts: readonly string[]): { model: any; calls: string[]
       return {
         stream,
         response: { id: "stub-response", timestamp: new Date(), modelId: "stub/queue" },
-      };
-    },
-  } as unknown as any;
-  return { model, calls };
-}
-
-function makeThrowingModel(opts: { failCalls: number; thenText: string; error: AiError }): { model: any; calls: number } {
-  let calls = 0;
-  const model = {
-    specificationVersion: "v4",
-    provider: "stub-flaky",
-    modelId: "stub/flaky",
-    supportedUrls: {},
-    generateId: () => "stub-id",
-    async doGenerate() {
-      calls += 1;
-      if (calls <= opts.failCalls) throw opts.error;
-      return { content: [{ type: "text", text: opts.thenText }], finishReason: { unified: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } }, warnings: [] };
-    },
-    async doStream() {
-      calls += 1;
-      if (calls <= opts.failCalls) throw opts.error;
-      const stream = new ReadableStream<{
-        type: string;
-        id?: string;
-        delta?: string;
-        finishReason?: { unified: "stop" };
-        usage?: { inputTokens: { total: 1 }; outputTokens: { total: 1 } };
-      }>({
-        start(controller) {
-          controller.enqueue({ type: "text-start", id: "t1" });
-          controller.enqueue({ type: "text-delta", id: "t1", delta: opts.thenText });
-          controller.enqueue({ type: "text-end", id: "t1" });
-          controller.enqueue({ type: "finish", finishReason: { unified: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } } });
-          controller.close();
-        },
-      });
-      return {
-        stream,
-        response: { id: "stub-response", timestamp: new Date(), modelId: "stub/flaky" },
       };
     },
   } as unknown as any;

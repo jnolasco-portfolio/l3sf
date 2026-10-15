@@ -18,7 +18,7 @@ const SCHEMA = z.object({ hello: z.string() });
 function makeTextOnlyModel(
   texts: readonly string[],
   provider: string,
-): { model: LanguageModel; calls: number } {
+): { model: LanguageModel } {
   let calls = 0;
   const model: LanguageModel = {
     specificationVersion: "v4",
@@ -58,7 +58,9 @@ function makeTextOnlyModel(
       };
     },
   } as unknown as LanguageModel;
-  return { model, calls };
+  // `calls` stays internal: it is the cursor into `texts`, not a counter any
+  // test asserts on.
+  return { model };
 }
 
 test("typed-tool-loop: requireToolCall throws NoToolCallError on a production provider with no tool calls", async () => {
