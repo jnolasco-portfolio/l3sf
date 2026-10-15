@@ -734,7 +734,10 @@ function isSpecWorkflowTool(name: string): name is SpecWorkflowToolName {
 function specWorkflowStringArg(args: Record<string, unknown>, key: string): string {
   const value = args[key];
   if (typeof value !== "string" || value.length === 0) {
-    throw new TypeError(`tools/call: missing required string argument '${key}'`);
+    throw new InvalidParamsError(
+      `tools/call: missing required string argument '${key}'`,
+      key,
+    );
   }
   return value;
 }

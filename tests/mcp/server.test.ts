@@ -876,8 +876,11 @@ test("mcp: dsf_refine missing feature is a typed INVALID_PARAMS-style refusal (t
     assert.equal(response?.id, 11);
     const payload = JSON.parse(
       (response!.result as { content: Array<{ text: string }>; isError?: boolean }).content[0]!.text,
-    ) as { error?: string; message?: string };
+    ) as { error?: string; message?: string; code?: number; param?: string };
     assert.equal(response?.result && (response.result as { isError?: boolean }).isError, true);
+    assert.equal(payload.error, "InvalidParams");
+    assert.equal(payload.code, -32602);
+    assert.equal(payload.param, "feature");
     assert.match(payload.message ?? "", /missing required string argument 'feature'/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -956,7 +959,10 @@ test("mcp: dsf_to_tickets missing feature is a typed INVALID_PARAMS-style refusa
     assert.equal(response?.id, 21);
     const result = response!.result as { isError?: boolean; content: Array<{ text: string }> };
     assert.equal(result.isError, true);
-    const payload = JSON.parse(result.content[0]!.text) as { message?: string };
+    const payload = JSON.parse(result.content[0]!.text) as { error?: string; message?: string; code?: number; param?: string };
+    assert.equal(payload.error, "InvalidParams");
+    assert.equal(payload.code, -32602);
+    assert.equal(payload.param, "feature");
     assert.match(payload.message ?? "", /missing required string argument 'feature'/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
