@@ -397,9 +397,9 @@ Refine Sub-agent. Three `gh` calls: `gh pr list --repo <repo> --search
 - **Absent PR-A** (no closing PR, or `iter` mismatch, or any probe
   failure): the dispatch runs the local `dsf-refine` Sub-agent for
   spec content, then calls `proposeT06FromGhPath` to open PR-A via
-  the seven-step pipeline (`git rev-parse master`, `git checkout -b
-  spec/<NN>-<slug> master`, `git add`, `git commit`, `git push -u`,
-  `gh pr create --base master --head spec/<NN>-<slug>`, `gh issue
+  the seven-step pipeline (`git rev-parse main`, `git checkout -b
+  spec/<NN>-<slug> main`, `git add`, `git commit`, `git push -u`,
+  `gh pr create --base main --head spec/<NN>-<slug>`, `gh issue
   comment <n>`). The issue-tracker side is a `gh`/`git` CLI seam,
   not a dedicated GitHub Sub-agent. The seam's envelope carries
   `agent: "dsf-refine"` (the worker that produced the spec content);

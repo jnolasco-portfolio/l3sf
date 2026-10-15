@@ -2,6 +2,13 @@
 
 Issues and specs for this repo live as markdown files in `.scratch/`.
 
+**Integration branch:** main
+
+The trunk branch is `main` (renamed from `master` on 2026-10-14). It is
+declared here because this repo has no remote, so `origin/HEAD` cannot be
+resolved. Per-ticket branches are cut from this branch (see `AGENTS.md` §
+Per-ticket branch parents for the `**Blocked by:**` carve-out).
+
 ## Conventions
 
 - One feature per directory: `.scratch/<feature-slug>/`

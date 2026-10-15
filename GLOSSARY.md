@@ -187,7 +187,7 @@ The discriminated union returned by spec probes: `{ kind: "absent" }` or `{ kind
 The `agent` value on a T06 envelope produced by a spec-probe fast-forward (as opposed to `agent: "dsf-refine"` which names a Sub-agent run, including the GH-path fallthrough). `grep "dsf-spec-probe"` against the audit log finds fast-forwards; `grep "proposeT06FromGhPath"` (or `grep "PR-A opened"`) finds GH-path fallthroughs.
 
 **proposeT06FromGhPath**:
-The GitHub-path T06 seam (`lib/engine/seams/refine-github-path.ts:225`). Takes spec file content as input (produced by the Sub-agent), opens PR-A via the seven-step pipeline (`git rev-parse master`, `git checkout -b spec/<NN>-<slug> master`, `git add`, `git commit`, `git push -u`, `gh pr create --base master --head spec/<NN>-<slug>`, `gh issue comment <n>`), and returns the T06 `RefineEnvelope`. Pure-typed: no LLM dependency, tests use a cassette `shellOut`.
+The GitHub-path T06 seam (`lib/engine/seams/refine-github-path.ts:225`). Takes spec file content as input (produced by the Sub-agent), opens PR-A via the seven-step pipeline (`git rev-parse main`, `git checkout -b spec/<NN>-<slug> main`, `git add`, `git commit`, `git push -u`, `gh pr create --base main --head spec/<NN>-<slug>`, `gh issue comment <n>`), and returns the T06 `RefineEnvelope`. Pure-typed: no LLM dependency, tests use a cassette `shellOut`.
 
 **fast-forward**:
 The T06 path that skips the Refine Sub-agent when the durable spec is already in place. The spec-probe seam (`probeLocalSpec` / `probeGhPrA`) reads the existing spec; when durable, the dispatch applies T06 directly with a `dsf-spec-probe` envelope. `regenerateAcceptanceChecklist` still fires.
