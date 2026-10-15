@@ -34,7 +34,7 @@ function readPrompt(slug: string): string {
 }
 
 const TO_SPEC = readSkill("dsf-to-spec");
-const REFINE = readSkill("dsf-refine");
+const REFINE = readPrompt("dsf-refine");
 const RESEARCH = readPrompt("dsf-research");
 const TO_TICKETS = readSkill("dsf-to-tickets");
 
