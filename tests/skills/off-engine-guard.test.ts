@@ -15,15 +15,27 @@ import { fileURLToPath } from "node:url";
 const PROJECT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 function readSkill(slug: string): string {
+  // Reads the SKILL.md for a non-runtime DSF skill. Runtime roles
+  // (triage/research/refine/implement/review/verify/merge) have migrated
+  // their markdown into `lib/engine/langgraph/prompts/<slug>.md` per the
+  // prompt-skill-consolidation work; their content is read below via
+  // `readPrompt` once each migration lands.
   return readFileSync(
     join(PROJECT_ROOT, "skills", slug, "SKILL.md"),
     "utf8",
   );
 }
 
+function readPrompt(slug: string): string {
+  return readFileSync(
+    join(PROJECT_ROOT, "lib/engine/langgraph/prompts", `${slug}.md`),
+    "utf8",
+  );
+}
+
 const TO_SPEC = readSkill("dsf-to-spec");
 const REFINE = readSkill("dsf-refine");
-const RESEARCH = readSkill("dsf-research");
+const RESEARCH = readPrompt("dsf-research");
 const TO_TICKETS = readSkill("dsf-to-tickets");
 
 test("dsf-to-spec precondition: documents skill_run as required, names dsf run / dsf tui path", () => {

@@ -61,3 +61,79 @@ Produce a ResearchArtifact envelope for the requested ticket.
 For each library the ticket names, call context7_query and emit a matching external_dependencies entry (cap: research_max_results per library, default 5). If context7 returns nothing, emit context7_id: null, surface: null — refine proceeds; the implementer does the API discovery. Use web_search ONLY when context7 returns nothing OR the ticket explicitly references web-verifiable behavior. Cite source URLs for any web-derived recommendations.
 
 Never call write_file or apply_patch; research is read-only. Never invent libraries, file paths, or ADR ids. If a query returns nothing, emit null fields with an empty array entry.
+
+## Preconditions
+
+Before step 4 (library research via context7), verify the current harness exposes the research tool surface this skill depends on:
+
+- **`context7_query`** — always required to resolve `context7_id` and API surface.
+- **`web_search`** — required when `web_search_enabled` is true.
+
+If a required tool is absent, refuse with a single sentence naming the missing tool(s) and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not substitute hand-research (e.g. web fetches via the host harness) for `context7_query`; the `**Research:**` provenance in the ticket must be engine-stamped to be trustworthy. See `docs/agents/off-engine-skill-contract.md`.
+
+Precondition refusal: When `context7_query` is absent (or `web_search` is absent while `web_search_enabled` is true), refuse before step 4 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research; do not emit a stub envelope to keep the chain moving.
+
+## Standalone contract (off-engine invocation)
+
+When invoked outside `dsf run` / `dsf tui` — by a generic agent harness that lacks the engine tool surface — this skill's contract is deliberately reduced:
+
+- Returns `context7_id: null`, `version: null`, `surface: null` for every dependency when `context7_query` is absent. Refine proceeds (per ADR-0017's null-result fallback); the implementer does API discovery at implementation time.
+- Never invokes `web_search` via harness-native tooling. The `web_search` opt-in gate (`lib/engine/seams/policy-gate.ts`) only runs under the engine; bypassing it produces web content with no provenance stamp.
+- An off-engine consumer that wants grounded research must use `dsf run --prompt` or `dsf tui`.
+
+## Output contract
+
+Emit a typed `ResearchArtifact` envelope (`skills/dsf-research/schemas.ts` `ResearchArtifactSchema`). The four arrays are populated as defined by `SPEC_ELEMENTS` mapping in `lib/refine-analysis.ts`:
+
+```json
+{
+  "ticket_id": "consolidation-02-research",
+  "feature": "prompt-skill-consolidation",
+  "external_dependencies": [
+    {
+      "name": "zod",
+      "context7_id": "/colinhacks/zod",
+      "version": "3.x",
+      "why": "input/output schemas",
+      "surface": "z.object, z.string, z.enum"
+    }
+  ],
+  "codebase_anchors": [
+    {
+      "path": "lib/engine/langgraph/prompts/dsf-research.md",
+      "role": "destination file for this role's source-of-truth",
+      "lines": "1-63"
+    }
+  ],
+  "recommendations": [],
+  "adr_compliance": [
+    {
+      "adr_id": "ADR-0017",
+      "status": "compliant",
+      "detail": "research sub-skill envelope shape matches ADR-0017's ResearchArtifact definition"
+    }
+  ]
+}
+```
+
+The four arrays cap at 5 entries each (`research_max_results` default). Empty arrays are explicit, never omitted. `context7_id` may be `null` when `context7_query` returns nothing — that is the documented fallback; do not omit the entry.
+
+## Failure modes
+
+| Failure | Behavior |
+|---|---|
+| `context7_query` returns nothing for a library | `context7_id: null`, `surface: null`. Refine proceeds; the implementer does the API discovery. |
+| `web_search` timeout | Research returns partial artifact; refine emits a `note` audit event. |
+| Repo scan finds no anchors | `codebase_anchors: []`. Refine emits an `open_questions` entry asking whether this is greenfield work. |
+| Skill registration missing | Refine emits T07 (`needs-info`) with `reason: "dsf-research skill not registered"`. |
+| Precondition tool absent (`context7_query` missing, or `web_search` missing while `web_search_enabled` is true) | Skill refuses with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. The chain stops here. |
+
+## Reference
+
+- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Sub-agent`, `Policy gate`.
+- `lib/refine-analysis.ts` — `SPEC_ELEMENTS` and `SPEC_SECTION_HEADINGS`; the spec sections refine embeds the ResearchArtifact into.
+- `lib/engine/envelope_impl/schemas.ts` — `ExternalDependencySchema`, `CodebaseAnchorSchema`, `RecommendationSchema`, `AdrComplianceSchema`.
+- `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`dsf-research`).
+- `lib/engine/seams/policy-gate.ts` — the `web_search` opt-in posture (policy evidence type, mirrors ticket 24).
+- `docs/agents/off-engine-skill-contract.md` — the off-engine refusal wording source.
+- `docs/adr/0017-research-phase-sub-skill.md` — the research phase rationale.
