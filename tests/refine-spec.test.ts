@@ -183,6 +183,47 @@ test("parseChangelog reads entries in descending date order", () => {
   assert.equal(result.entries[1]?.trigger, "T06 initial spec.");
 });
 
+// Regression pin for the soft finding from ticket 02: the shared regex's
+// `g` flag made `exec()` stateful across lines, silently losing every-other
+// field. With all four fields present, all four must round-trip — including
+// `affected_sections` and `research`, which the previous test (and the
+// writer-side reorder) didn't cover.
+test("parseChangelog reads all four fields (Summary, Affected sections, Trigger, Research)", () => {
+  const fixture = `---
+spec_version: "1.0.1"
+acceptance_criteria_version: "1.0.0"
+---
+
+# Demo
+
+Body.
+
+## Changelog
+
+### [1.0.1] 2026-10-15
+
+**Summary:** Refined FR-2 to reference persisted store.
+**Affected sections:** functional_requirements, testable_acceptance_criteria
+**Trigger:** T09 request_changes.
+**Research:** context7=2 queries, web_search=1 queries, anchors=5.
+`;
+  const result = parseChangelog(fixture);
+  assert.equal(result.issues.length, 0);
+  assert.equal(result.entries.length, 1);
+  const entry = result.entries[0];
+  assert.ok(entry !== undefined);
+  assert.equal(entry.summary, "Refined FR-2 to reference persisted store.");
+  assert.deepEqual(entry.affected_sections, [
+    "functional_requirements",
+    "testable_acceptance_criteria",
+  ]);
+  assert.equal(entry.trigger, "T09 request_changes.");
+  assert.notEqual(entry.research, null);
+  assert.equal(entry.research?.context7_queries, 2);
+  assert.equal(entry.research?.web_searches, 1);
+  assert.equal(entry.research?.codebase_anchors, 5);
+});
+
 test("parseChangelog returns empty array when section is absent", () => {
   const noChangelog = `---
 spec_version: "1.0.0"

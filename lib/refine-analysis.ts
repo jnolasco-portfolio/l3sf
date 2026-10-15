@@ -94,7 +94,7 @@ export const CHANGELOG_ENTRY_PATTERN =
 // `**Summary:** Tightened FR-2`. The writer and parser agree on this
 // syntax; the pattern is exported so neither side can drift.
 export const CHANGELOG_FIELD_PATTERN =
-  /^\*\*(.+?):\*\*\s*(.+?)\s*$/gm;
+  /^\*\*(.+?):\*\*\s*(.+?)\s*$/m;
 
 // Per-AC provenance markers (ADR-0014). Refine writes these inline in
 // `spec.md ## Testable Acceptance Criteria`; the Engine strips them when
