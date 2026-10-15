@@ -201,7 +201,7 @@ function makeSpecBody(opts: {
 const SPEC_RELPATH = ".scratch/refine-test/spec.md";
 
 const REFINE_PROMPT =
-  "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec";
+  "- ticket_path: .scratch/refine-test/issues/02-refine-summarize.md\n- feature_slug: refine-test\n- current_state: ready-to-spec";
 
 test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a valid refine envelope", async () => {
   const cwd = "/tmp/dsf-sandbox-refine-test";
@@ -246,6 +246,17 @@ test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a 
     );
     // Emit writes the durable spec sidecar (non-blocking).
     assert.ok(existsSync(sidecarPath), "spec sidecar should be written by emit");
+    // Regression (qa-e2e-2026-10-15-r3): the emit node derives the feature
+    // slug from the dispatch context line `- feature_slug: <slug>`. The old
+    // regex matched `feature:` (a key the dispatch never renders) and
+    // production silently fell through to `.scratch/unknown/spec.md`, so the
+    // canonical `.scratch/<feature>/spec.md` was never written. No such stray
+    // may exist after a refine dispatch.
+    assert.equal(
+      existsSync(join(cwd, ".scratch", "unknown", "spec.md")),
+      false,
+      "refine must not write a stray .scratch/unknown/spec.md",
+    );
     const sidecar = readFileSync(sidecarPath, "utf8");
 
     // The sidecar is asserted through the parser, not through its text: the
@@ -433,6 +444,39 @@ test("refine subgraph: a run that wrote no spec content leaves a spec that claim
   }
 });
 
+test("refine subgraph: a T07 refusal writes no spec sidecar", async () => {
+  // A T07 (`needs-info`) envelope still carries a `refine_analysis` because the
+  // flat arm schema requires the field, but the run produced no spec — the
+  // ticket named no source, so nothing was lifted. The emit node must not
+  // fabricate a version-less spec. Regression (qa-e2e-2026-10-15-r3): before
+  // the feature-slug fix the stray landed at `.scratch/unknown/spec.md`; after
+  // it the stray would land at the canonical feature path, where later readers
+  // (`dsf_to_tickets`, the spec probe) would pick it up.
+  const cwd = "/tmp/dsf-sandbox-refine-refusal";
+  const sidecarPath = join(cwd, ".scratch", "refine-test", "spec.md");
+  try {
+    const { model } = makeQueueModel([
+      envelopeJson({ proposed_state: "needs-info" }),
+    ]);
+    const graph = buildRefineSubgraph({ model, retryDelayMs: 0 });
+    const result = await graph.invoke({
+      role: "refine",
+      prompt: REFINE_PROMPT,
+      cwd,
+      operation_id: "op-refine-refusal",
+    }) as RefineSubgraphState;
+
+    assert.equal(result.envelope.proposed_state, "needs-info");
+    assert.equal(
+      existsSync(sidecarPath),
+      false,
+      "a refusal must not write a spec sidecar",
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 // The writer/parser agreement, pinned as an invariant.
 //
 // This runs the real emit path and reads back the file that path produced,
@@ -582,7 +626,7 @@ test("refine subgraph: malformed emission is rejected (repair loop removed)", as
     await assert.rejects(
       graph.invoke({
         role: "refine",
-        prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+        prompt: "- ticket_path: .scratch/refine-test/issues/02-refine-summarize.md\n- feature_slug: refine-test\n- current_state: ready-to-spec",
         cwd,
         operation_id: "op-refine-2",
       }),
@@ -629,7 +673,7 @@ test("refine subgraph: a non-refine envelope is rejected at phase 2 parse (flat 
     await assert.rejects(
       graph.invoke({
         role: "refine",
-        prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+        prompt: "- ticket_path: .scratch/refine-test/issues/02-refine-summarize.md\n- feature_slug: refine-test\n- current_state: ready-to-spec",
         cwd,
         operation_id: "op-refine-3",
       }),
@@ -645,7 +689,7 @@ test("refine subgraph: runAgent({role:'refine', model}) routing returns Envelope
   const { model, calls } = makeQueueModel([envelopeJson(VALID_REFINE_ENVELOPE)]);
   const envelope = await runAgent({
     role: "refine",
-    prompt: "feature: refine-test\nticket_path: .scratch/refine-test/issues/02-refine-summarize.md\ncurrent_state: ready-to-spec",
+    prompt: "- ticket_path: .scratch/refine-test/issues/02-refine-summarize.md\n- feature_slug: refine-test\n- current_state: ready-to-spec",
     model,
   });
   assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");

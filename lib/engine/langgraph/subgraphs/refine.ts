@@ -73,7 +73,16 @@ export interface RefineSubgraphOptions {
 const SPEC_PATH_PLACEHOLDER = "{{SPEC_PATH}}";
 
 function getFeatureFromPrompt(prompt: string): string | undefined {
-  const m = prompt.match(/feature:\s*([\w\-]+)/);
+  // The dispatch context block renders `- feature_slug: <slug>`
+  // (`lib/engine/verbs/dispatch.ts` `renderPromptArgs`). Match that exact
+  // line. The previous pattern `/feature:\s*([\w\-]+)/` never matched this
+  // key — the character after `feature` is `_`, not `:` — so every refine
+  // dispatch fell through to `.scratch/unknown/spec.md` and the canonical
+  // `.scratch/<feature>/spec.md` was never written by the engine. That
+  // defeats the fix from 4569164 ("keep refine spec writes under
+  // `.scratch/`", ticket 18 / spec-path-misplacement): on a T07 refusal the
+  // emit node still created a stray `.scratch/unknown/spec.md`.
+  const m = prompt.match(/^- feature_slug:[ \t]*([\w.-]+)[ \t]*$/m);
   return m ? m[1] : undefined;
 }
 
@@ -192,6 +201,33 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
         ? `.scratch/${feature}/spec.md`
         : state.spec_path ?? ".scratch/unknown/spec.md";
       const refineAnalysis = refineEnvelope.refine_analysis;
+      // When the envelope ships a `specification` artifact that declares its
+      // own location (a real `uri`, or a canonical `content_sha256` with no
+      // inline content), the dispatch verb's `hydrateSpecArtifacts` owns the
+      // on-disk file: it writes the worker's claimed path and the canonical
+      // fallback must stay absent. The emit node is a second writer, so it
+      // must stand down in that case — two writers produced two specs (the
+      // worker's path plus a stray canonical one). The dispatch-verb tests
+      // pin that the fallback stays absent when the worker declares a spec
+      // location.
+      const workerDeclaresSpecLocation = refineEnvelope.output_artifacts.some(
+        (artifact) => {
+          if (artifact.type !== "specification") return false;
+          const withUri = artifact as { uri?: unknown };
+          const hasRealUri =
+            typeof withUri.uri === "string" &&
+            withUri.uri.length > 0 &&
+            !withUri.uri.startsWith("inline://");
+          const withContent = artifact as { content?: unknown; content_sha256?: unknown };
+          const hasInlineContent =
+            typeof withContent.content === "string" &&
+            withContent.content.length > 0;
+          const hasSha =
+            typeof withContent.content_sha256 === "string" &&
+            withContent.content_sha256.length > 0;
+          return hasRealUri || (hasSha && !hasInlineContent);
+        },
+      );
       // Iter resolution (ADR-0020): prefer the dispatch's current iter when
       // the dispatch provided one; otherwise fall back to the iter already
       // in the on-disk spec.md's frontmatter (re-refine of a previously-
@@ -216,8 +252,18 @@ export function buildRefineSubgraph(options: RefineSubgraphOptions = {}) {
         // re-emits them from the pre-write `existingSpec` snapshot.
         body: mergePriorChangelog(existingSpec, readSpecBody(specFilePath, cwd) ?? ""),
       });
+      // The emit node writes the durable spec only when the run actually
+      // produced one. A T07 refusal (`needs-info`: the ticket named no
+      // source, so the Sub-agent lifted nothing) still carries a
+      // `refine_analysis` — the flat arm schema requires it — so the
+      // outcome, not the analysis, decides. Writing a version-less empty
+      // spec on a refusal polluted the feature dir with a file that later
+      // readers (`dsf_to_tickets`, the spec probe) must then ignore.
+      const producesSpec = refineEnvelope.proposed_state === "spec-awaiting-human";
       try {
-        writeSpecSidecar(specFilePath, specContent, cwd);
+        if (producesSpec && !workerDeclaresSpecLocation) {
+          writeSpecSidecar(specFilePath, specContent, cwd);
+        }
       } catch {
         // Sidecar write is non-blocking.
       }
