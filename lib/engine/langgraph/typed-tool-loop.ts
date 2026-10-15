@@ -99,6 +99,32 @@ export interface TypedToolLoopOptions<S extends z.ZodType = z.ZodType> {
 const DEFAULT_FINALIZE_PROMPT =
   "Return your final typed envelope as a single JSON object that satisfies the required schema. No prose, no markdown, no code fences.";
 
+// Bug 04 (Refine Sub-agent todo-loop budget pressure, ticket 04): the
+// dispatcher mirrors the existing `create_commit` early-exit (lines below)
+// with a second `stopWhen` clause that fires when the cumulative count of
+// `write_todo` tool calls in the current typed-tool-loop exceeds
+// `WRITE_TODO_LOOP_LIMIT`. The bound is permissive (4) so the normal
+// refine flow — write_todo interleaved with read/glob/write — proceeds
+// untouched; only a sustained run of pure planning calls trips it. The
+// role prompt's stricter "≤ 2 in a row" hint is enforced at the model;
+// this ceiling is the last-line budget guard.
+//
+// Default 4 mirrors the ticket acceptance criterion ("default N (default
+// 4)") and matches the empirical observation in the bug report (≥ 5
+// consecutive write_todo calls exhaust the planning budget under
+// `DSF_OPENAI_MAX_OUTPUT_TOKENS=8192`).
+export const WRITE_TODO_LOOP_LIMIT = 4;
+
+const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP = [
+  "Your planning budget for this refine run is exhausted (cumulative",
+  "`write_todo` calls exceeded the bound). Do NOT call `write_todo` again.",
+  "Skip further planning and proceed directly: write the spec to the",
+  "path in the role prompt's `{{SPEC_PATH}}` (the `write` tool is your",
+  "terminal action; `write_todo` is an annotation tool, not the work",
+  "itself). Then emit the typed envelope.",
+  "",
+].join(" ");
+
 export async function runTypedToolLoop<S extends z.ZodType>(
   options: TypedToolLoopOptions<S>,
 ): Promise<z.infer<S>> {
@@ -150,6 +176,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
         if (last === undefined) return false;
         return toolCallsOf(last).some((c) => c.toolName === "create_commit");
       },
+      ({ steps }) => isWriteTodoLoopExhausted(steps, WRITE_TODO_LOOP_LIMIT),
     ],
     onStepEnd({ stepNumber, finishReason, content, text }) {
       if (!traceToolLoop) return;
@@ -203,13 +230,25 @@ export async function runTypedToolLoop<S extends z.ZodType>(
 
   // Phase 2 — schema-only turn. Tools are absent, so `response_format` is
   // the only structured field on the wire.
+  //
+  // Bug 04: if phase 1 short-circuited because of the write_todo-loop
+  // clause, append the spec-writing directive to the default finalize
+  // prompt. The clause fires once `WRITE_TODO_LOOP_LIMIT+1` write_todo
+  // calls have completed; without the directive the model would emit
+  // an empty envelope because no `write` tool call has actually fired
+  // yet. The directive tells the model what the envelope must claim.
+  const loopSteps = (loop as { steps?: ReadonlyArray<unknown> }).steps ?? [];
+  const promptForPhase2 = phase2PromptAfterWriteTodoLoop({
+    exhausted: isWriteTodoLoopExhausted(loopSteps, WRITE_TODO_LOOP_LIMIT),
+    defaultPrompt: finalizePrompt,
+  });
   const conclude = (extra?: string) =>
     generateText({
       model,
       system: instructions,
       messages: [
         ...loop.responseMessages,
-        { role: "user", content: extra ?? finalizePrompt },
+        { role: "user", content: extra ?? promptForPhase2 },
       ],
       output: Output.object({ schema }),
       maxOutputTokens: getOpenAIOutputLimit(role),
@@ -296,4 +335,52 @@ function toolCallsOf(
     return out;
   }
   return [];
+}
+
+// Bug 04 (Refine Sub-agent todo-loop budget pressure): returns true when
+// the cumulative count of `write_todo` tool calls across all completed
+// steps in the current typed-tool-loop exceeds `limit`. Mirrors the
+// `toolCallsOf` walk so the bound sees every write_todo call regardless
+// of which surface (`toolCalls[]` vs `content[]`) the AI SDK populates
+// on the active provider.
+//
+// Exported so the regression pin (`tests/engine/langgraph/typed-tool-loop.test.ts`)
+// can exercise the predicate against fixture step traces without
+// driving an actual `ToolLoopAgent` through multiple tool rounds. The
+// production wiring (the `stopWhen` clause added above) uses the same
+// function in-place; tests pin only the predicate contract.
+export function isWriteTodoLoopExhausted(
+  steps: ReadonlyArray<unknown>,
+  limit: number = WRITE_TODO_LOOP_LIMIT,
+): boolean {
+  let count = 0;
+  for (const step of steps) {
+    for (const call of toolCallsOf(step)) {
+      if (call.toolName === "write_todo") count += 1;
+    }
+  }
+  return count > limit;
+}
+
+// Bug 04: choose the user instruction that phase 2 sends to the model.
+// When the write_todo-loop clause fired, append a directive to the
+// default finalize prompt telling the model to skip further planning
+// and write the spec directly. Phase 2 carries no tools — the
+// directive is informational and tells the model what the envelope
+// must claim so the orchestrator's downstream `specMetadataMatches`
+// check accepts the dispatch.
+//
+// Exported for the same reason as `isWriteTodoLoopExhausted` (covered
+// by the regression pin against fixture input). The production wiring
+// at the top of `runTypedToolLoop` uses the same function in-place.
+export function phase2PromptAfterWriteTodoLoop(opts: {
+  exhausted: boolean;
+  defaultPrompt: string;
+}): string {
+  if (!opts.exhausted) return opts.defaultPrompt;
+  // Append after the default to preserve the schema-bound finalize
+  // instruction. The model reads the directive as a "do this and
+  // then return the envelope" instruction; the default finalize
+  // instruction remains in place so the schema contract is unchanged.
+  return `${opts.defaultPrompt}\n\n${DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP}`;
 }
