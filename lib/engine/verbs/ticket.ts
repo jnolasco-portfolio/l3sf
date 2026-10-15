@@ -3,6 +3,7 @@ import {
   findTicketByNN,
   writeRefusal,
 } from "../ticket-index.ts";
+import { parseTicketContent } from "../../ticket-file.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 
 export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
@@ -21,6 +22,16 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     typeof featureFlag === "string" && featureFlag.length > 0
       ? featureFlag
       : null;
+
+  // QA r3 F1: match the read-verb parity other verbs (status, tickets,
+  // policy) ship today. `dsf ticket` always wrote markdown; both `--format=json`
+  // and `--json=true` now emit the parsed ticket as JSON so consumers can
+  // join on `status`, `auditEvents`, and `body` without re-parsing.
+  const formatFlag = args.flags["format"];
+  const jsonFlag = args.flags["json"];
+  const isJson =
+    formatFlag === "json" ||
+    (typeof jsonFlag === "string" && jsonFlag !== "false");
 
   try {
     const result = await findTicketByNN(args.cwd, nn, feature);
@@ -43,6 +54,13 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
         message: `ticket '${nn}' exists in multiple features (${features}); pass --feature=<slug> to disambiguate`,
       });
       return 1;
+    }
+
+    if (isJson) {
+      const content = await readFile(result.entry.absolutePath, "utf8");
+      const parsed = parseTicketContent(result.entry.absolutePath, content);
+      args.stdout.write(JSON.stringify(parsed, null, 2) + "\n");
+      return 0;
     }
 
     const content = await readFile(result.entry.absolutePath, "utf8");

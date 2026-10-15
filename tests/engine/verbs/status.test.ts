@@ -168,3 +168,68 @@ test("status: prints '(no tickets)' when no .scratch/ exists", () => {
     cleanup();
   }
 });
+
+// QA r3 F4: `dsf status` used to ignore a positional ticket id, listing
+// every ticket even when the caller passed one. The CLI implied a filter
+// it did not apply. With a positional, status now narrows to that single
+// NN and refuses with the same codes the other read verbs use when the
+// NN is missing or matches multiple features.
+test("status: a positional NN filters the listing to that one ticket", () => {
+  const dir = makeTempDir();
+  try {
+    writeTicket(dir, "alpha", "01", "first", "needs-triage");
+    writeTicket(dir, "alpha", "02", "second", "spec-awaiting-human");
+    writeTicket(dir, "alpha", "03", "third", "ready-to-implement");
+
+    const result = runDsf("status", "02", `--cwd=${dir}`);
+    assert.equal(result.status, 0);
+    const lines = result.stdout.trim().split("\n");
+    assert.equal(lines.length, 1);
+    assert.match(result.stdout, /02-second/);
+    assert.doesNotMatch(result.stdout, /01-first/);
+    assert.doesNotMatch(result.stdout, /03-third/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("status: a positional NN with no match exits 1 with TICKET_NOT_FOUND", () => {
+  const dir = makeTempDir();
+  try {
+    writeTicket(dir, "alpha", "01", "first", "needs-triage");
+    const result = runDsf("status", "99", `--cwd=${dir}`);
+    assert.equal(result.status, 1);
+    const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
+    assert.equal(parsed.refusalCode, "TICKET_NOT_FOUND");
+  } finally {
+    cleanup();
+  }
+});
+
+test("status: a positional NN matching multiple features exits 1 with AMBIGUOUS_TICKET", () => {
+  const dir = makeTempDir();
+  try {
+    writeTicket(dir, "alpha", "01", "first", "needs-triage");
+    writeTicket(dir, "beta", "01", "first", "needs-triage");
+    const result = runDsf("status", "01", `--cwd=${dir}`);
+    assert.equal(result.status, 1);
+    const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
+    assert.equal(parsed.refusalCode, "AMBIGUOUS_TICKET");
+    assert.match(parsed.message, /alpha, beta/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("status: a positional NN combined with --feature still narrows to one row", () => {
+  const dir = makeTempDir();
+  try {
+    writeTicket(dir, "alpha", "01", "first", "needs-triage");
+    writeTicket(dir, "beta", "01", "first", "needs-triage");
+    const result = runDsf("status", "01", "--feature=alpha", `--cwd=${dir}`);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /01-first/);
+  } finally {
+    cleanup();
+  }
+});

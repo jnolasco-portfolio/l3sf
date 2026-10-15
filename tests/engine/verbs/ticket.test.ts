@@ -166,3 +166,55 @@ test("ticket: ambiguous NN (same number in two features without --feature) is re
     cleanup();
   }
 });
+
+// QA r3 F1: `dsf ticket` previously ignored `--json` / `--format=json`
+// while every other read verb honored it. Both flags now emit the parsed
+// ticket as JSON so consumers can join on `status`, `auditEvents`, and
+// `body` without re-parsing the markdown.
+test("ticket: --format=json emits the parsed ticket as JSON", () => {
+  const dir = makeTempDir();
+  try {
+    writeTicket(
+      dir,
+      "alpha",
+      "01",
+      "first",
+      "Status: needs-triage\n\n# 01: first\n\nBody text.\n\n## Audit\n",
+    );
+    const result = runDsf(
+      "ticket", "01", "--format=json", `--cwd=${dir}`,
+    );
+    assert.equal(result.status, 0);
+    const parsed = JSON.parse(result.stdout) as {
+      status: string;
+      body: string;
+      auditEvents: unknown[];
+    };
+    assert.equal(parsed.status, "needs-triage");
+    assert.match(parsed.body, /Body text\./);
+    assert.ok(Array.isArray(parsed.auditEvents));
+  } finally {
+    cleanup();
+  }
+});
+
+test("ticket: --json=true emits the parsed ticket as JSON", () => {
+  const dir = makeTempDir();
+  try {
+    writeTicket(
+      dir,
+      "alpha",
+      "01",
+      "first",
+      "Status: needs-triage\n\n# 01: first\n\nBody text.\n",
+    );
+    const result = runDsf(
+      "ticket", "01", "--json=true", `--cwd=${dir}`,
+    );
+    assert.equal(result.status, 0);
+    const parsed = JSON.parse(result.stdout) as { status: string };
+    assert.equal(parsed.status, "needs-triage");
+  } finally {
+    cleanup();
+  }
+});

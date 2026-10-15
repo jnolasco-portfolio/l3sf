@@ -64,8 +64,41 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   const formatFlag = args.flags["format"];
   const isJson = formatFlag === "json";
 
+  // QA r3 F4: a positional NN narrows the listing to a single ticket.
+  // `dsf status 08` used to list every ticket, the CLI implied a filter it
+  // did not apply. When the NN matches multiple features, refuse with the
+  // same `AMBIGUOUS_TICKET` code the other read verbs use; when it matches
+  // none, refuse with `TICKET_NOT_FOUND`.
+  const positional = args.positional[0];
+  const nnFilter =
+    typeof positional === "string" && positional.length > 0 ? positional : null;
+
   try {
-    const rows = await buildRows(args.cwd, feature);
+    let rows = await buildRows(args.cwd, feature);
+    if (nnFilter !== null) {
+      const matches = rows.filter((r) => r.nn === nnFilter);
+      if (matches.length === 0) {
+        writeRefusal(args.stderr, {
+          kind: "refused",
+          refusalCode: "TICKET_NOT_FOUND",
+          message:
+            feature !== null
+              ? `no ticket '${nnFilter}' in .scratch/${feature}/issues/`
+              : `no ticket '${nnFilter}' in any feature`,
+        });
+        return 1;
+      }
+      if (matches.length > 1) {
+        const features = matches.map((m) => m.feature).join(", ");
+        writeRefusal(args.stderr, {
+          kind: "refused",
+          refusalCode: "AMBIGUOUS_TICKET",
+          message: `ticket '${nnFilter}' exists in multiple features (${features}); pass --feature=<slug> to disambiguate`,
+        });
+        return 1;
+      }
+      rows = matches;
+    }
     if (isJson) {
       args.stdout.write(formatJson(rows));
     } else {
