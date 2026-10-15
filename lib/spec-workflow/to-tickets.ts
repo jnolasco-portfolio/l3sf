@@ -23,6 +23,7 @@ import type { Workspace } from "../engine/seams/workspace.ts";
 import { WorkspaceEscapeError } from "../engine/seams/workspace/local.ts";
 import { parseRefineSpec } from "../refine-spec.ts";
 import type { SpecElement } from "../refine-analysis.ts";
+import { parseAcceptanceCriteriaFromSpec } from "../ticket-file.ts";
 
 export interface RunToTicketsParams {
   readonly feature: string;
@@ -118,33 +119,21 @@ function slugify(text: string): string {
     .slice(0, 60) || "untitled";
 }
 
-// Extracts the body of the `## Testable Acceptance Criteria` section from
-// spec.md content. Returns null when the section is absent. Used by
-// `renderTicket` to lift AC checklist items into the ticket body.
-function extractTestableAcceptanceCriteriaSection(
-  content: string,
-): string | null {
-  const headingPattern = /^##\s+(.+?)\s*$/gm;
-  const headings: Array<{ name: string; start: number; end: number }> = [];
-  for (const match of content.matchAll(headingPattern)) {
-    const name = (match[1] ?? "").trim();
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    headings.push({ name, start, end });
-  }
-  const target = headings.find(
-    (h) => h.name === "Testable Acceptance Criteria",
-  );
-  if (target === undefined) return null;
-  const nextHeading = headings.find((h) => h.start > target.start);
-  const end = nextHeading !== undefined ? nextHeading.start : content.length;
-  return content.slice(target.end, end);
-}
-
 // Renders one upstream-shape ticket. The shape mirrors the engine's
 // `dsf-to-tickets` output: plain `Status: needs-triage`, `**Source:**` pointer,
 // body excerpt, empty `## Audit` anchor. The AC checklist is lifted from the
 // parent spec's `## Testable Acceptance Criteria` (ADR-0018 Y-shape).
+//
+// ADR-0014 (per-AC provenance markers) and the ticket body schema: the
+// body checklist is a render of `spec.md ## Testable Acceptance Criteria`,
+// not a separate source. The canonical parser
+// `parseAcceptanceCriteriaFromSpec` is reused so the writer cannot drift
+// from the engine's checklist projection: each active AC becomes
+// `- [ ] AC<ordinal>: <cleanText>` in source order, with the inline
+// `_(lifted)_` / `_(refined)_` / `_(appended)_` / `_(lifted-from-source)_`
+// markers stripped (`_(dropped)_` items never enter the active list).
+// When the spec has no AC section (or no active ACs), the checklist field
+// is omitted entirely — no `- [ ]` placeholder is written.
 function renderTicket(args: {
   nn: string;
   feature: string;
@@ -156,23 +145,14 @@ function renderTicket(args: {
   const sectionName = args.item.element === "functional_requirements"
     ? "Functional Requirements"
     : "User Stories";
-  // Lift AC items from the parent spec's `## Testable Acceptance Criteria`
-  // section. The spec section may use plain bullets (`- text`) rather than
-  // the checkbox form (`- [ ] text`) that the engine's ticket writer uses;
-  // we handle both so the bridge produces checklists even when the spec
-  // author used plain bullets.
-  const acSection = extractTestableAcceptanceCriteriaSection(args.specContent);
-  const acLines = acSection !== null
-    ? acSection.split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => /^-\s/.test(l) && l.length > 1)
-        .map((l) => {
-          // Strip leading `- ` bullet marker, then the optional `[ ]` or `[x]` checkbox.
-          const withoutBullet = l.replace(/^-+\s*/, "").trim();
-          const withoutCheckbox = withoutBullet.replace(/^\[[ x]\]\s*/, "");
-          return `- [ ] ${withoutCheckbox}`;
-        })
-    : [];
+  // Lift AC items via the same parser the engine uses
+  // (`lib/ticket-file.ts:parseAcceptanceCriteriaFromSpec`). The parser
+  // returns the active and dropped lists separately; we only emit the
+  // active list into the body checklist.
+  const parsedAc = parseAcceptanceCriteriaFromSpec(args.specContent);
+  const acLines: string[] = parsedAc.active.map((c, idx) =>
+    `- [ ] AC${idx + 1}: ${c.cleanText}`,
+  );
   const lines: string[] = [];
   lines.push(`# ${args.nn}: ${args.item.title}`);
   lines.push("");
@@ -185,17 +165,15 @@ function renderTicket(args: {
   lines.push("**Blocked by:** None (can start immediately)");
   lines.push("");
   lines.push("Status: needs-triage");
+  if (acLines.length > 0) {
+    lines.push("");
+    for (const ac of acLines) lines.push(ac);
+  }
   lines.push("");
   lines.push(`Lifted from parent spec ${args.specPath} \`## ${sectionName}\` (item ${args.item.ordinal}):`);
   lines.push("");
   lines.push("> " + args.item.title);
   lines.push("");
-  if (acLines.length > 0) {
-    lines.push("### Acceptance Criteria");
-    lines.push("");
-    for (const ac of acLines) lines.push(ac);
-    lines.push("");
-  }
   lines.push("## Audit");
   lines.push("");
   return lines.join("\n");
