@@ -666,7 +666,7 @@ async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
   // repo's current branch): the merge subgraph defaults to `main` when no
   // target is passed, which would bypass `GitRepository`'s own current-branch
   // fallback and fail on repos whose default branch is not `main` (the
-  // sweep's fixture uses `master`).
+  // sweep's fixture uses a non-`main` trunk).
   const sourceBranch =
     input.sourceBranch ??
     (input.ticketScope !== undefined
