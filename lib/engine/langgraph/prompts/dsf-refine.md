@@ -59,3 +59,26 @@ The Engine strips these markers when rendering the ticket body's `- [ ]` checkli
 - **Every `output_artifacts[]` row must carry `artifact_id`.** The spec artifact (`type: "specification"`) is inline/canonical: include `artifact_id` explicitly (e.g. `spec-<slug>-v<version>`).
 
 You do not commit, push, or open a PR. You return the envelope and stop.
+
+- **Never return a `kind` other than `"refine"`.** The flat per-role envelope schema (`RoleEnvelopeSchema["refine"]`) rejects any other kind at phase-2 parse; this rule is documentary, the schema is the binding gate.
+
+## Phase-1 user prompt
+
+Read the feature spec (from the prompt context / ticket), refine it, write the spec sidecar file at `{{SPEC_PATH}}`, and return your final typed envelope.
+
+Lift path (ADR-0018): if the ticket body has a ## Spec block with the 18 sections, lift from the body (body-lift). If the ticket body has a **Source:** field, open the file at **Source:** and lift from there (source-pointer-lift). If neither surface is present, propose needs-info (T07).
+
+Research phase (ADR-0017): call skill_run('dsf-research', { ticket_id, feature, sections: [...18 names...] }) and embed the resulting artifact into the matching spec.md sections. Skip when the ticket carries **Research: false**.
+
+CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:
+problem_statement, proposed_solution, out_of_scope, user_stories,
+functional_requirements, non_functional_requirements, testing_strategy,
+testable_acceptance_criteria, edge_cases, error_handling_requirements,
+external_dependencies, codebase_anchors, data_and_migration_considerations,
+security_and_privacy_considerations, observability_requirements,
+rollback_considerations, applicable_adrs, open_questions.
+Do NOT omit any element — all 18 are required.
+
+## Corrective prompt (phase-2 parse failure)
+
+CRITICAL CORRECTION: Your previous output failed schema validation. The correct envelope kind for this worker is "refine". Re-emit a single flat JSON object that satisfies the Refine envelope schema, with kind: "refine" and a complete refine_analysis.

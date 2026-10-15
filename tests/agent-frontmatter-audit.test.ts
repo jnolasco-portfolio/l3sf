@@ -265,3 +265,28 @@ test("prompt body: triage/refine/review/verify/research each carry a non-empty '
     );
   }
 });
+
+// Ticket 05 introduced the single allowed placeholder `{{SPEC_PATH}}`
+// in `dsf-refine.md` so the subgraph can interpolate the feature-scoped
+// spec path at runtime. The audit lists the allowlist explicitly to
+// catch drift between a role prompt's `{{…}}` use and the renderer's
+// substitutions. Future migrations that introduce a new placeholder
+// MUST add it here AND teach the renderer in
+// `lib/engine/langgraph/subgraphs/<role>.ts`.
+const ALLOWED_PLACEHOLDERS: ReadonlySet<string> = new Set([
+  "{{SPEC_PATH}}",
+]);
+
+test("prompt body: every '{{…}}' placeholder in a role prompt is in the allowlist (ticket 05)", () => {
+  for (const name of DSF_ROLE_PROMPTS) {
+    const body = readRolePrompt(name);
+    const body_ = stripFrontmatter(body);
+    const found = body_.match(/\{\{[A-Z_]+\}\}/g) ?? [];
+    for (const placeholder of found) {
+      assert.ok(
+        ALLOWED_PLACEHOLDERS.has(placeholder),
+        `${name} contains ${placeholder} which is not in the placeholder allowlist ${[...ALLOWED_PLACEHOLDERS].join(", ")}`,
+      );
+    }
+  }
+});

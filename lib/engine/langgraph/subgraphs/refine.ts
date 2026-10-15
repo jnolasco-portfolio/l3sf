@@ -1,12 +1,21 @@
-// Refine subgraph (spec US 5/8/9/39; ticket 05). Migrates the `refine`
-// role from the legacy opencode subprocess to a LangGraph subgraph.
-// Produces a durable spec sidecar (`<ticket>.spec.md`) and stamps a
-// `kind: "refine"` envelope validated by `RefineEnvelopeSchema`. The
-// tool-loop is driven by the shared two-phase helper (ADR-0026); phase 1
-// uses the role's tools, phase 2 parses the flat per-role arm. The
-// previous bespoke corrective agent and emit-side kind auto-correct are
-// removed (dead under the flat-arm schema: a wrong kind literal fails
-// phase 2's `NoObjectGeneratedError` before emit).
+// Refine subgraph (spec US 5/8/9/39; original ticket 05; migration ticket 05).
+// Migrates the `refine` role from the legacy opencode subprocess to a
+// LangGraph subgraph. Produces a durable spec sidecar
+// (`<ticket>.spec.md`) and stamps a `kind: "refine"` envelope validated
+// by `RefineEnvelopeSchema`. The tool-loop is driven by the shared
+// two-phase helper (ADR-0026); phase 1 uses the role's tools, phase 2
+// parses the flat per-role arm. The previous bespoke corrective agent
+// and emit-side kind auto-correct are removed (dead under the flat-arm
+// schema: a wrong kind literal fails phase 2's `NoObjectGeneratedError`
+// before emit).
+//
+// The role-prompt user-prompt and corrective-prompt text lives in
+// `lib/engine/langgraph/prompts/dsf-refine.md` under `## Phase-1 user
+// prompt` and `## Corrective prompt (phase-2 parse failure)`
+// respectively (migration ticket 05). The `## Phase-1 user prompt`
+// section uses the single placeholder `{{SPEC_PATH}}` for the
+// feature-scoped spec path; this subgraph substitutes it before the
+// prompt reaches the Sub-agent.
 import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -24,6 +33,7 @@ import {
 } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
 import { mergePriorChangelog, serializeRefineSpec } from "../../../refine-spec.ts";
+import { parseRolePromptSections } from "../role-prompt-sections.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -57,48 +67,26 @@ export interface RefineSubgraphOptions {
   currentIter?: string;
 }
 
-// The spec path is rendered per-invocation (ticket 18 / spec-path-
-// misplacement). Earlier versions shipped the literal string
-// ".scratch/<feature>/spec.md" and trusted the Sub-agent to substitute
-// `<feature>` itself; in practice the model dropped the `.scratch/`
-// prefix and wrote to `<feature>/spec.md`, leaving a stray at the wrong
-// path. The engine now renders the path to a concrete relative path
-// before passing the prompt to the Sub-agent, so the agent sees a
-// verbatim string to copy into its `write` tool call.
-function buildToolLoopPrompt(specPath: string): string {
-  return (
-    "Read the feature spec (from the prompt context / ticket), refine it, " +
-    `write the spec sidecar file at ${specPath}, and return your final typed envelope.\n\n` +
-    "Lift path (ADR-0018): if the ticket body has a ## Spec block with the 18 sections, " +
-    "lift from the body (body-lift). If the ticket body has a **Source:** field, " +
-    "open the file at **Source:** and lift from there (source-pointer-lift). " +
-    "If neither surface is present, propose needs-info (T07).\n\n" +
-    "Research phase (ADR-0017): call skill_run('dsf-research', { ticket_id, feature, " +
-    "sections: [...18 names...] }) and embed the resulting artifact into the matching " +
-    "spec.md sections. Skip when the ticket carries **Research: false**.\n\n" +
-    "CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:\n" +
-    "problem_statement, proposed_solution, out_of_scope, user_stories,\n" +
-    "functional_requirements, non_functional_requirements, testing_strategy,\n" +
-    "testable_acceptance_criteria, edge_cases, error_handling_requirements,\n" +
-    "external_dependencies, codebase_anchors, data_and_migration_considerations,\n" +
-    "security_and_privacy_considerations, observability_requirements,\n" +
-    "rollback_considerations, applicable_adrs, open_questions.\n" +
-    "Do NOT omit any element — all 18 are required."
-  );
-}
-
-// Corrective prompt (ADR-0026 §2 + refine's previous bespoke corrective
-// semantics). On phase-2 parse failure (NoObjectGeneratedError), the
-// helper re-runs phase 2 with this appended. Phase 1 is not re-run.
-const REFINE_CORRECTIVE_PROMPT =
-  "CRITICAL CORRECTION: Your previous output failed schema validation. " +
-  "The correct envelope kind for this worker is \"refine\". Re-emit a single " +
-  "flat JSON object that satisfies the Refine envelope schema, with " +
-  "kind: \"refine\" and a complete refine_analysis.";
+// The single placeholder the role prompt's `## Phase-1 user prompt`
+// section uses for the feature-scoped spec path. The audit in
+// `tests/agent-frontmatter-audit.test.ts` allowlists it explicitly.
+const SPEC_PATH_PLACEHOLDER = "{{SPEC_PATH}}";
 
 function getFeatureFromPrompt(prompt: string): string | undefined {
   const m = prompt.match(/feature:\s*([\w\-]+)/);
   return m ? m[1] : undefined;
+}
+
+// Render the user prompt section by substituting the spec-path
+// placeholder. When the role .md file lacks a `## Phase-1 user prompt`
+// section (legacy fixtures, cassettes), pass `undefined` so the helper
+// keeps its no-user-prompt behavior — implement.ts parity for the
+// end-to-end path that bypasses the .md.
+function renderUserPrompt(userSection: string | undefined, specPath: string): string | undefined {
+  if (userSection === undefined) return undefined;
+  return userSection.includes(SPEC_PATH_PLACEHOLDER)
+    ? userSection.replaceAll(SPEC_PATH_PLACEHOLDER, specPath)
+    : userSection;
 }
 
 function writeSpecSidecar(
@@ -163,17 +151,17 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: RefineS
   const specPath = feature
     ? `.scratch/${feature}/spec.md`
     : ".scratch/unknown/spec.md";
+
+  const sections = parseRolePromptSections(state.prompt);
+  const promptForModel = renderUserPrompt(sections.user, specPath);
   const envelope = await runTypedToolLoop({
     model,
     tools,
-    // Kind-literal reminder; with the flat arm schema the model is
-    // expected to return kind: "refine" anyway, and a wrong kind is
-    // rejected at phase-2 parse.
-    instructions: state.prompt + "\n\nCRITICAL: Your final envelope MUST have kind: \"refine\". Do NOT return kind: \"ci\", \"triage\", or any other kind.",
-    prompt: buildToolLoopPrompt(specPath),
+    instructions: sections.system,
+    prompt: promptForModel ?? sections.system,
     schema: RoleEnvelopeSchema["refine"],
     retry,
-    correctivePrompt: REFINE_CORRECTIVE_PROMPT,
+    correctivePrompt: sections.corrective,
   });
   return { envelope };
 }
