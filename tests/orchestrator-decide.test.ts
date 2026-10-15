@@ -260,7 +260,7 @@ test("decideTransition: T02 with a body_quote that does not match the body emits
   );
   assert.match(
     d.correctivePrompt,
-    /BEGIN TICKET BODY/,
+    /BEGIN TICKET CONTENT/,
     "corrective prompt must inline the body content so the model can quote without a tool call",
   );
   assert.match(
@@ -270,7 +270,7 @@ test("decideTransition: T02 with a body_quote that does not match the body emits
   );
   assert.match(
     d.correctivePrompt,
-    /END TICKET BODY/,
+    /END TICKET CONTENT/,
     "corrective prompt must delimit the inline body block",
   );
   assert.equal(d.auditEvent.event_type, "rejection");
@@ -312,6 +312,64 @@ test("decideTransition: T02 with a too-short body_quote is still a terminal reje
   );
   assertRejectionKind(d);
   assert.match(d.reason, /min 16 chars/);
+});
+
+// Regression (qa-e2e-2026-10-15-r3): the canonical ticket layout puts the
+// payload in `preamble`, ABOVE the `Status:` line, and leaves `body` empty
+// when there is no post-`Status:` content. The guard read `ticket.body`
+// alone, so a canonical ticket could never satisfy the verbatim-quote
+// requirement — T01/T02/T03 were structurally unreachable and the
+// corrective round inlined an empty body. The quote must be matched
+// against the ticket's narrative content (preamble + body).
+test("decideTransition: a body_quote drawn from the preamble is accepted (canonical layout)", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({
+        preamble:
+          "# 12: Make it better\n\n**What to build:** Make it better.\n",
+        body: "",
+      }),
+      agentResult: makeAgentResult({
+        proposed_state: "needs-info",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "missing context", recommended_action: "continue_investigation" },
+          body_quote: "**What to build:** Make it better.",
+        },
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T01");
+  assert.equal(d.toState, "needs-info");
+});
+
+test("decideTransition: a hallucinated quote on a canonical ticket still routes to retry_with_corrective with the preamble inlined", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({
+        preamble:
+          "# 12: Make it better\n\n**What to build:** Make it better.\n",
+        body: "",
+      }),
+      agentResult: makeAgentResult({
+        proposed_state: "needs-info",
+        triage_analysis: {
+          classification: { work_type: "feature", urgency: "medium", impact: "medium", dependencies: [], risks: [] },
+          duplicate_analysis: { is_duplicate: false, candidate_ticket_ids: [], similarity_reason: "missing context", recommended_action: "continue_investigation" },
+          body_quote: "An invented sentence that appears nowhere in the ticket.",
+        },
+      }),
+    }),
+  );
+  assertRetryWithCorrectiveKind(d);
+  assert.match(
+    d.correctivePrompt,
+    /\*\*What to build:\*\* Make it better\./,
+    "the corrective prompt must inline the preamble payload, not an empty body",
+  );
 });
 
 test("decideTransition: T02 with unresolved evidence refs is accepted because T02 does not require evidence", () => {

@@ -129,6 +129,26 @@ export interface DecideInputs {
   ticketPathRelative?: string | null;
 }
 
+/**
+ * The region the `body_quote` guard validates against, and the region the
+ * corrective prompt inlines: the ticket's narrative content (preamble plus
+ * body), excluding the `Status:` line and the `## Audit` section (both
+ * parsed out of these two fields).
+ *
+ * The canonical ticket layout (`/dsf-to-tickets` and the ADR-0028 bridge)
+ * puts the payload — the H1 title, `**What to build:**`, `**Source:**` —
+ * in `preamble`, ABOVE `Status:`. Reading `ticket.body` alone made the
+ * guard unsatisfiable for any canonical ticket with no post-`Status:`
+ * content, because that body is then empty (r1 Bug 03 same class; the fix
+ * at `c1cd672` corrected the provenance readers but not this guard).
+ */
+function ticketNarrativeText(ticket: ParsedTicket): string {
+  const parts = [ticket.preamble, ticket.body].filter(
+    (part) => part.trim().length > 0,
+  );
+  return parts.join("\n\n");
+}
+
 // The body_quote corrective prompt (ADR-0026 O3c) is the static prose
 // the orchestrator appends when re-dispatching Triage after a
 // hallucinated body_quote. The full template lives at
@@ -758,15 +778,17 @@ export function decideTransition(inputs: DecideInputs): Decision {
       const reason =
         `transition ${transition.id} requires a populated ` +
         `agent_result.triage_analysis.body_quote (verbatim text from the ` +
-        `ticket body, min 16 chars); refusing to classify without reading ` +
-        `the ticket body`;
+        `ticket content, min 16 chars); refusing to classify without reading ` +
+        `the ticket`;
       return {
         kind: "rejection",
         reason,
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
-    const normalizedBody = ctx.ticket.body.replace(/\s+/g, " ").trim();
+    const normalizedBody = ticketNarrativeText(ctx.ticket)
+      .replace(/\s+/g, " ")
+      .trim();
     const normalizedQuote = quote.replace(/\s+/g, " ").trim();
     if (!normalizedBody.includes(normalizedQuote)) {
       // Recoverable: the body_quote is well-formed but does not match the
@@ -784,13 +806,14 @@ export function decideTransition(inputs: DecideInputs): Decision {
       // to give the model a verbatim source it can quote from. Bodies are
       // short at this layer (a few sentences to a few paragraphs); the
       // 4 KiB cap below guards against pathological inputs.
-      const bodyInline = ctx.ticket.body.length <= 4096
-        ? ctx.ticket.body
-        : `${ctx.ticket.body.slice(0, 4096)}\n\n[body truncated at 4096 chars; the full body lives at ${ctx.ticket.filePath}]`;
+      const narrative = ticketNarrativeText(ctx.ticket);
+      const bodyInline = narrative.length <= 4096
+        ? narrative
+        : `${narrative.slice(0, 4096)}\n\n[body truncated at 4096 chars; the full body lives at ${ctx.ticket.filePath}]`;
       const reason =
         `transition ${transition.id} requires triage_analysis.body_quote to ` +
-        `be verbatim text from the ticket body (found ${normalizedQuote.length} ` +
-        `chars but not present in body); re-dispatching with corrective prompt`;
+        `be verbatim text from the ticket content (found ${normalizedQuote.length} ` +
+        `chars but not present in the ticket); re-dispatching with corrective prompt`;
       const correctivePrompt = CORRECTIVE_TRIAGE_BODY_QUOTE_PROMPT
         .replaceAll("{{TICKET_PATH}}", ctx.ticket.filePath)
         .replaceAll("{{BODY_INLINE}}", bodyInline)
