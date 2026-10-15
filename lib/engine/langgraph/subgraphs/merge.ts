@@ -101,10 +101,30 @@ async function mergeNode(
 
   // Try the git merge. Even with all guards passed, a conflict stops the
   // merge and routes to T29 (human decision).
+  //
+  // Bug 06 fix: when the source branch does not exist (the local tracker
+  // path never creates the per-ticket implementation branch because the
+  // implement role commits to the integration branch directly), check
+  // whether the approved commit is already an ancestor of the target. If
+  // so, the merge is a no-op success — record the target's HEAD as the
+  // merge SHA so downstream consumers see a valid pointer.
   let mergeResult: MergeResult = { merged: false, reason: "merge not attempted" };
   if (allPassed) {
     try {
-      mergeResult = await repository.merge(sourceBranch, targetBranch);
+      const sourceExists = await repository.branchExists(sourceBranch);
+      if (!sourceExists && approvedCommitSha !== null) {
+        const alreadyMerged = await repository.isAncestor(approvedCommitSha, targetBranch);
+        if (alreadyMerged) {
+          // The approved commit is already on the target branch, so the
+          // merge is a no-op success. Use the approved commit SHA as the
+          // merge SHA (it is by definition reachable from the target).
+          mergeResult = { merged: true, sha: approvedCommitSha };
+        } else {
+          mergeResult = await repository.merge(sourceBranch, targetBranch);
+        }
+      } else {
+        mergeResult = await repository.merge(sourceBranch, targetBranch);
+      }
     } catch (err) {
       mergeResult = {
         merged: false,

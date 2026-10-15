@@ -81,6 +81,27 @@ export class GitRepository implements Repository {
     return { name, baseSha };
   }
 
+  // Returns true iff `branch` exists as a local ref. Used by the merge
+  // subgraph (Bug 06 fix) to detect the "approved commit already lives on
+  // the target" case: on the local tracker path the implement role
+  // commits to the integration branch directly, so the per-ticket source
+  // branch (`feat/<feature>/<NN>`) never exists and `git merge` errors
+  // with "not something we can merge". When the approved commit is
+  // already an ancestor of the target, the merge is a no-op success.
+  async branchExists(branch: string): Promise<boolean> {
+    const r = await this.git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
+    return r.exitCode === 0;
+  }
+
+  // Returns true iff `sha` is an ancestor of (or equal to) `ref`.
+  // Exits non-zero on invalid input (unknown sha / ref), which the caller
+  // surfaces as `false` via the helper. Used by the merge subgraph to
+  // recognise an already-merged approved commit.
+  async isAncestor(sha: string, ref: string): Promise<boolean> {
+    const r = await this.git(["merge-base", "--is-ancestor", sha, ref]);
+    return r.exitCode === 0;
+  }
+
   // Merges `branch` into `into` (default: the configured base branch, else the
   // repo's current branch). A failed merge returns `{ merged: false,
   // conflict: true, reason }` and restores the pre-call branch — the merge

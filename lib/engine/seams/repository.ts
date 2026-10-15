@@ -46,6 +46,15 @@ export interface Repository {
   readonly path: string;
 
   createBranch(name: string, baseBranch?: string): Promise<CreateBranchResult>;
+  // Bug 06 fix: returns true iff `branch` exists as a local ref. The merge
+  // subgraph uses this to detect "the per-ticket branch was never created
+  // because the implement role committed to the integration branch" and
+  // fall back to the ancestor check.
+  branchExists(branch: string): Promise<boolean>;
+  // Bug 06 fix: returns true iff `sha` is an ancestor of (or equal to)
+  // `ref`. Lets the merge subgraph recognise an already-merged approved
+  // commit when the source branch is missing.
+  isAncestor(sha: string, ref: string): Promise<boolean>;
   // Merges `branch` into `into` (default: the configured base branch or the
   // repo's current branch). Validates the result and reports conflicts.
   merge(branch: string, into?: string): Promise<MergeResult>;
