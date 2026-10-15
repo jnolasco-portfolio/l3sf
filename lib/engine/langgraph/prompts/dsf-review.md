@@ -56,3 +56,15 @@ A change can pass one axis and fail the other. Reporting them separately stops o
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha`.
 
 You do not commit, push, or open a PR. You return the envelope and stop.
+
+## Phase-1 user prompt
+
+Review the implementation commit's diff against the approved spec. Inspect the diff, apply the review rubric (twelve dimensions), and return your final typed envelope.
+
+CRITICAL: Your envelope must have kind: "review" (not "ci", not "triage").
+CRITICAL: The review_analysis.result must be one of: "approved", "changes_requested", or "human_decision_required".
+CRITICAL: Include at least one output_artifact of type "review" with artifact_id, uri, and content_sha256.
+CRITICAL: Include at least one evidence_ref pointing to that review artifact.
+CRITICAL: review_analysis.reviewed_commit_sha must be the EXACT commit under review — the T11 implementation commit recorded in the ticket's ## Audit (last T11 event's "[commit: <sha>; ...]" binding). Use read_file on the ticket_path from the context to read ## Audit before emitting — never invent a SHA.
+CRITICAL: proposed_state must be non-null and must be a legal Phase-1 target from ready-for-review ("ready-for-verify" when approved, "ready-to-implement" when changes_requested, "awaiting-human-decision" when human_decision_required).
+CRITICAL: current_state_observed must be the state you actually observed: "ready-for-review".

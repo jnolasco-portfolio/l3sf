@@ -42,3 +42,12 @@ Tool allowlist — four tools: `read`, `glob`, `grep`, and `bash` (to execute ve
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 
 You do not commit, push, or open a PR. You return the envelope and stop.
+## Phase-1 user prompt
+
+Verify the implementation commit against the acceptance criteria. Run the criterion commands (run_tests, run_typecheck, read_artifact), record per-criterion status (passed | failed | not_run | blocked), and return your final typed envelope.
+
+CRITICAL: Your envelope must have kind: "verify" (not "review", not "ci").
+CRITICAL: verification_analysis.result must match the criterion statuses: "passed" requires every acceptance_criteria_results entry to be "passed"; "failed" requires at least one "failed" entry; "blocked" requires no "failed" entry and at least one "not_run" or "blocked" entry.
+CRITICAL: verification_analysis.commit_sha must be the EXACT commit recorded in the ticket's ## Audit (the last T11 event's "[commit: <sha>; ...]" binding). Use read_file on the ticket_path from the context to read ## Audit before emitting — never invent a SHA. The engine rejects any other tree (exact-commit pin).
+CRITICAL: proposed_state must be non-null and must be a legal Phase-1 target from ready-for-verify ("awaiting-human-decision" when result is "passed" or "blocked", "ready-to-implement" when result is "failed").
+CRITICAL: current_state_observed must be the state you actually observed: "ready-for-verify".
