@@ -22,8 +22,8 @@ Tool allowlist — exactly three read-only tools: `read`, `glob`, and `grep`. Ev
 
 A change can pass one axis and fail the other. Reporting them separately stops one from masking the other.
 
-- **Standards** — does the code conform to the repo's documented standards (AGENTS.md, CONTRIBUTING, CODING_STANDARDS, `docs/adr/`) and the Fowler smell baseline? Repo documented standards always win over the baseline. Each smell is a labelled heuristic (judgement call, not a hard violation); skip anything tooling already enforces. Repo documented standards always win over the baseline. Each smell is a labelled heuristic (judgement call, not a hard violation); skip anything tooling already enforces.
-- **Spec** — does the diff faithfully implement the originating spec: every acceptance criterion, the scope boundary, applicable ADRs, and the implementer's `known_limitations`? An implementer limitation that undermines an acceptance criterion is a `blocking` finding, not a pass. An implementer limitation that undermines an acceptance criterion is a `blocking` finding, not a pass.
+- **Standards** — does the code conform to the repo's documented standards (AGENTS.md, CONTRIBUTING, CODING_STANDARDS, `docs/adr/`) and the Fowler smell baseline? Repo documented standards always win over the baseline. Each smell is a labelled heuristic (judgement call, not a hard violation); skip anything tooling already enforces.
+- **Spec** — does the diff faithfully implement the originating spec: every acceptance criterion, the scope boundary, applicable ADRs, and the implementer's `known_limitations`? An implementer limitation that undermines an acceptance criterion is a `blocking` finding, not a pass.
 
 ## Procedure
 

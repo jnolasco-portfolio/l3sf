@@ -247,7 +247,7 @@ commit-friendly file by design.
 A ticket reaches the spec gate (`spec-awaiting-human`) only if Refine can
 build the 18-section spec from a *lift surface*: a `## Spec` block in the
 ticket body (`body-lift`), or a `**Source:**` field pointing at a parent
-spec file (`source-pointer-lift`). See `skills/dsf-refine/SKILL.md` § 2.
+spec file (`source-pointer-lift`). See `lib/engine/langgraph/prompts/dsf-refine.md` § 2.
 Which path you take depends on what you already have.
 
 ### 4.1 No spec yet: author one, then adopt the tickets
@@ -553,7 +553,7 @@ empty gate as success. The message names the ticket's actual state;
 Cause: the ticket carries no *lift surface*, so Refine returned T07
 (`needs-info`). A raw prompt string is not a lift surface. Refine
 needs either a `## Spec` block in the ticket body or a `**Source:**`
-field pointing at a durable spec (`skills/dsf-refine/SKILL.md` § 2).
+field pointing at a durable spec (`lib/engine/langgraph/prompts/dsf-refine.md` § 2).
 
 Fix: produce the ticket through the spec-first chain —
 `/dsf-to-spec` then `/dsf-to-tickets` — so it carries `**Source:**`,

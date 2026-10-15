@@ -44,5 +44,5 @@ The verifier writes the artifact file at the known scratch path and references i
 
 ## Related
 
-- `skills/dsf-verify/SKILL.md` — procedure and hard rules.
+- `lib/engine/langgraph/prompts/dsf-verify.md` — procedure and hard rules.
 - `lib/verify-analysis.ts` — schema for the envelope; `EvidenceRef` carries the `kind` field.

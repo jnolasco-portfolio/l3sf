@@ -17,10 +17,10 @@ QA / review that trusts `spec.md` presence is misled. The fix is refusal at the 
 ## The three skills
 
 - **`skills/dsf-to-spec/SKILL.md`** — refuses the auto-chain (step 4) when `skill_run` is absent. Off-engine, writes `intent.md` only; does not produce `spec.md`. The Q1-B contract (grounded content where known, `TBD — to be filled by refine: <one-line question>` elsewhere) holds.
-- **`skills/dsf-refine/SKILL.md`** — refuses the research phase (step 4) when `skill_run` is absent. Off-engine, does not produce `spec.md`. The research phase is skipped; if a `spec.md` is forced into existence, its `**Research:**` provenance line is either omitted or carries an explicit `context7=0, web_search=0, anchors=N` marker that names the absence.
-- **`skills/dsf-research/SKILL.md`** — refuses library research (step 4) when `context7_query` is absent. Off-engine, returns `context7_id: null`, `version: null`, `surface: null` for every dependency. Never invokes `web_search` via harness-native tooling — the engine's `policy-gate.ts` opt-in posture only runs under the engine, so a web fetch made through the host harness carries no provenance stamp.
+- **`lib/engine/langgraph/prompts/dsf-refine.md`** — refuses the research phase (step 4) when `skill_run` is absent. Off-engine, does not produce `spec.md`. The research phase is skipped; if a `spec.md` is forced into existence, its `**Research:**` provenance line is either omitted or carries an explicit `context7=0, web_search=0, anchors=N` marker that names the absence.
+- **`lib/engine/langgraph/prompts/dsf-research.md`** — refuses library research (step 4) when `context7_query` is absent. Off-engine, returns `context7_id: null`, `version: null`, `surface: null` for every dependency. Never invokes `web_search` via harness-native tooling — the engine's `policy-gate.ts` opt-in posture only runs under the engine, so a web fetch made through the host harness carries no provenance stamp.
 
-Each skill's `SKILL.md` documents the precondition check, the refusal message, and the standalone contract in its `## Preconditions` and `## Standalone contract (off-engine invocation)` sections. The Hard rules section gains a `Precondition refusal` rule.
+Each skill's instruction surface documents the precondition check, the refusal message, and the standalone contract in its `## Preconditions` and `## Standalone contract (off-engine invocation)` sections. The Hard rules section gains a `Precondition refusal` rule. For runtime skills (triage/research/refine/implement/review/verify/merge) this is the prompt file; for chain skills (dsf-to-spec, dsf-refine, dsf-research) this is their `SKILL.md` (or prompt file once consolidated).
 
 ## The correct invocation path
 
@@ -67,7 +67,7 @@ A full bridge would re-host the engine's `skill_run` and re-implement the envelo
 
 ### Relationship to the precondition guard
 
-The MCP bridge is **compatible with** the precondition guard landed in `f7e72b8`, not a replacement. Even when a harness sees the bridge's tools, the off-engine skills still refuse the auto-chain at `skills/dsf-to-spec/SKILL.md:Preconditions` (and `dsf-refine` / `dsf-research` analogously) — `skill_run` is the chained dispatch primitive and is not in the bridge's advertised subset. The bridge gives off-engine callers grounded research (`context7_query` + gated `web_search`); the precondition guard keeps the auto-chain on the Engine.
+The MCP bridge is **compatible with** the precondition guard landed in `f7e72b8`, not a replacement. Even when a harness sees the bridge's tools, the off-engine skills still refuse the auto-chain at `skills/dsf-to-spec/SKILL.md:Preconditions` (and `lib/engine/langgraph/prompts/dsf-refine.md:Preconditions` / `lib/engine/langgraph/prompts/dsf-research.md:Preconditions` analogously) — `skill_run` is the chained dispatch primitive and is not in the bridge's advertised subset. The bridge gives off-engine callers grounded research (`context7_query` + gated `web_search`); the precondition guard keeps the auto-chain on the Engine.
 
 ## Spec workflow tool set
 
