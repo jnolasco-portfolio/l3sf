@@ -212,7 +212,11 @@ test("implement subgraph: tool-loop → emit returns a valid implement envelope 
   assert.ok(isGitSha(sha), "emitted commit_sha must pass isGitSha validation");
 });
 
-test("implement subgraph: malformed emission is rejected (repair loop removed)", async () => {
+test("implement subgraph: malformed emission is rejected (no silent repair on persistent failure)", async () => {
+  // QA r3 F2 regression: the corrective round the role prompt now declares
+  // fires once on `NoObjectGeneratedError`. A model that keeps emitting
+  // garbage (the queue model reuses its last text on every call) still
+  // surfaces the parse failure, so the dispatch refuses as before.
   const badJson = "{ definitely not an envelope }";
   const { model } = makeQueueModel([badJson]);
   const graph = buildImplementSubgraph({ model, retryDelayMs: 0 });
@@ -225,8 +229,55 @@ test("implement subgraph: malformed emission is rejected (repair loop removed)",
       operation_id: "op-implement-2",
     }),
     /No object generated/,
-    "malformed model output must reject the dispatch (no silent repair)",
+    "persistent parse failure must reject the dispatch (corrective round is a single retry)",
   );
+});
+
+test("implement subgraph: a phase-2 parse failure recovers on the corrective round", async () => {
+  // QA r3 F2 regression: the T11 first-attempt flakiness the r3 sweep saw
+  // — "No object generated" then retry succeeded — comes from a phase-2
+  // parse failure that the previous code surfaced as a fatal
+  // `NoObjectGeneratedError`. With the role prompt's corrective section
+  // wired in, the same scenario recovers on the corrective round.
+  //
+  // The prompt is the real role prompt file plus the dispatch context
+  // line, so `parseRolePromptSections` finds the corrective section. The
+  // queue rotates through three texts: anything (phase 1 sees this; the
+  // tool loop has no tools to call, so the loop ends and we move to
+  // phase 2), garbage (phase 2 first call fails to parse), then a valid
+  // envelope (the corrective round parses and returns).
+  const { readFileSync } = await import("node:fs");
+  const rolePrompt = readFileSync(
+    new URL(
+      "../../../lib/engine/langgraph/prompts/dsf-implement.md",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const promptWithContext =
+    rolePrompt +
+    "\n\n## Phase-1 user prompt\n\n- ticket_path: .scratch/engine-inversion/issues/03-implement-test.md\n- current_state: ready-to-implement\n";
+  const { model, calls } = makeQueueModel([
+    "{ phase 1 sees this, has no tool to call, loop ends }",
+    "{ definitely not an envelope }",
+    envelopeJson(),
+  ]);
+  const graph = buildImplementSubgraph({ model, retryDelayMs: 0 });
+  const result = await graph.invoke({
+    role: "implement",
+    prompt: promptWithContext,
+    cwd: "/tmp/dsf-sandbox",
+    operation_id: "op-implement-recover",
+  }) as ImplementSubgraphState;
+
+  assert.equal(
+    calls.length,
+    3,
+    `expected one phase-1 call, one failed phase-2 call, and one corrective phase-2 call; got calls: ${JSON.stringify(calls)}`,
+  );
+  assert.notStrictEqual(result.envelope, null, "envelope must be present after the corrective round");
+  assert.equal(result.envelope.kind, "implement");
+  assert.equal(result.envelope.proposed_state, "ready-for-ci");
 });
 
 test("implement subgraph: invalid commit_sha is rejected by the schema (no repair turn)", async () => {

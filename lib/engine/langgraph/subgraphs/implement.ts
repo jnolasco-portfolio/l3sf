@@ -28,6 +28,7 @@ import {
   RoleEnvelopeSchema,
 } from "../../envelope.ts";
 import { BaseSubgraphStateSchema } from "../state.ts";
+import { parseRolePromptSections } from "../role-prompt-sections.ts";
 import type { ToolDeps } from "../../seams/tools.ts";
 import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
@@ -40,13 +41,21 @@ export const ImplementSubgraphStateSchema = BaseSubgraphStateSchema.extend({
 });
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ImplementSubgraphState, retry: { retryDelayMs?: number }) {
+  // QA r3 F2: a phase-2 parse failure (e.g. maxOutputTokens truncation)
+  // re-runs once with the role prompt's corrective section, matching
+  // refine and review. The T11 first-attempt flakiness the r3 sweep saw
+  // — "No object generated" then retry succeeded — came from this
+  // subgraph lacking a corrective prompt.
+  const sections = parseRolePromptSections(state.prompt);
   const envelope = await runTypedToolLoop({
     model,
     tools,
-    instructions: state.prompt,
-    prompt: state.prompt,
+    instructions: sections.system,
+    prompt: sections.user ?? sections.system,
     schema: RoleEnvelopeSchema["implement"],
     retry,
+    correctivePrompt: sections.corrective,
+    role: "implement",
   });
   // Live post-parse enrichment: if the model did not point any evidence_ref
   // at the implement commit artifact, inject the reference so downstream

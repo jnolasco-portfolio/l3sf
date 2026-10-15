@@ -43,6 +43,8 @@ export const VerifySubgraphStateSchema = BaseSubgraphStateSchema.extend({
 });
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifySubgraphState, retry: { retryDelayMs?: number }) {
+  // QA r3 F2: pass the prompt's corrective section so a phase-2 parse
+  // failure re-runs once with it. Matches refine / review / implement.
   const sections = parseRolePromptSections(state.prompt);
   const envelope = await runTypedToolLoop({
     model,
@@ -51,6 +53,8 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifyS
     prompt: sections.user ?? sections.system,
     schema: RoleEnvelopeSchema["verify"],
     retry,
+    correctivePrompt: sections.corrective,
+    role: "verify",
   });
   // Status auto-correct (small post-parse port): a "failed" status can
   // only transition to ready-to-implement or needs-info, and blocks

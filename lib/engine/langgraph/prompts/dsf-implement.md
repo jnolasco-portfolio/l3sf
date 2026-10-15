@@ -111,6 +111,10 @@ Emit a flat envelope object whose `implement_analysis` slot is the canonical `Im
 
 `proposed_state` MUST be exactly one of `"ready-for-ci"` (T11) or `"awaiting-human-decision"` (T12). On T12 set `agent_result.status` to `human_decision_required` with `scope_change: true` and `commit_sha: null`. The `commit_sha`, when present, must be the exact SHA returned by `create_commit`'s `sha` field — never a re-derived value.
 
+## Corrective prompt (phase-2 parse failure)
+
+Your previous phase-2 response could not be parsed into the `RoleEnvelopeSchema["implement"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same implement envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `tdd_seams` terse (one short `name`, one short `description`); keep `summary` to one sentence. The `commit_sha` MUST be the exact SHA the `create_commit` tool returned (or `null` for T12); never re-derive it. This is the only corrective retry.
+
 ## Reference
 
 - `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Implement Sub-agent`, `Commit-record evidence`, `Test seam`.

@@ -252,7 +252,11 @@ test("verify subgraph: tool-loop → emit returns a valid verify envelope (all c
   assert.equal(formatFailingCriteria(results), "");
 });
 
-test("verify subgraph: malformed emission is rejected (repair loop removed)", async () => {
+test("verify subgraph: malformed emission is rejected (no silent repair on persistent failure)", async () => {
+  // QA r3 F2 regression: the corrective round the role prompt now declares
+  // fires once on `NoObjectGeneratedError`. A model that keeps emitting
+  // garbage (the queue model reuses its last text on every call) still
+  // surfaces the parse failure, so the dispatch refuses as before.
   const badJson = "{ definitely not an envelope }";
   const { model } = makeQueueModel([badJson]);
   const graph = buildVerifySubgraph({ model, retryDelayMs: 0 });
@@ -265,7 +269,7 @@ test("verify subgraph: malformed emission is rejected (repair loop removed)", as
       operation_id: "op-verify-2",
     }),
     /No object generated/,
-    "malformed model output must reject the dispatch (no silent repair)",
+    "persistent parse failure must reject the dispatch (corrective round is a single retry)",
   );
 });
 
@@ -403,6 +407,43 @@ test("verify subgraph: runAgent({role:'verify', model}) routing returns Envelope
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "verify");
   assert.equal(envelope.operation_id, "op-verify-1");
+});
+
+// QA r3 F2 regression: same pattern as the implement corrective test. A
+// phase-2 parse failure recovers on the corrective round when the role
+// prompt declares a `## Corrective prompt` section.
+test("verify subgraph: a phase-2 parse failure recovers on the corrective round", async () => {
+  const { readFileSync } = await import("node:fs");
+  const rolePrompt = readFileSync(
+    new URL(
+      "../../../lib/engine/langgraph/prompts/dsf-verify.md",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const promptWithContext =
+    rolePrompt +
+    "\n\n## Phase-1 user prompt\n\n- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify\n";
+  const { model, calls } = makeQueueModel([
+    "{ phase 1 sees this, has no tool to call, loop ends }",
+    "{ definitely not an envelope }",
+    envelopeJson(),
+  ]);
+  const graph = buildVerifySubgraph({ model, retryDelayMs: 0 });
+  const result = await graph.invoke({
+    role: "verify",
+    prompt: promptWithContext,
+    cwd: "/tmp/dsf-sandbox",
+    operation_id: "op-verify-recover",
+  }) as VerifySubgraphState;
+
+  assert.equal(
+    calls.length,
+    3,
+    `expected one phase-1 call, one failed phase-2 call, and one corrective phase-2 call; got calls: ${JSON.stringify(calls)}`,
+  );
+  assert.notStrictEqual(result.envelope, null, "envelope must be present after the corrective round");
+  assert.equal(result.envelope.kind, "verify");
 });
 
 test("verify subgraph: failed result with failing criteria — formatFailingCriteria returns named entries", async () => {
