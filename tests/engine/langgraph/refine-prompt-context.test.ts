@@ -133,7 +133,7 @@ function makeSpecWritingModel(opts: {
           id?: string;
           delta?: string;
           finishReason?: { unified: "stop" };
-          usage?: { inputTokens: { total: 1 }; outputTokens: { total: 1 } };
+          usage?: { inputTokens: { total: number }; outputTokens: { total: number } };
         }>({
           start(controller) {
             controller.enqueue({ type: "text-start", id: "t1" });
@@ -252,7 +252,8 @@ test("refine subgraph: the real deduped prompt drives the loop and returns a val
     // The sidecar exists and round-trips through the real parser.
     assert.ok(existsSync(sidecarPath), "emit must have written the spec sidecar");
     const parsed = parseRefineSpec(readFileSync(sidecarPath, "utf8"));
-    assert.equal(parsed.ok, true, `emit wrote a spec the engine cannot parse: ${JSON.stringify(parsed.issues)}`);
+    const parseIssues = parsed.ok ? [] : parsed.issues;
+    assert.equal(parsed.ok, true, `emit wrote a spec the engine cannot parse: ${JSON.stringify(parseIssues)}`);
     if (parsed.ok) {
       assert.deepEqual(parsed.spec.sections, [...SPEC_ELEMENTS]);
       assert.equal(

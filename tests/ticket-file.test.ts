@@ -1235,13 +1235,12 @@ test("computeApplicableAdrsUpdate: renders from audit trail narrowing event", ()
   const ticket = {
     filePath: ".scratch/test/issues/01-test.md",
     status: "ready-to-spec",
-    body: [
+    preamble: [
       "# 01: Test",
       "",
       "**What to build:** stuff",
-      "",
-      "Status: needs-triage",
     ].join("\n"),
+    body: "- [ ] AC1: stuff",
     auditEvents: [
       {
         event_type: "note",
@@ -1259,7 +1258,49 @@ test("computeApplicableAdrsUpdate: renders from audit trail narrowing event", ()
   });
   assert.ok(result.ok);
   if (result.ok) {
-    assert.ok(result.newBody.includes("**Applicable ADRs:** ADR-0016, ADR-0017"));
+    assert.ok(result.newPreamble.includes("**Applicable ADRs:** ADR-0016, ADR-0017"));
+  }
+});
+
+test("computeApplicableAdrsUpdate: rewrites the preamble field, never the body", () => {
+  // The `**Applicable ADRs:**` line lives in the preamble metadata block
+  // (before `Status:`), alongside `**Source:**` / `**Research:**`. The render
+  // must replace it there and must not append a duplicate line to the body.
+  const ticket = {
+    filePath: ".scratch/test/issues/01-test.md",
+    status: "ready-to-spec",
+    preamble: [
+      "# 01: Test",
+      "",
+      "**Source:** .scratch/test/spec.md",
+      "**Applicable ADRs:** ADR-0001, ADR-0018, ADR-0020",
+    ].join("\n"),
+    body: "- [ ] AC1: stuff",
+    auditEvents: [
+      {
+        event_type: "note",
+        reason: "applicable-adrs narrow",
+        notes: [{ action: "applicable_adrs", adrs: ["ADR-0016", "ADR-0017"] }],
+      } as any,
+    ],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  } as any;
+  const result = computeApplicableAdrsUpdate({
+    ticket,
+    operationId: "op-001",
+    transitionId: "T06",
+  });
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.ok(
+      result.newPreamble.includes("**Applicable ADRs:** ADR-0016, ADR-0017"),
+      "the preamble field must carry the narrowed set",
+    );
+    assert.ok(
+      !result.newPreamble.includes("ADR-0001, ADR-0018, ADR-0020"),
+      "the old set must be replaced",
+    );
   }
 });
 
@@ -1267,6 +1308,7 @@ test("computeApplicableAdrsUpdate: no-op when no narrowing event", () => {
   const ticket = {
     filePath: ".scratch/test/issues/01-test.md",
     status: "ready-to-spec",
+    preamble: "# 01: Test",
     body: [
       "# 01: Test",
       "",
@@ -1283,7 +1325,7 @@ test("computeApplicableAdrsUpdate: no-op when no narrowing event", () => {
   });
   assert.ok(result.ok);
   if (result.ok) {
-    assert.equal(result.newBody, ticket.body);
+    assert.equal(result.newPreamble, ticket.preamble);
     assert.equal(result.changed, false);
   }
 });

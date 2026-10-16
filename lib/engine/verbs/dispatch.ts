@@ -1006,11 +1006,12 @@ export async function dispatchUnderLock(args: {
         if (result.changed) {
           augmentedTicket = {
             ...augmentedTicket,
-            // Bug 03 fix: the research/libraries fields live in the
-            // preamble, so write the new preamble back instead of the
-            // body. Previously `body: result.newBody` appended a
-            // duplicate `**Research:**` line to the end of the body.
-            preamble: "newPreamble" in result ? result.newPreamble : augmentedTicket.preamble,
+            // The `**Applicable ADRs:**` field lives in the preamble
+            // (Bug 04 fix): `computeApplicableAdrsUpdate` renders against the
+            // preamble and returns `newPreamble`. Writing `newBody` here (or
+            // guarding on a nonexistent `newPreamble`) silently dropped the
+            // narrowed set.
+            preamble: result.newPreamble,
           };
           // Note event is appended after the decision event at write time
           // so the on-disk log is sorted by timestamp (Bug 06).

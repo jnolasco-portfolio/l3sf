@@ -719,29 +719,73 @@ export function renderApplicableAdrsField(args: {
   return { newBody, changed: newBody !== args.existingBody };
 }
 
+// Preamble-aware variant of `upsertApplicableAdrsLine`. The
+// `**Applicable ADRs:**` line lives in the ticket's preamble (the metadata
+// block before `Status:`), alongside `**Source:**` / `**Research:**` /
+// `**Resolved Libraries:**`. `upsertApplicableAdrsLine` operates on the body
+// region, so calling it against a parsed ticket inserts a duplicate field in
+// the body instead of replacing the preamble line.
+function upsertPreambleApplicableAdrsLine(
+  preamble: string,
+  adrs: readonly string[],
+): string {
+  if (adrs.length === 0) {
+    return preamble
+      .replace(
+        /^(?:\*\*Applicable ADRs:\*\*|Applicable ADRs:)\s*.+?\s*$/m,
+        "",
+      )
+      .replace(/\n{3,}/g, "\n\n");
+  }
+  const line = `**Applicable ADRs:** ${adrs.join(", ")}`;
+  const replaced = preamble.replace(
+    /^(?:\*\*Applicable ADRs:\*\*|Applicable ADRs:)\s*.+?\s*$/m,
+    line,
+  );
+  if (replaced !== preamble) {
+    return replaced;
+  }
+  // Anchor under `**Source:**` / `**Research:**` / `**Resolved Libraries:**`
+  // if present, else H1, else end of preamble.
+  const anchorRe =
+    /^(?:\*\*Source:\*\*|Source:|\*\*Research:\*\*|Research:|\*\*Resolved Libraries:\*\*|Resolved Libraries:)\s*.+?\s*$/m;
+  const m = anchorRe.exec(preamble);
+  if (m !== null && m.index !== undefined) {
+    const after = m.index + m[0].length;
+    return preamble.slice(0, after) + "\n" + line + preamble.slice(after);
+  }
+  const h1Match = /^#\s+.+?\s*$/m.exec(preamble);
+  if (h1Match !== null && h1Match.index !== undefined) {
+    const after = h1Match.index + h1Match[0].length;
+    return preamble.slice(0, after) + "\n" + line + preamble.slice(after);
+  }
+  return preamble + (preamble.length === 0 ? "" : "\n") + line;
+}
+
 export function computeApplicableAdrsUpdate(args: {
   readonly ticket: ParsedTicket;
   readonly operationId: string;
   readonly transitionId: "T06" | "T09";
 }):
-  | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
+  | { ok: true; newPreamble: string; auditEvent: AuditEvent; changed: boolean }
   | { ok: false; reason: string } {
   const narrowingEvent = args.ticket.auditEvents.find(
     (e) => e.event_type === "note" && e.reason.startsWith("applicable-adrs narrow"),
   );
   if (narrowingEvent === undefined) {
-    return { ok: true, newBody: args.ticket.body, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
+    return { ok: true, newPreamble: args.ticket.preamble, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
   }
   const notes = (narrowingEvent as any).notes as Array<{ action: string; adrs?: string[] }> | null;
   if (notes === null || notes === undefined) {
-    return { ok: true, newBody: args.ticket.body, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
+    return { ok: true, newPreamble: args.ticket.preamble, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
   }
   const applicableAdrsEvent = notes.find((n) => n.action === "applicable_adrs");
   if (applicableAdrsEvent === undefined || applicableAdrsEvent.adrs === undefined) {
-    return { ok: true, newBody: args.ticket.body, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
+    return { ok: true, newPreamble: args.ticket.preamble, auditEvent: narrowingEvent as unknown as AuditEvent, changed: false };
   }
   const adrs = applicableAdrsEvent.adrs;
-  const rendered = renderApplicableAdrsField({ applicableAdrs: adrs, existingBody: args.ticket.body });
+  const newPreamble = upsertPreambleApplicableAdrsLine(args.ticket.preamble, adrs);
+  const changed = newPreamble !== args.ticket.preamble;
   const auditEvent: AuditEvent = {
     event_id: `regenerate-applicable-adrs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     ticket_id: canonicalTicketId(args.ticket.filePath),
@@ -759,7 +803,7 @@ export function computeApplicableAdrsUpdate(args: {
   if (!validateAuditEvent(auditEvent)) {
     return { ok: false, reason: "built an invalid audit event" };
   }
-  return { ok: true, newBody: rendered.newBody, auditEvent, changed: rendered.changed };
+  return { ok: true, newPreamble, auditEvent, changed };
 }
 function serializeTicket(draft: TicketDraft): string {
   const parts: string[] = [];

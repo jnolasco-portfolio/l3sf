@@ -33,6 +33,12 @@ test("repository seam: a Repository implementation compiles and reports merge sh
     async createBranch(name, baseBranch?) {
       return { name, baseSha: "a".repeat(40) } satisfies CreateBranchResult;
     },
+    async branchExists(_branch): Promise<boolean> {
+      return false;
+    },
+    async isAncestor(_sha, _ref): Promise<boolean> {
+      return false;
+    },
     async merge(branch): Promise<MergeResult> {
       return { merged: false, conflict: true, reason: `${branch} conflicts with main` };
     },
