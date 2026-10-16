@@ -28,6 +28,7 @@ import {
 import { SPEC_SECTION_HEADINGS } from "../../lib/refine-analysis.ts";
 import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
 import type { Context7Client } from "../../lib/engine/seams/context7.ts";
+import { BraveSearchUnavailableError } from "../../lib/engine/seams/web-search.ts";
 import type { BraveSearchClient } from "../../lib/engine/seams/web-search.ts";
 import type { PolicyGate } from "../../lib/engine/seams/policy-gate.ts";
 
@@ -185,6 +186,41 @@ test("refine: research-disabled policy gate skips web_search calls", async () =>
     });
     assert.equal(result.research.web_searches, 0);
     assert.equal(brave.calls.length, 0, "no web_search calls when gate denies");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: brave search unavailable surfaces the typed error and writes no spec (Bug 06)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "brave-gap", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    // ADR-0028 §5: when the policy gate allows `web_search` but the seam
+    // cannot authenticate (missing BRAVE_SEARCH_API_KEY), the bridge must
+    // return the typed `BraveSearchUnavailable` error rather than silently
+    // degrade to a context7-only provenance.
+    const brave: BraveSearchClient = {
+      async search() {
+        throw new BraveSearchUnavailableError();
+      },
+    };
+    await assert.rejects(
+      () =>
+        runRefine({
+          feature: "brave-gap",
+          workspace,
+          context7Client: makeFakeContext7(),
+          braveSearchClient: brave,
+          policyGate: { name: "allow-all", allow: () => true },
+        }),
+      (err: unknown) => err instanceof BraveSearchUnavailableError,
+    );
+    assert.equal(
+      existsSync(join(tmp, ".scratch", "brave-gap", "spec.md")),
+      false,
+      "spec.md must not be written when the brave seam is unavailable",
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

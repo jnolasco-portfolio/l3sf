@@ -614,18 +614,17 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
     }
   }
   if (webSearchAllowed(params.policyGate) && externalDeps.length > 0) {
-    try {
-      await params.braveSearchClient.search(
-        `${params.feature} ${externalDeps[0]}`,
-        5,
-      );
-      webSearches += 1;
-    } catch (err) {
-      if (!(err instanceof BraveSearchUnavailableError)) throw err;
-      // Brave key missing — surface a typed error so the MCP bridge
-      // can map it to a JSON-RPC INTERNAL_ERROR with the underlying
-      // message. The `webSearches` counter stays at 0 in this branch.
-    }
+    // Per ADR-0028 §5, the bridge does not silently degrade: when the policy
+    // gate allows `web_search` but the seam cannot authenticate (missing
+    // BRAVE_SEARCH_API_KEY), the typed `BraveSearchUnavailableError` must
+    // propagate so `lib/mcp/server.ts:callErrorToResult` maps it to a
+    // `BraveSearchUnavailable` error envelope. Swallowing it here would write
+    // a spec.md with `web_searches: 0` and no error, hiding the degradation.
+    await params.braveSearchClient.search(
+      `${params.feature} ${externalDeps[0]}`,
+      5,
+    );
+    webSearches += 1;
   }
 
   const codebaseAnchors = countCodebaseAnchors(sections);

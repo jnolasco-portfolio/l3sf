@@ -861,6 +861,44 @@ test("mcp: dsf_refine happy path writes a typed RefineResult-shaped response (ti
   }
 });
 
+test("mcp: dsf_refine maps an unavailable brave seam to a typed BraveSearchUnavailable (Bug 06)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+  try {
+    buildSampleWorkspace(tmp);
+    const brave = makeFakeBrave();
+    brave.throwUnavailable = true;
+    const server = createMcpServer({
+      workspaceRoot: tmp,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: brave,
+      // Policy allows web_search; the seam cannot authenticate, so the
+      // bridge must surface the typed error rather than write a degraded
+      // spec.md (ADR-0028 §5).
+      policyGate: defaultPolicyGate({ webSearch: true }),
+    });
+    const response = parseResponse(
+      await server.handleLine(
+        JSON.stringify(request(12, "tools/call", {
+          name: "dsf_refine",
+          arguments: { feature: "sample-feature" },
+        })),
+      ),
+    );
+    assert.equal(response?.id, 12);
+    const payload = JSON.parse(
+      (response!.result as { content: Array<{ text: string }>; isError?: boolean }).content[0]!.text,
+    ) as { error?: string; message?: string };
+    assert.equal(payload.error, "BraveSearchUnavailable");
+    assert.equal(
+      existsSync(join(tmp, ".scratch", "sample-feature", "spec.md")),
+      false,
+      "no spec.md may be written when brave auth fails",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("mcp: dsf_refine missing feature is a typed INVALID_PARAMS-style refusal (ticket 01)", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
   try {
