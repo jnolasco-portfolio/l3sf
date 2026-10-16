@@ -215,6 +215,10 @@ test("regenerateAcceptanceChecklist: writes the new body and returns an audit no
     );
     // Read back the ticket file and confirm the body checklist was
     // replaced with the spec.md active list (markers stripped).
+    assert.match(
+      result.auditEvent.reason,
+      /^acceptance-criteria checklist replaced from spec\.md /,
+    );
     const newContent = await readFile(ticketPath, "utf8");
     assert.match(newContent, /- \[ \] Given X, when Y, then Z/);
     assert.match(newContent, /- \[ \] Given A, when B, then C/);
@@ -257,6 +261,12 @@ test("regenerateAcceptanceChecklist: append mode preserves checked items in the 
       transitionId: "T09",
     });
     assert.equal(result.auditEvent.transition_id, "T09");
+    // Regression (QA 2026-10-16-full, bug 05): the past-tense verb is
+    // `${mode}d` as a suffix, which rendered append mode as "appendd".
+    assert.match(
+      result.auditEvent.reason,
+      /^acceptance-criteria checklist appended from spec\.md /,
+    );
     const newContent = await readFile(ticketPath, "utf8");
     // The implementer's `[x]` is preserved.
     assert.match(newContent, /- \[x\] Given X, when Y, then Z/);

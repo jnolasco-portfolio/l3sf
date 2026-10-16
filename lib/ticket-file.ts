@@ -1436,7 +1436,7 @@ export function computeAcceptanceChecklistUpdate(args: {
     actor_id: "dsf-orchestrator",
     operation_id: operationId,
     reason:
-      `acceptance-criteria checklist ${mode}d from spec.md ` +
+      `acceptance-criteria checklist ${mode === "append" ? "appended" : "replaced"} from spec.md ` +
       `(spec_version=${parsedSpec.specVersion}, ` +
       `acceptance_criteria_version=${parsedSpec.acceptanceCriteriaVersion}, ` +
       `active=${parsedSpec.active.length}, ` +
