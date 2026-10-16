@@ -753,6 +753,56 @@ test("qa-e2e: every Phase-1 transition driven through the CLI seam (T01..T29 min
   // rest of the matrix runs exactly as before this regression row.
   rmSync(durableSpecPath, { force: true });
 
+  // ---- T06 fast-forward must ignore T06 `note` events (QA 2026-10-16-full, bug 02) ----
+  // The T06 body-checklist and research-provenance renders append `note`
+  // events tagged `transition_id: "T06"`. Counting those as refine rounds
+  // inflates `currentIter`, the spec-probe misses, and the fast-forward is
+  // silently skipped (the Sub-agent runs instead). Only `transition` events
+  // may count. Pin it: a ticket with two T06 notes and a durable spec at
+  // iter 1 must still fast-forward with `iter-1` evidence.
+  const t06ffNotes = seedTicket(target, counter, {
+    title: "spec-bearing-note-events",
+    status: "ready-to-spec",
+    preAudit: [
+      {
+        event_id: "evt-note-0001", event_type: "note", transition_id: "T06",
+        from_state: "", to_state: "", actor_type: "orchestrator",
+        actor_id: "dsf-orchestrator", operation_id: "op-note-1",
+        reason: "acceptance-criteria checklist replaced from spec.md (spec_version=x)",
+        evidence_refs: [], timestamp: "2026-10-16T00:00:00.000Z",
+      },
+      {
+        event_id: "evt-note-0002", event_type: "note", transition_id: "T06",
+        from_state: "", to_state: "", actor_type: "orchestrator",
+        actor_id: "dsf-orchestrator", operation_id: "op-note-2",
+        reason: "research provenance re-rendered from spec.md changelog",
+        evidence_refs: [], timestamp: "2026-10-16T00:00:01.000Z",
+      },
+    ],
+  });
+  const durableSpecPath2 = writeDurableSpec(target, {
+    specVersion: SPEC_VERSION, acVersion: AC_VERSION, iter: "1",
+  });
+  results.push(runTransition({
+    transition: "T06(ff-notes)", phase: "C2",
+    ticket: t06ffNotes, expectedTo: "spec-awaiting-human",
+    fn: () => dispatch(target, t06ffNotes.nn, refineEnvelope(t06ffNotes.nn, t06ffNotes.slug, "spec-awaiting-human")),
+  }));
+  {
+    const content = readFileSync(t06ffNotes.path, "utf8");
+    assert.match(
+      content,
+      /T06 fast-forward via spec-probe/,
+      "T06 note events must not inflate currentIter and suppress the fast-forward",
+    );
+    assert.match(
+      content,
+      new RegExp(`artifact-spec-fast-forward-${FEATURE}-${t06ffNotes.nn}-iter-1`),
+      "the round number must stay 1 when only note events are present",
+    );
+  }
+  rmSync(durableSpecPath2, { force: true });
+
   // ---- T08 ----
   results.push(runTransition({
     transition: "T08", phase: "C2",

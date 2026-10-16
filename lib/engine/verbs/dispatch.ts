@@ -109,6 +109,17 @@ function actorForRole(role: string): DecisionActor {
   return { actorType: "agent", actorId: ROLE_ACTOR_IDS[role as Role] };
 }
 
+// Counts the ticket's completed T06 refine rounds. Only `transition` events
+// count: the T06 body-checklist and research-provenance renders also append
+// `note` events tagged `transition_id: "T06"` (so a `grep` for T06 finds the
+// render trail), and counting those would inflate the round number that keys
+// the spec-probe fast-forward (QA 2026-10-16-full, bug 02).
+function t06RoundCount(events: readonly AuditEvent[]): number {
+  return events.filter(
+    (e) => e.event_type === "transition" && e.transition_id === "T06",
+  ).length;
+}
+
 // Builds the synthetic Refine envelope the dispatch uses on the T06 fast-
 // forward path (ADR-0020, ticket `t06-fast-forward/01`). Mirrors the shape
 // the Refine Sub-agent would emit on a normal T06 run, but with
@@ -569,9 +580,7 @@ export async function dispatchUnderLock(args: {
         ticket.status === "ready-to-spec"
       ) {
         const currentIter = String(
-          ticket.auditEvents.filter(
-            (e) => e.transition_id === "T06",
-          ).length + 1,
+          t06RoundCount(ticket.auditEvents) + 1,
         );
         const issueNumber = Number.parseInt(ticketNN, 10);
         if (Number.isFinite(issueNumber)) {
@@ -608,9 +617,7 @@ export async function dispatchUnderLock(args: {
         }
       } else if (role === "refine" && ticket.status === "ready-to-spec") {
         const currentIter = String(
-          ticket.auditEvents.filter(
-            (e) => e.transition_id === "T06",
-          ).length + 1,
+          t06RoundCount(ticket.auditEvents) + 1,
         );
         const probe = await probeLocalSpec({
           feature: args.feature,
@@ -656,9 +663,7 @@ export async function dispatchUnderLock(args: {
           currentIter:
             role === "refine" && ticket.status === "ready-to-spec"
               ? String(
-                  ticket.auditEvents.filter(
-                    (e) => e.transition_id === "T06",
-                  ).length + 1,
+                  t06RoundCount(ticket.auditEvents) + 1,
                 )
               : undefined,
           ...mergeCtx,
@@ -756,9 +761,7 @@ export async function dispatchUnderLock(args: {
           currentIter:
             role === "refine" && ticket.status === "ready-to-spec"
               ? String(
-                  ticket.auditEvents.filter(
-                    (e) => e.transition_id === "T06",
-                  ).length + 1,
+                  t06RoundCount(ticket.auditEvents) + 1,
                 )
               : undefined,
           ...mergeCtx,

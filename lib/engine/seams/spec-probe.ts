@@ -71,7 +71,9 @@ export interface ProbeLocalSpecInput {
   cwd: string;
   // The T06 round count the dispatch is currently processing, as a string
   // (stringly-typed to match the spec.md frontmatter convention). Computed
-  // by the dispatch as `auditEvents.filter(e => e.transition_id === "T06").length + 1`.
+  // by the dispatch's `t06RoundCount` helper as the number of `transition`
+  // events with `transition_id === "T06"` plus one. T06 `note` events (body
+  // checklist, research provenance) are deliberately excluded.
   currentIter: string;
 }
 
