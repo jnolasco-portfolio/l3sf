@@ -159,6 +159,7 @@ function ticketNarrativeText(ticket: ParsedTicket): string {
 // `tests/agent-frontmatter-audit.test.ts`.
 const CORRECTIVE_TRIAGE_BODY_QUOTE_PROMPT = loadCorrectiveBodyQuotePrompt();
 const CORRECTIVE_TRIAGE_PROPOSED_STATE_PROMPT = loadCorrectiveProposedStatePrompt();
+const CORRECTIVE_REFINE_OFF_ENGINE_PROMPT = loadCorrectiveRefineOffEnginePrompt();
 
 function loadCorrectiveBodyQuotePrompt(): string {
   // The corrective prompt lives next to the role prompts and is
@@ -217,6 +218,32 @@ function loadCorrectiveProposedStatePrompt(): string {
   }
   throw new Error(
     `corrective-triage-proposed-state prompt not found; looked at: ${candidates.join(", ")}`,
+  );
+}
+
+function loadCorrectiveRefineOffEnginePrompt(): string {
+  // Sibling of `loadCorrectiveBodyQuotePrompt`. Resolves
+  // `corrective-refine-off-engine-refusal.md` next to the other role prompts.
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates: string[] = [];
+  let dir = here;
+  for (let i = 0; i < 8; i += 1) {
+    candidates.push(
+      resolvePath(dir, "lib", "engine", "langgraph", "prompts", "corrective-refine-off-engine-refusal.md"),
+    );
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  for (const candidate of candidates) {
+    try {
+      return readFileSync(candidate, "utf8");
+    } catch {
+      // try the next candidate
+    }
+  }
+  throw new Error(
+    `corrective-refine-off-engine-refusal prompt not found; looked at: ${candidates.join(", ")}`,
   );
 }
 
@@ -503,6 +530,50 @@ function evidenceUriKey(uri: string): string {
     .replace(/^\/+/, "");
 }
 
+// The off-engine skill contract (docs/agents/off-engine-skill-contract.md) is
+// a property of the *caller*, not of a ticket. When the DSF engine dispatches
+// Refine, the role's full tool surface — including `skill_run` — is bound, so a
+// refusal justified by a missing tool surface is a false
+// positive. QA 2026-10-16 (bug 06) observed exactly this: a refine envelope
+// proposed `needs-info` (T07) with a reason citing the off-engine contract, for
+// a ticket that was neither thin nor missing source. The prior sweep had
+// already reworded the prompt for the same family (ad5f088) and the false
+// positive recurred, so the guard lives here deterministically rather than in
+// prose the model may ignore.
+//
+// Only Refine (and a research role, if ever dispatched as its own agent) can
+// emit this refusal; every other role's T07 carries a substantive reason.
+const OFF_ENGINE_CALLER_AGENTS: ReadonlySet<string> = new Set([
+  "dsf-refine",
+  "dsf-research",
+]);
+
+// Phrases that name the off-engine contract or a missing/empty tool surface.
+// A genuine T07 (thin ticket, absent source pointer, unresolved dependency)
+// names the ticket's own gap and contains none of these.
+const OFF_ENGINE_REFUSAL_MARKERS: readonly string[] = [
+  "off-engine",
+  "off engine",
+  "engine tool surface",
+  "not exposed by the current harness",
+  "not available in the current harness",
+  "not present in the current harness",
+  "not exposed in the current harness",
+  "empty tool surface",
+  "tool surface is empty",
+  "without skill_run",
+  "cannot call skill_run",
+  "unable to call skill_run",
+  "skill_run is not",
+  "skill_run unavailable",
+  "skill_run not available",
+];
+
+function isOffEngineRefusalReason(reason: string): boolean {
+  const normalized = reason.toLowerCase();
+  return OFF_ENGINE_REFUSAL_MARKERS.some((marker) => normalized.includes(marker));
+}
+
 function hasHumanApprovalArtifact(
   artifacts: ReadonlyArray<OutputArtifact>,
 ): boolean {
@@ -579,6 +650,36 @@ export function decideTransition(inputs: DecideInputs): Decision {
       kind: "rejection",
       reason,
       auditEvent: buildRejectionEvent(ctx, reason),
+    };
+  }
+
+  // Step 4a: reject a Refine T07 that refuses on off-engine grounds.
+  //   T07 (`ready-to-spec -> needs-info`) is the Refine role's "the ticket is
+  //   missing essential context" exit. A Refine envelope that instead cites the
+  //   off-engine skill contract — `skill_run` not exposed, an "off-engine"
+  //   harness, an empty tool surface — is a false positive: this decision layer
+  //   only ever runs when the engine is the caller, and the engine binds the
+  //   role's full tool set (`skill_run` included). The failure is recoverable by
+  //   re-prompting, so route it through `retry_with_corrective` (the F2
+  //   triage-hallucination mechanism, `dispatch.ts`) rather than applying a
+  //   terminal T07 that would park the ticket at `needs-info`. Bounded to one
+  //   retry; a second off-engine refusal becomes a terminal rejection at the
+  //   verb layer. See the corrective prompt
+  //   `corrective-refine-off-engine-refusal.md` and QA 2026-10-16 bug 06.
+  if (
+    transition.id === "T07" &&
+    OFF_ENGINE_CALLER_AGENTS.has(inputs.agentResult.agent) &&
+    isOffEngineRefusalReason(inputs.agentResult.reason)
+  ) {
+    const reason =
+      `transition T07 proposed by ${inputs.agentResult.agent} cites the ` +
+      `off-engine contract, but the engine is the caller and binds the role's ` +
+      `full tool surface; re-dispatching with corrective prompt`;
+    return {
+      kind: "retry_with_corrective",
+      correctivePrompt: CORRECTIVE_REFINE_OFF_ENGINE_PROMPT,
+      auditEvent: buildRejectionEvent(ctx, reason),
+      retryBudget: 1,
     };
   }
 

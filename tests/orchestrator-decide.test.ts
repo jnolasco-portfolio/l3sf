@@ -1110,6 +1110,87 @@ test("decideTransition: T06 with an empty acceptance_criteria_version is rejecte
   assert.match(d.reason, /acceptance_criteria_version/);
 });
 
+// QA 2026-10-16 bug 06: a Refine envelope that refuses on off-engine grounds
+// (`skill_run` "not exposed by the current harness", an "off-engine" caller,
+// an empty tool surface) is a false positive when the engine is the caller.
+// The guard routes it through the bounded corrective retry instead of applying
+// a terminal T07 that parks the ticket at `needs-info`.
+test("decideTransition: Refine T07 citing the off-engine contract is retried, not applied", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-refine",
+        proposed_state: "needs-info",
+        current_state_observed: "ready-to-spec",
+        reason:
+          "cannot produce a spec: skill_run is not exposed by the current harness (off-engine)",
+      }),
+    }),
+  );
+  assertRetryWithCorrectiveKind(d);
+  assert.equal(d.retryBudget, 1);
+  assert.match(d.correctivePrompt, /skill_run/);
+  assert.match(d.auditEvent.reason, /off-engine/);
+});
+
+test("decideTransition: Refine T07 citing an empty tool surface is retried", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-refine",
+        proposed_state: "needs-info",
+        current_state_observed: "ready-to-spec",
+        reason:
+          "the finalize turn shipped an empty tool surface, so I cannot call skill_run",
+      }),
+    }),
+  );
+  assertRetryWithCorrectiveKind(d);
+  assert.equal(d.retryBudget, 1);
+});
+
+test("decideTransition: genuine Refine T07 (thin ticket) is still accepted", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-spec" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-refine",
+        proposed_state: "needs-info",
+        current_state_observed: "ready-to-spec",
+        reason:
+          "the ticket body is thin: no source pointer and no acceptance criteria to refine",
+      }),
+    }),
+  );
+  assertTransitionKind(d);
+  assert.equal(d.transitionId, "T07");
+  assert.equal(d.toState, "needs-info");
+});
+
+test("decideTransition: off-engine wording from a non-Refine role does not trigger the guard", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "needs-info",
+        current_state_observed: "ready-to-implement",
+        reason: "the engine tool surface was not exposed by the current harness",
+      }),
+    }),
+  );
+  // The guard is scoped to Refine (the only role that emits this family); an
+  // Implement envelope proposing needs-info takes the ordinary path (here a
+  // rejection from the Implement gate, never the off-engine corrective retry).
+  assert.notEqual(d.kind, "retry_with_corrective");
+});
+
 test("decideTransition: T08 with an approval artifact but no refine_approval is rejected", () => {
   resetCounter();
   const artifact = makeArtifact({ artifact_id: "approval-1", type: "approval" });
