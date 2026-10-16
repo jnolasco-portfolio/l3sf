@@ -441,9 +441,14 @@ function formatChangelogEntry(args: FormatEntryArgs): string {
   lines.push(`### [${args.specVersion}] ${args.date}`);
   lines.push("");
   lines.push(`**Summary:** ${formatEntrySummary(args.diff, args.hadPriorSpec)}`);
-  if (args.diff.length > 0) {
+  // Contract (`skills/dsf-refine/envelope.md` § changelog entry format):
+  // "comma-separated SPEC_ELEMENTS keys that changed". `lifted` sections are
+  // verbatim carry-overs from the prior spec, so listing them would report
+  // the whole spec as affected on every re-refine (QA 2026-10-16-full, bug 03).
+  const changed = args.diff.filter((d) => d.marker !== "lifted");
+  if (changed.length > 0) {
     lines.push(
-      `**Affected sections:** ${args.diff.map((d) => d.element).join(", ")}`,
+      `**Affected sections:** ${changed.map((d) => d.element).join(", ")}`,
     );
   }
   // Dispatch actor + round context per `ChangelogEntry.trigger` shape

@@ -388,3 +388,57 @@ test("refine: first call (no prior spec.md) writes exactly one changelog entry",
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+// Regression (QA 2026-10-16-full, bug 03): the re-refine changelog entry's
+// `**Affected sections:**` must list only sections that changed. A section
+// carried over verbatim is `lifted`; reporting it as affected makes every
+// re-refine claim the whole 18-section spec changed.
+test("refine: re-refine changelog lists only changed sections, not lifted ones", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  try {
+    writeIntent(tmp, "affected", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const params = {
+      feature: "affected",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true } as PolicyGate,
+    };
+    await runRefine(params);
+    await runRefine(params);
+    const content = readFileSync(join(tmp, ".scratch", "affected", "spec.md"), "utf8");
+
+    // The newest entry is the re-refine (iter 2). Isolate it.
+    const newest = content.split("### [")[1] ?? "";
+    const summary = /\*\*Summary:\*\*\s*Re-refined[^\n]*/.exec(newest)?.[0] ?? "";
+    const refined = Number(/: (\d+) refined/.exec(summary)?.[1] ?? "-1");
+    const lifted = Number(/(\d+) lifted/.exec(summary)?.[1] ?? "-1");
+    const affectedLine = /\*\*Affected sections:\*\*\s*([^\n]*)/.exec(newest)?.[1] ?? "";
+    const affected = affectedLine
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    assert.ok(refined >= 0 && lifted >= 0, `summary parse failed: ${summary}`);
+    // Guard against a vacuous test: the scenario must actually exercise lifting.
+    assert.ok(lifted > 0, `expected lifted>0 to exercise the filter; summary="${summary}"`);
+    assert.equal(
+      affected.length,
+      refined,
+      `affected list must equal the refined-count; affected="${affectedLine}" summary="${summary}"`,
+    );
+    // No appended/dropped sections in an unchanged re-run, so every section
+    // is either refined (listed) or lifted (excluded).
+    assert.equal(
+      affected.length + lifted,
+      18,
+      `affected(${affected.length}) + lifted(${lifted}) must equal 18; affected="${affectedLine}" summary="${summary}"`,
+    );
+    // A pure-lifted run must omit the line entirely.
+    if (lifted === 18) {
+      assert.equal(affectedLine, "", "all-lifted entry must not list sections");
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
