@@ -71,6 +71,13 @@ export function loadSkill(name: string): Skill<unknown, unknown> {
   return skill;
 }
 
+// The registered skill names, in registration order. Used by the
+// executor-coverage regression test (`skill-executors.ts`) to assert no
+// runtime skill is left on its `stubExecute` body after wiring.
+export function registeredSkillNames(): string[] {
+  return [...skillRegistry.keys()];
+}
+
 // A skill execute body at the erased width the registry stores. The concrete
 // per-role adapters (`lib/engine/langgraph/skill-executors.ts`) cast to their
 // skill's I/O before invoking.

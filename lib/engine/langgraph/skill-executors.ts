@@ -21,13 +21,17 @@
 // module is imported lazily inside `execute` so there is no static import
 // cycle (dispatch imports this module to install the executors).
 import type { Skill, SkillContext } from "../seams/skill.ts";
-import { bindSkillExecutors, type SkillExecutor } from "../seams/skill-registry.ts";
+import { bindSkillExecutors, registeredSkillNames, type SkillExecutor } from "../seams/skill-registry.ts";
 
 // skill name → role subgraph. Same names by design: each runtime skill is the
-// typed contract for exactly one role (tickets 04-10).
+// typed contract for exactly one role (tickets 04-10). `research` is the one
+// exception: it registers under `"dsf-research"` (skills/dsf-research/schemas.ts)
+// rather than the bare role name, matching the name refine's prompt passes to
+// `skill_run('dsf-research', ...)` (ADR-0017).
 const SKILL_ROLES: Readonly<Record<string, string>> = {
   triage: "triage",
   refine: "refine",
+  "dsf-research": "research",
   implement: "implement",
   review: "review",
   verify: "verify",
@@ -84,6 +88,23 @@ async function adaptSkillToSubgraph(
     prompt,
     cwd: workspacePathOf(ctx),
   })) as unknown as Record<string, unknown>;
+  // The research subgraph has no `ANALYSIS_SLOT`: it returns a synthetic
+  // refine envelope whose single `output_artifacts[0].content` is the JSON
+  // `ResearchArtifact` (see `lib/engine/dispatch.ts:runResearchSubgraph`).
+  // The skill's declared output schema is that artifact, so unwrap the
+  // content instead of reading an envelope analysis slot.
+  if (role === "research") {
+    const artifact = researchArtifactOf(envelope);
+    if (artifact === undefined) {
+      return {
+        warnings: [
+          "skill 'dsf-research' subgraph produced no research artifact to return",
+        ],
+        envelope,
+      };
+    }
+    return artifact;
+  }
   const slot = ANALYSIS_SLOT[role];
   const analysis = slot !== undefined ? envelope[slot] : undefined;
   if (analysis === undefined) {
@@ -95,6 +116,24 @@ async function adaptSkillToSubgraph(
     };
   }
   return analysis;
+}
+
+// Unwraps the `ResearchArtifact` from the synthetic envelope
+// `runResearchSubgraph` returns: `output_artifacts[0].content` is the
+// JSON-encoded artifact. Returns `undefined` when the envelope carries no
+// usable artifact so the caller can fall back to the warning shape.
+function researchArtifactOf(
+  envelope: Record<string, unknown>,
+): unknown | undefined {
+  const artifacts = envelope["output_artifacts"];
+  if (!Array.isArray(artifacts) || artifacts.length === 0) return undefined;
+  const first = artifacts[0] as { content?: unknown } | undefined;
+  if (first === undefined || typeof first.content !== "string") return undefined;
+  try {
+    return JSON.parse(first.content) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 function executorFor(name: string): SkillExecutor | undefined {
@@ -112,6 +151,15 @@ export function ensureRuntimeSkillExecutorsWired(): void {
   if (wired) return;
   bindSkillExecutors(executorFor);
   wired = true;
+}
+
+// Registered runtime skills that `executorFor` does not cover, i.e. skills
+// left on their `stubExecute` body after wiring. Empty is the healthy state;
+// the regression test at `tests/engine/langgraph/skill-executors.test.ts`
+// pins it so a runtime skill added to the registry without a `SKILL_ROLES`
+// entry fails the build (QA 2026-10-16: `dsf-research` was silently unbound).
+export function unboundRuntimeSkillNames(): string[] {
+  return registeredSkillNames().filter((name) => executorFor(name) === undefined);
 }
 
 // Re-exported for tests that want to assert the adapter shape without

@@ -10,8 +10,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { ensureRuntimeSkillExecutorsWired } from "../../../lib/engine/langgraph/skill-executors.ts";
-import { loadSkill } from "../../../lib/engine/seams/skill-registry.ts";
+import {
+  ensureRuntimeSkillExecutorsWired,
+  unboundRuntimeSkillNames,
+} from "../../../lib/engine/langgraph/skill-executors.ts";
+import {
+  loadSkill,
+  registeredSkillNames,
+} from "../../../lib/engine/seams/skill-registry.ts";
 
 test("skill executors: ensureRuntimeSkillExecutorsWired installs an executor for ci (ticket ci-audit-trail/02 AC12)", () => {
   // Side-effect install. The wiring is idempotent — calling it twice
@@ -51,4 +57,25 @@ test("skill executors: ci skill is registered alongside the six pre-existing run
     assert.equal(skill.name, name);
     assert.equal(typeof skill.execute, "function");
   }
+});
+
+// Regression pin (QA 2026-10-16-full, bug 01): every runtime skill the
+// registry exposes must be bound to a role subgraph. `dsf-research` was
+// registered but absent from `SKILL_ROLES`, so refine's
+// `skill_run('dsf-research')` hit `stubExecute` and every live refine
+// degraded to a T07 refusal. The coverage assertion makes a future unbound
+// runtime skill fail the build instead of silently degrading.
+test("skill executors: every registered runtime skill has a bound subgraph executor (QA bug 01)", () => {
+  ensureRuntimeSkillExecutorsWired();
+  const registered = registeredSkillNames();
+  assert.ok(
+    registered.includes("dsf-research"),
+    `expected 'dsf-research' to be registered; got: ${registered.join(", ")}`,
+  );
+  const unbound = unboundRuntimeSkillNames();
+  assert.deepEqual(
+    unbound,
+    [],
+    `runtime skills left on stubExecute after wiring: ${unbound.join(", ")}`,
+  );
 });
