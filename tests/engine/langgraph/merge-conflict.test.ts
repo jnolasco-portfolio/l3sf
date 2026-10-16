@@ -25,6 +25,15 @@ function makeStubRepository(opts: {
     async createBranch(name: string, baseBranch?: string): Promise<CreateBranchResult> {
       return { name, baseSha: FIXTURE_COMMIT_SHA };
     },
+    // Bug 06 interface — see tests/engine/langgraph/merge.test.ts
+    // for the rationale; same defaults: source exists, approved
+    // commit is not an ancestor of target yet.
+    async branchExists(): Promise<boolean> {
+      return true;
+    },
+    async isAncestor(): Promise<boolean> {
+      return false;
+    },
     async merge(branch: string, into?: string): Promise<MergeResult> {
       if (opts.merged) {
         return { merged: true, sha: opts.mergeSha ?? "def4567890abcdef1234567890abcdef12345678" };
@@ -114,6 +123,20 @@ test("merge subgraph: end-to-end real git repo — conflict routes to T29", asyn
       path: repoDir,
       async createBranch(): Promise<CreateBranchResult> {
         return { name: "feat/conflicting", baseSha: "x".repeat(40) };
+      },
+      async branchExists(branch: string): Promise<boolean> {
+        const code = execSync(
+          `git show-ref --verify --quiet refs/heads/${branch}; echo $?`,
+          { cwd: repoDir, stdio: ["ignore", "pipe", "ignore"] },
+        ).toString().trim();
+        return code === "0";
+      },
+      async isAncestor(sha: string, ref: string): Promise<boolean> {
+        const code = execSync(
+          `(git merge-base --is-ancestor ${sha} ${ref} && echo y) || echo n`,
+          { cwd: repoDir, stdio: ["ignore", "pipe", "ignore"] },
+        ).toString().trim();
+        return code === "y";
       },
       async merge(branch: string, into?: string): Promise<MergeResult> {
         const target = into ?? "main";
