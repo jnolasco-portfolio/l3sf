@@ -13,7 +13,7 @@
 // consumes these prompts as agents. The per-role permission policy still
 // lives in the engine gate and is pinned by `tests/engine/harness-gate.test.ts`.
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -480,4 +480,98 @@ test("prompt body: refine keeps the off-engine absence marker out of the in-engi
     /context7=0, web_search=0, anchors=N/,
     "the off-engine absence marker must remain in the Standalone contract section",
   );
+});
+
+// Writing-for-agents pass (9a02398, a30e7c0) — regression pin for two
+// prompt-discipline failures that the existing ticket-25 tests do not
+// catch:
+//   1. The bound tool names a prompt names must equal the names
+//      `skills/dsf-<role>/schemas.ts` declares under `RoleTooling.tools`.
+//      Pre-pass: dsf-verify.md / dsf-refine.md listed generic names
+//      (`read`, `glob`, `grep`, `bash`) the agent could not call.
+//   2. Every backtick-quoted term a prompt lists after `## Reference`
+//      → `GLOSSARY.md — ...` must exist as a `**Term**:` heading in
+//      GLOSSARY.md. Pre-pass: prompts cited concepts that were never
+//      defined (DSF agent brief, RefineAnalysis, Spec metadata,
+//      Merge role / Merge record, Review Sub-agent, Sub-agent, etc.).
+//
+// These two checks turn the writing-for-agents pass's manual round of
+// grepping into a one-way ratchet. Future drift trips CI before it
+// ships, not at run time.
+
+function readRoleTooling(role: string): readonly string[] {
+  // Roles without a per-role schemas.ts file (or with an empty
+  // RoleTooling.tools array — dsf-merge, dsf-ci) return [] and the
+  // tool-allowlist test treats them as a skip.
+  const schemasPath = join(PROJECT_ROOT, "skills", `dsf-${role}`, "schemas.ts");
+  if (!existsSync(schemasPath)) return [];
+  const src = readFileSync(schemasPath, "utf8");
+  const m = /RoleTooling[\s\S]*?tools:\s*\[([\s\S]*?)\]/.exec(src);
+  if (m === null) return [];
+  const block = m[1]!;
+  return Array.from(block.matchAll(/"([a-z_]+)"/g)).map((hit) => hit[1]!);
+}
+
+test("prompt body: every DSF role prompt names each bound tool from RoleTooling.tools", () => {
+  for (const name of DSF_ROLE_PROMPTS) {
+    const role = name.replace(/^dsf-/, "").replace(/\.md$/, "");
+    const tools = readRoleTooling(role);
+    if (tools.length === 0) continue; // dsf-merge / dsf-ci — no bound tools.
+    const body = readRolePrompt(name);
+    for (const tool of tools) {
+      // `\b` is anchored on `\w` boundaries; `read_file` therefore does
+      // not match inside `read_fileline` (no boundary between the two
+      // word chars `_` and `l`), and matches standalone `read_file`
+      // surrounded by non-word chars.
+      const re = new RegExp(`\\b${tool}\\b`);
+      assert.ok(
+        re.test(body),
+        `${name} must name its bound tool \`${tool}\` from skills/dsf-${role}/schemas.ts RoleTooling.tools ` +
+          `[${tools.join(", ")}] — the agent cannot call a tool the prompt never names`,
+      );
+    }
+  }
+});
+
+test("prompt body: every GLOSSARY.md term a role prompt cites resolves to a GLOSSARY.md heading", () => {
+  const glossaryBody = readFileSync(join(PROJECT_ROOT, "GLOSSARY.md"), "utf8");
+  const headingSet = new Set<string>();
+  for (const m of glossaryBody.matchAll(/^\*\*([^*]+)\*\*:/gm)) {
+    headingSet.add(m[1]!.trim());
+  }
+  // The GLOSSARY.md heading set is the canonical vocabulary. Anything a
+  // role prompt cites there must be in this set; otherwise the prompt
+  // promises a definition the glossary does not actually carry, which
+  // is the failure mode the writing-for-agents pass caught across six
+  // prompts at once.
+  for (const name of DSF_ROLE_PROMPTS) {
+    const body = readRolePrompt(name);
+    // Pull only the content under `## Reference` (a single H2 section).
+    const refMatch = /## Reference\b([\s\S]*?)(?=\n## |\n*$)/.exec(body);
+    if (refMatch === null) continue;
+    const refSection = refMatch[1]!;
+    // Collect the GLOSSARY.md reference line(s) and parse out every
+    // backtick-quoted term. Filter out file paths, the GLOSSARY.md
+    // label itself, and prose fragments like "(the other terms ...)".
+    const glossaryLines = refSection
+      .split("\n")
+      .filter((line) => line.includes("`GLOSSARY.md`"));
+    const citedTerms = new Set<string>();
+    for (const line of glossaryLines) {
+      for (const tm of line.matchAll(/`([^`]+)`/g)) {
+        const term = tm[1]!.trim();
+        if (term === "GLOSSARY.md") continue;
+        if (term.includes("/")) continue; // file paths like `lib/foo.ts`
+        if (term.endsWith(".md") || term.endsWith(".ts")) continue;
+        citedTerms.add(term);
+      }
+    }
+    for (const term of citedTerms) {
+      assert.ok(
+        headingSet.has(term),
+        `${name} cites glossary term \`${term}\` that does not exist as a heading in GLOSSARY.md. ` +
+          `Either add the entry to GLOSSARY.md (with definition + _Avoid_ clause) or drop the cite from the prompt.`,
+      );
+    }
+  }
 });

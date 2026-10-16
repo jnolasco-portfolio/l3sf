@@ -131,7 +131,7 @@ Emit a flat envelope object whose `refine_analysis` slot is the canonical `Refin
 
 ## Reference
 
-- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `DSF agent brief`, `RefineAnalysis`, `Spec metadata`.
+- `GLOSSARY.md` — `DSF-runtime skill`, `Canonical ticket state`, `Acceptance criterion`.
 - `lib/refine-analysis.ts` — `RefineAnalysisSchema`, `SPEC_ELEMENTS` (the 18 template elements), `SPEC_SECTION_HEADINGS` (canonical headings).
 - `lib/refine-spec.ts` — `parseRefineSpec` (the parser the Orchestrator runs against the file you write); `specMetadataMatches` (version verification).
 - `lib/engine/envelope_impl/schemas.ts` — `RefineAnalysisSchema` envelope shape.
