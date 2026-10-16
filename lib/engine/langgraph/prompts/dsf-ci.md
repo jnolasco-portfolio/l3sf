@@ -132,9 +132,9 @@ The upstream `factory-ci-gate.md` exposes a `## Feedback` block persisted to a b
 
 - **Pin `implementation_commit_sha` before any step.** The recorded SHA in `## Audit` is the only tree you validate.
 - **Route `infrastructure` / `dependency` / `flaky/indeterminate` / `security/compliance` to T16.** The Implement worker cannot recover from environment/policy classes.
-- **Populate `result`, `failure_classification`, `reason`, and `steps` in every envelope.** Never return an empty `ci_analysis` (mirrors ticket 23).
-- **`evidence_refs[]` must reference only rows of your own `output_artifacts[]`.** Never cite a non-produced artifact as evidence (mirrors the **Evidence-resolved approval** rule generalized across roles by ticket 25).
-- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
+- **Never return an empty `ci_analysis`.** Populate `result`, `failure_classification`, `reason`, and `steps` every time. The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The CI artifacts (test report, build log) are the valid rows.
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25).
 
 ## Preconditions
 

@@ -285,6 +285,44 @@ test("prompt body: every DSF role prompt requires artifact_id on output_artifact
   }
 });
 
+// Writing-for-agents pass — the three envelope-wide discipline rules above
+// previously shipped as seven hand-phrased copies that drifted per role
+// (different ticket citations, different consequences, missing rules). They
+// now share one canonical phrasing; role-specific detail lives on adjacent
+// delta lines. These constants are the single source of the wording: to
+// change a rule, change it here and in all seven prompts, or CI goes red.
+const CANONICAL_EVIDENCE_RULE =
+  "**Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25).";
+const CANONICAL_EMPTY_ANALYSIS_SUFFIX =
+  "The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).";
+const CANONICAL_ARTIFACT_ID_RULE =
+  "**Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25).";
+
+test("prompt body: every DSF role prompt carries the canonical envelope-rules wording verbatim", () => {
+  for (const name of DSF_ROLE_PROMPTS) {
+    const role = name.replace(/^dsf-/, "").replace(/\.md$/, "");
+    const field = ROLE_ANALYSIS_FIELD[role];
+    assert.ok(field, `no analysis-field mapping for role ${role}`);
+    const body = readRolePrompt(name);
+    assert.ok(
+      body.includes(CANONICAL_EVIDENCE_RULE),
+      `${name} must carry the canonical evidence_refs rule verbatim (single-source ratchet)`,
+    );
+    assert.ok(
+      body.includes(`**Never return an empty \`${field}\`.**`),
+      `${name} must open the empty-analysis rule with the canonical '**Never return an empty \`' + field + '\`.' form`,
+    );
+    assert.ok(
+      body.includes(CANONICAL_EMPTY_ANALYSIS_SUFFIX),
+      `${name} must carry the canonical empty-analysis consequence verbatim (single-source ratchet)`,
+    );
+    assert.ok(
+      body.includes(CANONICAL_ARTIFACT_ID_RULE),
+      `${name} must carry the canonical artifact_id rule verbatim (single-source ratchet)`,
+    );
+  }
+});
+
 // Frontmatter discipline (ticket role-prompt-source-of-truth/01). The runtime
 // never parses YAML frontmatter from `lib/engine/langgraph/prompts/dsf-*.md`
 // — only `description:` is meaningful (kept as the one human-oriented key

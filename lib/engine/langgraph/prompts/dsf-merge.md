@@ -61,9 +61,9 @@ You do not commit, push, or open a PR. The Orchestrator transitions state and ap
 
 The Orchestrator refuses envelopes that break any of these (ticket 25); the wording below is pinned by `tests/agent-frontmatter-audit.test.ts`.
 
-- **Never return an empty `merge_analysis`.** Populate `result`, `source_branch`, `target_branch`, `approved_commit_sha`, `merge_strategy`, `guard_checks[]`, `conflict_detected`, and `reason` every time.
-- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` references only rows of your own `output_artifacts[]` — the `merge-record` row above. Silence an `_artifact_id` against `## Audit` is a guard failure.
-- **Every `output_artifacts[]` row must carry `artifact_id`.** Successful merge: `merge-<merge_commit_sha>`. Refusal: `merge-refusal-<operation_id>`.
+- **Never return an empty `merge_analysis`.** Populate `result`, `source_branch`, `target_branch`, `approved_commit_sha`, `merge_strategy`, `guard_checks[]`, `conflict_detected`, and `reason` every time. The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The `merge-record` row is the only valid ref; a missing `_artifact_id` against `## Audit` is a guard failure.
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25). Merge record: `merge-<merge_commit_sha>`; refusal: `merge-refusal-<operation_id>`.
 
 ## Preconditions
 

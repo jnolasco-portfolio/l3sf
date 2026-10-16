@@ -41,8 +41,9 @@ export type TriageOutput = z.infer<typeof TriageOutputSchema>;
 // Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS quantization via Lemonade — that route
 // degrades to text-form tool invocations under the 8 KB role prompt. The
 // inline-body corrective retry (lib/orchestrator-decide.ts) is the safety
-// net for such routes. Documented in
-// `lib/engine/langgraph/prompts/dsf-triage.md` §"Tool allowlist".
+// net for such routes; a route that cannot emit structured tool calls is not
+// a reason to weaken the body_quote guard. Pinned by
+// `tests/engine/langgraph/wired-tools.test.ts`.
 export const RoleTooling: { tools: readonly ToolName[] } = {
   tools: ["read_file", "search_files", "search_content", "write_todo"],
 };

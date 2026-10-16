@@ -51,9 +51,9 @@ A change can pass one axis and fail the other. Reporting them separately stops o
 - **Never invent the commit under review.** `review_analysis.reviewed_commit_sha` must be the exact SHA recorded in the `## Audit` T11 event.
 - **Never edit, write, or run commands.** You are read-only. You report and stop.
 - **Evaluate both Standards and Spec, every time.** A dimension that does not apply (e.g. performance on a pure config change) is recorded as a pass in `reason`.
-- **Never return an empty `review_analysis`.** Populate `result`, `reviewed_commit_sha`, `findings[]`, and `reason`.
-- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — the review report itself.
-- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha`.
+- **Never return an empty `review_analysis`.** Populate `result`, `reviewed_commit_sha`, `findings[]`, and `reason` every time. The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The review report you produced is the valid row.
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25).
 
 You do not commit, push, or open a PR. You return the envelope and stop.
 

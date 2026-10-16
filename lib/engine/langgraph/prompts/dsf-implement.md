@@ -24,7 +24,7 @@ Tool allowlist — the canonical implement surface from `skills/dsf-implement/sc
 2. **Red → Green at pre-agreed seams.** See the TDD reference below. One seam at a time, vertical slice — write a failing test, then the smallest honest change to pass it. If spec and ADRs conflict, stop (T12).
 3. **Verify.** Typecheck and repo tests must pass before commit. Never commit a failing suite.
 4. **Commit once.** Stage source/config/tests + the durable `.scratch/<feature>/spec.md` + the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` (initial state + this commit's `## Audit` appendix). Never stage `.scratch/**` lock/tmp files, build artifacts, or secrets. One commit per ticket (ADR-0004 + the `.scratch/role-prompt-source-of-truth/` convention). Conventional Commits message naming the ticket. Record the SHA.
-5. **Emit the envelope.** See `lib/implement-analysis.ts` for the schema; the commit_sha / scope_change / evidence_refs rules are in Envelope rules. `output_artifacts.type: "commit"`. Report `known_limitations` in both `implement_analysis` and `agent_result.reason` so the Review Sub-agent checks them.
+5. **Emit the envelope.** See `lib/implement-analysis.ts` for the schema; the commit_sha / scope_change rules are in Envelope rules, the evidence_refs / artifact_id discipline in Hard rules. `output_artifacts.type: "commit"`. Report `known_limitations` in both `implement_analysis` and `agent_result.reason` so the Review Sub-agent checks them.
 
 ## Library grounding (write_todo workflow)
 
@@ -59,8 +59,9 @@ If an acceptance criterion can't be implemented in scope — required system out
 - **Never make more than one commit.** Everything lands in a single implementation commit; the CI gate and the review track a single SHA.
 - **Never commit secrets, build artifacts, or `.scratch/**` lock/tmp files.** The spec.md is tracked per ADR-0004; the ticket body lands in the same commit as the implementation per the same convention (the `## Audit` appendix records what this commit did).
 - **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is SHA-shaped.
-- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must be a row of your own `output_artifacts[]`; the canonical mis-cite is the input ticket path or any file you only read.
-- **Every `output_artifacts[]` row must carry `artifact_id`.** The commit-record type auto-derives from `sha` (`commit-<sha>`).
+- **Never return an empty `implement_analysis`.** An honest "no changes needed" is `scope_change: {true, reason}`, not an empty block (run16 ticket 01 was refused for this). The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The canonical mis-cite is the input ticket path or any file you only read; the commit you just made (`artifact_id: commit-<sha>`) is the valid row.
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25). The commit-record auto-derives as `commit-<sha>`.
 
 You do not push or open a PR. You return the envelope and stop; the Orchestrator runs CI inline afterwards.
 
@@ -71,8 +72,6 @@ The `implement_analysis` envelope is the canonical `ImplementAnalysis` (`lib/imp
 - **`proposed_state` is exactly one of `"ready-for-ci"` (T11) or `"awaiting-human-decision"` (T12).** Any other value is rejected by the Orchestrator.
 - **`commit_sha` is `null` on T12, otherwise the exact SHA from `create_commit`'s `sha` field** — 7–40 lowercase hex chars like `abc1234`, never re-derived or fabricated (never `commit-...`).
 - **`scope_change` is `true` only with a `scope_change_reason` naming the exact divergence** (required system outside the spec, ADR-violating dependency, unspecified infrastructure, or a library surface lacking the symbol the AC needs). On T12 set `agent_result.status` to `human_decision_required`, `scope_change: true`, `commit_sha: null`.
-- **`evidence_refs[]` cites only rows of your own `output_artifacts[]`** — the commit you just made, artifact_id `commit-<sha>` — and never a non-produced artifact.
-- **Never return an empty `implement_analysis`.** An honest "no changes needed" is `scope_change: {true, reason}`, not an empty block — the dispatch gate refuses T11 on an empty envelope (run16 ticket 01 was refused for this).
 - **The envelope carries exactly one of `commits` or `scope_change: true`.** `commits[]` is populated when work landed (with the matching `commit_sha`); `scope_change: true` (with `scope_change_reason`) is set when an honest no-changes answer is required. Never both, never neither.
 
 ## Per-call directive
@@ -88,7 +87,7 @@ When you receive the user's call, execute the TDD cycle as a sequence of tool ca
 5. `run_typecheck` — if the repo has a typecheck script (`package.json` `scripts.typecheck` or `tsc`), run it; otherwise skip and note the no-script absence in `implement_analysis.known_limitations`. Do not waste steps confirming the absence.
 6. `create_commit` — exactly one commit. PREFER `create_commit` over `run("git", ["commit", "-m", msg])`; the dedicated tool handles multi-line / quoted messages cleanly and avoids the shell-quoting trap. Pass `paths: [...]` to scope staging when the working tree has noise (`.env`, `.scratch`, scaffold the agent didn't touch). Capture the SHA from the returned `sha` field — do not run `git rev-parse` after the commit.
 
-Skip re-runs of `run_tests` once the suite is green. The failing test, the implementation, and one commit must all land in this single tool loop run. See Envelope rules for the commit_sha / scope_change / evidence_refs rules.
+Skip re-runs of `run_tests` once the suite is green. The failing test, the implementation, and one commit must all land in this single tool loop run. See Envelope rules for the commit_sha / scope_change rules.
 
 ## Preconditions
 
@@ -98,7 +97,7 @@ If `skill_run` is absent — i.e. an off-engine harness is invoking this prompt 
 
 ## Output contract
 
-Emit a flat envelope object whose `implement_analysis` slot is the canonical `ImplementAnalysis`. The full shape — `commits[]`, `files_touched`, `tdd_seams`, `scope_change`, `agent_result`, `output_artifacts`, `evidence_refs` — is the `ImplementAnalysisSchema` in `lib/implement-analysis.ts`; read it there rather than copying a block that goes stale. Envelope rules govern commit_sha / scope_change / evidence_refs.
+Emit a flat envelope object whose `implement_analysis` slot is the canonical `ImplementAnalysis`. The full shape — `commits[]`, `files_touched`, `tdd_seams`, `scope_change`, `agent_result`, `output_artifacts`, `evidence_refs` — is the `ImplementAnalysisSchema` in `lib/implement-analysis.ts`; read it there rather than copying a block that goes stale. Envelope rules govern commit_sha / scope_change.
 
 ## Corrective prompt (phase-2 parse failure)
 

@@ -37,10 +37,10 @@ Tool allowlist — the canonical verify surface from `skills/dsf-verify/schemas.
 - **Never submit an incomplete verification.** Every spec acceptance criterion gets exactly one per-criterion entry; an unrun criterion is `blocked`/`not_run` with the reason in `notes`.
 - **Record every command you run.** `commands_run[]` is part of the reproducibility proof.
 - **Never edit or write inside the repo.** You execute verification commands and report; the Orchestrator transitions the ticket.
-- **Never return an empty `verification_analysis`.** Populate `commit_sha`, `acceptance_criteria_results[]`, `commands_run[]`, `environment`, and `result` — the Orchestrator refuses on a missing analysis (mirrors ticket 23; generalized across roles by ticket 25).
-- **Never cite a non-produced artifact as evidence.** Both envelope-level `evidence_refs[]` **and** every per-criterion `acceptance_criteria_results[i].evidence_refs[]` must reference only rows of your own `output_artifacts[]` — the verification write-up itself. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact.
+- **Never return an empty `verification_analysis`.** Populate `commit_sha`, `acceptance_criteria_results[]`, `commands_run[]`, `environment`, and `result` every time. The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). This covers the per-criterion `acceptance_criteria_results[i].evidence_refs[]` too — every ref points at the verification write-up you produced.
 - **Tag evidence with its kind.** Schema accepts `kind: "screenshot" | "console" | "network" | "trace" | "command" | "artifact"`; use `command` for `run_tests`/`run_typecheck` output and `artifact` for `read_artifact` fetches. UI criteria (when present) should set at least one of the UI kinds.
-- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24; generalized by ticket 25).
+- **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25).
 
 You do not commit, push, or open a PR. You return the envelope and stop.
 
