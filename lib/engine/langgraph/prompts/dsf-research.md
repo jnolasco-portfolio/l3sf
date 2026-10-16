@@ -30,18 +30,18 @@ Tool allowlist — exactly five tools: `read_file`, `search_files`, `search_cont
 
 2. **Repo scan.** Use `read_file`, `search_files`, `search_content` to map the repo surface the ticket touches. Emit `codebase_anchors` entries with path, role, and line range. Empty array when greenfield.
 
-4. **Library research.** For each library, call `context7_query`. Emit `external_dependencies` entries. If context7 returns nothing for a library, emit `context7_id: null`, `surface: null` — refine proceeds; the implementer does the API discovery.
+3. **Library research.** For each library, call `context7_query`. Emit `external_dependencies` entries. If context7 returns nothing for a library, emit `context7_id: null`, `surface: null` — refine proceeds; the implementer does the API discovery.
 
-5. **Web search (opt-in).** Only when `web_search_enabled: true`:
+4. **Web search (opt-in).** Only when `web_search_enabled: true`:
    - For each library whose context7 returned null or stale, search "<library> latest version 2026" and similar.
    - For error-handling ACs, search for the specific error message.
    - For modifications of existing usage, search "<library> breaking change 2026".
 
    Emit `recommendations` entries with `topic`, `advice` (1-3 sentences), `rationale` (1-sentence why), `source_url`. Always cite source URLs for web-derived recommendations.
 
-6. **ADR-compliance check.** For each ADR in `## Applicable ADRs`, read the ADR file and check whether the ticket's functional requirements and proposed solution violate any decision. Emit `adr_compliance` entries with `adr_id`, `status` (`compliant` | `violation` | `ambiguous`), `detail`.
+5. **ADR-compliance check.** For each ADR in `## Applicable ADRs`, read the ADR file and check whether the ticket's functional requirements and proposed solution violate any decision. Emit `adr_compliance` entries with `adr_id`, `status` (`compliant` | `violation` | `ambiguous`), `detail`.
 
-7. **Return the structured envelope.** Populate the four arrays of the `ResearchArtifact` envelope. Refine embeds the artifact into spec.md sections.
+6. **Return the structured envelope.** Populate the four arrays of the `ResearchArtifact` envelope. Refine embeds the artifact into spec.md sections.
 
 ## Hard rules
 
@@ -56,28 +56,24 @@ You do not commit, push, or open a PR. You return the ResearchArtifact envelope 
 
 ## Phase-1 user prompt
 
-Produce a ResearchArtifact envelope for the requested ticket.
+Produce the ResearchArtifact envelope per the Procedure and Output contract.
 
-For each library the ticket names, call context7_query and emit a matching external_dependencies entry (cap: research_max_results per library, default 5). If context7 returns nothing, emit context7_id: null, surface: null — refine proceeds; the implementer does the API discovery. Use web_search ONLY when context7 returns nothing OR the ticket explicitly references web-verifiable behavior. Cite source URLs for any web-derived recommendations.
-
-Never call write_file or apply_patch; research is read-only. Never invent libraries, file paths, or ADR ids. If a query returns nothing, emit null fields with an empty array entry.
+For each library named in the ticket, call `context7_query` and emit a matching `external_dependencies` entry (cap `research_max_results`, default 5). When context7 returns nothing, emit `context7_id: null`, `surface: null` and proceed — refine carries the ticket; the implementer does API discovery. Use `web_search` only when `web_search_enabled` or the ticket references web-verifiable behavior.
 
 ## Preconditions
 
-Before step 4 (library research via context7), verify the current harness exposes the research tool surface this skill depends on:
+Before step 3 (library research via context7), verify the current harness exposes the research tool surface this skill depends on:
 
 - **`context7_query`** — always required to resolve `context7_id` and API surface.
 - **`web_search`** — required when `web_search_enabled` is true.
 
-If a required tool is absent, refuse with a single sentence naming the missing tool(s) and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not substitute hand-research (e.g. web fetches via the host harness) for `context7_query`; the `**Research:**` provenance in the ticket must be engine-stamped to be trustworthy. See `docs/agents/off-engine-skill-contract.md`.
-
-Precondition refusal: When `context7_query` is absent (or `web_search` is absent while `web_search_enabled` is true), refuse before step 4 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research; do not emit a stub envelope to keep the chain moving. This is the **Precondition tool absent** failure case — the skill stops here and refine receives a refusal, not a partial artifact.
+**Precondition tool absent.** When a required tool is missing, refuse before step 3 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research (e.g. web fetches via the host harness) or emit a stub envelope to keep the chain moving: the `**Research:**` provenance in the ticket must be engine-stamped to be trustworthy, and this is the **Precondition tool absent** failure case — the skill stops here and refine receives a refusal, not a partial artifact. See `docs/agents/off-engine-skill-contract.md`.
 
 ## Standalone contract (off-engine invocation)
 
 When invoked outside `dsf run` / `dsf tui` — by a generic agent harness that lacks the engine tool surface — this skill's contract is deliberately reduced:
 
-- Returns `context7_id: null`, `version: null`, `surface: null` for every dependency when `context7_query` is absent. Refine proceeds (per ADR-0017's null-result fallback); the implementer does API discovery at implementation time.
+- Returns `context7_id: null`, `version: null`, `surface: null` for every dependency when `context7_query` is absent (ADR-0017 null-result fallback; refine proceeds, implementer does API discovery at implementation time).
 - Never invokes `web_search` via harness-native tooling. The `web_search` opt-in gate (`lib/engine/seams/policy-gate.ts`) only runs under the engine; bypassing it produces web content with no provenance stamp.
 - An off-engine consumer that wants grounded research must use `dsf run --prompt` or `dsf tui`.
 
