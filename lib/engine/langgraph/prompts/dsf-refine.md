@@ -65,20 +65,7 @@ You do not commit, push, or open a PR. You return the envelope and stop.
 
 ## Phase-1 user prompt
 
-Read the feature spec (from the prompt context / ticket), refine it, write the spec sidecar file at `{{SPEC_PATH}}`, and return your final typed envelope.
-
-Lift path (ADR-0018): if the ticket body has a ## Spec block with the 18 sections, lift from the body (body-lift). If the ticket body has a **Source:** field, open the file at **Source:** and lift from there (source-pointer-lift). If neither surface is present, propose needs-info (T07).
-
-Research phase (ADR-0017): call skill_run('dsf-research', { ticket_id, feature, sections: [...18 names...] }) and embed the resulting artifact into the matching spec.md sections. Skip when the ticket carries **Research: false**.
-
-CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:
-problem_statement, proposed_solution, out_of_scope, user_stories,
-functional_requirements, non_functional_requirements, testing_strategy,
-testable_acceptance_criteria, edge_cases, error_handling_requirements,
-external_dependencies, codebase_anchors, data_and_migration_considerations,
-security_and_privacy_considerations, observability_requirements,
-rollback_considerations, applicable_adrs, open_questions.
-Do NOT omit any element — all 18 are required.
+Read the feature spec (from the prompt context / ticket), refine it, write the spec sidecar file at `{{SPEC_PATH}}`, and return your final typed envelope. Follow the Procedure for the lift path and research phase; the 18 spec sections (canonical headings) live under "The 18-element spec template" — every section must be present, non-empty, and honest.
 
 ## Corrective prompt (phase-2 parse failure)
 
