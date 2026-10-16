@@ -157,8 +157,15 @@ export class LocalWorkspace implements Workspace {
     this.assertAllowed({ tool: "apply_patch", path: patch.to });
     // `git apply` semantics with a tempfile payload (the spawn helper has no
     // stdin channel; a tempfile keeps the subprocess argv clean).
+    //
+    // `git apply` requires the payload to end in a newline; a diff whose final
+    // line is unterminated is rejected as `corrupt patch at <tmp>:N`. Models
+    // routinely emit the `patch` argument without a trailing newline, so
+    // normalise here rather than surfacing an unrecoverable tool error (QA
+    // 2026-10-16-full, bug 04).
+    const diff = patch.diff.endsWith("\n") ? patch.diff : `${patch.diff}\n`;
     const tmp = join(tmpdir(), `.dsf-patch-${randomUUID()}.diff`);
-    await writeFile(tmp, patch.diff, "utf8");
+    await writeFile(tmp, diff, "utf8");
     try {
       const result = await this.run("git", ["apply", "--whitespace=nowarn", tmp]);
       if (result.exitCode !== 0) {

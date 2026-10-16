@@ -182,3 +182,31 @@ test("evaluateVerdict: normalizes allow-all gate to allowed, deny gate to refusa
   assert.equal(verdict.kind, "deny");
   assert.equal(verdict.reason, "nope");
 });
+// Regression (QA 2026-10-16-full, bug 04): `git apply` rejects a diff whose
+// final line is unterminated (`corrupt patch at <tmp>:N`). Models routinely
+// emit the `apply_patch` payload without a trailing newline, so the seam must
+// normalise before writing the tempfile. Also covers modifying an existing
+// *untracked* file — the operation the live refine run misdiagnosed as
+// impossible.
+test("LocalWorkspace.applyPatch: tolerates a diff with no trailing newline (untracked target)", async () => {
+  const repo = makeTempGitRepo();
+  try {
+    const ws = new LocalWorkspace({ cwd: repo });
+    // Untracked on purpose: never `git add`ed.
+    writeFileSync(join(repo, "spec.md"), "alpha\nbeta\n", "utf8");
+
+    const noTrailingNewline = [
+      "--- a/spec.md",
+      "+++ b/spec.md",
+      "@@ -1,2 +1,2 @@",
+      " alpha",
+      "-beta",
+      "+BETA",
+    ].join("\n"); // deliberately no trailing "\n"
+
+    await ws.applyPatch({ from: "spec.md", to: "spec.md", diff: noTrailingNewline });
+    assert.equal(await ws.readFile("spec.md"), "alpha\nBETA\n");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
