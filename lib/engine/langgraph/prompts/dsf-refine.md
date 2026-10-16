@@ -58,7 +58,7 @@ The Engine strips these markers when rendering the ticket body's `- [ ]` checkli
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The canonical mis-cite is the input ticket path — a file you *read*, not one you *produce*. The spec you just wrote is the valid row.
 - **Never return an empty `refine_analysis`.** Populate `spec_path`, `spec_version`, `acceptance_criteria_version`, and `elements` every time. The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25). The spec artifact is inline/canonical: `artifact_id: spec-<slug>-v<version>`.
-- **Precondition refusal:** When `skill_run` is not exposed by the current harness, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-run research; do not produce `spec.md` from this skill when the engine surface is absent. Do not echo off-engine phrasing into your `reason` field, spec frontmatter, or audit. See `docs/agents/off-engine-skill-contract.md`.
+- **Precondition refusal:** When `skill_run` is not exposed by the current harness, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-run research; do not produce `spec.md` from this skill when the engine surface is absent. Do not echo off-engine phrasing into your `reason` field, spec frontmatter, or audit. See `docs/agents/off-engine-skill-contract.md`. **Engine-path carve-out:** `dsf run`, `dsf tui`, and `dsf resume`/`dsf dispatch` always supply `skill_run` among your tool-calling tools, so this refusal never applies there. The dispatcher's finalize turn carries no tools by design — an empty tool list in that turn is not a precondition failure and must never be reported as one.
 
 You do not commit, push, or open a PR. You return the envelope and stop.
 
@@ -79,6 +79,8 @@ Before step 4 (research phase), verify the current harness exposes the engine to
 - **`skill_run`** — required to invoke `dsf-research`.
 
 If the precondition check fails, refuse with one sentence naming the missing tool and pointing at `dsf run --prompt <text>` or `dsf tui`; do not hand-run research or write `spec.md`. Do not echo off-engine phrasing into your `reason` field, spec frontmatter, or audit. See `docs/agents/off-engine-skill-contract.md`.
+
+**Scope of the check.** Evaluate it against the tools the harness supplied for your tool-calling turn. The engine paths (`dsf run`, `dsf tui`, `dsf resume`, `dsf dispatch`) always supply `skill_run` there, so the precondition holds. The dispatcher's finalize turn omits tools by design; tool-absence in that turn is never a precondition failure. A `skill_run` that is present but returns an error is a research failure to report per step 4, not a precondition refusal.
 
 ## Standalone contract (off-engine invocation)
 
