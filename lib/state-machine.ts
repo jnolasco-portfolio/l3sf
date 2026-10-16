@@ -1,7 +1,11 @@
 // Canonical ticket states. `blocked` is part of the canonical type (the full
-// state machine names it) but Phase 1 excludes every transition involving it
-// (T04, T15, T22, T30, T31, T32) — see ADR-0005 and the per-transition
-// `phase1` flag below.
+// state machine names it). The transitions involving `blocked` (T04, T15, T22,
+// T30, T31, T32) were **activated** in `ac63f71` ("chore(phase-2): activate
+// T04, T15, T22, T30, T31, T32 transitions") and are legal here and in the
+// decision layer (`findLegalTransition`). The per-transition `phase1` flag below
+// is currently `true` for every definition, so it does not exclude them; the
+// flag name is legacy and carries no filtering effect today. See ADR-0005
+// (amended).
 export const TICKET_STATES = [
   "needs-triage",
   "needs-info",
@@ -104,6 +108,10 @@ export interface TransitionDefinition {
   trigger: string;
   guard: string;
   owner: ActorRole;
+  // Legacy admission flag. Originally intended to mark the transitions Phase 1
+  // admits (and to exclude the `blocked` family), but after `ac63f71` every
+  // definition is `phase1: true`, so `phase1Only` filters nothing. Retained to
+  // avoid a cross-module type change; treat it as always-true.
   phase1: boolean;
 }
 
@@ -258,7 +266,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
       "A security, privacy, data-loss, migration, or compliance concern requires human judgment. " +
       "Phase 1 also routes inline-CI infrastructure/policy failures here (dependency, " +
       "flaky/indeterminate, and infrastructure classifications) as the substitute for the " +
-      "deferred `blocked` transitions (T15/T22/T30, ADR-0005): the failure cannot be fixed by " +
+      "`blocked` transitions (T15/T22/T30, ADR-0005): the failure cannot be fixed by " +
       "an in-scope implementation pass, so a human decides.",
     owner: "CISystem",
     phase1: true,
@@ -329,7 +337,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Verification reveals a security, privacy, compliance, migration, data-loss, scope, or product decision. " +
       "Phase 1 also routes verification environment failures here (a not_run/blocked criterion with no failed " +
-      "criterion) as the substitute for the deferred T22 `blocked` transition (ADR-0005): the failure cannot be " +
+      "criterion) as the substitute for the T22 `blocked` transition (ADR-0005): the failure cannot be " +
       "fixed by an in-scope implementation pass, so a human decides.",
     owner: "VerificationAgent",
     phase1: true,

@@ -125,7 +125,7 @@ needs-triage
   → done
 ```
 
-**Phase 1 note (reconciled per ticket 06 row 5):** The full canonical vocabulary includes two additional states not on this happy path: `needs-info` (a conditional side-trip from `needs-triage` and `ready-to-spec`) and `wontfix` (a terminal exit), plus `blocked` (deferred to Phase 2 per ADR-0005). See §"Canonical State Machine" below for the complete list.
+**Phase 1 note (reconciled per ticket 06 row 5):** The full canonical vocabulary includes two additional states not on this happy path: `needs-info` (a conditional side-trip from `needs-triage` and `ready-to-spec`) and `wontfix` (a terminal exit), plus `blocked` (activated in `ac63f71`; see the ADR-0005 amendment). See §"Canonical State Machine" below for the complete list.
 
 The `awaiting-human-decision` state is used for merge approval and for other decisions that cannot safely be made by an agent.
 
@@ -164,7 +164,7 @@ any active state → awaiting-human-decision
 
 The last transition is permitted only when the reason requires human judgment, such as a security concern, scope decision, unresolved design conflict, or merge conflict.
 
-**Phase 1 note (reconciled per ticket 06 row 7):** `blocked` and the transitions that produce it (T04, T15, T22, T30) are deferred to Phase 2 per ADR-0005. Phase 1 substitutes `awaiting-human-decision` (T16, T23, T29) for the blocked-adjacent failure modes — an infrastructure / environment / dependency failure during CI, verification, or merge asks a human rather than entering `blocked`. The "any active state → blocked" transition therefore has no Phase 1 carrier; its state-machine definition is preserved but flagged `phase1: false`.
+**Phase 1 note (reconciled per ticket 06 row 7):** `blocked` and the transitions that produce it (T04, T15, T22, T30) were activated in `ac63f71` (see the ADR-0005 amendment): the state-machine definitions are legal and `findLegalTransition` admits them. Phase 1 still substitutes `awaiting-human-decision` (T16, T23, T29) for the blocked-adjacent failure modes — an infrastructure / environment / dependency failure during CI, verification, or merge asks a human rather than entering `blocked` — because no Sub-agent proposes `blocked`; the state is reachable through the API but not through a Phase-1 role.
 
 The lifecycle below is a human-readable summary. The formal state names and transitions in the state machine are the source of truth.
 
@@ -190,7 +190,7 @@ The lifecycle below is a human-readable summary. The formal state names and tran
 9. `awaiting-human-decision` — Human action is required to approve, reject, clarify, resolve a risk, or authorize the next step.
 10. `ready-to-merge` — Required verification has passed and explicit human merge approval has been recorded. The Merge Agent may merge the approved implementation.
 11. `done` — The change has been successfully merged and all closure requirements are satisfied.
-12. `blocked` — Progress cannot continue because of an external dependency, infrastructure failure, or policy issue. **(Phase 2 — deferred per ADR-0005)**
+12. `blocked` — Progress cannot continue because of an external dependency, infrastructure failure, or policy issue. **(activated in `ac63f71`; see the ADR-0005 amendment)**
 13. `wontfix` — The item is intentionally not being pursued.
 
 ## Active states
@@ -229,7 +229,7 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | T01 | `needs-triage` | Missing information identified | Essential context is absent | `needs-info` | Triage Agent | 1 |
 | T02 | `needs-triage` | Item accepted for specification | Request is valid, understood, and in scope | `ready-to-spec` | Triage Agent | 1 |
 | T03 | `needs-triage` | Item rejected | Request is a duplicate, invalid, or out of scope | `wontfix` | Triage Agent proposes; Orchestrator records | 1 |
-| T04 | `needs-triage` | External blocker identified | Progress depends on an external condition | `blocked` | Orchestrator after Maintainer recommendation | **2 (ADR-0005)** |
+| T04 | `needs-triage` | External blocker identified | Progress depends on an external condition | `blocked` | Orchestrator after Maintainer recommendation | **2 (activated `ac63f71`)** |
 | T05 | `needs-info` | Required information received | Information is sufficient to reassess the request | `needs-triage` | Orchestrator | 1 |
 | T06 | `ready-to-spec` | Specification session completed | Durable specification, testable acceptance criteria, and applicable ADRs are documented | `spec-awaiting-human` | Ticket Refinement Agent proposes; Orchestrator records | 1 (fast-forward via `dsf-spec-probe` on durable spec — local: `probeLocalSpec`; GH: `probeGhPrA` + `buildGhProbeEnvelope`) |
 | T07 | `ready-to-spec` | More context required | Specification cannot be completed safely | `needs-info` | Ticket Refinement Agent proposes; Orchestrator records | 1 (reachable only when no durable, iter-matched `.scratch/<feature>/spec.md` exists — see note) |
@@ -240,15 +240,15 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | T12 | `ready-to-implement` | Human decision required | Agent cannot proceed safely because of ambiguity, risk, scope, or unresolved conflict | `awaiting-human-decision` | Implementation Agent proposes; Orchestrator records | 1 |
 | T13 | `ready-for-ci` | Automated validation passes | Required build, static checks, automated tests, and configured policy checks succeed for the current commit | `ready-for-review` | CI System proposes; Orchestrator records | 1 |
 | T14 | `ready-for-ci` | Code or test validation fails | A reproducible implementation or test failure is identified | `ready-to-implement` | CI System proposes; Orchestrator records | 1 |
-| T15 | `ready-for-ci` | Validation cannot run | Infrastructure, environment, dependency, or CI service failure prevents validation | `blocked` | CI System proposes; Orchestrator records | **2 (ADR-0005)** |
+| T15 | `ready-for-ci` | Validation cannot run | Infrastructure, environment, dependency, or CI service failure prevents validation | `blocked` | CI System proposes; Orchestrator records | **2 (activated `ac63f71`)** |
 | T16 | `ready-for-ci` | Security or compliance issue detected | A security, privacy, data-loss, migration, or compliance concern requires human judgment | `awaiting-human-decision` | CI System proposes; Orchestrator records | 1 |
 | T17 | `ready-for-review` | Review requests changes | One or more blocking review findings require implementation changes | `ready-to-implement` | Code Review Agent proposes; Orchestrator records | 1 |
 | T18 | `ready-for-review` | Review approved | The implementation satisfies review standards, scope requirements, and applicable ADRs; no blocking findings remain | `ready-for-verify` | Code Review Agent proposes; Orchestrator records | 1 |
 | T19 | `ready-for-review` | Human decision required | Review exposes a scope, risk, security, compliance, or design decision requiring human judgment | `awaiting-human-decision` | Code Review Agent proposes; Orchestrator records | 1 |
 | T20 | `ready-for-verify` | Behavioral verification passes | Acceptance criteria are satisfied and reproducible verification evidence is recorded for the current commit | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
 | T21 | `ready-for-verify` | Behavioral verification fails | One or more acceptance criteria are not satisfied | `ready-to-implement` | Verification Agent proposes; Orchestrator records | 1 |
-| T22 | `ready-for-verify` | Verification cannot run | Infrastructure, environment, dependency, or test-service failure prevents verification | `blocked` | Verification Agent proposes; Orchestrator records | **2 (ADR-0005)** |
-| T23 | `ready-for-verify` | Verification environment failure | `verification_analysis.result: "blocked"` — an environment or dependency failure prevents verifying the criteria (Phase 1 substitute for the deferred T22 `blocked` state) | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
+| T22 | `ready-for-verify` | Verification cannot run | Infrastructure, environment, dependency, or test-service failure prevents verification | `blocked` | Verification Agent proposes; Orchestrator records | **2 (activated `ac63f71`)** |
+| T23 | `ready-for-verify` | Verification environment failure | `verification_analysis.result: "blocked"` — an environment or dependency failure prevents verifying the criteria (Phase 1 substitute for the T22 `blocked` state) | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
 
 **T20 vs T23 routing note (reconciled per QA E2E 2026-09-26).** Both T20 and T23 map `ready-for-verify → awaiting-human-decision`. The from-to lookup returns T20 first; the engine resolves the correct ID from `verification_analysis.result`: `passed` → T20, `blocked` → T23. A `failed` result routes T21 (back to `ready-to-implement`). The `status` field on the envelope also matters: T20 requires `succeeded`, T21 requires `failed`, T23 requires `human_decision_required`.
 
@@ -259,9 +259,9 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | T27 | `awaiting-human-decision` | Human decides not to proceed | Authorized rejection or cancellation decision is recorded | `wontfix` | Human Approver proposes; Orchestrator records | 1 |
 | T28 | `ready-to-merge` | Merge succeeds | Target branch is valid, merge checks pass, and the approved commit is merged using the approved merge strategy | `done` | Merge Agent proposes; Orchestrator records | 1 |
 | T29 | `ready-to-merge` | Merge conflict or merge-check failure | The change cannot be merged automatically or a required merge check fails | `awaiting-human-decision` | Merge Agent proposes; Orchestrator records | 1 |
-| T30 | `ready-to-merge` | Merge environment failure | Merge cannot proceed because of external infrastructure or dependency failure | `blocked` | Merge Agent proposes; Orchestrator records | **2 (ADR-0005)** |
-| T31 | Any active state | Blocking condition appears | Work cannot safely continue because of an external dependency or policy issue | `blocked` | System or Maintainer proposes; Orchestrator records | **2 (ADR-0005)** |
-| T32 | `blocked` | Blocker resolved | The recorded blocker is resolved and a valid persisted resume state exists | Persisted pre-block state | Blocker Owner proposes; Orchestrator records | **2 (ADR-0005)** |
+| T30 | `ready-to-merge` | Merge environment failure | Merge cannot proceed because of external infrastructure or dependency failure | `blocked` | Merge Agent proposes; Orchestrator records | **2 (activated `ac63f71`)** |
+| T31 | Any active state | Blocking condition appears | Work cannot safely continue because of an external dependency or policy issue | `blocked` | System or Maintainer proposes; Orchestrator records | **2 (activated `ac63f71`)** |
+| T32 | `blocked` | Blocker resolved | The recorded blocker is resolved and a valid persisted resume state exists | Persisted pre-block state | Blocker Owner proposes; Orchestrator records | **2 (activated `ac63f71`)** |
 
 The Orchestrator must reject any transition that:
 
@@ -277,7 +277,7 @@ The Orchestrator must reject any transition that:
 
 # Blocked-State Persistence
 
-> **Phase 2 (reconciled per ticket 06 row 10):** the `blocked` state, the transitions that produce it (T04, T15, T22, T30, T31, T32), and the persistence contract below are deferred. Phase 1 refuses every transition to or from `blocked`. The contract is documented here so Phase 2 implementation has a target shape.
+> **Phase 2 (reconciled per ticket 06 row 10):** the `blocked` state, the transitions that produce it (T04, T15, T22, T30, T31, T32), and the persistence contract below **were activated** in `ac63f71` ("chore(phase-2): activate T04, T15, T22, T30, T31, T32 transitions"). The transition table and `lib/state-machine.ts` admit them, so the engine no longer refuses a transition to or from `blocked`. The persistence contract below is the target shape for that state; it is documented here as the Phase 2 implementation target.
 
 When an item enters `blocked`, the Orchestrator must persist:
 
@@ -492,7 +492,7 @@ The Triage Agent must:
   - `needs-info`
   - `ready-to-spec`
   - `wontfix`
-  - `blocked` **(Phase 2; Phase 1 emits only the first three — ADR-0005)**
+  - `blocked` **(activated in `ac63f71`; Phase 1 emits only the first three — no Sub-agent proposes `blocked`)**
 
 Duplicate detection must produce:
 
@@ -688,7 +688,7 @@ The Merge Agent may not merge a commit that differs materially from the commit r
 | Merge infrastructure failure | Merge | Capture infrastructure evidence and pause | `awaiting-human-decision` (Phase 1 substitute for T30) | 1 |
 | Rejected work | Human decision | Close the issue with rationale | `wontfix` | 1 |
 
-**Reconciled per ticket 06 row 15.** All `blocked` recovery states in the original table are deferred to Phase 2; Phase 1 substitutes `awaiting-human-decision` (T16, T23, T29) for blocked-adjacent failure modes per ADR-0005.
+**Reconciled per ticket 06 row 15.** The `blocked` transitions were activated in `ac63f71` (see the ADR-0005 amendment), so the state is legal; Phase 1 still substitutes `awaiting-human-decision` (T16, T23, T29) for blocked-adjacent failure modes per ADR-0005 because no Sub-agent proposes `blocked`.
 
 ---
 

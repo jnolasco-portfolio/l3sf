@@ -690,7 +690,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   // Sub-agent's `verification_analysis.result` carries. Resolve the ID from
   // the result symmetrically so routing does not silently depend on array
   // order: a blocked verification (result `blocked`: an environment failure,
-  // the Phase 1 substitute for the deferred T22 `blocked` state) is T23; a
+  // the Phase 1 substitute for the T22 `blocked` state) is T23; a
   // passing verification is T20.
   const verification = inputs.agentResult.verification_analysis;
   if (
@@ -818,8 +818,8 @@ export function decideTransition(inputs: DecideInputs): Decision {
   // Step 7: confirm no unresolved blocking findings.
   //   Phase 1 proxy: if agent_result.status === 'failed', the transition must
   //   target one of the failure-return states (ready-to-implement, needs-info,
-  //   or blocked). Phase 2 adds `blocked` as a valid target for infrastructure
-  //   failures (T15).
+  //   or blocked). `blocked` is a valid target for infrastructure failures
+  //   (T15, activated in `ac63f71`), though no Phase-1 role proposes it.
   if (
     inputs.agentResult.status === "failed" &&
     transition.to !== "ready-to-implement" &&
@@ -1199,7 +1199,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   taxonomy: reproducible failures (implementation/test/static-analysis)
   //   return to the Implement Sub-agent (T14), while infrastructure/policy
   //   failures need a human decision (T16 — the Phase 1 substitute for the
-  //   deferred `blocked` state, ticket 06 item 10).
+  //   blocked state, ticket 06 item 10).
   if (
     transition.id === "T13" ||
     transition.id === "T14" ||
@@ -1484,7 +1484,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //     - T23 -> awaiting-human-decision: result 'blocked' with no failed
   //       criterion and at least one not_run/blocked criterion — an environment
   //       failure needs a human decision, not an implementation pass (the
-  //       Phase 1 substitute for the deferred T22 `blocked` state, ADR-0005 and
+  //       Phase 1 substitute for the T22 `blocked` state, ADR-0005 and
   //       ticket 06 item 10's T16 pattern) — human_decision_required agent.
   if (
     transition.id === "T20" ||
@@ -1663,7 +1663,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //     a failed guard or a recorded merge conflict, no merge record, a
   //     non-empty reason, and a human_decision_required agent — "on merge
   //     conflict or guard failure -> awaiting-human-decision with the reason
-  //     recorded" (the Phase 1 substitute for the deferred T30 `blocked` state,
+  //     recorded" (the Phase 1 substitute for the T30 `blocked` state,
   //     ADR-0005).
   if (transition.id === "T28" || transition.id === "T29") {
     const merge = inputs.agentResult.merge_analysis;

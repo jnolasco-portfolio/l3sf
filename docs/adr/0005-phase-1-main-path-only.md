@@ -16,3 +16,15 @@ Phase 1 ships the main-path state machine (12 states, no `blocked`) plus the two
 - Phase 1 cannot detect stale evidence automatically; if a long-lived ticket has its commit changed mid-Workflow, the Orchestrator will not catch it. Phase 2 adds the versioning checks.
 - Phase 1's CI handling is inline (the Orchestrator runs checks directly via `bash`), not external. External CI integration is Phase 2.
 - The Orchestrator decision procedure and the `agent_result` contract are identical between Phase 1 and Phase 2, so Phase 2 is purely additive (new transitions, new states, new guards) rather than a rewrite.
+
+---
+
+## Amendment (2026-10-16)
+
+The `blocked` transitions named above (T04, T15, T22, T30, T31, T32) were **activated** in `ac63f71` ("chore(phase-2): activate T04, T15, T22, T30, T31, T32 transitions"). The original decision text above is retained as the Phase 1 record; this note supersedes it on the specific point of deferral.
+
+Consequences of the activation:
+
+- `lib/state-machine.ts` lists T04/T15/T22/T30 in `TRANSITIONS` and builds T31/T32 synthetically, so `findTransitionById`, `findTransitionByFromTo`, and `legalTransitionsFrom` all resolve them.
+- `lib/state-machine.ts`'s per-transition `phase1` flag is `true` for every definition, so `findLegalTransition(..., phase1Only: true)` does not exclude the `blocked` family. The decision layer (`lib/orchestrator-decide.ts`) therefore accepts a `blocked` proposal from a Sub-agent. The guard is the absence of a role that proposes it, not the `phase1` flag.
+- Earlier documentation still described the deferral (`docs/spec.md` § Blocked-State Persistence, the `lib/state-machine.ts` header comment, and the `qa-e2e-dsf` skill's exclusion list). Those were corrected alongside this amendment.
