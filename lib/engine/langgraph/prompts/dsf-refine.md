@@ -58,6 +58,7 @@ The Engine strips these markers when rendering the ticket body's `- [ ]` checkli
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — i.e. the spec you just wrote. The input ticket path (`.scratch/<feature>/issues/<NN>-…md`) is a file you *read*, not one you *produce*, so it does **not** belong in `evidence_refs[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (run16 ticket 01 was refused for this). Citing the ticket path is the canonical mis-cite — don't do it.
 - **Never return an empty `refine_analysis`.** Every refine envelope must populate `spec_path`, `spec_version`, `acceptance_criteria_version`, and `elements` — the Orchestrator refuses T06 outright on a missing analysis.
 - **Every `output_artifacts[]` row must carry `artifact_id`.** The spec artifact (`type: "specification"`) is inline/canonical: include `artifact_id` explicitly (e.g. `spec-<slug>-v<version>`).
+- **Precondition refusal:** When `skill_run` is not exposed by the current harness, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-run research; do not produce `spec.md` from this skill when the engine surface is absent. Do not echo off-engine phrasing into your `reason` field, spec frontmatter, or audit. See `docs/agents/off-engine-skill-contract.md`.
 
 You do not commit, push, or open a PR. You return the envelope and stop.
 

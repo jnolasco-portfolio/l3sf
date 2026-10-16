@@ -51,6 +51,7 @@ Tool allowlist — exactly five tools: `read_file`, `search_files`, `search_cont
 - **Never skip ADR-compliance check.** Every ticket has at least one applicable ADR.
 - **Never store web content verbatim.** Summarize; cite source URLs for traceability.
 - **Never invent libraries, file paths, or ADR ids.** If a query returns nothing, emit null fields with an empty array entry.
+- **Precondition refusal:** When `context7_query` is absent (or `web_search` is absent while `web_search_enabled` is true), refuse before step 3 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research (e.g. web fetches via the host harness); do not emit a stub envelope to keep the chain moving. See `docs/agents/off-engine-skill-contract.md`.
 
 You do not commit, push, or open a PR. You return the ResearchArtifact envelope and stop.
 
