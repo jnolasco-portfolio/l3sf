@@ -4,7 +4,7 @@
 **Component:** `lib/engine/langgraph/prompts/dsf-refine.md` (Precondition refusal) + `lib/engine/langgraph/typed-tool-loop.ts` (phase-2 has no tools)
 **Severity:** medium-high (terminal T07, misleading reason, wasted model work)
 **Environment:** `dsf resume 01 --feature=todo-app --repo=/tmp/qa-todo-app`, `DSF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
-**Status:** MITIGATED (prompt scoping, `6e2b54e`) — deterministic engine-side guard recommended as follow-up
+**Status:** FIXED (prompt scoping `6e2b54e` + deterministic engine-side guard landed post-sweep)
 
 ## Symptom
 
@@ -153,3 +153,34 @@ without review would put a new code path on the transition boundary that the
   `/tmp/opencode/runC.err`
 - Related: `bug-reports/01-dsf-research-executor-not-wired.md` (the same
   refusal family; bug 01 was the real missing binding)
+
+## Resolution — deterministic guard landed
+
+The follow-up recommended above was implemented after the sweep, per operator
+decision (`retry_with_corrective`, budget 1, then reject).
+
+- `lib/orchestrator-decide.ts` gains a Step 4a guard in `decideTransition`:
+  when the resolved transition is T07, the envelope's `agent` is `dsf-refine`
+  (or `dsf-research`), and `reason` matches the off-engine vocabulary
+  (`off-engine`, `engine tool surface`, `not exposed by the current harness`,
+  empty/absent `skill_run`, …), the decision returns `retry_with_corrective`
+  with `retryBudget: 1` instead of applying T07. The existing corrective loop in
+  `lib/engine/verbs/dispatch.ts` re-dispatches Refine once with the new
+  `corrective-refine-off-engine-refusal.md` prompt and re-decides; a second
+  occurrence becomes a terminal rejection, so the ticket cannot loop and is not
+  parked at `needs-info` on a false positive.
+- The prompt mitigation (`6e2b54e`) is retained; the guard is the deterministic
+  backstop.
+- Tests: four cases in `tests/orchestrator-decide.test.ts` — off-engine reason →
+  retry; second off-engine phrasing (empty tool surface) → retry; genuine thin
+  ticket → T07 still applies; non-Refine role → guard does not fire.
+- Acceptance criteria above: the first is met by the guard (an engine-path
+  refine citing the off-engine contract is no longer accepted as a T07). The
+  second (the refusal still works under a non-engine harness) is unaffected —
+  the guard only runs inside `decideTransition`, which only the engine calls;
+  the off-engine bridge never reaches it.
+- Known limitation: the guard matches on refusal wording, so a novel phrasing
+  that avoids every marker would still slip through. `requireToolCall: true` for
+  refine (R3 above) closes the "no phase-1 tool call" shape deterministically and
+  remains the stronger fix for the root cause; left as a separate decision
+  because it changes the refine loop contract.

@@ -17,13 +17,16 @@
 
 - **26 of 30** engine transitions covered: 25 as labelled deterministic rows, T26
   driven inside the T28/T29 merge journey. The 4 uncovered are the `→ blocked`
-  edges (T04/T15/T22/T30); `blocked` is canonical but unreachable in Phase 1.
+  edges (T04/T15/T22/T30); they are legal in the engine (activated in `ac63f71`)
+  but no Phase-1 role proposes `blocked`, so a live sweep cannot drive them. See
+  the Exclusions table and bug report 07.
 - **Live model run reached T06** (`ready-to-spec → spec-awaiting-human`) for the
   first time in three attempts: `dsf resume 01` wrote `spec_version 3.0.0` with
   the research phase grounded. This verifies bug 01's and bug 04's fixes on real
   hardware.
-- **6 defects** found. 5 fixed and committed, 1 mitigated with a deterministic
-  guard recommended as follow-up.
+- **7 defects** found. 6 fixed and committed; bug 06's deterministic guard landed
+  post-sweep (prompt mitigation `6e2b54e` + guard); bug 07 was a post-sweep
+  documentation correction to this report's own exclusion rationale.
 - **Phase G: G1–G8 all PASS** on the sequential MCP driver.
 - **Phase F: all 7 read verbs** exit 0 with well-formed output.
 
@@ -89,8 +92,8 @@ Final target ticket states: `01 spec-awaiting-human`, `06/13/14/16 needs-info`,
 
 | Transition | Why |
 |---|---|
-| T04, T15, T22, T30 | `→ blocked`; `blocked` is canonical but unreachable in Phase 1 (no driver) |
-| T31, T32 | Phase 2 (ADR-0005). Present in `docs/spec.md:263-264`; **absent from `lib/state-machine.ts` TRANSITIONS (30 entries, T01–T30)** |
+| T04, T15, T22, T30 | `→ blocked`; legal in the engine (activated in `ac63f71`) but no Phase-1 role proposes `blocked`, so not drivable live |
+| T31, T32 | Same: legal, built synthetically by `findTransitionById`/`findTransitionByFromTo`/`legalTransitionsFrom` in `lib/state-machine.ts`, but no role proposes `blocked`. Not "absent from the module" — absent only from the `TRANSITIONS` array (30 entries); see bug report 07 |
 
 ## Phase D — decision paths
 
@@ -109,9 +112,18 @@ Final target ticket states: `01 spec-awaiting-human`, `06/13/14/16 needs-info`,
 | 03 | Bridge changelog listed all 18 sections including `lifted` | low | FIXED, verified live | `6d61790` |
 | 04 | `applyPatch` forwarded the model diff verbatim — unterminated diff = `corrupt patch` | med-high | FIXED, verified live | `498a6fe` |
 | 05 | AC-checklist audit note rendered `appendd` in append mode | low | FIXED | `0a48580` |
-| 06 | Engine-path refine can emit the off-engine refusal and terminate at T07 | med-high | MITIGATED, guard recommended | `6e2b54e` |
+| 06 | Engine-path refine can emit the off-engine refusal and terminate at T07 | med-high | FIXED (prompt `6e2b54e` + deterministic guard post-sweep) | `6e2b54e` |
+| 07 | Docs still described the `blocked` transitions as Phase-1 deferred, but `ac63f71` activated them | low (docs only) | FIXED | this commit |
 
-Bug reports: `.scratch/qa-e2e-2026-10-16-full/bug-reports/01`–`06`.
+Bug reports: `.scratch/qa-e2e-2026-10-16-full/bug-reports/01`–`07`.
+
+Bug 07 is documentation only and was found while auditing this report's own
+exclusion rationale (see the Exclusions table, O4, and G2): four places claimed
+the `blocked` transitions (T04/T15/T22/T30/T31/T32) were Phase-2 deferred and
+refused, but `ac63f71` activated them and the `phase1` flag is now uniformly
+`true`, so `findLegalTransition(..., phase1Only)` excludes nothing. Corrected in
+`lib/state-machine.ts`, `docs/spec.md`, and ADR-0005 (amended), plus the
+`qa-e2e-dsf` skill outside DSF_HOME.
 
 ### Bug 01 — the highest-value find
 
@@ -195,7 +207,7 @@ Notes:
 | O1 | `bin/dsf-mcp.ts` dispatches lines without awaiting (`rl.on("line", …)` + `handleLine`). Legal per JSON-RPC; a pipelining client races. Worth an explicit "requests may complete out of order" line in the bridge docs. |
 | O2 | The on-disk spec's frontmatter version can advance past its newest `## Changelog` entry. Final state: `spec_version 3.0.0` with the newest entry `[1.0.1]`. `mergePriorChangelog` (`lib/refine-spec.ts:483`) merges prior entries with whatever the new body carries; it does not synthesise the current round's entry. Whether the engine should synthesise or reject is an open design question. |
 | O3 | `runTypedToolLoop`'s `requireToolCall` option is documented as required for triage but **no caller sets it** (`grep -rn requireToolCall lib/` matches only the implementation). The comment and the code disagree. |
-| O4 | The qa-e2e-dsf skill describes the matrix as "T01–T32"; the engine defines 30 (`T01`–`T30`). T31/T32 are Phase 2 (ADR-0005). |
+| O4 | The qa-e2e-dsf skill describes the matrix as "T01–T32". `docs/spec.md` lists T01–T32, and the engine resolves all 32: `TRANSITIONS` holds 30 (T01–T30) and `findTransitionById`/`findTransitionByFromTo`/`legalTransitionsFrom` build T31/T32 synthetically. The skill was corrected (outside DSF_HOME) to say the six `blocked` transitions are legal but not drivable live, not Phase-2 deferred. See bug report 07. |
 | O5 | `dsf pending --questions` returns the same "no pending human gates" line as `--approvals` and does not surface tickets sitting at `needs-info` (06, 13, 14, 16) — those are the tickets actually awaiting a human answer. |
 | O6 | Ticket 13's body carries the todo-app AC1–AC6 rather than the greeting's ACs. This is bug 02's pre-fix render residual (render at 21:40:20 overwrote the body after the 21:17:34 T07). The fix stops new occurrences; the already-written ticket is fixture damage. |
 
@@ -214,7 +226,7 @@ Notes:
 | ID | Gap |
 |---|---|
 | G1 | Bugs 01 and 04 are verified live at T06, but the *intermittency* of bug 06 means the mitigation is not proven eliminated (the trigger is model-dependent). |
-| G2 | Phase 2 transitions (T31/T32) and the `blocked` state (T04/T15/T22/T30) are out of Phase-1 scope and were not exercised. |
+| G2 | The six `blocked` transitions (T04/T15/T22/T30/T31/T32) are legal in the engine (activated in `ac63f71`) but no Phase-1 role proposes `blocked`, so they were not exercised. The matrix's header comment names the same exclusion set, but its 26 rows cover only the main path — T31/T32 appear nowhere in the matrix. See bug report 07. |
 | G3 | Live implementation (`T11` onward) was not spot-checked on the model; replay + matrix coverage was judged sufficient. |
 | G4 | `dsf intake` needs the model env (it dispatches triage); without it, `INTAKE_DISPATCH_REFUSED` / `SPAWN_FAILED`. |
 | G5 | The model's raw emitted diffs are not persisted anywhere, so bug 04's byte-exact emit is inferred, not captured. |
