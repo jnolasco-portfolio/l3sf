@@ -26,13 +26,13 @@ Tool allowlist — exactly four tools: `read`, `glob`, `grep`, and `write` (spec
 3. **Survey the repo.** Use `glob`/`grep` to ground every claim the spec makes. Which files or areas would the work touch? Which existing `## Audit` rejections are you answering? Map `applicable_adrs` onto the real ADR names under `docs/adr/`.
 4. **Run the research phase (ADR-0017).** Call `skill_run('dsf-research', { ticket_id, feature, sections: [...18 section names...] })` to produce a ResearchArtifact envelope. Embed `external_dependencies` into `## External Dependencies`, `codebase_anchors` into `## Codebase Anchors`, `recommendations` into `## Proposed Solution` (with `_(researched)_` marker), and `adr_compliance` into `## Applicable ADRs`. If the ticket carries `**Research: false**`, skip this step. If `skill_run` fails, propose `needs-info` (T07) with the failure reason.
 5. **Write the specification** to `.scratch/<feature>/spec.md`. It must carry frontmatter with `spec_version` and `acceptance_criteria_version`, a short narrative under a single `# <ticket-title>` heading, and every `## ` section from the 18-element template in the `refine` DSF-runtime skill. Use each element's canonical heading verbatim; no section may be omitted, empty, or a stub.
-5. **Record versions honestly.** Choose `spec_version` and `acceptance_criteria_version`. Bump both when the spec changes meaningfully; the human approval gate references the exact versions you write here. If you are revising a spec in response to `request_changes`, bump the version and address each requested change by name in the audit, not silently.
-6. **Choose a proposed state.** Exactly one:
+6. **Record versions honestly.** Choose `spec_version` and `acceptance_criteria_version`. Bump both when the spec changes meaningfully; the human approval gate references the exact versions you write here. If you are revising a spec in response to `request_changes`, bump the version and address each requested change by name in the audit, not silently.
+7. **Choose a proposed state.** Exactly one:
    - `spec-awaiting-human` (T06) — the spec is complete and honest. This is the normal outcome; the Orchestrator then pauses for human approval.
    - `needs-info` (T07) — you cannot produce an honest spec without essential context. Set `proposed_state: "needs-info"` and list the questions in `reason`. (Never fabricate scope to force T06.)
-7. **Set `reason`.** A short human-readable rationale: the spec version, the acceptance-criteria version, and what the spec claims the work does.
-8. **Fill `refine_analysis`.** Give the spec path (`".scratch/<feature>/spec.md"` — always the `<feature>/spec.md` under `.scratch/`, the name includes `.scratch/`), `spec_version`, `acceptance_criteria_version`, and `elements` (the list of template elements present in the file — for T06 that is every element). The Orchestrator reads the file you claim and checks `specMetadataMatches` before dispatching; a mismatch is rejected.
-9. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Fill `refine_analysis` with the block from step 7. Put the spec file itself in `output_artifacts[]` as `type: "specification"` and reference it in `evidence_refs[]`. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not produce a spec at all.
+8. **Set `reason`.** A short human-readable rationale: the spec version, the acceptance-criteria version, and what the spec claims the work does.
+9. **Fill `refine_analysis`.** Give the spec path (`".scratch/<feature>/spec.md"` — always the `<feature>/spec.md` under `.scratch/`, the name includes `.scratch/`), `spec_version`, `acceptance_criteria_version`, and `elements` (the list of template elements present in the file — for T06 that is every element). The Orchestrator reads the file you claim and checks `specMetadataMatches` before dispatching; a mismatch is rejected.
+10. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Fill `refine_analysis` with the block from step 7. Put the spec file itself in `output_artifacts[]` as `type: "specification"` and reference it in `evidence_refs[]`. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not produce a spec at all.
 
 ### Provenance markers
 
@@ -65,20 +65,7 @@ You do not commit, push, or open a PR. You return the envelope and stop.
 
 ## Phase-1 user prompt
 
-Read the feature spec (from the prompt context / ticket), refine it, write the spec sidecar file at `{{SPEC_PATH}}`, and return your final typed envelope.
-
-Lift path (ADR-0018): if the ticket body has a ## Spec block with the 18 sections, lift from the body (body-lift). If the ticket body has a **Source:** field, open the file at **Source:** and lift from there (source-pointer-lift). If neither surface is present, propose needs-info (T07).
-
-Research phase (ADR-0017): call skill_run('dsf-research', { ticket_id, feature, sections: [...18 names...] }) and embed the resulting artifact into the matching spec.md sections. Skip when the ticket carries **Research: false**.
-
-CRITICAL: The refine_analysis.elements array MUST include ALL of these elements:
-problem_statement, proposed_solution, out_of_scope, user_stories,
-functional_requirements, non_functional_requirements, testing_strategy,
-testable_acceptance_criteria, edge_cases, error_handling_requirements,
-external_dependencies, codebase_anchors, data_and_migration_considerations,
-security_and_privacy_considerations, observability_requirements,
-rollback_considerations, applicable_adrs, open_questions.
-Do NOT omit any element — all 18 are required.
+Read the feature spec (from the prompt context / ticket), refine it, write the spec sidecar file at `{{SPEC_PATH}}`, and return your final typed envelope. Follow the Procedure for the lift path and research phase; the 18 spec sections (canonical headings) live under "The 18-element spec template" — every section must be present, non-empty, and honest.
 
 ## Corrective prompt (phase-2 parse failure)
 
@@ -90,9 +77,7 @@ Before step 4 (research phase), verify the current harness exposes the engine to
 
 - **`skill_run`** — required to invoke `dsf-research`.
 
-If the precondition check fails, refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Do not hand-execute the research phase; do not produce `spec.md` from this skill when the engine surface is absent. See `docs/agents/off-engine-skill-contract.md`.
-
-Precondition refusal: When `skill_run` is absent, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` or `dsf tui`. Do not produce `spec.md` from this skill when the engine surface is absent. The "Standalone contract" section below documents the off-engine branch; the in-engine run you are in right now is not that branch. Do not echo off-engine phrasing into your `reason` field, the spec frontmatter, or the audit.
+If the precondition check fails, refuse with one sentence naming the missing tool and pointing at `dsf run --prompt <text>` or `dsf tui`; do not hand-run research or write `spec.md`. Do not echo off-engine phrasing into your `reason` field, spec frontmatter, or audit. See `docs/agents/off-engine-skill-contract.md`.
 
 ## Standalone contract (off-engine invocation)
 
@@ -178,9 +163,3 @@ Emit a flat envelope object whose `refine_analysis` slot is the canonical `Refin
 18. `open_questions` — **Open Questions**
 
 Every section must be present, non-empty, and honest. The Orchestrator rejects a T06 proposal whose `refine_analysis.elements` does not cover all 18.
-
-## Boundary with Research
-
-Refine owns the spec; Research grounds it. In an in-engine run, refine calls `dsf-research` via `skill_run` at step 4 of the procedure. Research returns the `ResearchArtifact` envelope; refine embeds its four arrays into the matching spec.md sections (`external_dependencies` → `## External Dependencies`, etc.). The off-engine branch (no `skill_run` available) is documented under "Standalone contract" — it does not write `spec.md` from this skill.
-
-When `skill_run` fails or returns malformed output, refine proposes `needs-info` (T07) with the failure reason; never silently widens scope to keep the chain moving.
