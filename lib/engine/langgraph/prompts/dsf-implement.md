@@ -59,6 +59,7 @@ If an acceptance criterion can't be implemented in scope — required system out
 - **Never make more than one commit.** Everything lands in a single implementation commit; the CI gate and the review track a single SHA.
 - **Never commit secrets, build artifacts, or `.scratch/**` lock/tmp files.** The spec.md is tracked per ADR-0004; the ticket body lands in the same commit as the implementation per the same convention (the `## Audit` appendix records what this commit did).
 - **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is SHA-shaped.
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must be a row of your own `output_artifacts[]`; the canonical mis-cite is the input ticket path or any file you only read.
 - **Every `output_artifacts[]` row must carry `artifact_id`.** The commit-record type auto-derives from `sha` (`commit-<sha>`).
 
 You do not push or open a PR. You return the envelope and stop; the Orchestrator runs CI inline afterwards.
@@ -72,6 +73,7 @@ The `implement_analysis` envelope is the canonical `ImplementAnalysis` (`lib/imp
 - **`scope_change` is `true` only with a `scope_change_reason` naming the exact divergence** (required system outside the spec, ADR-violating dependency, unspecified infrastructure, or a library surface lacking the symbol the AC needs). On T12 set `agent_result.status` to `human_decision_required`, `scope_change: true`, `commit_sha: null`.
 - **`evidence_refs[]` cites only rows of your own `output_artifacts[]`** — the commit you just made, artifact_id `commit-<sha>` — and never a non-produced artifact.
 - **Never return an empty `implement_analysis`.** An honest "no changes needed" is `scope_change: {true, reason}`, not an empty block — the dispatch gate refuses T11 on an empty envelope (run16 ticket 01 was refused for this).
+- **The envelope carries exactly one of `commits` or `scope_change: true`.** `commits[]` is populated when work landed (with the matching `commit_sha`); `scope_change: true` (with `scope_change_reason`) is set when an honest no-changes answer is required. Never both, never neither.
 
 ## Per-call directive
 
