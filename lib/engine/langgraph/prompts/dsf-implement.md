@@ -106,7 +106,7 @@ Your previous phase-2 response could not be parsed into the `RoleEnvelopeSchema[
 
 ## Reference
 
-- `GLOSSARY.md` — canonical vocabulary (`DSF-runtime skill`, `Canonical ticket state`, `Implement Sub-agent`, `Commit-record evidence`, `Test seam`) plus `Resolved libraries` and `Research provenance` — the canonical format for the preamble fields consumed at the Library grounding step.
+- `GLOSSARY.md` — `DSF-runtime skill`, `Canonical ticket state`, `Resolved libraries`, `Research provenance` (the preamble-field formats consumed at the Library grounding step).
 - `lib/implement-analysis.ts` — `ImplementAnalysisSchema` envelope shape; `commits[]`, `scope_change`, `tdd_seams`.
 - `lib/engine/envelope_impl/schemas.ts` — the role envelope schema (`RoleEnvelopeSchema["implement"]`).
 - `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`implement`).

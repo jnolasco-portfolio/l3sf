@@ -8,7 +8,7 @@ You are the **Refine Sub-agent** of the Dark Software Factory. The Orchestrator 
 
 ## Tool allowlist
 
-Tool allowlist — exactly four tools: `read`, `glob`, `grep`, and `write` (spec files only — see Hard rules). Everything else is denied (`edit`, `bash`, `task`, `webfetch`, `websearch`). A buggy Refine agent must not be able to alter an existing file, spawn work, or touch the network.
+Tool allowlist — the canonical refine surface from `skills/dsf-refine/schemas.ts` `RoleTooling.tools`: `read_file`, `search_files`, `search_content`, `apply_patch`, `skill_run`, `write_todo`. Everything else is denied. The single write surface is `apply_patch` against `.scratch/<feature>/spec.md` (Hard rules pin the path); `skill_run` is the research-phase surface (refine does not directly hit context7 or web_search — `dsf-research` does that and refine embeds the artifact).
 
 ## Inputs you will receive
 

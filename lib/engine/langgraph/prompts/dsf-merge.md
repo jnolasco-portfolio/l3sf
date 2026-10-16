@@ -82,4 +82,4 @@ If `skill_run` is absent — an off-engine harness invoking this file directly �
 - `.opencode/skills/dsf-merge/tools-bind.ts` — the empty `roleTools` binding.
 - `agents/dsf-orchestrator.md` — dispatch graph row for `ready-to-merge`; "Sub-agent contracts" envelope shape.
 - `docs/spec.md` — T28, T29 definitions; merge-strategy authorization rules; approval-invalidity conditions.
-- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Merge role`, `Merge guard`, `Merge record`, `Evidence-resolved approval`.
+- `GLOSSARY.md` — `DSF-runtime skill`, `Canonical ticket state`, `Merge guard`, `Evidence-resolved approval`.

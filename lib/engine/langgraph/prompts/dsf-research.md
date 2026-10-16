@@ -116,7 +116,7 @@ The four arrays cap at 5 entries each (`research_max_results` default). Empty ar
 
 ## Reference
 
-- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Sub-agent`, `Policy gate`.
+- `GLOSSARY.md` — `DSF-runtime skill`, `Canonical ticket state`, `Policy Gate`.
 - `lib/refine-analysis.ts` — `SPEC_ELEMENTS` and `SPEC_SECTION_HEADINGS`; the spec sections refine embeds the ResearchArtifact into.
 - `lib/engine/envelope_impl/schemas.ts` — `ExternalDependencySchema`, `CodebaseAnchorSchema`, `RecommendationSchema`, `AdrComplianceSchema`.
 - `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`dsf-research`).

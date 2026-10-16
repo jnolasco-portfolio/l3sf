@@ -43,6 +43,7 @@ Tool allowlist — the canonical verify surface from `skills/dsf-verify/schemas.
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24; generalized by ticket 25).
 
 You do not commit, push, or open a PR. You return the envelope and stop.
+
 ## Phase-1 user prompt
 
 Verify the implementation commit against the acceptance criteria at the exact-commit pin. Run the criterion commands (run_tests, run_typecheck, read_artifact), record per-criterion status (passed | failed | not_run | blocked), and return your final typed envelope.

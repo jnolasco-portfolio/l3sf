@@ -126,6 +126,34 @@ _Avoid_: tui handler, command runner.
 The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage`, and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T29.
 _Avoid_: current state, ticket status.
 
+**Exact-commit pin**:
+The implementation commit SHA the verify path must validate against. Pinned in the ticket's `## Audit` by the last T11 event's reason in the stable shape `[commit: <sha>; spec <v>; acceptance criteria <v>]`. The Orchestrator's step-9h guard (`lib/orchestrator-decide.ts`) refuses any `verification_analysis.commit_sha` that doesn't match this SHA via `implementationCommitFromAudit` (case-insensitive, 7-char-prefix tolerant via `sameCommit`). Anchors the verify path's binding evidence and the merge guards' approval-resolved rule.
+_Avoid_: reviewed commit, target commit, HEAD.
+
+**Verification artifact**:
+The typed envelope slot (`verification_analysis`) emitted by the verify path and recorded against the ticket's T20 audit event. Carries `commit_sha` (the **exact-commit pin**), per-criterion `acceptance_criteria_results[]`, `commands_run[]`, and `environment`. `verificationPassFromAudit` (`lib/merge-analysis.ts`) resolves it back from `## Audit` for the merge guards' `verification_evidence_valid` check.
+_Avoid_: review report (different envelope slot), test report.
+
+**Merge guard**:
+One of the eight mechanical checks in `MERGE_GUARDS` (`lib/merge-analysis.ts`) the merge path runs against a `ready-to-merge` ticket's `## Audit` trail. Each guard emits a `guard_checks[]` row with `status` (`passed | failed`) and `notes`; `result: "merged"` requires every guard `passed` per `isFullGuardSet` + `allGuardsPassed`. The eight: `target_branch_correct`, `approved_commit_current`, `human_merge_approval_valid`, `review_approval_valid`, `verification_evidence_valid`, `no_unresolved_blocking_findings`, `merge_strategy_authorized`, `branch_protection_satisfied`.
+_Avoid_: pre-merge check, gate.
+
+**Evidence-resolved approval**:
+The rule that any `_artifact_id` cited via `evidence_refs[]` or carried in an approval envelope (T18 review approval, T20 verification, T26 merge approval) must resolve to a row of the dispatch's produced `output_artifacts[]`. Enforced by `allEvidenceResolved` (`lib/orchestrator-decide.ts`); an approval whose target commit differs from the implementation commit recorded in the last T11 event is refused (spec ID #18). Generalizes the per-role discipline pinned by ticket 25.
+_Avoid_: artifact id (overloaded), approval id (overloaded).
+
+**Review finding**:
+A single row in `review_analysis.findings[]` emitted by the review path: `finding_id`, `severity` (`blocking | non_blocking | informational`), `dimension` (`standards | spec`), `file`, `location`, `description`, `impact`, `recommendation`. `review_analysis.result: "approved"` requires zero `blocking` findings; any blocking triggers T17 back to `ready-to-implement`.
+_Avoid_: review comment (overloaded), lint result.
+
+**Standards axis**:
+One of the two evaluation axes the review path scores a diff against. Checks conformance to documented repo standards (`AGENTS.md`, `CONTRIBUTING`, `CODING_STANDARDS`, `docs/adr/`) and the baseline Fowler smell set. Distinct from `Spec axis`, which scores against the ticket's **acceptance criteria**. Reported separately from Spec so one cannot mask the other.
+_Avoid_: code quality, lint (overloaded), smell (overloaded).
+
+**Spec axis**:
+One of the two evaluation axes the review path scores a diff against. Checks the diff faithfully implements the originating spec — every **acceptance criterion**, the scope boundary, applicable ADRs, and the implementer's `known_limitations`. An implementer limitation that undermines an acceptance criterion is a `blocking` finding, not a pass. Distinct from `Standards axis`, which checks documented-standards conformance.
+_Avoid_: acceptance test, requirements coverage.
+
 **Intake**:
 The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage role. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. The Triage dispatch funnels through the Dispatch Primitive. The `dsf run --prompt` verb (T12) drives intake through the same path on a one-shot prompt.
 _Avoid_: ingestion, onboarding, sync.
@@ -176,6 +204,10 @@ The `**Applicable ADRs:**` field on to-tickets-origin tickets (ADR-0018 per-tick
 
 **Spec probe**:
 The durable-spec check that runs before invoking the Refine Sub-agent on T06 (ADR-0020). Two implementations: `probeLocalSpec(feature, cwd)` (local path) reads `.scratch/<feature>/spec.md`, parses its frontmatter, checks `iter` against the dispatch's `currentIter`, and returns `"durable"` when the file is present + parseable + all 18 sections present + iter matches; `"absent"` otherwise. `probeGhPrA(issueNumber, repo, shellOut)` (GH path) reads the same from PR-A via three `gh` CLI calls (see below). On `"durable"`, the dispatch builds a `dsf-spec-probe` envelope and applies T06 directly, skipping the Sub-agent. `regenerateAcceptanceChecklist` still fires on the fast-forward path.
+
+**Acceptance criterion**:
+One testable behavior a ticket must implement; the contract between refine (spec author) and implement, verify, and review. Written verbatim into `spec.md` `## Testable Acceptance Criteria` with a `_(<tag>)_` provenance marker (ADR-0014): `_(lifted)_`, `_(lifted-from-source)_`, `_(refined)_`, `_(appended)_`, `_(dropped)_`, or `_(researched)_`. Each becomes one row in `verification_analysis.acceptance_criteria_results[]` and is the binding gate the verify path exercises against the **exact-commit pin**.
+_Avoid_: AC (overloaded), test case (overloaded), requirement (overloaded), user story.
 
 **probeGhPrA**:
 The GitHub-path counterpart of `probeLocalSpec` (`lib/engine/seams/spec-probe.ts`). Issues `gh pr list --repo <repo> --search "issue:<NN> in:title" --state all --json number,headRefOid,url --limit 1` to find PR-A; `gh pr view <PR-A> --repo <repo> --json headRefOid` to re-read the head SHA; `gh api repos/<repo>/contents/.scratch/<feature>/spec.md?ref=<headSha>` to fetch the spec file. Conservative: any `gh` failure, missing PR-A, parse failure, or iter mismatch returns `"absent"`.

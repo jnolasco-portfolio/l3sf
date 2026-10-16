@@ -124,7 +124,7 @@ Your previous phase-2 response could not be parsed into the `RoleEnvelopeSchema[
 
 ## Reference
 
-- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Review Sub-agent`, `Review finding`, `Standards axis`, `Spec axis`.
+- `GLOSSARY.md` — `DSF-runtime skill`, `Canonical ticket state`, `Review finding`, `Standards axis`, `Spec axis`.
 - `lib/review-analysis.ts` — `ReviewAnalysisSchema` envelope shape; `ReviewFinding` schema; `REVIEW_DIMENSIONS` is the twelve-dimension review rubric; severity ordering.
 
 ## Boundary with Verify

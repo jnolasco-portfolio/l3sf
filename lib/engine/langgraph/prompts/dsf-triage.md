@@ -54,7 +54,7 @@ For tickets with source files (`**Source:**`), add an extra step: read the sourc
 - **Never return an empty `triage_analysis`.** Every triage envelope must populate the `classification` and `duplicate_analysis` blocks — the Orchestrator refuses on a missing analysis (mirrors ticket 23).
 - **Always set `triage_analysis.body_quote` to verbatim text from the ticket body (min 16 chars).** Quote at least one full sentence from the `read_file` output of step 1. A hallucinated quote never matches the body — the Orchestrator rejects the transition with a `retry_with_corrective` action so the dispatch can re-run with a corrective prompt that names the ticket_path and restates this rule. That retry happens once; a second mismatch becomes a terminal refusal (QA 2026-10-07 Bug 01: run16 ticket 03/04 style hallucinations where the agent invented content that does not exist in the ticket body).
 - **Never skip step 1 (read_file on ticket_path).** Step 1 is the precondition for any classification or quotation; the body_quote guard in step 7 is meaningless if step 1 was skipped. Production observation (2026-10-10): some quantized Qwen routes do not reliably call read_file even when the prompt names the path; if the dispatch refuses with `body_quote not present in body`, the corrective retry will inline the body content directly so you can quote without a tool call.
-- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — not the input ticket path, not files merely read. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors ticket 22).
+- **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]` — not the input ticket path, not files merely read. The Orchestrator's `allEvidenceResolved` rejects any ref that doesn't resolve to a produced artifact (mirrors the **Evidence-resolved approval** rule generalized across roles by ticket 25).
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types include it explicitly; record types (commit/merge-record) auto-derive from `sha` (mirrors ticket 24).
 
 You do not write to the ticket file. The Orchestrator writes the ticket based on your returned envelope. You do not commit, push, or open a PR. You return the envelope and stop.
@@ -124,7 +124,7 @@ Emit a flat envelope object whose `triage_analysis` slot is the canonical `Triag
 
 ## Reference
 
-- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Triage role`, `Orchestrator`, `Sub-agent`.
+- `GLOSSARY.md` — canonical vocabulary: `DSF-runtime skill`, `Canonical ticket state`, `Triage role`, `Orchestrator`.
 - `lib/state-machine.ts` — `TICKET_STATES` and the T01/T02/T03 transitions this role proposes.
 - `lib/engine/envelope_impl/schemas.ts` — `TriageAnalysisSchema` (envelope shape).
 - `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under.
