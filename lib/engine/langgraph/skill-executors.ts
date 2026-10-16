@@ -32,6 +32,7 @@ const SKILL_ROLES: Readonly<Record<string, string>> = {
   review: "review",
   verify: "verify",
   merge: "merge",
+  ci: "ci",
 };
 
 // role → envelope analysis slot the adapter returns.
@@ -42,6 +43,7 @@ const ANALYSIS_SLOT: Readonly<Record<string, string>> = {
   review: "review_analysis",
   verify: "verification_analysis",
   merge: "merge_analysis",
+  ci: "ci_analysis",
 };
 
 function workspacePathOf(ctx: SkillContext): string | undefined {

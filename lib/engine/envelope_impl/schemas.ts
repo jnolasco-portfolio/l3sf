@@ -151,6 +151,21 @@ export const EnvelopeFrameSchema = z.object({
   warnings: z.array(z.string()),
   errors: z.array(z.string()),
   created_at: z.string().min(1),
+  // Optional feedback block (closes ADR-0025 G5; mirrors the upstream
+  // `factory-ci-gate.md` `## Feedback` block). All fields optional,
+  // all single-line strings. Populated by roles that have a feedback
+  // emission surface (CI's explain node, ticket ci-audit-trail/02);
+  // absent from envelopes emitted by roles that don't.
+  feedback: z
+    .object({
+      instruction_clarity: z.string().min(1).optional(),
+      ambiguity: z.string().min(1).optional(),
+      workflow_friction: z.string().min(1).optional(),
+      tooling_friction: z.string().min(1).optional(),
+      what_went_well: z.string().min(1).optional(),
+      proposal: z.string().min(1).optional(),
+    })
+    .optional(),
 });
 
 const TriageClassificationSchema = z.object({
@@ -488,3 +503,29 @@ export type MergeAnalysis = z.infer<typeof MergeAnalysisSchema>;
 export type CiAnalysis = z.infer<typeof CiAnalysisSchema>;
 
 export type EnvelopeFrame = z.infer<typeof EnvelopeFrameSchema>;
+
+// Optional feedback block (ADR-0025 G5; ticket ci-audit-trail/02).
+// All fields optional; absent fields are omitted, never empty strings.
+export const FeedbackBlockSchema = z.object({
+  instruction_clarity: z.string().min(1).optional(),
+  ambiguity: z.string().min(1).optional(),
+  workflow_friction: z.string().min(1).optional(),
+  tooling_friction: z.string().min(1).optional(),
+  what_went_well: z.string().min(1).optional(),
+  proposal: z.string().min(1).optional(),
+});
+
+export type FeedbackBlock = z.infer<typeof FeedbackBlockSchema>;
+
+// Narrow schema the CI `explain` node (lib/engine/langgraph/subgraphs/ci.ts)
+// asks the model to emit. The LLM may override the deterministic
+// `reason` and optionally populate the `feedback` block. It cannot
+// mutate `result`, `failure_classification`, or `steps`; those fields
+// stay authoritative on the deterministic envelope (ticket ci-audit-trail/02
+// AC5 invariant).
+export const ExplainOverrideSchema = z.object({
+  reason: z.string().min(1),
+  feedback: FeedbackBlockSchema.optional(),
+});
+
+export type ExplainOverride = z.infer<typeof ExplainOverrideSchema>;

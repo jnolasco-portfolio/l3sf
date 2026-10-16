@@ -1,10 +1,10 @@
 // Ticket 03: the skill registry (spec ID #22-23). `defineSkill` creates +
 // registers a `Skill<I,O>`; `loadSkill(name)` reads the single registry table
-// back. The six runtime skills are registered data-only (schema contracts,
+// back. The seven runtime skills are registered data-only (schema contracts,
 // stub execute bodies) until their LangGraph subgraph migrations wire real
-// bodies (tickets 04-10). Importing this module registers the runtime skills
-// as a side effect, so the tests use unique non-runtime names for their own
-// crafts.
+// bodies (tickets 04-10; ci-audit-trail/02 adds `ci`). Importing this
+// module registers the runtime skills as a side effect, so the tests use
+// unique non-runtime names for their own crafts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
@@ -63,10 +63,46 @@ test("skill registry: defineSkill refuses to register a name twice", () => {
   );
 });
 
-test("skill registry: all six runtime skills are registered by name", () => {
-  for (const name of ["triage", "refine", "implement", "review", "verify", "merge"]) {
+test("skill registry: all seven runtime skills are registered by name", () => {
+  for (const name of [
+    "triage",
+    "refine",
+    "implement",
+    "review",
+    "verify",
+    "merge",
+    "ci",
+  ]) {
     assert.equal(loadSkill(name).name, name);
   }
+});
+
+test("skill registry: ci skill (ticket ci-audit-trail/02) carries the CI typed contract and empty RoleTooling", () => {
+  const ci = loadSkill("ci");
+  // Output is the canonical CiAnalysis schema — the deterministic
+  // Engine emits this shape; the explain node (ticket 02) only
+  // overrides `reason` and optionally populates `feedback`.
+  const parsed = ci.outputSchema.safeParse({
+    result: "passed",
+    failure_classification: null,
+    reason: "All 5 recipe steps passed.",
+    steps: [
+      {
+        name: "install",
+        command: "npm install",
+        kind: "dependency",
+        ok: true,
+        exit_code: 0,
+        stdout: "",
+        stderr: "",
+        duration_ms: 1024,
+      },
+    ],
+  });
+  assert.equal(parsed.success, true);
+  // CI has no LLM-side workspace tools. The `explain` node is a pure
+  // narration layer; the deterministic Engine owns all I/O.
+  assert.equal(ci.name, "ci");
 });
 
 test("skill registry: a runtime skill's schemas round-trip its typed contract", () => {

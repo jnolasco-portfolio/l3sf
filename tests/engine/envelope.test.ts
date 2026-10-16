@@ -916,3 +916,73 @@ test("module surface: flattenEnvelope returns a FlattenedEnvelope", () => {
   assert.equal(asFlattened.status, "succeeded");
   assert.equal(asFlattened.merge_analysis!.result, "merged");
 });
+
+// --- feedback block (ticket ci-audit-trail/02; closes ADR-0025 G5) ---
+
+test("envelope: feedback block is optional — absent feedback parses cleanly", () => {
+  // AC10 (a): absent feedback is valid.
+  const result = DispatchEnvelopeSchema.safeParse(makeCiEnvelope());
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.feedback, undefined);
+  }
+});
+
+test("envelope: feedback block accepts a single field — partial feedback is valid", () => {
+  // AC10 (b): partial feedback (one field set, others omitted) is valid.
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeCiEnvelope({ feedback: { instruction_clarity: "spec was clear" } }),
+  );
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.feedback?.instruction_clarity, "spec was clear");
+    assert.equal(result.data.feedback?.ambiguity, undefined);
+    assert.equal(result.data.feedback?.workflow_friction, undefined);
+    assert.equal(result.data.feedback?.tooling_friction, undefined);
+    assert.equal(result.data.feedback?.what_went_well, undefined);
+    assert.equal(result.data.feedback?.proposal, undefined);
+  }
+});
+
+test("envelope: feedback block accepts all six fields — full feedback is valid", () => {
+  // AC10 (c): full feedback (all six fields set) is valid.
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeCiEnvelope({
+      feedback: {
+        instruction_clarity: "spec was clear",
+        ambiguity: "none observed",
+        workflow_friction: "none observed",
+        tooling_friction: "Lemonade quantization drops tools; fallback corrective retry fired",
+        what_went_well: "honest statuses, time-bounding, cold-start discipline",
+        proposal: "Add a per-step timeout (G1)",
+      },
+    }),
+  );
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.feedback?.proposal, "Add a per-step timeout (G1)");
+  }
+});
+
+test("envelope: feedback block rejects empty-string fields — omit, don't write empty", () => {
+  // AC10 (d): empty-string fields are rejected (omit, don't write "").
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeCiEnvelope({ feedback: { instruction_clarity: "" } }),
+  );
+  assert.equal(result.success, false, "empty-string feedback field must refuse");
+});
+
+test("flattenEnvelope: carries the feedback block when present", () => {
+  // AC10 (e): FlattenedEnvelope carries the feedback block when present.
+  const env = makeCiEnvelope({
+    feedback: { instruction_clarity: "spec was clear", proposal: "fix G1" },
+  });
+  const flat = flattenEnvelope(env as Envelope);
+  assert.equal(flat.feedback?.instruction_clarity, "spec was clear");
+  assert.equal(flat.feedback?.proposal, "fix G1");
+});
+
+test("flattenEnvelope: feedback is undefined when the envelope omits it", () => {
+  const flat = flattenEnvelope(makeCiEnvelope() as Envelope);
+  assert.equal(flat.feedback, undefined);
+});

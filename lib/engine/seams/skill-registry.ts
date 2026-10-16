@@ -16,6 +16,7 @@ import { implementSkill } from "../../../skills/dsf-implement/schemas.ts";
 import { reviewSkill } from "../../../skills/dsf-review/schemas.ts";
 import { verifySkill } from "../../../skills/dsf-verify/schemas.ts";
 import { mergeSkill } from "../../../skills/dsf-merge/schemas.ts";
+import { ciSkill } from "../../../skills/dsf-ci/schemas.ts";
 
 export class SkillNotFoundError extends Error {
   readonly skillName: string;
@@ -106,6 +107,7 @@ export function registerRuntimeSkills(): void {
   registerSkill(reviewSkill);
   registerSkill(verifySkill);
   registerSkill(mergeSkill);
+  registerSkill(ciSkill);
 }
 
 // Side-effect registration, mirroring the retired

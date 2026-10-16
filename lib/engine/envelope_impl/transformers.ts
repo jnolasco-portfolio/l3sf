@@ -24,6 +24,9 @@ export type FlattenedEnvelope = EnvelopeFrame & {
   ci_analysis: CiAnalysis | null;
 };
 
+// Re-export for tests that consume `flattenEnvelope` output.
+export type { FeedbackBlock } from "./schemas.ts";
+
 export function flattenEnvelope(envelope: Envelope): FlattenedEnvelope {
   return {
     operation_id: envelope.operation_id,
@@ -38,6 +41,9 @@ export function flattenEnvelope(envelope: Envelope): FlattenedEnvelope {
     warnings: envelope.warnings,
     errors: envelope.errors,
     created_at: envelope.created_at,
+    // Optional feedback block (ADR-0025 G5; ticket ci-audit-trail/02).
+    // Flattened through when present so audit-log consumers see it.
+    feedback: envelope.feedback,
     ...analysisBlockForKind(envelope),
   };
 }
