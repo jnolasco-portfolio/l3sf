@@ -14,7 +14,7 @@
 //   TIMEOUT              — the model call exceeded its budget and was
 //                          aborted. A transient failure: retried with
 //                          backoff.
-export type AiErrorCode = "MODEL_NOT_CONFIGURED" | "RATE_LIMITED" | "TIMEOUT";
+export type AiErrorCode = "MODEL_NOT_CONFIGURED" | "RATE_LIMITED" | "TIMEOUT" | "NETWORK_TIMEOUT";
 
 export class AiError extends Error {
   readonly code: AiErrorCode;

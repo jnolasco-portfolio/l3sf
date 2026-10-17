@@ -1,7 +1,7 @@
 // Transient-failure retry (spec ADR-0010 / ticket 04). Wraps a model call in
 // exponential backoff (5s → 10s → 20s, 3 attempts max) for TIMEOUT /
-// RATE_LIMITED errors. The `retryDelayMs` option is the base delay (default 5_000);
-// actual delays are `base * 2^(attempt-1)`.
+// RATE_LIMITED / NETWORK_TIMEOUT errors. The `retryDelayMs` option is the base
+// delay (default 5_000); actual delays are `base * 2^(attempt-1)`.
 import { AiError, type AiErrorCode } from "../../ai/errors.ts";
 
 export interface TransientRetryOptions {
@@ -13,11 +13,16 @@ export interface TransientRetryOptions {
 
 /**
  * Checks if an error is transient (recoverable via retry): AiError with
- * code TIMEOUT or RATE_LIMITED. Non-AiError or other codes are considered
- * fatal and propagate immediately.
+ * code TIMEOUT, RATE_LIMITED, or NETWORK_TIMEOUT. Non-AiError or other codes
+ * are considered fatal and propagate immediately.
  */
 export function isTransientFailure(err: unknown): err is AiError {
-  return err instanceof AiError && (err.code === "TIMEOUT" || err.code === "RATE_LIMITED");
+  return (
+    err instanceof AiError &&
+    (err.code === "TIMEOUT" ||
+      err.code === "RATE_LIMITED" ||
+      err.code === "NETWORK_TIMEOUT")
+  );
 }
 
 /**

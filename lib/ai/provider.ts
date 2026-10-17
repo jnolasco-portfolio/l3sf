@@ -38,6 +38,18 @@ import { AiError } from "./errors.ts";
 export const DEFAULT_PROVIDER = "openai";
 export const DEFAULT_MODEL_ID = "openai/agnes-2.5-flash";
 
+// Network timeout default (milliseconds). A long-running implement loop can
+// spend minutes generating a large envelope on a local model; the global
+// fetch timeout must exceed that ceiling so the tool-loop's step budget,
+// not a hard socket timeout, decides when the call aborts. Default 30 min
+// matches the longest empirically observed role turn; bump with
+// DSF_OPENAI_TIMEOUT_MS.
+function parseTimeoutMs(value: string | undefined): number {
+  const n = Number.parseInt(value ?? "", 10);
+  if (Number.isFinite(n) && n > 0) return n;
+  return 30 * 60 * 1000;
+}
+
 // OpenAI-compatible endpoint. Read from env so a local freellmapi gateway
 // (or any OpenAI-compatible proxy) can be used without editing source.
 // `DSF_OPENAI_*` takes precedence over the bare `OPENAI_*` aliases.
@@ -46,6 +58,7 @@ export function resolveOpenAIConfig(): {
   readonly apiKey: string;
   readonly maxOutputTokens: number;
   readonly contextWindow: number;
+  readonly timeoutMs: number;
 } {
   const baseURL =
     process.env.DSF_OPENAI_BASE_URL?.trim() ?? process.env.OPENAI_BASE_URL?.trim();
@@ -75,7 +88,10 @@ export function resolveOpenAIConfig(): {
     process.env.DSF_OPENAI_CONTEXT_WINDOW,
     131072,
   );
-  return { baseURL, apiKey, maxOutputTokens, contextWindow };
+  const timeoutMs = parseTimeoutMs(
+    process.env.DSF_OPENAI_TIMEOUT_MS,
+  );
+  return { baseURL, apiKey, maxOutputTokens, contextWindow, timeoutMs };
 }
 
 function parsePositiveInt(value: string | undefined, fallback: number): number {
@@ -176,8 +192,49 @@ function providerFactory(name: string): ((modelId: string) => LanguageModelV4) |
     case "openai": {
       return (modelId) => {
         if (openaiProvider === undefined) {
-          const { baseURL, apiKey, maxOutputTokens, contextWindow } = resolveOpenAIConfig();
-          openaiProvider = createOpenAI({ baseURL, apiKey });
+          const { baseURL, apiKey, maxOutputTokens, contextWindow, timeoutMs } = resolveOpenAIConfig();
+          // `maxRetries: 0` prevents the SDK from retrying the whole turn on
+          // transient failures — with a long timeout that would multiply the
+          // wall time. When retries are needed (TIMEOUT / RATE_LIMITED), the
+          // caller (`withTransientRetry`) already applies exponential backoff.
+          //
+          // Bug 05 fix: set an explicit HTTP fetch timeout so network stalls
+          // (lemonade `CURL error: Timeout was reached` + aborted streaming
+          // responses) surface as a typed `NETWORK_TIMEOUT` error instead of
+          // hanging until Node's default socket timeout kills the process.
+          openaiProvider = createOpenAI({
+            baseURL,
+            apiKey,
+            // `fetch` is the per-provider hook the OpenAI adapter exposes; it
+            // replaces the `fetch` used for every HTTP call under this provider
+            // without touching the AI SDK's own streaming plumbing.
+            fetch: ((fetcher) => {
+              return async (url, init) => {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), timeoutMs);
+                try {
+                  return await fetcher(url, {
+                    ...(init ?? {}),
+                    signal: controller.signal,
+                  });
+                } catch (err) {
+                  if (
+                    err instanceof DOMException &&
+                    err.name === "AbortError"
+                  ) {
+                    throw new AiError(
+                      "NETWORK_TIMEOUT",
+                      `network call to ${String(url)} aborted after ${timeoutMs}ms`,
+                      { cause: err },
+                    );
+                  }
+                  throw err;
+                } finally {
+                  clearTimeout(timer);
+                }
+              };
+            })(globalThis.fetch.bind(globalThis)),
+          });
           // Store the limits for the chat call to pick up
           _openAILimits = { maxOutputTokens, contextWindow };
         }
