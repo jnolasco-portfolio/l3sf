@@ -473,8 +473,7 @@ export async function dispatchUnderLock(args: {
   // dispatchUnderLock uses; the override is a hook for test cassettes
   // (mirroring the spec-probe / refine-github-path seam pattern).
   runAgentOverride?: (input: import("../dispatch.ts").RunAgentInput) => Promise<Envelope>;
-}): Promise<DecisionOutcome> {
-  return await withTicketLock(args.ticketPath, async () => {
+}): Promise<DecisionOutcome> {  return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
     // Default event-id generator seeds from the ticket's existing audit log
     // so IDs are unique across multiple invocations on the same ticket
@@ -739,7 +738,12 @@ export async function dispatchUnderLock(args: {
         }
         envelope = seam.envelope;
       } else {
-        envelope = await runAgent({
+        // Test seam (same hook as the GH-path fallthrough): when the
+        // caller supplied a `runAgentOverride`, the local path and the
+        // corrective re-dispatch go through it as well, so test cassettes
+        // can drive any role without a live model.
+        const runAgentFn = args.runAgentOverride ?? runAgent;
+        envelope = await runAgentFn({
           role,
           promptArgs,
           cwd: args.cwd,
@@ -1039,10 +1043,13 @@ export async function dispatchUnderLock(args: {
     // persistently hallucinating model cannot loop.
     let correctiveRoundsLeft =
       decision.kind === "retry_with_corrective" ? decision.retryBudget : 0;
+    // Same test seam as the initial dispatch: the corrective re-dispatch
+    // also honors a caller-supplied `runAgentOverride`.
+    const runAgentFn = args.runAgentOverride ?? runAgent;
     while (decision.kind === "retry_with_corrective" && correctiveRoundsLeft > 0) {
       correctiveRoundsLeft -= 1;
       try {
-        envelope = await runAgent({
+        envelope = await runAgentFn({
           role,
           promptArgs: `${promptArgs}\n\n## Corrective (fired by orchestrator)\n\n${decision.correctivePrompt}`,
           cwd: args.cwd,
@@ -1091,7 +1098,12 @@ export async function dispatchUnderLock(args: {
         decision = {
           kind: "rejection",
           reason,
-          auditEvent: decision.auditEvent,
+          // Ticket 10 (rerun bug 10): the printed refusal reads
+          // `decision.reason`, and the persisted audit event must agree
+          // with it — the original corrective event's reason ("…re-
+          // dispatching with corrective prompt") cannot survive as the
+          // terminal event's text.
+          auditEvent: { ...decision.auditEvent, reason },
         };
       }
     }
@@ -1104,7 +1116,7 @@ export async function dispatchUnderLock(args: {
       decision = {
         kind: "rejection",
         reason,
-        auditEvent: decision.auditEvent,
+        auditEvent: { ...decision.auditEvent, reason },
       };
     }
 
@@ -1135,7 +1147,11 @@ export async function dispatchUnderLock(args: {
         kind: "refused",
         exitCode: 1,
         refusalCode: "DISPATCH_REJECTED",
-        message: decision.auditEvent.reason,
+        // Ticket 10 (rerun bug 10): print the decision's effective reason.
+        // For a corrective budget-exhausted rejection it is the conversion
+        // reason, not the original corrective event's "…re-dispatching
+        // with corrective prompt" text.
+        message: decision.reason ?? decision.auditEvent.reason,
       };
     }
 

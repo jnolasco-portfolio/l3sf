@@ -980,7 +980,7 @@ test("gh-path: integration branch resolves from dsf.config.json workspace.baseBr
 
 // AC-5 (06): local path is unchanged when ghRepo is unset. The
 // runAgentOverride must not be called on the local path.
-test("ticket 06: local path unchanged — runAgentOverride not consulted (AC-5)", async () => {
+test("ticket 06: local path honors runAgentOverride as a test seam (AC-5, revised by ticket 10)", async () => {
   const dir = makeTempDir();
   try {
     seedLocalTrackerRepo(dir);
@@ -1003,8 +1003,12 @@ test("ticket 06: local path unchanged — runAgentOverride not consulted (AC-5)"
 
     assert.equal(
       subagentCalled,
-      false,
-      "runAgentOverride must NOT be called on the local path",
+      true,
+      // Ticket 10 (rerun bug 10): the override is a general test seam —
+      // the local path and the corrective re-dispatch must route through
+      // it too, so corrective-repair cassettes can drive any role. This
+      // revises ticket 06's original GH-path-only pin.
+      "the override is the test seam for every agent call site, including the local path",
     );
   } finally {
     cleanup();
