@@ -19,6 +19,10 @@
 /package-lock.json
 /tsconfig.tsbuildinfo
 
+# local provider credentials; committed template lives in /.env.example
+/.env
+/.env.local
+
 # DSF ticket runtime artifacts (per ADR-0004).
 # The Orchestrator writes per-ticket transient files via lib/ticket-file.ts.
 # These files hold no durable design content and must not appear in git.
