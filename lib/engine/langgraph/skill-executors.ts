@@ -15,7 +15,7 @@
 // lines, see subgraphs/triage.ts), then `runAgent({ role, prompt })` takes the
 // normal dispatch path — model resolution, replay seams, checkpointer,
 // workspace tool deps. The adapter returns the role's analysis slot from the
-// typed envelope the subgraph produced (Phase 2: `Output.object`).
+// typed envelope the subgraph produced (Parse phase: `Output.object`).
 //
 // Runs in the langgraph layer (it adapts SDK-facing dispatch); the dispatch
 // module is imported lazily inside `execute` so there is no static import

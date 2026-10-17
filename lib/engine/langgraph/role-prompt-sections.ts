@@ -11,7 +11,7 @@
 //                                           slot of the same helper.
 //
 // Everything above the first named heading is the `system` slot — it is
-// re-attached in both phase-1 and phase-2 as system instructions
+// re-attached in both the tool phase and the parse phase as system instructions
 // (`runTypedToolLoop` re-attaches because `responseMessages` doesn't
 // include the system message).
 //

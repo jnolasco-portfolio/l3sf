@@ -1,21 +1,21 @@
 // F3 (triage-hallucination fix): `requireToolCall` precondition in the
 // shared two-phase typed tool loop (ADR-0026). Production providers must
-// produce at least one tool call in phase 1; cassette/stub providers are
+// produce at least one tool call in the tool phase; cassette/stub providers are
 // exempted so hand-authored fixtures keep passing.
 //
 // Ticket 04 (Refine Sub-agent todo-loop budget pressure): the dispatcher
-// must short-circuit phase 1 when the cumulative count of `write_todo`
-// calls exceeds the bound and emit a phase-2 directive instructing the
+// must short-circuit the tool phase when the cumulative count of `write_todo`
+// calls exceeds the bound and emit a parse-phase directive instructing the
 // model to write the spec via `write` directly. The predicate lives at
 // `isWriteTodoLoopExhausted` and the directive builder at
-// `phase2PromptAfterWriteTodoLoop`.
+// `parsePhasePromptAfterWriteTodoLoop`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
   isWriteTodoLoopExhausted,
   NoToolCallError,
-  phase2PromptAfterWriteTodoLoop,
+  parsePhasePromptAfterWriteTodoLoop,
   runTypedToolLoop,
   WRITE_TODO_LOOP_LIMIT,
   type TypedToolLoopOptions,
@@ -75,7 +75,7 @@ function makeTextOnlyModel(
 }
 
 test("typed-tool-loop: requireToolCall throws NoToolCallError on a production provider with no tool calls", async () => {
-  // Production-style provider (`openai`) emitting text in phase 1 must
+  // Production-style provider (`openai`) emitting text in the tool phase must
   // refuse the dispatch. The typed-tool-loop catches the upstream cause
   // before the orchestrator's body_quote guard has to fire.
   const { model } = makeTextOnlyModel(['{"hello": "world"}'], "openai");
@@ -177,7 +177,7 @@ test("typed-tool-loop: an unknown future provider is treated as production (requ
 });
 
 test("NoToolCallError: instance name and prototype chain are stable", () => {
-  const err = new NoToolCallError("phase 1 produced no tool calls");
+  const err = new NoToolCallError("the tool phase produced no tool calls");
   assert.equal(err.name, "NoToolCallError");
   assert.ok(err instanceof Error);
   assert.ok(err instanceof NoToolCallError);
@@ -213,7 +213,7 @@ test("isWriteTodoLoopExhausted: returns false when below the limit", () => {
 test("isWriteTodoLoopExhausted: returns true when cumulative count exceeds the limit", () => {
   // Bug 04 trace: 5 consecutive write_todo calls exhaust the planning
   // budget (WRITE_TODO_LOOP_LIMIT=4, predicate requires count > N). The
-  // dispatcher must stop phase 1 here, before the model burns any more
+  // dispatcher must stop the tool phase here, before the model burns any more
   // planning text on tool-call rounds.
   const steps = Array.from({ length: 5 }, () => writeTodoStep("write_todo"));
   assert.equal(isWriteTodoLoopExhausted(steps), true);
@@ -233,14 +233,14 @@ test("isWriteTodoLoopExhausted: ignores tool calls other than write_todo", () =>
   assert.equal(isWriteTodoLoopExhausted(steps), false);
 });
 
-test("phase2PromptAfterWriteTodoLoop: appends the spec-writing directive when the loop fired", () => {
+test("parsePhasePromptAfterWriteTodoLoop: appends the spec-writing directive when the loop fired", () => {
   // When the todo-loop early-exit fires, the dispatcher short-circuits
   // with a directive instructing the model to skip further planning and
-  // write the spec directly via the `write` tool (phase 2 carries no
+  // write the spec directly via the `write` tool (the parse phase carries no
   // tools — the directive is informational and tells the model what the
   // envelope must claim).
   const defaultPrompt = "Return your final typed envelope as a single JSON object.";
-  const out = phase2PromptAfterWriteTodoLoop({
+  const out = parsePhasePromptAfterWriteTodoLoop({
     exhausted: true,
     defaultPrompt,
   });
@@ -252,12 +252,12 @@ test("phase2PromptAfterWriteTodoLoop: appends the spec-writing directive when th
   assert.match(out, /final typed envelope/);
 });
 
-test("phase2PromptAfterWriteTodoLoop: returns the default prompt when the loop did not fire", () => {
+test("parsePhasePromptAfterWriteTodoLoop: returns the default prompt when the loop did not fire", () => {
   // The happy path (write_todo used ≤ WRITE_TODO_LOOP_LIMIT times before
-  // the terminal write) must NOT trigger the directive — the phase-2
+  // the terminal write) must NOT trigger the directive — the parse-phase
   // instruction is the standard finalize prompt, unchanged.
   const defaultPrompt = "Return your final typed envelope as a single JSON object.";
-  const out = phase2PromptAfterWriteTodoLoop({
+  const out = parsePhasePromptAfterWriteTodoLoop({
     exhausted: false,
     defaultPrompt,
   });

@@ -4,23 +4,23 @@
 // sees is split into two phases, each carrying exactly one of those
 // fields.
 //
-//   Phase 1: ToolLoopAgent with `tools` + `instructions`, NO `output`.
+//   Tool phase: ToolLoopAgent with `tools` + `instructions`, NO `output`.
 //            `response_format` is absent ⇒ the server compiles a plain
 //            chat-completion grammar and the tool loop runs end-to-end.
-//   Phase 2: generateText with `output: Output.object({ schema: <flat
+//   Parse phase: generateText with `output: Output.object({ schema: <flat
 //            per-role arm> })`, NO `tools`. `response_format` is the
 //            only structured field on the wire; the model emits a typed
 //            envelope parsed in one step.
 //
 // `responseMessages` from the tool loop carries only assistant/tool
-// messages (no system, no original user prompt). Phase 2 re-attaches
+// messages (no system, no original user prompt). The parse phase re-attaches
 // `system: instructions` and appends a final user instruction so the
 // model can resolve the schema.
 //
-// Parse failure in phase 2 (NoObjectGeneratedError) is the single
+// Parse failure in the parse phase (NoObjectGeneratedError) is the single
 // contract boundary the dispatch relies on: a malformed / wrong-kind /
 // out-of-shape emission surfaces immediately, no repair loop, no silent
-// fallback. The optional `correctivePrompt?` re-runs phase 2 once with
+// fallback. The optional `correctivePrompt?` re-runs the parse phase once with
 // a corrective user message appended — this is the single re-prompt
 // available before the dispatch refuses.
 //
@@ -44,7 +44,7 @@ import { withTransientRetry } from "./transient-retry.ts";
 import { getOpenAIOutputLimit } from "../../ai/provider.ts";
 
 /**
- * Thrown by `runTypedToolLoop` when `requireToolCall: true` and phase 1
+ * Thrown by `runTypedToolLoop` when `requireToolCall: true` and the tool phase
  * completed without any `role: 'tool'` message in `responseMessages`.
  *
  * Roles that have a precondition on a tool call (triage: read_file on
@@ -63,27 +63,27 @@ export class NoToolCallError extends Error {
 export interface TypedToolLoopOptions<S extends z.ZodType = z.ZodType> {
   /** Model used for both phases. */
   model: LanguageModel;
-  /** Role tools available to the agent in phase 1. Tools are absent in phase 2. */
+  /** Role tools available to the agent in the tool phase. Tools are absent in the parse phase. */
   tools: ToolSet;
-  /** System instructions for both phases. Re-attached in phase 2 because
+  /** System instructions for both phases. Re-attached in the parse phase because
    *  `responseMessages` does not include the system message. */
   instructions: string;
-  /** User prompt for phase 1. Carries the role's TOOL_LOOP_PROMPT shape. */
+  /** User prompt for the tool phase. Carries the role's TOOL_LOOP_PROMPT shape. */
   prompt: string;
-  /** Flat per-role envelope schema. Phase 2 parses the model's emission
+  /** Flat per-role envelope schema. The parse phase parses the model's emission
    *  against this single object schema (ADR-0026 §3). */
   schema: S;
   /** Optional transient-retry config (TIMEOUT / RATE_LIMITED). */
   retry?: { retryDelayMs?: number };
-  /** Optional final user instruction appended to phase-2 messages
+  /** Optional final user instruction appended to the parse-phase messages
    *  before the schema is resolved. If absent, a default
    *  "finalize" instruction is used. */
   finalizePrompt?: string;
-  /** Optional corrective prompt: re-runs phase 2 once with this appended
-   *  when the first phase-2 call fails with `NoObjectGeneratedError`.
+  /** Optional corrective prompt: re-runs the parse phase once with this appended
+   *  when the first parse-phase call fails with `NoObjectGeneratedError`.
    *  Without it, parse failure propagates and the dispatch refuses. */
   correctivePrompt?: string;
-  /** When true, phase 1 must produce at least one `role: 'tool'` message
+  /** When true, the tool phase must produce at least one `role: 'tool'` message
    *  in `responseMessages`. Absent or false → no tool-call precondition.
    *  Used by roles whose downstream guard (e.g. triage's body_quote
    *  verbatim check) requires a real read of the ticket body. */
@@ -144,7 +144,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     role,
   } = options;
 
-  // Phase 1 — tools-only turns.
+  // Tool phase — tools-only turns.
   // Diagnose: per-step trace + post-loop summary so we can see exactly
   // where local models (e.g. Ornith-1.5-35B) hit the default
   // `stepCountIs(20)` ceiling before completing the TDD cycle. Gated
@@ -205,7 +205,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   }
 
   // F3 (typed-tool-loop precondition): when `requireToolCall` is true and
-  // phase 1 produced no `role: 'tool'` message, refuse the loop here so
+  // the tool phase produced no `role: 'tool'` message, refuse the loop here so
   // the orchestrator's downstream guard is not the only signal. Roles
   // like triage require read_file on the ticket body before they can
   // truthfully fill body_quote; a model that emits text directly has
@@ -223,22 +223,22 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     !isTestProvider(getModelProvider(model))
   ) {
     throw new NoToolCallError(
-      "phase 1 produced no tool calls; roles with `requireToolCall: true` " +
+      "the tool phase produced no tool calls; roles with `requireToolCall: true` " +
         "(e.g. triage) must invoke at least one tool before emitting an envelope",
     );
   }
 
-  // Phase 2 — schema-only turn. Tools are absent, so `response_format` is
+  // Parse phase — schema-only turn. Tools are absent, so `response_format` is
   // the only structured field on the wire.
   //
-  // Bug 04: if phase 1 short-circuited because of the write_todo-loop
+  // Bug 04: if the tool phase short-circuited because of the write_todo-loop
   // clause, append the spec-writing directive to the default finalize
   // prompt. The clause fires once `WRITE_TODO_LOOP_LIMIT+1` write_todo
   // calls have completed; without the directive the model would emit
   // an empty envelope because no `write` tool call has actually fired
   // yet. The directive tells the model what the envelope must claim.
   const loopSteps = (loop as { steps?: ReadonlyArray<unknown> }).steps ?? [];
-  const promptForPhase2 = phase2PromptAfterWriteTodoLoop({
+  const promptForParsePhase = parsePhasePromptAfterWriteTodoLoop({
     exhausted: isWriteTodoLoopExhausted(loopSteps, WRITE_TODO_LOOP_LIMIT),
     defaultPrompt: finalizePrompt,
   });
@@ -248,7 +248,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
       system: instructions,
       messages: [
         ...loop.responseMessages,
-        { role: "user", content: extra ?? promptForPhase2 },
+        { role: "user", content: extra ?? promptForParsePhase },
       ],
       output: Output.object({ schema }),
       maxOutputTokens: getOpenAIOutputLimit(role),
@@ -258,8 +258,8 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     const result = await withTransientRetry(() => conclude(), retry);
     return result.output as z.infer<S>;
   } catch (err) {
-    // Corrective round: only fires on a parse/schema rejection from phase
-    // 2. Transient failures are already handled by `withTransientRetry`
+    // Corrective round: only fires on a parse/schema rejection from the parse
+    // phase. Transient failures are already handled by `withTransientRetry`
     // (TIMEOUT / RATE_LIMITED); non-NoObjectGeneratedError non-transient
     // failures (network, provider 5xx) propagate so the dispatch can map
     // them to a typed DispatchError.
@@ -362,10 +362,10 @@ export function isWriteTodoLoopExhausted(
   return count > limit;
 }
 
-// Bug 04: choose the user instruction that phase 2 sends to the model.
+// Bug 04: choose the user instruction that the parse phase sends to the model.
 // When the write_todo-loop clause fired, append a directive to the
 // default finalize prompt telling the model to skip further planning
-// and write the spec directly. Phase 2 carries no tools — the
+// and write the spec directly. The parse phase carries no tools — the
 // directive is informational and tells the model what the envelope
 // must claim so the orchestrator's downstream `specMetadataMatches`
 // check accepts the dispatch.
@@ -373,7 +373,7 @@ export function isWriteTodoLoopExhausted(
 // Exported for the same reason as `isWriteTodoLoopExhausted` (covered
 // by the regression pin against fixture input). The production wiring
 // at the top of `runTypedToolLoop` uses the same function in-place.
-export function phase2PromptAfterWriteTodoLoop(opts: {
+export function parsePhasePromptAfterWriteTodoLoop(opts: {
   exhausted: boolean;
   defaultPrompt: string;
 }): string {

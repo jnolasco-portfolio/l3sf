@@ -1,7 +1,7 @@
 // Triage subgraph (spec US 5/8/9/39; ticket 04; migration ticket 03). Implements
 // the per-role skeleton `tool-loop → emit` driven by the shared two-phase
-// typed tool loop (ADR-0026). Phase 1 runs the role's tool loop with no
-// `output`; phase 2 parses the final envelope against the flat per-role
+// typed tool loop (ADR-0026). The tool phase runs the role's tool loop with no
+// `output`; the parse phase parses the final envelope against the flat per-role
 // `TriageEnvelopeSchema` (no union on the wire — llama.cpp can serve both
 // phases).
 //
@@ -34,7 +34,7 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 export type TriageSubgraphState = z.infer<typeof TriageSubgraphStateSchema>;
 
 export const TriageSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2: flat per-role
+  // The typed envelope the toolLoop node produces (Parse phase: flat per-role
   // arm). Null until toolLoop completes; if toolLoop emitted invalid output,
   // the node throws and the subgraph does not proceed to emit. The state
   // type is the union (downstream consumers read it as such); the flat arm
@@ -45,7 +45,7 @@ export const TriageSubgraphStateSchema = BaseSubgraphStateSchema.extend({
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: TriageSubgraphState, retry: { retryDelayMs?: number }) {
   // Parse the role's .md file (concatenated with promptArgs by dispatch)
   // into system + user sections. The `user` slot, when present, is the
-  // phase-1 user prompt; otherwise fall back to system (parity with the
+  // tool-phase user prompt; otherwise fall back to system (parity with the
   // pre-migration setup and with implement.ts's two-same-prompt call).
   const sections = parseRolePromptSections(state.prompt);
   const envelope = await runTypedToolLoop({

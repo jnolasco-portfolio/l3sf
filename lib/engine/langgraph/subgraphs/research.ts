@@ -1,6 +1,6 @@
 // Research subgraph (ADR-0017; migration ticket 04). Direct two-phase typed
-// tool loop (ADR-0026) against the read-only research toolset. Phase 1
-// runs the agent with `context7_query` and `web_search`; phase 2 parses
+// tool loop (ADR-0026) against the read-only research toolset. The tool phase
+// runs the agent with `context7_query` and `web_search`; the parse phase parses
 // the final `ResearchArtifact` envelope against the flat
 // `ResearchArtifactSchema`. research is invoked from dsf-refine via
 // `skill_run('dsf-research', ...)`; it is on the
@@ -32,8 +32,8 @@ import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export const ResearchSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The flat research artifact phase 2 parses from the model. Null until
-  // the tool loop completes; if phase 2's parse fails, the node throws
+  // The flat research artifact the parse phase parses from the model. Null until
+  // the tool loop completes; if the parse phase fails, the node throws
   // and the dispatch refuses.
   research_artifact: ResearchArtifactSchema.nullable(),
 });

@@ -2,10 +2,10 @@
 // role from the legacy opencode subprocess to a LangGraph subgraph.
 // Produces a durable `ImplementAnalysis` envelope (with `commit_sha`)
 // validated by `ImplementEnvelopeSchema`. The tool-loop is driven by the
-// shared two-phase helper (ADR-0026); phase 1 uses the role's tools,
-// phase 2 parses the flat per-role arm. The previous kind and commit_sha
+// shared two-phase helper (ADR-0026); the tool phase uses the role's tools,
+// the parse phase parses the flat per-role arm. The previous kind and commit_sha
 // auto-fixes are removed (dead under the flat-arm schema: a wrong kind
-// literal or invalid git SHA is rejected at phase-2 parse). The
+// literal or invalid git SHA is rejected at parse phase). The
 // `evidence_refs` fallback is kept: it is a live post-parse enrichment
 // that downstream audit consumers depend on.
 //
@@ -13,7 +13,7 @@
 // evidence_refs rules) lives in `lib/engine/langgraph/prompts/dsf-implement.md`
 // as the "Per-call directive" section. `dispatch.ts` reads that file and
 // passes its content here as `state.prompt`, which is used for both the
-// system instructions and the phase-1 user prompt — single markdown
+// system instructions and the tool-phase user prompt — single markdown
 // source of truth.
 import { type LanguageModel, type ToolSet } from "ai";
 import { END, START, StateGraph } from "@langchain/langgraph";
@@ -36,12 +36,12 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 export type ImplementSubgraphState = z.infer<typeof ImplementSubgraphStateSchema>;
 
 export const ImplementSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2: flat per-role arm).
+  // The typed envelope the toolLoop node produces (Parse phase: flat per-role arm).
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ImplementSubgraphState, retry: { retryDelayMs?: number }) {
-  // QA r3 F2: a phase-2 parse failure (e.g. maxOutputTokens truncation)
+  // QA r3 F2: a parse-phase failure (e.g. maxOutputTokens truncation)
   // re-runs once with the role prompt's corrective section, matching
   // refine and review. The T11 first-attempt flakiness the r3 sweep saw
   // — "No object generated" then retry succeeded — came from this
@@ -62,7 +62,7 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: Impleme
   // audit consumers can join artifact_id back to the SHA. (The kind literal
   // and git-SHA cross-field invariants are enforced by the flat-arm
   // schema, so the previous auto-fix blocks for those are removed —
-  // rejections surface at phase-2 parse as NoObjectGeneratedError.)
+  // rejections surface at parse phase as NoObjectGeneratedError.)
   if (!envelope.evidence_refs || envelope.evidence_refs.length === 0) {
     const impl = envelope.implement_analysis;
     const sha =

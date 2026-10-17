@@ -2,10 +2,10 @@
 // Migrates the `review` role from the legacy opencode subprocess to a
 // LangGraph subgraph. Produces a durable `ReviewAnalysis` envelope
 // validated by `ReviewEnvelopeSchema`. The tool-loop is driven by the
-// shared two-phase helper (ADR-0026); phase 1 uses the role's tools,
-// phase 2 parses the flat per-role arm. The previous kind auto-correct
+// shared two-phase helper (ADR-0026); the tool phase uses the role's tools,
+// the parse phase parses the flat per-role arm. The previous kind auto-correct
 // and missing-analysis fallback are removed (dead under the flat-arm
-// schema: a wrong kind literal is rejected at phase-2 parse). The status
+// schema: a wrong kind literal is rejected at parse phase). The status
 // auto-correct and the review contract (approved ⇒ no blocking findings,
 // ...) are unchanged — they are post-parse ports the dispatch relies on.
 //
@@ -37,7 +37,7 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 export type ReviewSubgraphState = z.infer<typeof ReviewSubgraphStateSchema>;
 
 export const ReviewSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2: flat per-role arm).
+  // The typed envelope the toolLoop node produces (Parse phase: flat per-role arm).
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
@@ -51,7 +51,7 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ReviewS
     schema: RoleEnvelopeSchema["review"],
     retry,
     // Bug 05 fix: pass the prompt's `## Corrective prompt (phase-2 parse failure)`
-    // section so a truncation / parse failure in phase 2 re-runs once with a
+    // section so a truncation / parse failure in the parse phase re-runs once with a
     // corrective prompt (matching refine). Without this, the review role's
     // large envelope could exceed the output budget and the failure surfaced
     // as a fatal `No object generated: could not parse the response`.
@@ -70,7 +70,7 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ReviewS
       envelope.proposed_state = "ready-for-verify";
     }
   }
-  // Phase 2 cross-field port: Output.object enforces structure; the
+  // Parse-phase cross-field port: Output.object enforces structure; the
   // review contract (spec ID #23 — approved ⇒ no blocking findings,
   // changes_requested ⇒ ≥1 blocking, human_decision_required ⇒ no
   // blocking) is enforced here via the shared analysis validator. A

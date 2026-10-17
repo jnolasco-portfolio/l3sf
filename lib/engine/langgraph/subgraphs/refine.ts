@@ -3,10 +3,10 @@
 // LangGraph subgraph. Produces a durable spec sidecar
 // (`<ticket>.spec.md`) and stamps a `kind: "refine"` envelope validated
 // by `RefineEnvelopeSchema`. The tool-loop is driven by the shared
-// two-phase helper (ADR-0026); phase 1 uses the role's tools, phase 2
-// parses the flat per-role arm. The previous bespoke corrective agent
+// two-phase helper (ADR-0026); the tool phase uses the role's tools, the parse
+// phase parses the flat per-role arm. The previous bespoke corrective agent
 // and emit-side kind auto-correct are removed (dead under the flat-arm
-// schema: a wrong kind literal fails phase 2's `NoObjectGeneratedError`
+// schema: a wrong kind literal fails the parse phase's `NoObjectGeneratedError`
 // before emit).
 //
 // The role-prompt user-prompt and corrective-prompt text lives in
@@ -43,7 +43,7 @@ import type { PolicyGate } from "../../seams/policy-gate.ts";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 
 export const RefineSubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2: flat per-role
+  // The typed envelope the toolLoop node produces (Parse phase: flat per-role
   // arm). See triage.ts for the union-vs-arm type rationale.
   envelope: DispatchEnvelopeSchema.nullable(),
   spec_path: z.string().nullable().default(null),

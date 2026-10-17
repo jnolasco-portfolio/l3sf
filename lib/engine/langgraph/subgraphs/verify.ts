@@ -2,10 +2,10 @@
 // Migrates the `verify` role from the legacy opencode subprocess to a
 // LangGraph subgraph. Produces a durable `VerificationAnalysis` envelope
 // validated by `VerifyEnvelopeSchema`. The tool-loop is driven by the
-// shared two-phase helper (ADR-0026); phase 1 uses the role's tools,
-// phase 2 parses the flat per-role arm. The previous kind auto-correct
+// shared two-phase helper (ADR-0026); the tool phase uses the role's tools,
+// the parse phase parses the flat per-role arm. The previous kind auto-correct
 // and missing-analysis fallback are removed (dead under the flat-arm
-// schema: a wrong kind literal is rejected at phase-2 parse). The
+// schema: a wrong kind literal is rejected at parse phase). The
 // status auto-correct and the verification contract (passed ⇒ every
 // criterion passed, ...) are unchanged — they are post-parse ports the
 // dispatch relies on.
@@ -38,12 +38,12 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 export type VerifySubgraphState = z.infer<typeof VerifySubgraphStateSchema>;
 
 export const VerifySubgraphStateSchema = BaseSubgraphStateSchema.extend({
-  // The typed envelope the toolLoop node produces (Phase 2: flat per-role arm).
+  // The typed envelope the toolLoop node produces (Parse phase: flat per-role arm).
   envelope: DispatchEnvelopeSchema.nullable(),
 });
 
 async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifySubgraphState, retry: { retryDelayMs?: number }) {
-  // QA r3 F2: pass the prompt's corrective section so a phase-2 parse
+  // QA r3 F2: pass the prompt's corrective section so a parse-phase
   // failure re-runs once with it. Matches refine / review / implement.
   const sections = parseRolePromptSections(state.prompt);
   const envelope = await runTypedToolLoop({
@@ -68,7 +68,7 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifyS
       envelope.proposed_state = "ready-to-merge";
     }
   }
-  // Phase 2 cross-field port: Output.object enforces structure; the
+  // Parse-phase cross-field port: Output.object enforces structure; the
   // verify contract (ticket 08 — passed ⇒ every criterion passed; failed
   // ⇒ ≥1 failed; blocked ⇒ no failed, ≥1 not_run/blocked) is enforced
   // here via the shared analysis validator. A violation throws and the
