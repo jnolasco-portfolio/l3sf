@@ -165,7 +165,9 @@ Upstream routing for 06–10: bug reports + upstream `/to-spec`/`/to-tickets`/
 
 Bugs 06–10 were authored as five upstream-shape tickets
 (`issues/06-…10-*.md`, `Status: ready-for-agent`) and implemented test-first
-below. Suite after the pass: **1665/1665 PASS**, 0 fail (`npm test`).
+below. Two follow-up hardening tickets (11, 12) landed the same session.
+Suite after the pass: **1681/1681 PASS**, 0 fail (`npm test`; the manifest
+now includes the rerun verb test files that had been running standalone).
 
 | Bug | Fix | Commit | Closed by |
 | --- | --- | --- | --- |
@@ -175,9 +177,18 @@ below. Suite after the pass: **1665/1665 PASS**, 0 fail (`npm test`).
 | 09 | `verificationPassFromAudit` falls back to a T23 event's evidence when a T26 human approval follows it; merge route `verify→T23→ship→T28` terminates | `90d8733` | `tests/merge-analysis.test.ts` (+3), `tests/merge-transitions.test.ts` smoke (+1) |
 | 10 | Budget-exhausted corrective rejections print `decision.reason` ("corrective budget exhausted; …"), and both conversion sites rewrite the persisted audit event's text | `f22e3c8` | `tests/engine/verbs/dispatch-corrective.test.ts` (2) |
 
-Guard scope notes (both guards skip `dsf.config.json`
-`workspace.kind: "worktree"` routing and the replay seams `REPLAY_SCRIPT` /
-`DSF_REPLAY_ENVELOPE`, where a real agent turn has no commit window).
+Guard scope notes: the **newness** guard (06) skips worktree routing and the
+replay seams `REPLAY_SCRIPT` / `DSF_REPLAY_ENVELOPE`, where a real agent turn
+has no commit window (recorded as a guard-skip note per ticket 11); the
+**staleness** guard (07) skips only worktree routing — since ticket 12 it is
+enforced live *and* under replay, and every skip is audit-logged.
+
+Follow-up hardening tickets (same session, upstream shape, test-first):
+
+| Ticket | Fix | Commit | Closed by |
+| --- | --- | --- | --- |
+| 11 | Guard skips are recorded: a `guard-skip` note event (guard id + cause) lands in the ticket audit whenever the T11-newness or staleness guard is bypassed for replay/worktree runs; rerun verb test files added to the `npm test` manifest | `d64ecae` | `dispatch-t11-newness`/`-review-stale` (+5), replay + smoke walk assertions hardened |
+| 12 | The review-commit **staleness** guard is now live under replay cassettes (it needs no agent turn — only the newness guard keeps the replay skip); the transition-matrix fixture binds its audit SHAs and envelope pins to the target repo's real HEAD instead of the canned `abc1234` | `1390ab3` | `dispatch-review-stale` (+3 net, replay refusal now covered), matrix T01–T29 all green with the guard enforced |
 
 **Chain closure.** ticket-12 #12 (FR-7) — parked at `ready-to-merge` on bug 09
 — resumed after the fix: `dsf dispatch --feature=todo-app 12` fired **T28
