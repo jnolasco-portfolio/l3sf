@@ -140,6 +140,27 @@ function t20Event(): AuditEvent {
   };
 }
 
+// Same shape as t26Event but for the T23 (verify blocked → human) route:
+// the verification is honest `blocked` over scoped not_run criteria and the
+// artifact ref still names the verification run (rerun ticket 09).
+function t23Event(): AuditEvent {
+  return {
+    event_id: "evt-t23",
+    ticket_id: MERGE_TICKET_ID,
+    event_type: "transition",
+    transition_id: "T23",
+    from_state: "ready-for-verify",
+    to_state: "awaiting-human-decision",
+    actor_type: "agent",
+    actor_id: "dsf-verify",
+    operation_id: "op-t23",
+    reason:
+      "[verification: blocked; commit abc1234; unverified criteria: AC-002=not_run]",
+    evidence_refs: [{ artifact_id: "verification-1" }],
+    timestamp: "2025-01-01T00:01:00Z",
+  };
+}
+
 function t26Event(): AuditEvent {
   return {
     event_id: "evt-t26",
@@ -293,9 +314,71 @@ function createMergeTicket(dir: string): string {
   );
   return ticketPath;
 }
+// Ticket 09 (rerun bug 09): the merge gate accepts the human-approved
+// T23 route — a `blocked` verification (scoped not_run) that T26 (ship)
+// follows. Keyed on the audit list, no LLM, no file I/O in the decide step.
+test("smoke: T23 (blocked verify) + T26 (human ship) merges via T28", async () => {
+  resetCounter();
+  const dir = makeTempDir();
+  try {
+    const issuesDir = join(dir, ".scratch", "dsf-v0", "issues");
+    mkdirSync(issuesDir, { recursive: true });
+    const ticketPath = join(
+      dir,
+      ".scratch",
+      "dsf-v0",
+      "issues",
+      "09-merge-sub-agent.md",
+    );
+    writeFileSync(
+      ticketPath,
+      "Status: ready-to-merge\n\n" +
+        TICKET_BODY +
+        "## Audit\n" +
+        t11AuditLine() +
+        "\n" +
+        t18AuditLine() +
+        "\n" +
+        JSON.stringify(t23Event()) +
+        "\n" +
+        t26AuditLine() +
+        "\n",
+      "utf8",
+    );
+    const ticket = await readTicket(ticketPath);
+    assert.equal(ticket.status, "ready-to-merge");
+    assert.deepEqual(
+      ticket.auditEvents.map((e) => e.transition_id),
+      ["T11", "T18", "T23", "T26"],
+    );
+
+    const decision = decideTransition({
+      ticket,
+      agentResult: makeAgentResult({
+        operation_id: "op-merge-002",
+        status: "succeeded",
+        proposed_state: "done",
+        current_state_observed: "ready-to-merge",
+        reason: "all merge guards validated at commit abc1234 (T23 route)",
+        output_artifacts: [mergeArtifact()],
+        evidence_refs: [{ artifact_id: "merge-record-1" }],
+        created_at: "2025-01-01T00:00:02Z",
+        merge_analysis: makeMerge(),
+      }),
+      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      timestamp: "2025-01-01T00:00:02Z",
+      generateEventId: nextEventId,
+    });
+    assert.equal(decision.kind, "transition");
+    if (decision.kind !== "transition") return;
+    assert.equal(decision.transitionId, "T28");
+    assert.equal(decision.toState, "done");
+  } finally {
+    cleanup();
+  }
+});
 
 // --- Smoke tests (the full merge main paths, with file I/O) ---
-
 test("smoke: ready-to-merge -> all guards pass -> merge executes (T28) -> done with the full merge_record in ## Audit", async () => {
   resetCounter();
   const dir = makeTempDir();

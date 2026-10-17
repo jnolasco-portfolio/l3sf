@@ -410,6 +410,38 @@ test("verificationPassFromAudit returns null when there is no passing verificati
   );
 });
 
+// Ticket 09 (rerun bug 09): an honestly `blocked` verification (scoped
+// not_run criteria) routes via T23, and the human merge approval records
+// T26 after it. The merge gate must resolve the verification evidence from
+// that T23 event instead of dead-ending at `verification-unknown`.
+test("verificationPassFromAudit falls back to the last T23 event when a T26 approval follows it", () => {
+  const events = [
+    auditEventFor("T11", "commit-1"),
+    auditEventFor("T18", "review-1"),
+    auditEventFor("T23", "verification-9", "evt-t23"),
+    auditEventFor("T26", "approval-1"),
+  ];
+  assert.equal(verificationPassFromAudit(events), "verification-9");
+});
+
+test("verificationPassFromAudit does not fall back to a T23 without a subsequent T26", () => {
+  const events = [
+    auditEventFor("T23", "verification-9"),
+    auditEventFor("T31", "stray"),
+  ];
+  assert.equal(verificationPassFromAudit(events), null);
+});
+
+test("verificationPassFromAudit ignores a T23 that precedes the last T20", () => {
+  // A T20 later in the trail still wins outright.
+  const events = [
+    auditEventFor("T23", "verification-9"),
+    auditEventFor("T20", "verification-1"),
+    auditEventFor("T26", "approval-1"),
+  ];
+  assert.equal(verificationPassFromAudit(events), "verification-1");
+});
+
 test("mergeApprovalFromAudit reads the last T26 event's evidence artifact", () => {
   const events = [
     auditEventFor("T26", "approval-1", "evt-app-1"),

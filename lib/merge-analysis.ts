@@ -443,12 +443,28 @@ export function reviewApprovalFromAudit(
 }
 
 // The last T20 (ready-for-verify -> awaiting-human-decision, verification
-// passed) event's verification artifact. `null` when the audit trail has no
-// passing verification.
+// passed) event's verification artifact, ELSE — rerun ticket 09 — the last
+// T23 event's verification artifact when a T26 (human merge approval)
+// event follows it. Rationale: a verification that honestly reports
+// `result: blocked` (scoped not_run criteria) routes T23, and the human
+// approving merge (T26) accepts that verification; the human-approved
+// route is mergeable evidence, not `verification-unknown`.
 export function verificationPassFromAudit(
   auditEvents: readonly AuditEvent[],
 ): string | null {
-  return evidenceArtifactFromAudit(auditEvents, "T20");
+  const passed = evidenceArtifactFromAudit(auditEvents, "T20");
+  if (passed !== null) return passed;
+  const events = [...auditEvents];
+  const lastT23Index = events
+    .map((e, i) => (e.event_type === "transition" && e.transition_id === "T23" ? i : -1))
+    .reduce((acc, i) => (i > acc ? i : acc), -1);
+  if (lastT23Index === -1) return null;
+  const approvalAfterT23 = events
+    .slice(lastT23Index + 1)
+    .some((e) => e.event_type === "transition" && e.transition_id === "T26");
+  if (!approvalAfterT23) return null;
+  const first = events[lastT23Index]?.evidence_refs[0];
+  return first === undefined ? null : first.artifact_id;
 }
 
 // The last T26 (awaiting-human-decision -> ready-to-merge, human merge
