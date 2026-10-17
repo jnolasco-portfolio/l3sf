@@ -128,7 +128,7 @@ function makeScriptReplayModel(scriptPath: string): ResolvedRoleModel {
 }
 
 function makeCassetteModel(json: string): ResolvedRoleModel {
-  // Phase 2: Output.object() expects raw JSON — no <agent_result> wrapper.
+  // Parse phase: Output.object() expects raw JSON — no <agent_result> wrapper.
   const text = json;
   const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
   const finishReason = { unified: "stop" as const };

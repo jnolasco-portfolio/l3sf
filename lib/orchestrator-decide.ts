@@ -97,7 +97,7 @@ export const TRANSITION_POLICY: Record<TransitionId, TransitionPolicy> = {
 };
 
 // Step 9d decision-by-transition table (hoisted to module scope; it is pure
-// data and does not change per call). Each Phase 1 human-gate transition maps
+// data and does not change per call). Each current-scope human-gate transition maps
 // to the single decision that may drive it — one way, unlike the step 4 route
 // lookup: T08 → approve_refinement, T09 → request_changes, T10 → reject, and
 // the awaiting-human-decision gates (T24–T27). Multiple decisions route to
@@ -580,7 +580,7 @@ function hasHumanApprovalArtifact(
   return artifacts.some(
     (a) =>
       a.type === "approval" &&
-      // For Phase 1, any approval is accepted; Phase 2 will check actor identity.
+      // Current scope accepts any approval; deferred scope will check actor identity.
       true,
   );
 }
@@ -690,7 +690,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   // Sub-agent's `verification_analysis.result` carries. Resolve the ID from
   // the result symmetrically so routing does not silently depend on array
   // order: a blocked verification (result `blocked`: an environment failure,
-  // the Phase 1 substitute for the T22 `blocked` state) is T23; a
+  // the current-scope substitute for the T22 `blocked` state) is T23; a
   // passing verification is T20.
   const verification = inputs.agentResult.verification_analysis;
   if (
@@ -790,8 +790,8 @@ export function decideTransition(inputs: DecideInputs): Decision {
   }
 
   // Step 6: confirm approvals apply to the current spec/criteria/commit.
-  //   Phase 1 checks that every evidence_ref resolves to an artifact in the
-  //   same agent_result.output_artifacts. Phase 2 will additionally check
+  //   Current scope checks that every evidence_ref resolves to an artifact in the
+  //   same agent_result.output_artifacts. Deferred scope will additionally check
   //   versioning (spec ID #21: T08/T26 reference exact versions). The check is
   //   scoped to transitions whose policy requires evidence: no-evidence
   //   transitions (T01/T02/T03/T05, etc.) tolerate non-resolving refs — the
@@ -816,10 +816,10 @@ export function decideTransition(inputs: DecideInputs): Decision {
   }
 
   // Step 7: confirm no unresolved blocking findings.
-  //   Phase 1 proxy: if agent_result.status === 'failed', the transition must
+  //   Current-scope proxy: if agent_result.status === 'failed', the transition must
   //   target one of the failure-return states (ready-to-implement, needs-info,
   //   or blocked). `blocked` is a valid target for infrastructure failures
-  //   (T15, activated in `ac63f71`), though no Phase-1 role proposes it.
+  //   (T15, activated in `ac63f71`), though no current-scope role proposes it.
   if (
     inputs.agentResult.status === "failed" &&
     transition.to !== "ready-to-implement" &&
@@ -837,7 +837,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   }
 
   // Step 8: confirm no required human decision is missing.
-  //   Phase 1 accepts any `approval` artifact; Phase 2 will verify the
+  //   Current scope accepts any `approval` artifact; deferred scope will verify the
   //   approval artifact's actor_type is `human` and the approval references
   //   the exact spec version and commit SHA.
   if (
@@ -1198,7 +1198,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //   run must carry a classification that routes consistently per the CI
   //   taxonomy: reproducible failures (implementation/test/static-analysis)
   //   return to the Implement Sub-agent (T14), while infrastructure/policy
-  //   failures need a human decision (T16 — the Phase 1 substitute for the
+  //   failures need a human decision (T16 — the current-scope substitute for the
   //   blocked state, ticket 06 item 10).
   if (
     transition.id === "T13" ||
@@ -1331,7 +1331,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
-    // Phase 2: stale-evidence check for T18
+    // Stale-evidence check for T18
     if (transition.id === "T18" && ctx.ticket.evidenceSha !== null) {
       if (!sameCommit(ctx.ticket.evidenceSha, review.reviewed_commit_sha)) {
         const reason =
@@ -1484,7 +1484,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //     - T23 -> awaiting-human-decision: result 'blocked' with no failed
   //       criterion and at least one not_run/blocked criterion — an environment
   //       failure needs a human decision, not an implementation pass (the
-  //       Phase 1 substitute for the T22 `blocked` state, ADR-0005 and
+  //       current-scope substitute for the T22 `blocked` state, ADR-0005 and
   //       ticket 06 item 10's T16 pattern) — human_decision_required agent.
   if (
     transition.id === "T20" ||
@@ -1512,7 +1512,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
-    // Phase 2: stale-evidence check for T20
+    // Stale-evidence check for T20
     if (transition.id === "T20" && ctx.ticket.evidenceSha !== null) {
       if (!sameCommit(ctx.ticket.evidenceSha, verification.commit_sha)) {
         const reason =
@@ -1663,7 +1663,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //     a failed guard or a recorded merge conflict, no merge record, a
   //     non-empty reason, and a human_decision_required agent — "on merge
   //     conflict or guard failure -> awaiting-human-decision with the reason
-  //     recorded" (the Phase 1 substitute for the T30 `blocked` state,
+  //     recorded" (the current-scope substitute for the T30 `blocked` state,
   //     ADR-0005).
   if (transition.id === "T28" || transition.id === "T29") {
     const merge = inputs.agentResult.merge_analysis;

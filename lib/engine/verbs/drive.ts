@@ -168,7 +168,7 @@ function gateDirections(state: TicketState): string {
     case "awaiting-human-decision":
       return "recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)";
     case "ready-to-merge":
-      return "running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in Phase 1 (T28 / T29)";
+      return "running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
     default:
       return "(unknown)";
   }
@@ -444,7 +444,7 @@ export const handle: VerbHandler = async (
         refusalCode: "TICKET_NOT_RESUMABLE",
         message:
           `ticket is in state '${state}'; no Sub-agent dispatch lands from this ` +
-          "state (needs-info and wontfix have no Phase 1 Sub-agent to run).",
+          "state (needs-info and wontfix have no current-scope Sub-agent to run).",
       });
       return 1;
     }

@@ -1,6 +1,6 @@
 // Inline CI runner (spec ID #13, #29; ticket 06).
 //
-// Phase 1 stubs CI inline: the Orchestrator runs static checks and tests
+// Current scope stubs CI inline: the Orchestrator runs static checks and tests
 // directly via `bash` rather than dispatching to a remote CI service. This
 // module executes the CI recipe (a list of `CiStepDefinition`s), captures the
 // raw results as `CiStepResult`s, and persists the captured output as
@@ -127,7 +127,7 @@ export async function runCi(
   return results;
 }
 
-// The default Phase 1 CI recipe for a project that declares script hooks.
+// The default current-scope CI recipe for a project that declares script hooks.
 // Install first (a dependency failure is the root cause of every later step),
 // then the static checks, then the tests, then the build. The Orchestrator may
 // substitute its own recipe; this is the convention the classifier trusts.

@@ -13,7 +13,7 @@
 //   role prompt), or the `prompt` override>
 //   + <promptArgs: the rendered context block>
 //
-// Phase 2: the subgraph's tool loop uses `Output.object({ schema:
+// Parse phase: the subgraph's tool loop uses `Output.object({ schema:
 // DispatchEnvelopeSchema })`, so the model returns a typed envelope directly —
 // there is no `<agent_result>` text extraction and no envelope-instruction
 // text appended to the prompt.
@@ -33,12 +33,12 @@
 //                                  (merge/ci) where a malformed replay JSON is
 //                                  surfaced
 //
-// LLM-driven roles no longer raise extraction/validation codes (Phase 2): the
+// LLM-driven roles no longer raise extraction/validation codes (parse phase): the
 // tool-loop node parses the model emission with `Output.object({ schema:
 // DispatchEnvelopeSchema })` and the post-parse contract validators, and any
 // failure throws inside the subgraph. The dispatch verb maps those generic
 // throws to `DISPATCH_FAILED` (see lib/engine/verbs/dispatch.ts). Former codes
-// `ENVELOPE_VALIDATION_FAILED` and `RATE_LIMITED` were pruned in Phase 2 —
+// `ENVELOPE_VALIDATION_FAILED` and `RATE_LIMITED` were pruned in the parse phase —
 // schema failures surface via the tool-loop throw and rate limiting is handled
 // by `withTransientRetry` at the model-call site (lib/engine/langgraph/
 // transient-retry.ts).

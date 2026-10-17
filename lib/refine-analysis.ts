@@ -18,7 +18,7 @@
 // (approve_scope_change, roll_back, ship, iterate, kill); the envelope's
 // Zod schema (lib/engine/envelope.ts) accepts `HumanGateDecision`. The
 // orchestrator's 13-step procedure maps each decision to one of the seven
-// Phase 1 human-gate transitions (T08–T10, T24–T27) via the step 9d
+// current-scope human-gate transitions (T08–T10, T24–T27) via the step 9d
 // decision-by-transition table (routing itself is step 4, keyed on
 // proposed_state + current_state_observed).
 export const SPEC_ELEMENTS = [
@@ -232,7 +232,7 @@ export type RefinementDecision = (typeof REFINEMENT_DECISIONS)[number];
 // accepts. It is the union of REFINEMENT_DECISIONS (the spec gate) and the
 // awaiting-human-decision gates (scope-change / ship / iterate / kill).
 // `decideTransition` (`lib/orchestrator-decide.ts`, step 9d) maps each
-// decision to one of the seven Phase 1 human-gate transitions (T08–T10,
+// decision to one of the seven current-scope human-gate transitions (T08–T10,
 // T24–T27) based on the routed transition (used by the step 4 routing of
 // proposed_state; the state machine has a single route per (from, to) pair,
 // so the gate origin is not distinguished).
@@ -284,7 +284,7 @@ export interface RefineApproval {
   // because the same `refine_approval` block is shared by the `refine`
   // envelope (which still only emits REFINEMENT_DECISIONS) AND the
   // `human_gate` envelope (which can carry any HUMAN_GATE_DECISIONS value
-  // for the four Phase 1 human gates). The dispatch primitive is opaque
+  // for the four current-scope human gates). The dispatch primitive is opaque
   // to the decision string; the orchestrator's 13-step procedure maps
   // each decision to the matching transition (T08–T10, T24–T27) via the
   // step 9d decision-by-transition table.

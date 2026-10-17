@@ -35,7 +35,7 @@
 //   - `failed`  -> T21  (ready-for-verify -> ready-to-implement) with the
 //                  failing criteria listed in the audit event's reason,
 //   - `blocked` -> T23  (ready-for-verify -> awaiting-human-decision) as the
-//                  Phase 1 substitute for the T22 (`blocked` state, per
+//                  current-scope substitute for the T22 (`blocked` state, per
 //                  ADR-0005; activated in `ac63f71`) because an environment
 //                  failure needs a human decision, not an implementation pass.
 import { isGitSha } from "./implement-analysis.ts";

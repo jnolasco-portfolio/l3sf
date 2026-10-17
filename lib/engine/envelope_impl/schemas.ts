@@ -22,7 +22,7 @@ export const ENVELOPE_KINDS = [
 export type EnvelopeKind = (typeof ENVELOPE_KINDS)[number];
 
 export const ENVELOPE_INSTRUCTION =
-  "[DEPRECATED — Phase 2] When done, emit your final envelope as typed JSON. " +
+  "[DEPRECATED — parse phase] When done, emit your final envelope as typed JSON. " +
   "Use Output.object({ schema: DispatchEnvelopeSchema }) instead of <agent_result> tags.";
 
 export const ARTIFACT_TYPES = [

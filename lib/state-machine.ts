@@ -264,7 +264,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Security or compliance issue detected",
     guard:
       "A security, privacy, data-loss, migration, or compliance concern requires human judgment. " +
-      "Phase 1 also routes inline-CI infrastructure/policy failures here (dependency, " +
+      "Current scope also routes inline-CI infrastructure/policy failures here (dependency, " +
       "flaky/indeterminate, and infrastructure classifications) as the substitute for the " +
       "`blocked` transitions (T15/T22/T30, ADR-0005): the failure cannot be fixed by " +
       "an in-scope implementation pass, so a human decides.",
@@ -336,7 +336,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Human decision required",
     guard:
       "Verification reveals a security, privacy, compliance, migration, data-loss, scope, or product decision. " +
-      "Phase 1 also routes verification environment failures here (a not_run/blocked criterion with no failed " +
+      "Current scope also routes verification environment failures here (a not_run/blocked criterion with no failed " +
       "criterion) as the substitute for the T22 `blocked` transition (ADR-0005): the failure cannot be " +
       "fixed by an in-scope implementation pass, so a human decides.",
     owner: "VerificationAgent",

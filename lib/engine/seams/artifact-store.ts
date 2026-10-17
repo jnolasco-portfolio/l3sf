@@ -2,7 +2,7 @@
 // durable artifact surface — typed by the `ArtifactType` union already
 // defined in `lib/engine/envelope_impl/schemas.ts` (commit, specification,
 // review-record, verification-record, merge-record, approval, diff,
-// ...). Phase 1 declares the interface; the concrete store (a directory tree
+// ...). Current scope declares the interface; the concrete store (a directory tree
 // under `<DSF_HOME>/.artifacts/` or the ticket's `.dsf-debug/`) lands with
 // the per-role subgraphs.
 //

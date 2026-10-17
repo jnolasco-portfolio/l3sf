@@ -1,7 +1,7 @@
 // Repository seam (spec ID #16, #20; ticket 01). `Repository` owns branch and
 // merge operations — logic today scattered across the merge verb and the
 // permission blocks, consolidated behind one typed surface (spec
-// Implementation Decision 8). Phase 1 keeps the surface minimal
+// Implementation Decision 8). Current scope keeps the surface minimal
 // (`createBranch`, `merge`); `push`, `fetch`, and `clone` are deferred.
 //
 // The deterministic `merge` subgraph (ticket 09) runs through

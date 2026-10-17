@@ -1,6 +1,6 @@
 // Ticket frontmatter parsing and serialization.
 //
-// Phase 2 extends the existing markdown ticket format with additional fields:
+// Extends the existing markdown ticket format with additional fields:
 //   - `Prior-State`: the state the ticket was in when it entered `blocked`
 //   - `Blocked-Reason`: free-text reason for the block (trigger + guard)
 //   - `Blocked-At`: ISO-8601 UTC timestamp of when the ticket entered `blocked`

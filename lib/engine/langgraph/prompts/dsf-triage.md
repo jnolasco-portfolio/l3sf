@@ -45,7 +45,7 @@ For a ticket with a `**Source:**` field, add an item for the source read between
 
 ## Hard rules
 
-- **Read the ticket before anything else.** Step 1 is the precondition for any classification or quotation; the Orchestrator refuses any phase 1 that produced no tool call.
+- **Read the ticket before anything else.** Step 1 is the precondition for any classification or quotation; the Orchestrator refuses any tool phase that produced no tool call.
 - **Never set `is_duplicate: true` with an empty `candidate_ticket_ids[]`.** Name every related ticket; the Orchestrator refuses the dispatch.
 - **Never close as duplicate with an empty `reason`.** Name the related ticket(s) in `reason` so the Orchestrator's duplicate-rationale guard sees them.
 - **Mark `ready-to-spec` only when you have no open questions about scope.** Missing essential context is what `needs-info` (T01) is for.

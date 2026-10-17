@@ -17,7 +17,7 @@ export interface ImplementAnalysis {
   // commit because it detected a scope change.
   commit_sha: string | null;
   // The approved specification the implementation follows (recorded for audit;
-  // exact-version equality against the T08 approval is a Phase 2 versioning check).
+  // exact-version equality against the T08 approval is a deferred-scope versioning check).
   spec_version: string;
   acceptance_criteria_version: string;
   files_changed: string[];

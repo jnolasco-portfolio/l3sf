@@ -21,7 +21,7 @@
 //                              (ship → T26, iterate/roll_back/request_changes/
 //                              free_form_decision → T24, kill → T27,
 //                              approve_scope_change → T25)
-//   ready-to-merge          → no transitions defined in Phase 1; the verb
+//   ready-to-merge          → no transitions defined in current scope; the verb
 //                              refuses and tells the user to run the Merge
 //                              Sub-agent instead (T28 is the only legal exit
 //                              and the merge agent runs that, not a human).
@@ -79,7 +79,7 @@ const ACTOR: DecisionActor = {
   actorId: "human-answer-gate",
 };
 
-// The Phase 1 human-gate transitions `human_gate` envelopes can drive
+// The current-scope human-gate transitions `human_gate` envelopes can drive
 // (T08–T10, T24–T27). The mapping is `decision` → `proposed_state`, scoped by
 // the ticket's current `from_state`. The verb refuses combinations not listed
 // here with `INVALID_DECISION_FOR_STATE` (which guards against typo'd decisions
@@ -122,7 +122,7 @@ const DECISION_ROUTES: Record<HumanGateDecision, readonly DecisionRoute[]> = {
 
 // Human-gate states `dsf answer-gate` accepts (`HUMAN_GATE_STATES`, shared
 // with `dsf resume`). `ready-to-merge` is included for completeness but the
-// routing table is empty for it (Phase 1 has no human-driven transitions from
+// routing table is empty for it (current scope has no human-driven transitions from
 // `ready-to-merge`); the verb still validates the state and refuses with a
 // clear message rather than silently no-op'ing.
 

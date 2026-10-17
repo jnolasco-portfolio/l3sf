@@ -13,7 +13,7 @@
 //                                       `dsf answer-gate <NN> --decision=<d>`;
 //                                       resume prints the actionable error.
 //        - terminal states (done, wontfix) → refused: nothing to resume.
-//        - needs-info / wontfix (non-terminal) → refused: no Phase 1 Sub-agent
+//        - needs-info / wontfix (non-terminal) → refused: no current-scope Sub-agent
 //          runs from those states.
 //   3. Idempotency: when the next verb is `dispatch`, resume calls the dispatch
 //      verb handler under the same arguments; the dispatch verb holds the
@@ -29,7 +29,7 @@
 //   TICKET_NOT_FOUND          — no ticket matches the NN (or feature).
 //   AMBIGUOUS_TICKET          — NN matches multiple features.
 //   TICKET_TERMINAL           — current state is `done` or `wontfix`.
-//   TICKET_NOT_RESUMABLE      — current state has no next verb in Phase 1.
+//   TICKET_NOT_RESUMABLE      — current state has no next verb in the current scope.
 //   AWAITING_HUMAN_DECISION   — current state is a human-gate state and the
 //                               human must record the decision via
 //                               `dsf answer-gate`. Exits 1 so the user
@@ -62,7 +62,7 @@ function gateDirections(state: string): string {
     case "awaiting-human-decision":
       return "recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)";
     case "ready-to-merge":
-      return "running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in Phase 1 (T28 / T29)";
+      return "running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
     default:
       return "(unknown)";
   }
@@ -145,7 +145,7 @@ export const handle: VerbHandler = async (
 
     // Sub-agent dispatchable states: delegate to the dispatch verb with the
     // same arguments. Since ticket 05 the dispatch verb resolves the role from
-    // the ticket's state (`roleForState`) and runs every Phase 1 Sub-agent —
+    // the ticket's state (`roleForState`) and runs every current-scope Sub-agent —
     // triage, refine, implement, ci, review, verify, merge — so a resumeable
     // ticket is simply handed to `dsf dispatch`.
     const role = roleForState(state);
@@ -166,7 +166,7 @@ export const handle: VerbHandler = async (
       refusalCode: "TICKET_NOT_RESUMABLE",
       message:
         `ticket is in state '${state}'; no Sub-agent dispatch lands from this ` +
-        "state (needs-info and wontfix have no Phase 1 Sub-agent to run). " +
+        "state (needs-info and wontfix have no current-scope Sub-agent to run). " +
         "For human-gate states, pass the human decision via " +
         "`dsf answer-gate <NN> --decision=<decision>`.",
     });

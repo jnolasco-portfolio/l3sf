@@ -1,7 +1,7 @@
 // GitHub tracker dispatch seam — T13 / T14 / T16 detection (ticket 07 —
 // dsf-github-tracker).
 //
-// Phase 1 runs CI inline (`lib/ci-runner.ts`) rather than via a remote CI
+// Current scope runs CI inline (`lib/ci-runner.ts`) rather than via a remote CI
 // service, so the GitHub tracker's view of "PR-B CI" is the same source
 // the CI Sub-agent reads: `runCi` against the implementation branch tip,
 // classified by `recommendCiAnalysis` from `lib/ci-classification.ts`.
@@ -101,7 +101,7 @@ export type T13TriggerResult =
     }
   | {
       readonly kind: "awaiting_human_decision_proposed";
-      // T15-substitute (Phase 1, ADR-0005) or T16 — the discriminated
+      // T15-substitute (current scope, ADR-0005) or T16 — the discriminated
       // envelope varies by route so the audit comment can distinguish.
       readonly envelope: HumanGateEnvelope;
       readonly commentBody: string;
@@ -123,7 +123,7 @@ function decisionLabelFor(
   if (kind === "t13_proposed") return "ci_passed";
   if (kind === "t14_proposed") return "iterate";
   // Awaiting-human-decision: security/compliance routes via T16; the
-  // blocked-class routes use the T15-substitute (Phase 1, ADR-0005).
+  // blocked-class routes use the T15-substitute (current scope, ADR-0005).
   if (failureClassification === "security/compliance") return "human_decision_required";
   return "free_form_decision";
 }
@@ -133,7 +133,7 @@ function transitionIdForRoute(
 ): "T13" | "T14" | "T16" | "T15-substitute" {
   if (analysis.result === "passed") return "T13";
   const route = ciFailureTransition(analysis.failure_classification as never);
-  // ciFailureTransition returns "T14" | "T15" | "T16". Phase 1 routes
+  // ciFailureTransition returns "T14" | "T15" | "T16". Current scope routes
   // T15 to awaiting-human-decision (the substitute for the `blocked` state
   // per ADR-0005) — the dispatch entry handles the substitution; the seam
   // reports T15-substitute so the audit log can disambiguate.
@@ -294,7 +294,7 @@ export async function dispatchT13FromInlineCi(
   }
 
   // T16 (security/compliance) or T15-substitute (infrastructure / dependency /
-  // flaky-indeterminate). Phase 1 routes both to awaiting-human-decision;
+  // flaky-indeterminate). Current scope routes both to awaiting-human-decision;
   // the audit comment distinguishes via `transitionId`.
   const envelope = buildAwaitingHumanDecisionEnvelope({
     ticketPath: options.ticketPath,

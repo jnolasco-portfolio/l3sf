@@ -1,6 +1,6 @@
 // CI failure classification and inline-CI routing (spec ID #13, #29; ticket 06).
 //
-// Phase 1 stubs CI inline: the Orchestrator runs static checks and tests
+// Current scope stubs CI inline: the Orchestrator runs static checks and tests
 // directly via `bash` (lib/ci-runner.ts) instead of a remote CI service. This
 // module is the shared vocabulary for that result:
 //
@@ -12,7 +12,7 @@
 //     `ready-to-implement` via T14.
 //   - `CI_HUMAN_CLASSIFICATIONS` — infrastructure/policy failures that no
 //     implementation pass can fix while staying in scope; these advance the
-//     ticket to `blocked` via T15, and Phase 1 routes them to
+//     ticket to `blocked` via T15, and current scope routes them to
 //     `awaiting-human-decision` via T16 as the substitute for the `blocked`
 //     transition (per ADR-0005).
 //   - `classifyCiSteps` — the deterministic classifier: when all steps pass the
@@ -48,7 +48,7 @@ export const CI_RETRY_CLASSIFICATIONS: readonly CiFailureClassification[] = [
 
 // Failures that cannot be fixed by an in-scope implementation pass: they are
 // environmental, policy, or indeterminate. They route to `blocked` (T15).
-// Phase 1 routes these to `awaiting-human-decision` (T16) as the substitute
+// Current scope routes these to `awaiting-human-decision` (T16) as the substitute
 // for the `blocked` transition (ADR-0005).
 export const CI_BLOCKED_CLASSIFICATIONS: readonly CiFailureClassification[] = [
   "infrastructure",

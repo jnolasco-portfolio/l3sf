@@ -1,5 +1,5 @@
 // Dispatch Envelope — the wire format the Sub-agents return as typed objects
-// (Phase 2: Output.object() instead of <agent_result> tags) (spec ID #16; ticket 02; ADR-0008).
+// (Parse phase: Output.object() instead of <agent_result> tags) (spec ID #16; ticket 02; ADR-0008).
 //
 // This module is the public barrel over the envelope implementation, split for
 // reviewability:
