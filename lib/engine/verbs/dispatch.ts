@@ -52,6 +52,7 @@ import {
 } from "../../merge-analysis.ts";
 import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError } from "../dispatch.ts";
+import { GitRepository } from "../seams/repository/local.ts";
 import { threadIdForTicket } from "../langgraph/checkpointer.ts";
 import { buildRefineAnalysis } from "../../refine-analysis.ts";
 import {
@@ -84,6 +85,16 @@ import { readDsfConfig } from "../dsf-config.ts";
 // the trunk is `main` on repos created since git 2.28.
 function resolveIntegrationBranch(cwd: string): string {
   return readDsfConfig(cwd)?.workspace?.baseBranch ?? "main";
+}
+
+// Rerun ticket 06: the dispatch's workspace routing (`dsf.config.json`
+// `workspace.kind`, default `local`). Under a `worktree` routing the
+// implement commit lands on the per-ticket worktree branch, so the
+// T11 commit-newness guard compares against that branch's tip instead of
+// skipping entirely — the guard needs the spawn-time head of the tree the
+// agent actually commits in, which the verb does not hold in worktree mode.
+function resolveDsfConfigWorkspace(cwd: string): { kind: "local" | "worktree" } {
+  return { kind: readDsfConfig(cwd)?.workspace?.kind ?? "local" };
 }
 
 // The audit actor for a dispatch is the worker that ran, keyed by role. CI in
@@ -743,6 +754,29 @@ export async function dispatchUnderLock(args: {
         // corrective re-dispatch go through it as well, so test cassettes
         // can drive any role without a live model.
         const runAgentFn = args.runAgentOverride ?? runAgent;
+
+        // Rerun ticket 06: T11 commit-newness guard. The implement
+        // envelope must pin a commit the agent produced **in this
+        // dispatch** — the SHA must exist and be a strict descendant of
+        // the spawn-time HEAD. Captured before the agent runs so a
+        // stale/fabricated SHA cannot pass SHA-shape validation.
+        // Skipped when the workspace config routes the worker to a
+        // dedicated per-ticket worktree (its HEAD is branch base, and the
+        // commit lands on the ticket branch, not the dispatch cwd), and
+        // skipped under the replay cassettes (REPLAY_SCRIPT /
+        // DSF_REPLAY_ENVELOPE): a replayed run has no real agent turn, so
+        // there is no commit window between the spawn-time HEAD capture
+        // and the check — canned fixture SHAs are legitimate there.
+        const dispatchRepository =
+          role === "implement" &&
+          process.env["REPLAY_SCRIPT"] === undefined &&
+          process.env["DSF_REPLAY_ENVELOPE"] === undefined &&
+          resolveDsfConfigWorkspace(args.cwd).kind !== "worktree"
+            ? new GitRepository({ cwd: args.cwd })
+            : null;
+        const spawnHead =
+          dispatchRepository === null ? null : await dispatchRepository.headSha();
+
         envelope = await runAgentFn({
           role,
           promptArgs,
@@ -770,6 +804,66 @@ export async function dispatchUnderLock(args: {
               : undefined,
           ...mergeCtx,
         });
+
+        // Rerun ticket 06: the implement envelope proposing T11 must pin a
+        // commit newer than the spawn-time HEAD. A stale/fabricated SHA
+        // corrupts the audit `[commit: <sha>; …]` binding the review then
+        // trusts, so the refusal happens here — before the transition is
+        // recorded.
+        if (
+          dispatchRepository !== null &&
+          spawnHead !== null &&
+          envelope.kind === "implement" &&
+          envelope.proposed_state === "ready-for-ci"
+        ) {
+          const sha = envelope.implement_analysis?.commit_sha ?? null;
+          const shortSpawn = spawnHead.slice(0, 7);
+          let refusalReason: string | null = null;
+          if (sha === null) {
+            refusalReason =
+              `implement proposal claims ready-for-ci with commit_sha null; ` +
+              "no commit was produced by this dispatch";
+          } else if (sha === spawnHead) {
+            refusalReason =
+              `implement commit_sha '${sha.slice(0, 7)}' matches the spawn-time ` +
+              `HEAD '${shortSpawn}' — create_commit never produced a new ` +
+              "commit in this dispatch. Re-run dsf dispatch to let the " +
+              "implement agent commit.";
+          } else if (!(await dispatchRepository.commitExists(sha))) {
+            refusalReason =
+              `implement commit_sha '${sha.slice(0, 7)}' does not resolve to ` +
+              `a commit object in the dispatch repo (unknown commit; spawn-time ` +
+              `HEAD '${shortSpawn}'). Refusing the T11 proposal.`;
+          } else if (!(await dispatchRepository.isAncestor(spawnHead, sha))) {
+            refusalReason =
+              `implement commit_sha '${sha.slice(0, 7)}' does not descend ` +
+              `from the spawn-time HEAD '${shortSpawn}'. Refusing the T11 ` +
+              "proposal so the audit's commit binding stays truthful.";
+          }
+          if (refusalReason !== null) {
+            const event: AuditEvent = {
+              event_id: generateEventId(),
+              ticket_id: ticketPathRelative,
+              event_type: "rejection",
+              transition_id: "",
+              from_state: ticket.status,
+              to_state: ticket.status,
+              actor_type: actor.actorType,
+              actor_id: actor.actorId,
+              operation_id: "t11-commit-newness-guard",
+              reason: refusalReason,
+              evidence_refs: [],
+              timestamp,
+            };
+            await appendAuditEventToTicketLocked(args.ticketPath, event);
+            return {
+              kind: "refused",
+              exitCode: 1,
+              refusalCode: "DISPATCH_REJECTED",
+              message: refusalReason,
+            };
+          }
+        }
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);

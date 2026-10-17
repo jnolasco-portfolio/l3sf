@@ -102,6 +102,20 @@ export class GitRepository implements Repository {
     return r.exitCode === 0;
   }
 
+  /** The full commit SHA at HEAD, or `null` when unborn or unreadable.
+   * Used by the dispatch verb's T11 commit-newness guard (rerun ticket 06). */
+  async headSha(): Promise<string | null> {
+    const rev = await this.git(["rev-parse", "--verify", "--quiet", "HEAD"]);
+    return rev.exitCode === 0 ? rev.stdout.trim() || null : null;
+  }
+
+  /** `true` iff `sha` resolves to an existing commit object. Blobs, tags
+   * without peeling, and misspellings fail here (rerun ticket 06). */
+  async commitExists(sha: string): Promise<boolean> {
+    const rev = await this.git(["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);
+    return rev.exitCode === 0;
+  }
+
   // Merges `branch` into `into` (default: the configured base branch, else the
   // repo's current branch). A failed merge returns `{ merged: false,
   // conflict: true, reason }` and restores the pre-call branch — the merge
