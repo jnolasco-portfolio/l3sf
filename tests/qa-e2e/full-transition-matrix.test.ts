@@ -39,7 +39,12 @@ const SPEC_PATH_REL = `.scratch/${FEATURE}/spec.md`;
 
 const SPEC_VERSION = "1.0.0";
 const AC_VERSION = "1.0.0";
-const IMPLEMENT_COMMIT = "abc1234";
+// Ticket 12 (rerun): the review staleness guard is live in replay mode, so
+// the T11 `[commit: …]` bindings and the envelope pins must name a commit
+// that is the target repo's real HEAD (the matrix commits nothing after
+// init, so the init SHA is stable for the whole walk). Set inside the test
+// body right after `git init`.
+let IMPLEMENT_COMMIT = "abc1234";
 const MERGE_COMMIT = "deadbeef";
 
 const ARTIFACT_REF = "qa-e2e-regression";
@@ -637,6 +642,11 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
   spawnSync("git", ["config", "user.email", "qa@dsf.local"], { cwd: target });
   spawnSync("git", ["config", "user.name", "QA Regression"], { cwd: target });
   spawnSync("git", ["commit", "--allow-empty", "-q", "-m", "init"], { cwd: target });
+  // Ticket 12 (rerun): every audit binding and envelope pin below carries
+  // this real SHA, so the binding == HEAD invariant holds with the
+  // staleness guard enforced in replay mode.
+  IMPLEMENT_COMMIT = spawnSync("git", ["rev-parse", "HEAD"], { cwd: target, encoding: "utf8" })
+    .stdout.trim();
 
   const setupResult = runDsf({}, "setup",
     "--non-interactive",

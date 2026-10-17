@@ -774,11 +774,9 @@ export async function dispatchUnderLock(args: {
               ? "t11-commit-newness-guard"
               : "t11-binding-staleness-guard";
           const causes: string[] = [];
-          if (replayActive) {
+          if (replayActive && role === "implement") {
             causes.push(
-              role === "implement"
-                ? "replay cassette active (no real agent commit window; commit newness not evaluated)"
-                : "replay cassette active (binding staleness not evaluated)",
+              "replay cassette active (no real agent commit window; commit newness not evaluated)",
             );
           }
           if (worktreeRouting) {
@@ -806,10 +804,17 @@ export async function dispatchUnderLock(args: {
           }
         }
 
-        const dispatchRepository =
-          guardApplicable && !replayActive && !worktreeRouting
-            ? new GitRepository({ cwd: args.cwd })
-            : null;
+        // Ticket 12 (rerun): the staleness guard needs no agent turn — it
+        // reads the parsed audit trail and the repo's current HEAD, both
+        // available before the sub-agent runs — so it is **live** under the
+        // replay cassettes. Only the newness guard depends on the agent's
+        // commit window and stays replay-skipped.
+        const guardSkippedForRole =
+          (role === "implement" && (replayActive || worktreeRouting)) ||
+          (role === "review" && worktreeRouting);
+        const dispatchRepository = guardApplicable && !guardSkippedForRole
+          ? new GitRepository({ cwd: args.cwd })
+          : null;
         const spawnHead =
           role === "implement" && dispatchRepository !== null
             ? await dispatchRepository.headSha()

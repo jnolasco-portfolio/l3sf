@@ -232,8 +232,48 @@ test("ticket 07: a ticket with no T11 binding is not blocked by the guard", asyn
 });
 
 // ---- Ticket 11 (rerun): guard skips must be visible in the ticket audit ----
+// Ticket 12 (rerun) revises the replay expectation: the staleness guard is
+// an environment fact (audit binding vs HEAD) that needs no agent turn, so
+// it is **live** under replay cassettes — a stale binding refuses there
+// too, and no guard-skip note is written for the staleness guard.
 
-test("ticket 11: replay cassette skip applies the review and writes one guard-skip note", async () => {
+test("ticket 12: a stale T11 binding refuses the review under replay mode too", async () => {
+  const dir = makeTempDir();
+  try {
+    const { ticketPath, head: binding } = seedRepo(dir);
+
+    writeFileSync(join(dir, "NOTES.md"), "docs drift\n", "utf8");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "docs: add notes");
+    const head = git(dir, "rev-parse", "HEAD");
+    process.env["REPLAY_SCRIPT"] = "/tmp/nonexistent-replay-script.json";
+
+    let agentCalled = 0;
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: async () => {
+        agentCalled += 1;
+        return makeReviewEnvelope(binding) as never;
+      },
+    });
+
+    assert.equal(agentCalled, 0, "the guard runs before the replay cassette");
+    assert.equal(outcome.kind, "refused");
+    if (outcome.kind !== "refused") return;
+    assert.match(outcome.message, new RegExp(binding.slice(0, 7)));
+    assert.match(outcome.message, new RegExp(head.slice(0, 7)));
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.doesNotMatch(onDisk, /t11-binding-staleness-guard skipped/);
+  } finally {
+    delete process.env["REPLAY_SCRIPT"];
+    cleanup();
+  }
+});
+
+test("ticket 12: a fresh binding under replay mode applies T18 and writes no guard-skip note", async () => {
   const dir = makeTempDir();
   try {
     const { ticketPath, head } = seedRepo(dir);
@@ -245,9 +285,41 @@ test("ticket 11: replay cassette skip applies the review and writes one guard-sk
       feature: FEATURE,
       cwd: dir,
       generateEventId: genEvents(),
-      // A stale binding would be refused live; under replay (ticket 11's
-      // state — ticket 12 later makes this guard live) it is skipped with
-      // an audit note.
+      runAgentOverride: async () => {
+        agentCalled += 1;
+        return makeReviewEnvelope(head) as never;
+      },
+    });
+
+    assert.equal(agentCalled, 1);
+    assert.equal(outcome.kind, "applied");
+    if (outcome.kind !== "applied") return;
+    assert.equal(outcome.transitionId, "T18");
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.doesNotMatch(onDisk, /t11-binding-staleness-guard skipped/);
+  } finally {
+    delete process.env["REPLAY_SCRIPT"];
+    cleanup();
+  }
+});
+
+test("ticket 12: worktree routing still skips the staleness guard with an audit note", async () => {
+  const dir = makeTempDir();
+  try {
+    const { ticketPath, head } = seedRepo(dir);
+    writeFileSync(
+      join(dir, "dsf.config.json"),
+      JSON.stringify({ workspace: { kind: "worktree" } }),
+      "utf8",
+    );
+
+    let agentCalled = 0;
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      // Stale binding on purpose: worktree routing skips the guard.
       runAgentOverride: async () => {
         agentCalled += 1;
         return makeReviewEnvelope("abc1234") as never;
@@ -258,14 +330,11 @@ test("ticket 11: replay cassette skip applies the review and writes one guard-sk
     assert.equal(outcome.kind, "applied");
     if (outcome.kind !== "applied") return;
     assert.equal(outcome.transitionId, "T18");
-
     const onDisk = readFileSync(ticketPath, "utf8");
-    const matches = onDisk.match(/t11-binding-staleness-guard skipped/g) ?? [];
-    assert.equal(matches.length, 1, "exactly one skip note");
-    assert.match(onDisk, /skipped: replay cassette active/);
-    assert.doesNotMatch(onDisk, /worktree routing/);
+    assert.match(onDisk, /t11-binding-staleness-guard skipped/);
+    assert.match(onDisk, /worktree routing/);
+    assert.doesNotMatch(onDisk, /replay cassette/);
   } finally {
-    delete process.env["REPLAY_SCRIPT"];
     cleanup();
   }
 });

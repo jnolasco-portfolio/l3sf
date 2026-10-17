@@ -55,7 +55,7 @@ test("smoke: one ticket driven needs-triage -> done through the CLI, all six Sub
     const skipNotes = done.auditEvents.filter(
       (e) => e.event_type === "note" && e.reason.includes("guard skipped"),
     );
-    assert.equal(skipNotes.length, 2, "one guard-skip note each for the replayed implement and review dispatches");
+    assert.equal(skipNotes.length, 1, "one guard-skip note for the replayed implement dispatch (ticket 12: staleness guard is live under replay)");
     assert.equal(transitions.length, 9);
     assert.deepEqual(
       transitions.map((e) => e.transition_id),
