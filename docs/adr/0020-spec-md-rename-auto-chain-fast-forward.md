@@ -39,7 +39,7 @@ The two files coexist under the same feature directory:
 
 ### Auto-chain: dsf-to-spec invokes dsf-refine
 
-`dsf-to-spec` adds Phase 2: after writing `intent.md`, it auto-invokes `dsf-refine` via `skill_run('dsf-refine', { source_path: 'intent.md', feature, spec_path: 'spec.md' })`. Refine reads `intent.md`, runs the research phase, writes `spec.md`, and returns a `RefineAnalysis` envelope.
+`dsf-to-spec` adds a second step: after writing `intent.md`, it auto-invokes `dsf-refine` via `skill_run('dsf-refine', { source_path: 'intent.md', feature, spec_path: 'spec.md' })`. Refine reads `intent.md`, runs the research phase, writes `spec.md`, and returns a `RefineAnalysis` envelope.
 
 `dsf-to-spec` propagates refine's envelope. The two relevant fields it forwards are `spec_path` and `spec_version`; both land in `dsf-to-spec`'s envelope so downstream consumers can locate the durable spec without re-discovering it.
 

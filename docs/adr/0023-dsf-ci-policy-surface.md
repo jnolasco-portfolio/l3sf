@@ -34,11 +34,11 @@ G2. No untrusted-diff policy. Same pattern.
 G3. No secret detection. Owned by `dsf-review` / `dsf-verify`; a recipe change (add a `gitleaks` step) is the only honest way to add it inside `dsf-ci`.
 G4. No change-scope or spec-conformance check. Owned by `dsf-review` and `dsf-verify`; not a `dsf-ci` concern.
 G5. No qualitative feedback channel. The `ci_analysis` envelope carries the routing decision; a feedback field is a future envelope change.
-G6. T15 (infrastructure → `blocked`) is a legal transition (activated in `ac63f71`). Phase 1 routes to `awaiting-human-decision` via T16. The card names both the classifier output and the Phase 1 routing so the blocked transition is on the record.
+G6. T15 (infrastructure → `blocked`) is a legal transition (activated in `ac63f71`). Current scope routes to `awaiting-human-decision` via T16. The card names both the classifier output and the current-scope routing so the blocked transition is on the record.
 
 ### The four-transition table is the card, not the seven-bucket vocabulary
 
-The classifier produces one of seven `failure_classification` values; the role card's routing table is the four-transition projection (T13/T14/T15/T16) with the Phase 1 substitution spelled out. The seven-bucket vocabulary is named in the invariants bullet and the code path, not in a redundant table.
+The classifier produces one of seven `failure_classification` values; the role card's routing table is the four-transition projection (T13/T14/T15/T16) with the current-scope substitution spelled out. The seven-bucket vocabulary is named in the invariants bullet and the code path, not in a redundant table.
 
 ### Coupling rule
 
@@ -48,7 +48,7 @@ Any future change that lifts, splits, or adds a CI policy must update both the r
 
 - **Updated role card** at `agents/dsf-ci.md`. Same heading style as the other eight role cards; adds a "Policy invariants" section, a "Routing" table, an "Artifacts" section, an expanded "Key behaviors" list, and a "Gaps" section.
 - **No code change.** Every policy named in the role card is already enforced (or deliberately not enforced) by `lib/ci-runner.ts` and `lib/ci-classification.ts` as of this commit. The card documents existing behavior.
-- **No new transition, no new state, no new dispatch entry.** The four CI transitions (T13/T14/T15/T16) are unchanged; the role card documents the Phase 1 routing rule for T15, not a new state.
+- **No new transition, no new state, no new dispatch entry.** The four CI transitions (T13/T14/T15/T16) are unchanged; the role card documents the current-scope routing rule for T15, not a new state.
 - **Six candidate tickets** named in the Gaps section, each addressing a known limitation. None of them is in scope for this ADR; each is a future implement pass.
 - **Reviewer ergonomics.** A code-only review of the CI gate is now two reads: the role card for the policy surface, the named module for the algorithm. The card never lies about what the code does — if the card and the module disagree, the module wins and the card is the bug.
 
@@ -56,7 +56,7 @@ Any future change that lifts, splits, or adds a CI policy must update both the r
 
 - **Re-implement the upstream `factory-ci-gate.md` shape inside DSF.** Rejected: the upstream's eight checks include several (secret detection, change-scope, spec-conformance) that are owned by other DSF sub-agents by design. Forcing `dsf-ci` to own them creates a second opinion in the gate, with the classifier's deterministic output and the LLM's check disagreeing on the same input. The Engine-as-agent shape is correct; only the doc surface was thin.
 - **Make the role card a link to a long-form CI policy doc.** Rejected: introduces a second doc to drift. The role card is the audit surface; expanding it inline keeps the policy surface reviewable in one read.
-- **Promote the four-transition table to a sixth state-machine section.** Rejected: T13/T14/T15/T16 are transitions, not states. The state machine already names them; the role card documents the Phase 1 routing rule for T15, which the state machine also documents in its T16 guard language. Two places say the same thing on purpose; a sixth section would be a third.
+- **Promote the four-transition table to a sixth state-machine section.** Rejected: T13/T14/T15/T16 are transitions, not states. The state machine already names them; the role card documents the current-scope routing rule for T15, which the state machine also documents in its T16 guard language. Two places say the same thing on purpose; a sixth section would be a third.
 - **Add the G1–G6 gaps as in-line TODOs in the code.** Rejected: drift between code TODOs and the role card. The card's "Gaps" section is the single source of truth for known limitations; any future ticket that closes a gap edits the card in the same commit.
 - **Defer this ADR until the gaps are closed.** Rejected: a thin role card is worse than a role card that admits what it doesn't do. The card is the surface that prevents "the gate doesn't enforce timeouts" from being discovered by a reader who only looks at the docs.
 

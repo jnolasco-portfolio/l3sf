@@ -87,7 +87,7 @@ The fold steps from ADR-0013 vanish. Refine no longer derives 18 sections from a
 
 ## Future
 
-- **Section evolution is additive.** New sections may be added; existing sections should not be removed until Phase 2 review.
+- **Section evolution is additive.** New sections may be added; existing sections should not be removed until the deferred-scope review.
 - **Per-section provenance markers** may expand: `_(lifted)_`, `_(refined)_`, `_(appended)_`, `_(dropped)_` (existing, ADR-0014) plus `_(researched)_` (ADR-0017) and `_(lifted-from-source)_` (ADR-0018).
 
 ## Supersedes

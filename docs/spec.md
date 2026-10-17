@@ -71,7 +71,7 @@ Provides explicit decisions at the refinement gate, merge gate, and other human-
 
 Builds the implementation and runs required static checks, automated tests, security checks, and other configured validation. The CI System may propose transitions but may not change the canonical ticket state.
 
-**Phase 1 note (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over and ADR-0011):** DSF does not ship the CI System as a peer Worker entry above; per ADR-0005, CI runs inline through the Engine at the `ready-for-ci` gate. The `dsf` Engine routes the ticket to the `ci` role (`roleForState`); the `ci` LangGraph subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe — whose steps `lib/ci-runner.ts` pins and `lib/ci-classification.ts` classifies — against the T11 implementation commit, and returns a `ci_analysis` envelope routing T13 (pass) / T14 (retry) / T16 (human decision). The `ci` role's audit actor is `dsf-orchestrator` (an engine-shell concern; ADR-0008). External CI integration is Phase 2. The CI System described above is the conceptual actor; in Phase 1 the Engine is its carrier.
+**Current-scope note (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over and ADR-0011):** DSF does not ship the CI System as a peer Worker entry above; per ADR-0005, CI runs inline through the Engine at the `ready-for-ci` gate. The `dsf` Engine routes the ticket to the `ci` role (`roleForState`); the `ci` LangGraph subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe — whose steps `lib/ci-runner.ts` pins and `lib/ci-classification.ts` classifies — against the T11 implementation commit, and returns a `ci_analysis` envelope routing T13 (pass) / T14 (retry) / T16 (human decision). The `ci` role's audit actor is `dsf-orchestrator` (an engine-shell concern; ADR-0008). External CI integration is deferred scope. The CI System described above is the conceptual actor; in current scope the Engine is its carrier.
 
 ---
 
@@ -125,7 +125,7 @@ needs-triage
   → done
 ```
 
-**Phase 1 note (reconciled per ticket 06 row 5):** The full canonical vocabulary includes two additional states not on this happy path: `needs-info` (a conditional side-trip from `needs-triage` and `ready-to-spec`) and `wontfix` (a terminal exit), plus `blocked` (activated in `ac63f71`; see the ADR-0005 amendment). See §"Canonical State Machine" below for the complete list.
+**Current-scope note (reconciled per ticket 06 row 5):** The full canonical vocabulary includes two additional states not on this happy path: `needs-info` (a conditional side-trip from `needs-triage` and `ready-to-spec`) and `wontfix` (a terminal exit), plus `blocked` (activated in `ac63f71`; see the ADR-0005 amendment). See §"Canonical State Machine" below for the complete list.
 
 The `awaiting-human-decision` state is used for merge approval and for other decisions that cannot safely be made by an agent.
 
@@ -164,7 +164,7 @@ any active state → awaiting-human-decision
 
 The last transition is permitted only when the reason requires human judgment, such as a security concern, scope decision, unresolved design conflict, or merge conflict.
 
-**Phase 1 note (reconciled per ticket 06 row 7):** `blocked` and the transitions that produce it (T04, T15, T22, T30) were activated in `ac63f71` (see the ADR-0005 amendment): the state-machine definitions are legal and `findLegalTransition` admits them. Phase 1 still substitutes `awaiting-human-decision` (T16, T23, T29) for the blocked-adjacent failure modes — an infrastructure / environment / dependency failure during CI, verification, or merge asks a human rather than entering `blocked` — because no Sub-agent proposes `blocked`; the state is reachable through the API but not through a Phase-1 role.
+**Current-scope note (reconciled per ticket 06 row 7):** `blocked` and the transitions that produce it (T04, T15, T22, T30) were activated in `ac63f71` (see the ADR-0005 amendment): the state-machine definitions are legal and `findLegalTransition` admits them. Current scope still substitutes `awaiting-human-decision` (T16, T23, T29) for the blocked-adjacent failure modes — an infrastructure / environment / dependency failure during CI, verification, or merge asks a human rather than entering `blocked` — because no Sub-agent proposes `blocked`; the state is reachable through the API but not through a current-scope role.
 
 The lifecycle below is a human-readable summary. The formal state names and transitions in the state machine are the source of truth.
 
@@ -248,7 +248,7 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | T20 | `ready-for-verify` | Behavioral verification passes | Acceptance criteria are satisfied and reproducible verification evidence is recorded for the current commit | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
 | T21 | `ready-for-verify` | Behavioral verification fails | One or more acceptance criteria are not satisfied | `ready-to-implement` | Verification Agent proposes; Orchestrator records | 1 |
 | T22 | `ready-for-verify` | Verification cannot run | Infrastructure, environment, dependency, or test-service failure prevents verification | `blocked` | Verification Agent proposes; Orchestrator records | **2 (activated `ac63f71`)** |
-| T23 | `ready-for-verify` | Verification environment failure | `verification_analysis.result: "blocked"` — an environment or dependency failure prevents verifying the criteria (Phase 1 substitute for the T22 `blocked` state) | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
+| T23 | `ready-for-verify` | Verification environment failure | `verification_analysis.result: "blocked"` — an environment or dependency failure prevents verifying the criteria (current-scope substitute for the T22 `blocked` state) | `awaiting-human-decision` | Verification Agent proposes; Orchestrator records | 1 |
 
 **T20 vs T23 routing note (reconciled per QA E2E 2026-09-26).** Both T20 and T23 map `ready-for-verify → awaiting-human-decision`. The from-to lookup returns T20 first; the engine resolves the correct ID from `verification_analysis.result`: `passed` → T20, `blocked` → T23. A `failed` result routes T21 (back to `ready-to-implement`). The `status` field on the envelope also matters: T20 requires `succeeded`, T21 requires `failed`, T23 requires `human_decision_required`.
 
@@ -492,7 +492,7 @@ The Triage Agent must:
   - `needs-info`
   - `ready-to-spec`
   - `wontfix`
-  - `blocked` **(activated in `ac63f71`; Phase 1 emits only the first three — no Sub-agent proposes `blocked`)**
+  - `blocked` **(activated in `ac63f71`; current scope emits only the first three — no Sub-agent proposes `blocked`)**
 
 Duplicate detection must produce:
 
@@ -556,7 +556,7 @@ The CI System must:
 - Associate results with the exact implementation commit
 - Produce reproducible logs and reports
 
-**Phase 1 carrier (reconciled per ticket 06 row 2; updated for ADR-0011):** CI runs through the same dispatch seam as every other transition: the `dsf` Engine hands the `ready-for-ci` ticket to the `ci` role, and the `ci` LangGraph subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe (the `lib/ci-runner.ts` steps) against the exact T11 commit, recording `test-report` + `build-log` artifacts. The result is a `ci_analysis` block on a `ci` dispatch envelope (ADR-0008) routed to T13/T14/T16 under the audit actor `dsf-orchestrator`. External CI integration is Phase 2.
+**Current-scope carrier (reconciled per ticket 06 row 2; updated for ADR-0011):** CI runs through the same dispatch seam as every other transition: the `dsf` Engine hands the `ready-for-ci` ticket to the `ci` role, and the `ci` LangGraph subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe (the `lib/ci-runner.ts` steps) against the exact T11 commit, recording `test-report` + `build-log` artifacts. The result is a `ci_analysis` block on a `ci` dispatch envelope (ADR-0008) routed to T13/T14/T16 under the audit actor `dsf-orchestrator`. External CI integration is deferred scope.
 
 CI failures must be classified as:
 
@@ -570,7 +570,7 @@ dependency failure
 flaky or indeterminate result
 ```
 
-Only reproducible implementation or test failures should automatically return to `ready-to-implement`. Infrastructure and policy failures require `blocked` (T15) or `awaiting-human-decision` (Phase 1 substitute for T15/T22/T30).
+Only reproducible implementation or test failures should automatically return to `ready-to-implement`. Infrastructure and policy failures require `blocked` (T15) or `awaiting-human-decision` (current-scope substitute for T15/T22/T30).
 
 ## Code Review Agent
 
@@ -672,29 +672,29 @@ The Merge Agent may not merge a commit that differs materially from the commit r
 
 # Failure and Recovery Paths
 
-| Exception | Detection Point | Response | Recovery State | Phase 1 |
+| Exception | Detection Point | Response | Recovery State | Current scope |
 | --- | --- | --- | --- | --- |
 | Missing context | Triage or refinement | Request the needed information and pause progress | `needs-info` | 1 |
 | Specification disagreement | Human review | Revise and resubmit the specification | `ready-to-spec` | 1 |
 | Scope change | Human decision or implementation | Return to refinement before changing approved scope | `ready-to-spec` | 1 |
 | Build failure | CI | Fix the implementation and rerun validation | `ready-to-implement` | 1 |
 | Test failure | CI or verification | Fix the implementation or tests and rerun validation | `ready-to-implement` | 1 |
-| Flaky or indeterminate test | CI or verification | Retry according to policy or escalate | `awaiting-human-decision` (Phase 1 substitute for `blocked`) | 1 |
+| Flaky or indeterminate test | CI or verification | Retry according to policy or escalate | `awaiting-human-decision` (current-scope substitute for `blocked`) | 1 |
 | Review finding | Code review | Address blocking findings and resubmit | `ready-to-implement` | 1 |
 | Security or compliance concern | CI, review, or verification | Escalate for explicit human decision | `awaiting-human-decision` | 1 |
 | External dependency failure | Runtime or operations | Pause work and capture blocker | `awaiting-human-decision` or `blocked` | 1 / 2 |
 | Human decision required | Any applicable gate | Request explicit human action | `awaiting-human-decision` | 1 |
 | Merge conflict | Merge | Preserve evidence, report conflict, request decision | `awaiting-human-decision` | 1 |
-| Merge infrastructure failure | Merge | Capture infrastructure evidence and pause | `awaiting-human-decision` (Phase 1 substitute for T30) | 1 |
+| Merge infrastructure failure | Merge | Capture infrastructure evidence and pause | `awaiting-human-decision` (current-scope substitute for T30) | 1 |
 | Rejected work | Human decision | Close the issue with rationale | `wontfix` | 1 |
 
-**Reconciled per ticket 06 row 15.** The `blocked` transitions were activated in `ac63f71` (see the ADR-0005 amendment), so the state is legal; Phase 1 still substitutes `awaiting-human-decision` (T16, T23, T29) for blocked-adjacent failure modes per ADR-0005 because no Sub-agent proposes `blocked`.
+**Reconciled per ticket 06 row 15.** The `blocked` transitions were activated in `ac63f71` (see the ADR-0005 amendment), so the state is legal; current scope still substitutes `awaiting-human-decision` (T16, T23, T29) for blocked-adjacent failure modes per ADR-0005 because no Sub-agent proposes `blocked`.
 
 ---
 
 # Global Invariants
 
-> **Phase markers (reconciled per ticket 06 row 16):** invariants marked **[1]** are enforced by Phase 1 code (`lib/audit-log.ts`, `lib/orchestrator-decide.ts`, `lib/ticket-file.ts`, the orchestrator prompt's 13-step decision procedure, ADR-0005). Invariants marked **[2]** are deferred to Phase 2 — they describe behaviour that requires either external CI integration, persistent blocked-state storage, append-only FS-level enforcement, or human-in-loop contracts the runtime does not yet codify in `lib/`.
+> **Scope markers (reconciled per ticket 06 row 16):** invariants marked **[1]** are enforced by current-scope code (`lib/audit-log.ts`, `lib/orchestrator-decide.ts`, `lib/ticket-file.ts`, the orchestrator prompt's 13-step decision procedure, ADR-0005). Invariants marked **[2]** are deferred scope — they describe behaviour that requires either external CI integration, persistent blocked-state storage, append-only FS-level enforcement, or human-in-loop contracts the runtime does not yet codify in `lib/`.
 
 1. **[1]** Only the Orchestrator may change the canonical ticket state.
 2. **[1]** Agents may propose transitions but may not bypass guards.
@@ -837,10 +837,10 @@ The bridge maps each spec-workflow failure mode to a JSON-RPC error envelope wit
 
 - **v0.6 (this file, 2026-09-28)** — doc alignment pass. Top banner adds ADR-0012 (typed envelopes via Output.object); dispatch-primitive box updated to reflect the ADR-0012 in-process `Output.object` parse boundary and removal of the text-extraction/repair-loop layers. No semantic changes to the workflow, state machine, audit log, or invariants.
 - **v0.5 (this file, 2026-09-26)** — QA E2E reconciliation pass. Corrected T03 owner from "Orchestrator after Maintainer recommendation" to "Triage Agent proposes; Orchestrator records" (T03 is dispatched by `dsf-triage` per `lib/orchestrator-decide.ts`). Added T20-vs-T23 routing note documenting that the from-to lookup returns T20 first and the engine resolves the correct ID from `verification_analysis.result` (`passed` → T20, `blocked` → T23). Added the `agent_result.status` constraint table documenting that T12, T14, T16, T17, and T29 require specific `status` values alongside `proposed_state`.
-- **v0.4 (this file, 2026-09-24)** — consolidation pass: engine-inversion spec retired as historical reference. Banner and Role section updated to reflect the in-process LangGraph subgraph carrier (ADR-0011). Phase 1 CI notes updated to point at the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) instead of the retired `agents/dsf-ci.md` worker file. No semantic changes to the workflow, state machine, audit log, or invariants.
+- **v0.4 (this file, 2026-09-24)** — consolidation pass: engine-inversion spec retired as historical reference. Banner and Role section updated to reflect the in-process LangGraph subgraph carrier (ADR-0011). Current-scope CI notes updated to point at the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) instead of the retired `agents/dsf-ci.md` worker file. No semantic changes to the workflow, state machine, audit log, or invariants.
 - **v0.3 (this file, 2026-09-18)** — cut-over supersession (ticket 06). Top banner
   marks the post-inversion truth (`.scratch/engine-inversion/spec.md`, ADR-0007/0008).
-  Role section rewritten for the engine-inverted architecture; Phase 1 CI notes
+  Role section rewritten for the engine-inverted architecture; current-scope CI notes
   updated to describe the dispatched `ci` role through the same dispatch seam;
   "Orchestrator Decision Procedure" reframed as the contract the Engine's pure
   `decide()` in `lib/orchestrator-decide.ts` implements. Workflow / state machine /

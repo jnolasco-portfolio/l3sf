@@ -1,6 +1,6 @@
 # Orchestrator (dsf-orchestrator)
 
-**Primary agent.** Drives tickets through the Phase 1 canonical state machine (`needs-triage` → `done`). Actor identity: `agent: "dsf-orchestrator"`. Not loaded by `ToolLoopAgent` at runtime; the dispatch graph lives in `lib/engine/langgraph/` + `lib/engine/verbs/dispatch.ts`.
+**Primary agent.** Drives tickets through the current-scope canonical state machine (`needs-triage` → `done`). Actor identity: `agent: "dsf-orchestrator"`. Not loaded by `ToolLoopAgent` at runtime; the dispatch graph lives in `lib/engine/langgraph/` + `lib/engine/verbs/dispatch.ts`.
 
 ## Dispatch graph (subgraph routing by state)
 
@@ -25,4 +25,4 @@ Each dispatch produces `agent_result` validated by `lib/agent-result.ts` via `li
 
 ## Audit and decision procedure
 
-Every envelope runs 13-step procedure (`lib/orchestrator-decide.ts`). `transition` / `rejection` / `note` events written atomically via `withTicketLock`. Phase 1: 12-state main path (`blocked` legal since `ac63f71`, no role proposes it today).
+Every envelope runs 13-step procedure (`lib/orchestrator-decide.ts`). `transition` / `rejection` / `note` events written atomically via `withTicketLock`. Current scope: 12-state main path (`blocked` legal since `ac63f71`, no role proposes it today).

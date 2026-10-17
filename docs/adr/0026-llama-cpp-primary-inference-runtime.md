@@ -64,7 +64,7 @@ The union stays authoritative at `bin/dsf-cassette.ts:158/200`, `lib/engine/seam
 
 - `output: Output.object({ schema: RoleEnvelopeSchema[role] })` (the flat arm).
 - The bespoke `toolLoopNode` is deleted; the helper is called with the role's flat arm schema, instructions, prompt, and tools.
-- The role-specific `TOOL_LOOP_PROMPT` stays in the subgraph (it is the role's own user prompt for phase 1) and is passed through.
+- The role-specific `TOOL_LOOP_PROMPT` stays in the subgraph (it is the role's own user prompt for the tool phase) and is passed through.
 - Post-parse port (cross-field invariants, missing-analysis fallbacks, status auto-correct) is **unchanged** for review/verify — only the wire shape changed. Implement keeps the live `evidence_refs` fallback (current behavior); the dead kind/commit_sha auto-fixes (rejected at parse by the flat schema) are deleted alongside this rewrite.
 
 ### 5. Subgraph-specific deletions
@@ -84,12 +84,12 @@ The change is verified end-to-end against local llama.cpp before sign-off:
 
 - Lemonade Gemma-4-12B: the tool phase emits a real tool call; the parse phase compiles and parses a clean flat envelope.
 - Lemonade Qwen3.6-35B: both phases compile (probe A already proves the parse-phase wire = 200); the tool phase must now show tool calls instead of the 400 grammar failure.
-- A `dsf run --feature=hello-world --prompt=...` smoke reaches phase 2 on at least one of the two models without grammar 400.
+- A `dsf run --feature=hello-world --prompt=...` smoke reaches the parse phase on at least one of the two models without grammar 400.
 
 ## Consequences
 
 - **Union remains the single parse boundary** for downstream consumers. The per-role arms are inputs to that union, not a parallel definition.
-- **Two model calls per subgraph run** (one in phase 1, one in phase 2) instead of one. Net: ≈2× model-call cost per role, accepted in exchange for local-inference compatibility.
+- **Two model calls per subgraph run** (one in the tool phase, one in the parse phase) instead of one. Net: ≈2× model-call cost per role, accepted in exchange for local-inference compatibility.
 - **`research.ts`** is in scope. The handoff's plan omitted it; it is the first step `dsf-refine` runs via `skill_run('dsf-research', ...)`, so without it the end-to-end `dsf run` flow is still broken on Lemonade.
 - **Test re-sequencing.** Queue models go from one entry to two phases. The existing single-entry queue still works (the stub repeats the last entry), but `calls.length` assertions move from 1 → 2, and `makeSpecWritingModel` (refine) moves from 2 → 3. Wrong-kind envelopes (verify:310, review:285, refine:638) become parse-rejection assertions against the flat arm (the kind literal is "verify"/"review"/"refine"; a triage-kind JSON fails the arm's `kind` literal at parse).
 - **No union duplication.** The arms are exported from `envelope_impl/schemas.ts` once and reused; the union is composed from those same arms.

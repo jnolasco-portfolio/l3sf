@@ -424,7 +424,7 @@ also take `--format=json`.
 ## 6. The state machine
 
 13 canonical states in `lib/state-machine.ts` `TICKET_STATES`.
-Phase 1 transitions (the 9 you'll see end-to-end on the happy
+Current-scope transitions (the 9 you'll see end-to-end on the happy
 path):
 
 | Step | Transition | State move | Who proposes |
@@ -508,7 +508,7 @@ is a new audit event, not a silent overwrite.
 
 If Triage or Refine decided they didn't have enough context, the
 ticket is at `needs-info` and the question is recorded under
-`## Comments`. Phase 1 ships no verb that leaves `needs-info`; to
+`## Comments`. Current scope ships no verb that leaves `needs-info`; to
 re-enter, edit the ticket body with your answer, re-stamp
 `Status: needs-triage`, and re-run `dsf dispatch`. The Engine
 treats this as a fresh intake (with the original `## Comments`
@@ -567,7 +567,7 @@ correctly resolved).
 
 **Audit event missing or `## Audit` empty**
 
-Should not happen on Phase 1 transitions. If it does, file a bug —
+Should not happen on current-scope transitions. If it does, file a bug —
 the audit log is the canonical record and every accepted transition
 must produce one.
 

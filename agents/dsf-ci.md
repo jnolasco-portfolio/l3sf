@@ -12,7 +12,7 @@
 |---|---|---|---|
 | (all steps pass) | T13 | `ready-for-review` | Validation succeeded for the current commit. |
 | `implementation` / `test` / `static-analysis` | T14 | `ready-to-implement` | Reproducible failure; an in-scope Implement pass can fix it. |
-| `infrastructure` / `dependency` / `flaky/indeterminate` | T15 → `blocked`; T16 → `awaiting-human-decision` | `awaiting-human-decision` | No in-scope implementation pass can recover. Phase 1 routes to `awaiting-human-decision` (T16) as the substitute for the `blocked` transition (ADR-0005). |
+| `infrastructure` / `dependency` / `flaky/indeterminate` | T15 → `blocked`; T16 → `awaiting-human-decision` | `awaiting-human-decision` | No in-scope implementation pass can recover. Current scope routes to `awaiting-human-decision` (T16) as the substitute for the `blocked` transition (ADR-0005). |
 | `security/compliance` | T16 | `awaiting-human-decision` | A human must decide. |
 
 A `static-analysis` step failing with a missing-`@types` or missing-`node_modules` pattern is reclassified to `infrastructure` (routes T16); the pattern set lives in `lib/ci-classification.ts`.
@@ -30,7 +30,7 @@ Every CI run writes two `output_artifacts` to `<artifactDir>/`, recorded on the 
 
 - **No LLM involvement.** The `run`/`classify`/`emit` nodes call `runCi`, `recommendCiAnalysis`, and the envelope builder respectively. No model call, so the spec-trust boundary, untrusted-diff handling, and secret detection that a human-driven gate requires are out of scope.
 - **No command timeout.** `runShellCommand` spawns `/bin/sh -c <command>` and waits for the `close` event. A hung or interactive step is not bounded — a future ticket must add a per-step cap (target: 10 minutes, mirroring the upstream `factory-ci-gate.md` convention).
-- **No untrusted-diff policy.** The recipe trusts the in-repo `package.json` scripts unconditionally; an untrusted PR that injects a malicious `npm` script will run. Out of scope for Phase 1.
+- **No untrusted-diff policy.** The recipe trusts the in-repo `package.json` scripts unconditionally; an untrusted PR that injects a malicious `npm` script will run. Not addressed in current scope.
 - **No file mutation.** `lib/ci-runner.ts` reads nothing from disk and writes only inside `artifactDir`. The CI pass cannot "fix" failing tests by reformatting or by committing — that is a deliberate non-goal. Equivalent to the upstream "do not modify files only to make formatting pass" rule.
 - **No `NOT_AVAILABLE` / `NOT_APPLICABLE` status at the per-step level.** The recipe is what it is; missing steps simply do not run. The orchestrator is responsible for assembling a recipe that matches the project.
 - **No secret detection.** CI runs the project's own scripts; secret scanning of the diff or `git log -p` is the review/verify stage's concern, not CI's.
@@ -42,7 +42,7 @@ Every CI run writes two `output_artifacts` to `<artifactDir>/`, recorded on the 
 G1. No per-step timeout — a hung step blocks the gate indefinitely. Upstream convention: 10-minute cap.
 G2. No untrusted-diff policy — `ciStepsFromPackage` runs whatever the in-repo `package.json` declares.
 G5. No qualitative feedback channel on the envelope (the `## Feedback` block in `factory-ci-gate.md`).
-G6. T15 is a `blocked` transition (activated in `ac63f71`). Phase 1 routes infrastructure/dependency/flake to `awaiting-human-decision` via T16 as the substitute for the `blocked` transition; ADR-0005 records the design.
+G6. T15 is a `blocked` transition (activated in `ac63f71`). Current scope routes infrastructure/dependency/flake to `awaiting-human-decision` via T16 as the substitute for the `blocked` transition; ADR-0005 records the design.
 
 ## Pointer
 

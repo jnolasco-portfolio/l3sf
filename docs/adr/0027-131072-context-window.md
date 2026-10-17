@@ -42,7 +42,7 @@ The "128k" references in ADR-0005, ADR-0016, and ADR-0018 are kept as-is — the
 ## Consequences
 
 - **Deployment precondition.** Local DSF runs against llama.cpp require `--ctx-size 131072` or larger. Smaller ctx produces silent truncation; the operator must observe the server's `ctx_size` log line to confirm.
-- **No code change in DSF.** The agentic subgraphs already stay well within 131072 (the ticket context, the role prompt, and the per-tool-result payload are small; the 18-section spec sidecar is read by file, not inlined). The two-phase loop (ADR-0026) does not regress this — phase 2's `responseMessages` is at most the phase 1 conversation, which is bounded by `ToolLoopAgent`'s default `isStepCount(20)` stop.
+- **No code change in DSF.** The agentic subgraphs already stay well within 131072 (the ticket context, the role prompt, and the per-tool-result payload are small; the 18-section spec sidecar is read by file, not inlined). The two-phase loop (ADR-0026) does not regress this — the parse phase's `responseMessages` is at most the tool-phase conversation, which is bounded by `ToolLoopAgent`'s default `isStepCount(20)` stop.
 - **No ADR-0005/0016/0018 edits.** The "128k" wording is the contract for prose readers; this ADR is the contract for operators.
 - **A future "context-budget" gate is straightforward to add** when traffic warrants: a tiktoken-based size assertion before the `generateText` call in `typed-tool-loop.ts`, with an explicit `ContextBudgetExceededError` and a T07/T08 dispatch exit.
 
