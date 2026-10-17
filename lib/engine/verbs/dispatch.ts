@@ -44,7 +44,7 @@ import {
   type ParsedTicket,
   type TicketDraft,
 } from "../../ticket-file.ts";
-import { implementationCommitFromAudit } from "../../verify-analysis.ts";
+import { implementationCommitFromAudit, sameCommit } from "../../verify-analysis.ts";
 import {
   mergeApprovalFromAudit,
   reviewApprovalFromAudit,
@@ -768,14 +768,61 @@ export async function dispatchUnderLock(args: {
         // there is no commit window between the spawn-time HEAD capture
         // and the check — canned fixture SHAs are legitimate there.
         const dispatchRepository =
-          role === "implement" &&
+          (role === "implement" || role === "review") &&
           process.env["REPLAY_SCRIPT"] === undefined &&
           process.env["DSF_REPLAY_ENVELOPE"] === undefined &&
           resolveDsfConfigWorkspace(args.cwd).kind !== "worktree"
             ? new GitRepository({ cwd: args.cwd })
             : null;
         const spawnHead =
-          dispatchRepository === null ? null : await dispatchRepository.headSha();
+          dispatchRepository !== null && role === "implement"
+            ? await dispatchRepository.headSha()
+            : null;
+
+        // Rerun ticket 07: the review's contract pins
+        // `reviewed_commit_sha` to the last T11 `[commit: <sha>; …]`
+        // binding. When that binding is stale relative to the dispatch
+        // repo's current HEAD (docs/other commits landed after the
+        // implementation), the review would build its verdict on a dead
+        // diff — refuse before the agent runs, naming both SHAs, so the
+        // operator re-runs implement instead. Tickets with no T11
+        // binding (weird-but-legal trails) are not blocked here.
+        if (role === "review" && dispatchRepository !== null) {
+          const binding = implementationCommitFromAudit(ticket.auditEvents);
+          if (binding !== null) {
+            const reviewHead = await dispatchRepository.headSha();
+            if (reviewHead !== null && !sameCommit(binding, reviewHead)) {
+              const refusalReason =
+                `review dispatch refused: the ticket's last T11 binding ` +
+                `[commit: ${binding}] is stale — the dispatch repo's ` +
+                `current HEAD is ${reviewHead.slice(0, 7)}. The review ` +
+                "would evaluate a commit that no longer carries the " +
+                "implementation. Re-run dsf dispatch so the implement " +
+                "agent commits the implementation under review.";
+              const event: AuditEvent = {
+                event_id: generateEventId(),
+                ticket_id: ticketPathRelative,
+                event_type: "rejection",
+                transition_id: "",
+                from_state: ticket.status,
+                to_state: ticket.status,
+                actor_type: actor.actorType,
+                actor_id: actor.actorId,
+                operation_id: "t11-binding-staleness-guard",
+                reason: refusalReason,
+                evidence_refs: [],
+                timestamp,
+              };
+              await appendAuditEventToTicketLocked(args.ticketPath, event);
+              return {
+                kind: "refused",
+                exitCode: 1,
+                refusalCode: "DISPATCH_REJECTED",
+                message: refusalReason,
+              };
+            }
+          }
+        }
 
         envelope = await runAgentFn({
           role,
