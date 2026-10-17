@@ -258,6 +258,34 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     const result = await withTransientRetry(() => conclude(), retry);
     return result.output as z.infer<S>;
   } catch (err) {
+    // Bug 05: distinguish step-budget exhaustion from schema parse failure.
+    // If the loop exhausted its step budget (stopWhen fired at stepCountIs(40)),
+    // surface a distinct error so the dispatch refusal names the budget rather
+    // than reporting "No object generated: response did not match schema".
+    const loopStepsForBudget = loopSteps;
+    if (isWriteTodoLoopExhausted(loopStepsForBudget, WRITE_TODO_LOOP_LIMIT) === false) {
+      // Also check step-count exhaustion (hard ceiling). The ToolLoopAgent
+      // returns after stopWhen fires; when steps.length === 40 and no create_commit,
+      // treat it as budget exhaustion in the parse phase context.
+      const stepCount = loopStepsForBudget.length;
+      const hasCreateCommit =
+        loopStepsForBudget.flatMap((s) => toolCallsOf(s)).some((c) => c.toolName === "create_commit") ||
+        (loop as { responseMessages?: ReadonlyArray<unknown> }).responseMessages?.some((m) => {
+          if (typeof m !== "object" || m === null) return false;
+          const mm = m as { role?: unknown };
+          if (mm.role === "tool") return true;
+          return false;
+        }) === false; // not directly; but easier: count steps
+      const stepCeilingReached = stepCount >= 40;
+      const commitCalls = loopStepsForBudget.flatMap((s) => toolCallsOf(s)).filter((c) => c.toolName === "create_commit").length;
+      if (stepCeilingReached && commitCalls === 0) {
+        const budgetErr = new Error(
+          `tool-loop budget exhausted at ${stepCount} steps; no implement envelope produced (steps=${stepCount} commit_calls=${commitCalls})`,
+        );
+        (budgetErr as { name?: string }).name = "ToolLoopBudgetExhaustedError";
+        throw budgetErr;
+      }
+    }
     // Corrective round: only fires on a parse/schema rejection from the parse
     // phase. Transient failures are already handled by `withTransientRetry`
     // (TIMEOUT / RATE_LIMITED); non-NoObjectGeneratedError non-transient

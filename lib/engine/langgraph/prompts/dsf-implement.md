@@ -91,9 +91,11 @@ Skip re-runs of `run_tests` once the suite is green. The failing test, the imple
 
 ## Preconditions
 
-Implement is reached via `skill_run('dsf-implement', { ... })` under `dsf run --prompt` / `dsf tui`, dispatched by the Orchestrator against an approved spec. The canonical tool allowlist (10 tools, bound by `skills/dsf-implement/tools-bind.ts`) is always present in that context — see Tool allowlist above.
+Implement is reached via `skill_run('dsf-implement', { ... })` under `dsf run --prompt` / `dsf tui` / `dsf dispatch` / `dsf resume`, dispatched by the Orchestrator against an approved spec. The canonical tool allowlist (10 tools, bound by `skills/dsf-implement/tools-bind.ts`) is always present in that engine context — see Tool allowlist above.
 
-If `skill_run` is absent — i.e. an off-engine harness is invoking this prompt directly — refuse with a single sentence naming the missing tool and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Implement has no off-engine degradation story: the commit is bound to the audit-log stamp and the CI gate runs against it; an un-attested commit is a security failure.
+- Engine path (on-engine): treat `skill_run` as optional for the precondition check when the invocation runs under the DSF engine (`dsf run` / `dsf tui` / `dsf dispatch` / `dsf resume`). The presence or absence of `skill_run` in the tool allowlist of the current turn must not trigger a refusal.
+- Off-engine path: if you can determine this prompt is invoked outside the DSF engine (no engine dispatch context present), refuse with a single sentence naming the missing engine context and pointing at the engine invocation path (`dsf run --prompt <text>` or `dsf tui`). Implement has no off-engine degradation story: the commit is bound to the audit-log stamp and the CI gate runs against it; an un-attested commit is a security failure.
+- Tool-less finalize turns: the dispatcher may strip tools during the parse/finalize phase. That is not an off-engine invocation; do not refuse for that reason.
 
 ## Output contract
 
