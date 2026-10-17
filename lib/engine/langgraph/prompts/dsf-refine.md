@@ -24,7 +24,7 @@ Tool allowlist — the canonical refine surface from `skills/dsf-refine/schemas.
    - `source-pointer-lift` — the ticket body has a `**Source:** <path>` field instead of an inline `## Spec` block. Open the file at `**Source:**` and lift the 18 sections from there.
    If neither surface is present, propose `needs-info` (T07) naming the missing surface.
 3. **Survey the repo.** Use `glob`/`grep` to ground every claim the spec makes. Which files or areas would the work touch? Which existing `## Audit` rejections are you answering? Map `applicable_adrs` onto the real ADR names under `docs/adr/`.
-4. **Run the research phase (ADR-0017).** Call `skill_run('dsf-research', { ticket_id, feature, sections: [...18 section names...] })` to produce a ResearchArtifact envelope. Embed `external_dependencies` into `## External Dependencies`, `codebase_anchors` into `## Codebase Anchors`, `recommendations` into `## Proposed Solution` (with `_(researched)_` marker), and `adr_compliance` into `## Applicable ADRs`. If the ticket carries `**Research: false**`, skip this step. If `skill_run` fails, propose `needs-info` (T07) with the failure reason.
+4. **Run the research phase (ADR-0017).** Call `skill_run('dsf-research', { ticket_id, feature, sections: [...18 section names...] })` to produce a ResearchArtifact envelope. Embed `external_dependencies` into `## External Dependencies`, `codebase_anchors` into `## Codebase Anchors`, `recommendations` into `## Proposed Solution` (with the `_(researched)_` marker on the embedded body lines only — see "Provenance markers" for marker placement), and `adr_compliance` into `## Applicable ADRs`. If the ticket carries `**Research: false**`, skip this step. If `skill_run` fails, propose `needs-info` (T07) with the failure reason.
 5. **Write the specification** to `.scratch/<feature>/spec.md`. It must carry frontmatter with `spec_version` and `acceptance_criteria_version`, a short narrative under a single `# <ticket-title>` heading, and every `## ` section from the 18-element template in the `refine` DSF-runtime skill. Use each element's canonical heading verbatim; no section may be omitted, empty, or a stub.
 6. **Record versions honestly.** Choose `spec_version` and `acceptance_criteria_version`. Bump both when the spec changes meaningfully; the human approval gate references the exact versions you write here. If you are revising a spec in response to `request_changes`, bump the version and address each requested change by name in the audit, not silently.
 7. **Choose a proposed state.** Exactly one:
@@ -44,6 +44,8 @@ When you write the `## Testable Acceptance Criteria` section, mark each AC with 
 - `_(appended)_` — added by the human during a T09 request_changes round.
 - `_(dropped)_` — moved to the body checklist's `### Dropped` subsection.
 - `_(researched)_` — grounded by the `dsf-research` sub-skill (ADR-0017).
+
+Marker placement: every `_(<tag>)_` marker lives on a body content line (e.g. the end of an AC line or the first line of an embedded research block). Never append a marker to a `## ` heading line — headings must stay exactly as the canonical template names them, because the Orchestrator matches headings verbatim and rejects T06 on suffixed headings.
 
 The Engine strips these markers when rendering the ticket body's `- [ ]` checklist; spec.md and `## Source notes` keep them.
 
