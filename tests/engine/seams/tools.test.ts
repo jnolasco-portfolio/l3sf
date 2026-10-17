@@ -20,6 +20,7 @@ import {
   TOOL_CATALOG,
   TOOL_NAMES,
   ToolNotWiredError,
+  ToolCommandRefusedError,
   type ToolDeps,
   type ToolName,
 } from "../../../lib/engine/seams/tools.ts";
@@ -232,6 +233,40 @@ test("wired tools: run_tests/run_typecheck route through workspace.run with the 
     await catalog.run_tests.execute({ command: "vitest run" });
     await catalog.run_typecheck.execute({});
     assert.deepEqual(calls, ["node --test", "vitest run", "npm run typecheck"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired tools: run_tests refuses non-test-runner commands (rerun ticket 08)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-run-"));
+  try {
+    const calls: string[] = [];
+    const ws = new LocalWorkspace({
+      cwd: root,
+      runner: async (opts) => {
+        calls.push([opts.command, ...(opts.args ?? [])].join(" "));
+        return { stdout: "ok", stderr: "", exitCode: 0, durationMs: 0, killedByTimeout: false };
+      },
+    });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }), "utf8");
+    const catalog = wiredToolCatalog(makeWiredDeps(root, ws));
+
+    await assert.rejects(
+      catalog.run_tests.execute({ command: "git reset --mixed HEAD~1" }),
+      (err: unknown) =>
+        err instanceof ToolCommandRefusedError &&
+        err.toolName === "run_tests" &&
+        /test runner/.test(err.message) &&
+        /^git$/.test(err.firstToken),
+      "an arbitrary command must be refused before it reaches the workspace runner",
+    );
+    assert.deepEqual(calls, [], "the refused command must not reach the workspace runner");
+
+    // The runner allowlist still executes caller-supplied test commands.
+    await catalog.run_tests.execute({ command: "node --test" });
+    await catalog.run_tests.execute({ command: "pnpm vitest run" });
+    assert.deepEqual(calls, ["node --test", "pnpm vitest run"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

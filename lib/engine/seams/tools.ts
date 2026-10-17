@@ -95,6 +95,37 @@ function notWired(toolName: ToolName): (input: unknown) => never {
   };
 }
 
+// Rerun ticket 08: `run_tests` accepts an opt-in command string whose first
+// token must be a test runner. Anything else — most importantly `git` — is
+// refused before it reaches the workspace runner, so a role cannot mutate
+// history (or spawn anything arbitrary) through a tool whose contract is
+// "Run the repository's test command".
+export const TEST_RUNNER_ALLOWLIST = [
+  "node",
+  "npm",
+  "npx",
+  "pnpm",
+  "yarn",
+  "vitest",
+  "tsc",
+] as const;
+
+export class ToolCommandRefusedError extends Error {
+  readonly toolName: ToolName;
+  readonly firstToken: string;
+  constructor(tool: ToolName, firstToken: string, allowed: readonly string[]) {
+    super(
+      `tool '${tool}' refused command: first token '${firstToken}' is not a test runner. ` +
+        `This tool runs the repository's test command only; allowed first tokens: ` +
+        `${allowed.join(", ")}. Record the limitation in known_limitations instead ` +
+        `of running git or shell commands through a test tool.`,
+    );
+    this.name = "ToolCommandRefusedError";
+    this.toolName = tool;
+    this.firstToken = firstToken;
+  }
+}
+
 // The single source of truth the subgraphs bind from. Input schemas are the
 // typed contract the model must fill; the `execute` stubs keep every binding
 // honest until a `ToolDeps`-backed catalog is supplied for the run.
@@ -344,6 +375,19 @@ export function wiredToolCatalog(
           resolved = await probeScript(ws, "test");
         }
         const argv = splitCommand(resolved ?? "npm test");
+        // Rerun ticket 08: a caller-supplied command must name a test
+        // runner. The probed `scripts.test` path (command absent) is the
+        // repository's own declaration and stays trusted.
+        if (command !== undefined && command.length > 0) {
+          const firstToken = argv[0] ?? "";
+          if (!(TEST_RUNNER_ALLOWLIST as readonly string[]).includes(firstToken)) {
+            throw new ToolCommandRefusedError(
+              "run_tests",
+              firstToken,
+              TEST_RUNNER_ALLOWLIST,
+            );
+          }
+        }
         return ws.run(argv[0] ?? "npm", argv.slice(1));
       },
     },
