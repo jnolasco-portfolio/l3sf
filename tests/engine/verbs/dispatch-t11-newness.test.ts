@@ -247,35 +247,83 @@ test("ticket 11: replay cassette skip applies the canned T11 and writes one guar
   }
 });
 
-test("ticket 11: worktree routing skip applies the canned T11 and writes one guard-skip note", async () => {
+test("ticket 13: worktree routing applies a genuine in-worktree commit (guard live, no skip note)", async () => {
   const dir = makeTempDir();
+  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-t11-home-"));
   try {
     const ticketPath = seedRepo(dir);
-    const spawnHead = git(dir, "rev-parse", "HEAD");
     writeFileSync(
       join(dir, "dsf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree" } }),
       "utf8",
     );
 
+    // The worker commits inside the per-ticket worktree (the subgraph's
+    // tool surface would do this) — the verb opens the same tree
+    // idempotently to capture the spawn-time HEAD.
+    const worktreePath = join(dsfHome, ".worktrees", FEATURE, "01");
     const outcome = await dispatchUnderLock({
       ticketPath,
       feature: FEATURE,
       cwd: dir,
+      dsfHomeOverride: dsfHome,
       generateEventId: genEvents(),
-      runAgentOverride: async () => makeImplementEnvelope(spawnHead) as never,
+      runAgentOverride: async () => {
+        writeFileSync(join(worktreePath, "CHANGE.md"), "implemented FR-7\n", "utf8");
+        git(worktreePath, "add", "-A");
+        git(worktreePath, "commit", "-q", "-m", "feat: implement FR-7");
+        const newSha = git(worktreePath, "rev-parse", "HEAD");
+        return makeImplementEnvelope(newSha) as never;
+      },
     });
 
     assert.equal(outcome.kind, "applied");
     if (outcome.kind !== "applied") return;
     assert.equal(outcome.transitionId, "T11");
-
     const onDisk = readFileSync(ticketPath, "utf8");
-    const matches = onDisk.match(/t11-commit-newness-guard skipped/g) ?? [];
-    assert.equal(matches.length, 1, "exactly one skip note");
-    assert.match(onDisk, /worktree routing/);
-    assert.doesNotMatch(onDisk, /replay cassette/);
+    assert.doesNotMatch(onDisk, /t11-commit-newness-guard skipped/, "the guard ran — no skip note");
   } finally {
+    rmSync(dsfHome, { recursive: true, force: true });
+    cleanup();
+  }
+});
+
+test("ticket 13: worktree routing refuses a T11 pinning the worktree spawn-time HEAD", async () => {
+  const dir = makeTempDir();
+  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-t11-home-"));
+  try {
+    const ticketPath = seedRepo(dir);
+    writeFileSync(
+      join(dir, "dsf.config.json"),
+      JSON.stringify({ workspace: { kind: "worktree" } }),
+      "utf8",
+    );
+
+    // The fresh worktree splits from the dispatch repo's current branch,
+    // so its spawn-time HEAD is the seed commit. The canned fake agent
+    // never commits and pins that HEAD — refused, naming both SHAs.
+    const worktreePath = join(dsfHome, ".worktrees", FEATURE, "01");
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      dsfHomeOverride: dsfHome,
+      generateEventId: genEvents(),
+      runAgentOverride: async () => {
+        const spawnHead = git(worktreePath, "rev-parse", "HEAD");
+        return makeImplementEnvelope(spawnHead) as never;
+      },
+    });
+
+    assert.equal(outcome.kind, "refused");
+    if (outcome.kind !== "refused") return;
+    assert.match(outcome.message, /spawn-time HEAD/i);
+    const spawnHead = git(worktreePath, "rev-parse", "HEAD");
+    assert.match(outcome.message, new RegExp(spawnHead.slice(0, 7)));
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.doesNotMatch(onDisk, /t11-commit-newness-guard skipped/);
+  } finally {
+    rmSync(dsfHome, { recursive: true, force: true });
     cleanup();
   }
 });

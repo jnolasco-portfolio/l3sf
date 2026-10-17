@@ -165,23 +165,27 @@ Upstream routing for 06–10: bug reports + upstream `/to-spec`/`/to-tickets`/
 
 Bugs 06–10 were authored as five upstream-shape tickets
 (`issues/06-…10-*.md`, `Status: ready-for-agent`) and implemented test-first
-below. Two follow-up hardening tickets (11, 12) landed the same session.
+below. Two follow-up hardening tickets (11, 12) landed the same session,
+then ticket 13 closed the O2 follow-up (worktree-mode guard capture).
 Suite after the pass: **1681/1681 PASS**, 0 fail (`npm test`; the manifest
 now includes the rerun verb test files that had been running standalone).
+Suite after ticket 13: **1685/1685 PASS**, 0 fail.
 
 | Bug | Fix | Commit | Closed by |
 | --- | --- | --- | --- |
-| 06 | T11 refused unless `commit_sha` exists and descends from the spawn-time HEAD; replay cassettes + worktree routing skipped | `d1927b4` | `tests/engine/verbs/dispatch-t11-newness.test.ts` (4) |
+| 06 | T11 refused unless `commit_sha` exists and descends from the spawn-time HEAD; replay cassettes + worktree routing skipped (the worktree skip is closed by ticket 13 below) | `d1927b4` | `tests/engine/verbs/dispatch-t11-newness.test.ts` (4) |
 | 07 | Review dispatch refused pre-agent when the last T11 `[commit: …]` binding is stale vs current HEAD; refusal names both SHAs | `c41849c` | `tests/engine/verbs/dispatch-review-stale.test.ts` (3) |
 | 08 | `run_tests` allowlists caller-supplied commands to test runners; non-runners (e.g. `git reset`) throw `ToolCommandRefusedError` before execution | `e3db1dd` | `tests/engine/seams/tools.test.ts` (+1) |
 | 09 | `verificationPassFromAudit` falls back to a T23 event's evidence when a T26 human approval follows it; merge route `verify→T23→ship→T28` terminates | `90d8733` | `tests/merge-analysis.test.ts` (+3), `tests/merge-transitions.test.ts` smoke (+1) |
 | 10 | Budget-exhausted corrective rejections print `decision.reason` ("corrective budget exhausted; …"), and both conversion sites rewrite the persisted audit event's text | `f22e3c8` | `tests/engine/verbs/dispatch-corrective.test.ts` (2) |
 
-Guard scope notes: the **newness** guard (06) skips worktree routing and the
+Guard scope notes: since ticket 13 the **newness** guard (06) skips only the
 replay seams `REPLAY_SCRIPT` / `DSF_REPLAY_ENVELOPE`, where a real agent turn
-has no commit window (recorded as a guard-skip note per ticket 11); the
-**staleness** guard (07) skips only worktree routing — since ticket 12 it is
-enforced live *and* under replay, and every skip is audit-logged.
+has no commit window (recorded as a guard-skip note per ticket 11), and the
+**staleness** guard (07) has no skip causes: since ticket 12 it is enforced
+live *and* under replay, and since ticket 13 it is enforced under worktree
+routing as well (both guards evaluate against the worker tree's HEAD via
+`Workspace.workingHeadSha()`).
 
 Follow-up hardening tickets (same session, upstream shape, test-first):
 
@@ -189,6 +193,7 @@ Follow-up hardening tickets (same session, upstream shape, test-first):
 | --- | --- | --- | --- |
 | 11 | Guard skips are recorded: a `guard-skip` note event (guard id + cause) lands in the ticket audit whenever the T11-newness or staleness guard is bypassed for replay/worktree runs; rerun verb test files added to the `npm test` manifest | `d64ecae` | `dispatch-t11-newness`/`-review-stale` (+5), replay + smoke walk assertions hardened |
 | 12 | The review-commit **staleness** guard is now live under replay cassettes (it needs no agent turn — only the newness guard keeps the replay skip); the transition-matrix fixture binds its audit SHAs and envelope pins to the target repo's real HEAD instead of the canned `abc1234` | `1390ab3` | `dispatch-review-stale` (+3 net, replay refusal now covered), matrix T01–T29 all green with the guard enforced |
+| 13 | Both T11 guards evaluate against the tree the worker commits in: `Workspace.workingHeadSha()` (LocalWorkspace → dispatch cwd HEAD; WorktreeWorkspace → `<DSF_HOME>/.worktrees/<feature>/<NN>/` HEAD via the idempotent `buildDispatchWorkspace` factory, opened pre-agent); worktree routing no longer skips either guard (bug 06's fabricated/pinned-SHA class closed in that configuration); the newness guard's only remaining skip is replay, the staleness guard skips never. `dispatchUnderLock` threads a `dsfHomeOverride` test seam | (this pass) | `workspace.test.ts` (+2 seam tests), `dispatch-t11-newness` (worktree apply + refusal) and `dispatch-review-stale` (worktree stale refusal + fresh apply) rewritten from skip-assertions to guard-live assertions; suite 1685/1685 |
 
 **Chain closure.** ticket-12 #12 (FR-7) — parked at `ready-to-merge` on bug 09
 — resumed after the fix: `dsf dispatch --feature=todo-app 12` fired **T28

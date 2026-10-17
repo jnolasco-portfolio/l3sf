@@ -9,6 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -20,6 +21,7 @@ import { join } from "node:path";
 import { execSync } from "node:child_process";
 
 import { dispatchUnderLock } from "../../../lib/engine/verbs/dispatch.ts";
+import { WorktreeWorkspace } from "../../../lib/engine/seams/workspace/worktree.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 
 const FEATURE = "dsf-review-stale";
@@ -303,26 +305,29 @@ test("ticket 12: a fresh binding under replay mode applies T18 and writes no gua
   }
 });
 
-test("ticket 12: worktree routing still skips the staleness guard with an audit note", async () => {
+test("ticket 13: worktree routing with a binding equal to the worktree HEAD applies T18", async () => {
   const dir = makeTempDir();
+  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-stale-home-"));
   try {
-    const { ticketPath, head } = seedRepo(dir);
+    const { ticketPath, head: binding } = seedRepo(dir);
     writeFileSync(
       join(dir, "dsf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree" } }),
       "utf8",
     );
-
+    // No prior worktree: the verb opens one, splitting from main at the
+    // binding commit — its HEAD equals the binding, so the review proceeds.
+    const worktreePath = join(dsfHome, ".worktrees", FEATURE, "01");
     let agentCalled = 0;
     const outcome = await dispatchUnderLock({
       ticketPath,
       feature: FEATURE,
       cwd: dir,
+      dsfHomeOverride: dsfHome,
       generateEventId: genEvents(),
-      // Stale binding on purpose: worktree routing skips the guard.
       runAgentOverride: async () => {
         agentCalled += 1;
-        return makeReviewEnvelope("abc1234") as never;
+        return makeReviewEnvelope(binding) as never;
       },
     });
 
@@ -331,10 +336,76 @@ test("ticket 12: worktree routing still skips the staleness guard with an audit 
     if (outcome.kind !== "applied") return;
     assert.equal(outcome.transitionId, "T18");
     const onDisk = readFileSync(ticketPath, "utf8");
-    assert.match(onDisk, /t11-binding-staleness-guard skipped/);
-    assert.match(onDisk, /worktree routing/);
-    assert.doesNotMatch(onDisk, /replay cassette/);
+    assert.doesNotMatch(onDisk, /t11-binding-staleness-guard skipped/);
+    assert.ok(existsSync(worktreePath), "the verb opened the per-ticket worktree");
   } finally {
+    rmSync(dsfHome, { recursive: true, force: true });
+    cleanup();
+  }
+});
+
+test("ticket 13: worktree routing with a stale binding refuses the review (no skip note)", async () => {
+  const dir = makeTempDir();
+  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-stale-home-"));
+  try {
+    // The worktree already exists when the dispatch runs (resume case) and
+    // sits at the binding commit; main then moves with a docs-only commit,
+    // and the fixture pins the NEW main tip as the ticket's T11 binding.
+    // The stale main tip must not have failed the guard under worktree
+    // routing — bug 07's refusal logic has to see the worker tree's HEAD.
+    const { ticketPath, head: seedHead } = seedRepo(dir);
+    writeFileSync(
+      join(dir, "dsf.config.json"),
+      JSON.stringify({ workspace: { kind: "worktree" } }),
+      "utf8",
+    );
+    const worktree = await WorktreeWorkspace.create({
+      repoDir: dir,
+      dsfHome,
+      feature: FEATURE,
+      nn: "01",
+    });
+    writeFileSync(join(dir, "docs.md"), "docs update\n", "utf8");
+    execSync("git add -A && git commit -qm docs", { cwd: dir });
+    const staleBinding = execSync("git rev-parse HEAD", { cwd: dir, encoding: "utf8" }).trim();
+    const audit = readFileSync(ticketPath, "utf8");
+    // The T11 binding text is `[commit: <short>; spec …]`; swap the seed
+    // SHA for the post-docs main tip to make the binding stale.
+    const seedBindingText = `[commit: ${seedHead.slice(0, 7)}`;
+    assert.ok(audit.includes(seedBindingText), "fixture T11 binding present");
+    writeFileSync(
+      ticketPath,
+      audit.replace(
+        seedBindingText,
+        `[commit: ${staleBinding.slice(0, 7)}`,
+      ),
+      "utf8",
+    );
+
+    let agentCalled = 0;
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      dsfHomeOverride: dsfHome,
+      generateEventId: genEvents(),
+      runAgentOverride: async () => {
+        agentCalled += 1;
+        return makeReviewEnvelope(staleBinding) as never;
+      },
+    });
+
+    assert.equal(agentCalled, 0, "refusal happens before the agent runs");
+    assert.equal(outcome.kind, "refused");
+    if (outcome.kind !== "refused") return;
+    assert.match(outcome.message, /stale/i);
+    const worktreeHead = execSync("git rev-parse HEAD", { cwd: worktree.path, encoding: "utf8" }).trim();
+    assert.match(outcome.message, new RegExp(worktreeHead.slice(0, 7)));
+    assert.match(outcome.message, new RegExp(staleBinding.slice(0, 7)));
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.doesNotMatch(onDisk, /t11-binding-staleness-guard skipped/);
+  } finally {
+    rmSync(dsfHome, { recursive: true, force: true });
     cleanup();
   }
 });

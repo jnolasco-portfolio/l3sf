@@ -20,6 +20,19 @@ import {
 } from "../../../lib/engine/seams/policy-gate.ts";
 import { evaluateVerdict } from "../../../lib/engine/seams/policy-gate.ts";
 import { WorkspaceConfigSchema } from "../../../lib/engine/seams/workspace.ts";
+import { WorktreeWorkspace } from "../../../lib/engine/seams/workspace/worktree.ts";
+
+function makeWorktreeTempRepo(): { repo: string; baseSha: string } {
+  const repo = mkdtempSync(join(tmpdir(), "dsf-ws-head-"));
+  execSync("git init -q", { cwd: repo });
+  execSync('git config user.name "DSF Test"', { cwd: repo });
+  execSync('git config user.email "dsf-test@example.com"', { cwd: repo });
+  writeFileSync(join(repo, "README.md"), "hello\n", "utf8");
+  execSync("git add -A && git commit -qm init", { cwd: repo });
+  execSync("git branch -M main", { cwd: repo });
+  const baseSha = execSync("git rev-parse HEAD", { cwd: repo }).toString().trim();
+  return { repo, baseSha };
+}
 
 function makeTempGitRepo(): string {
   const dir = mkdtempSync(join(tmpdir(), "dsf-workspace-test-"));
@@ -206,6 +219,52 @@ test("LocalWorkspace.applyPatch: tolerates a diff with no trailing newline (untr
 
     await ws.applyPatch({ from: "spec.md", to: "spec.md", diff: noTrailingNewline });
     assert.equal(await ws.readFile("spec.md"), "alpha\nBETA\n");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// Rerun ticket 13 (O2): the dispatch verb's T11 guards must evaluate
+// against the tree the worker commits in. `workingHeadSha()` is the seam
+// surface for that: the commit SHA at the workspace's root, `null` when the
+// tree is not a git repo (guard no-ops).
+test("Workspace.workingHeadSha: LocalWorkspace resolves its root's HEAD; null off-repo", async () => {
+  const repo = makeTempGitRepo();
+  const offRepo = mkdtempSync(join(tmpdir(), "dsf-offrepo-"));
+  try {
+    const ws = new LocalWorkspace({ cwd: repo });
+    const expected = execSync("git rev-parse HEAD", { cwd: repo, encoding: "utf8" }).trim();
+    assert.equal(await ws.workingHeadSha(), expected);
+
+    const off = new LocalWorkspace({ cwd: offRepo });
+    assert.equal(await off.workingHeadSha(), null);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(offRepo, { recursive: true, force: true });
+  }
+});
+
+test("Workspace.workingHeadSha: WorktreeWorkspace resolves the worktree's HEAD, not the main repo's", async () => {
+  const { repo, baseSha } = makeWorktreeTempRepo();
+  try {
+    const ws = await WorktreeWorkspace.create({
+      repoDir: repo,
+      dsfHome: repo,
+      feature: "headsha",
+      nn: "01",
+    });
+    // A fresh worktree's HEAD is the split-point commit.
+    assert.equal(await ws.workingHeadSha(), baseSha);
+
+    // A commit inside the worktree moves the worker tree's HEAD while the
+    // main repo's stays behind — the exact divergence the guards must see.
+    await ws.writeFile("CHANGE.md", "worktree change\n");
+    await ws.commit("worktree commit");
+    const worktreeSha = execSync("git rev-parse HEAD", { cwd: ws.path, encoding: "utf8" }).trim();
+    assert.notEqual(worktreeSha, baseSha);
+    assert.equal(await ws.workingHeadSha(), worktreeSha);
+    const mainHead = execSync("git rev-parse HEAD", { cwd: repo, encoding: "utf8" }).trim();
+    assert.equal(mainHead, baseSha);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

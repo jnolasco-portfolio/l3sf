@@ -243,4 +243,19 @@ export class LocalWorkspace implements Workspace {
       .filter((l) => l.length > 0);
     return { sha, files };
   }
+
+  // Rerun ticket 13 (O2): the T11 guards evaluate against the tree the
+  // worker commits in. Routed through the same gated `run` as `commit`'s
+  // internals; a non-repo tree (or a policy denying `git rev-parse`) yields
+  // `null`, which both guards treat as "cannot evaluate" no-op.
+  workingHeadSha(): Promise<string | null> {
+    return this.resolveHeadSha();
+  }
+
+  private async resolveHeadSha(): Promise<string | null> {
+    const rev = await this.run("git", ["rev-parse", "--verify", "--quiet", "HEAD"]);
+    if (rev.exitCode !== 0) return null;
+    const sha = rev.stdout.trim();
+    return sha.length > 0 ? sha : null;
+  }
 }

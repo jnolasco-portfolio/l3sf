@@ -52,6 +52,9 @@ import {
 } from "../../merge-analysis.ts";
 import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError } from "../dispatch.ts";
+import { resolveDsfHome } from "../dsf-home.ts";
+import { defaultPolicyGate } from "../seams/policy-gate.ts";
+import { buildDispatchWorkspace } from "../seams/workspace/factory.ts";
 import { GitRepository } from "../seams/repository/local.ts";
 import { threadIdForTicket } from "../langgraph/checkpointer.ts";
 import { buildRefineAnalysis } from "../../refine-analysis.ts";
@@ -89,13 +92,10 @@ function resolveIntegrationBranch(cwd: string): string {
 
 // Rerun ticket 06: the dispatch's workspace routing (`dsf.config.json`
 // `workspace.kind`, default `local`). Under a `worktree` routing the
-// implement commit lands on the per-ticket worktree branch, so the
-// T11 commit-newness guard compares against that branch's tip instead of
-// skipping entirely — the guard needs the spawn-time head of the tree the
-// agent actually commits in, which the verb does not hold in worktree mode.
-function resolveDsfConfigWorkspace(cwd: string): { kind: "local" | "worktree" } {
-  return { kind: readDsfConfig(cwd)?.workspace?.kind ?? "local" };
-}
+// implement commit lands on the per-ticket worktree branch, and the T11
+// guards evaluate against that branch's tree via
+// `Workspace.workingHeadSha()` (rerun ticket 13) — no skip state left.
+// Top-level dispatch config lookup for the base branch (ticket 12).
 
 // The audit actor for a dispatch is the worker that ran, keyed by role. CI in
 // this phase is an engine-shell concern, so the `ci` role records the run
@@ -484,6 +484,11 @@ export async function dispatchUnderLock(args: {
   // dispatchUnderLock uses; the override is a hook for test cassettes
   // (mirroring the spec-probe / refine-github-path seam pattern).
   runAgentOverride?: (input: import("../dispatch.ts").RunAgentInput) => Promise<Envelope>;
+  // Test seam (rerun ticket 13). Pins the `DSF_HOME` the worker workspace
+  // (and its per-ticket worktree under `workspace.kind: "worktree"`) is
+  // rooted at; matches `RunAgentInput.dsfHomeOverride`. Production callers
+  // leave this undefined and get the resolved engine anchor.
+  dsfHomeOverride?: string;
 }): Promise<DecisionOutcome> {  return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
     // Default event-id generator seeds from the ticket's existing audit log
@@ -755,87 +760,86 @@ export async function dispatchUnderLock(args: {
         // can drive any role without a live model.
         const runAgentFn = args.runAgentOverride ?? runAgent;
 
-        // Rerun tickets 06 / 07 / 11: two integrity guards on the
-        // implement and review dispatches, evaluated before the
-        // sub-agent runs. Ticket 11: when a guard is skipped (replay
-        // cassette or worktree routing), the ticket audit must record it
-        // via a note event — the trail cannot silently omit guard
-        // coverage.
+        // Rerun tickets 06 / 07 / 11 / 12 / 13: two integrity guards on the
+        // implement and review dispatches, evaluated before the sub-agent
+        // runs, against the tree the worker commits in. Ticket 11 records
+        // guard skips as note events; ticket 12 keeps the staleness guard
+        // live under replay; ticket 13 removes the worktree skip by making
+        // the reference tree the worker workspace (the dispatch cwd in
+        // `local` routing; the per-ticket worktree under `workspace.kind:
+        // "worktree"`, opened through the same factory the dispatch
+        // primitive uses — idempotent, so a pre-existing worktree resumes).
         const replayActive =
           process.env["REPLAY_SCRIPT"] !== undefined ||
           process.env["DSF_REPLAY_ENVELOPE"] !== undefined;
-        const worktreeRouting =
-          resolveDsfConfigWorkspace(args.cwd).kind === "worktree";
 
         const guardApplicable = role === "implement" || role === "review";
-        if (guardApplicable) {
-          const guardId =
-            role === "implement"
-              ? "t11-commit-newness-guard"
-              : "t11-binding-staleness-guard";
-          const causes: string[] = [];
-          if (replayActive && role === "implement") {
-            causes.push(
-              "replay cassette active (no real agent commit window; commit newness not evaluated)",
-            );
-          }
-          if (worktreeRouting) {
-            causes.push(
-              role === "implement"
-                ? "worktree routing (the dispatch cwd's HEAD is not the worker's commit tree; spawn-time newness not evaluated)"
-                : "worktree routing (the dispatch cwd's HEAD is not the worker's commit tree; binding staleness not evaluated)",
-            );
-          }
-          if (causes.length > 0) {
-            pendingNoteEvents.push({
-              event_id: generateEventId(),
-              ticket_id: ticketPathRelative,
-              event_type: "note",
-              transition_id: "",
-              from_state: ticket.status,
-              to_state: ticket.status,
-              actor_type: actor.actorType,
-              actor_id: actor.actorId,
-              operation_id: "guard-skip",
-              reason: `${guardId} skipped: ${causes.join("; ")}`,
-              evidence_refs: [],
-              timestamp,
-            });
-          }
+        // Ticket 13: the staleness guard is live in worktree mode too (its
+        // reference HEAD is the worker tree's), so the only remaining skip
+        // cause is the newness guard under replay cassettes — the replay
+        // has no real agent commit window to pin a new commit from.
+        const guardSkippedForRole = role === "implement" && replayActive;
+        if (guardApplicable && guardSkippedForRole) {
+          pendingNoteEvents.push({
+            event_id: generateEventId(),
+            ticket_id: ticketPathRelative,
+            event_type: "note",
+            transition_id: "",
+            from_state: ticket.status,
+            to_state: ticket.status,
+            actor_type: actor.actorType,
+            actor_id: actor.actorId,
+            operation_id: "guard-skip",
+            reason:
+              "t11-commit-newness-guard skipped: replay cassette active (no real agent commit window; commit newness not evaluated)",
+            evidence_refs: [],
+            timestamp,
+          });
         }
 
-        // Ticket 12 (rerun): the staleness guard needs no agent turn — it
-        // reads the parsed audit trail and the repo's current HEAD, both
-        // available before the sub-agent runs — so it is **live** under the
-        // replay cassettes. Only the newness guard depends on the agent's
-        // commit window and stays replay-skipped.
-        const guardSkippedForRole =
-          (role === "implement" && (replayActive || worktreeRouting)) ||
-          (role === "review" && worktreeRouting);
-        const dispatchRepository = guardApplicable && !guardSkippedForRole
-          ? new GitRepository({ cwd: args.cwd })
+        // Ticket 13: open the worker workspace before the agent runs so
+        // both guards see the tree the worker actually commits in. Under
+        // worktree routing this creates (or reuses)
+        // `<DSF_HOME>/.worktrees/<feature>/<NN>/`; the subgraph's own
+        // surface resolution opens the same tree again. A null
+        // `workingHeadSha` (non-git target) no-ops both guards.
+        const workerWorkspace =
+          guardApplicable && !guardSkippedForRole
+            ? await buildDispatchWorkspace({
+                cwd: args.cwd,
+                dsfHome: args.dsfHomeOverride ?? resolveDsfHome().resolved,
+                workspaceConfig: readDsfConfig(args.cwd)?.workspace,
+                policyGate: defaultPolicyGate(readDsfConfig(args.cwd)?.policy),
+                ticketScope: { feature: args.feature, nn: ticketNN },
+              })
+            : null;
+        const workerRepository = workerWorkspace !== null
+          ? new GitRepository({ cwd: workerWorkspace.path })
           : null;
         const spawnHead =
-          role === "implement" && dispatchRepository !== null
-            ? await dispatchRepository.headSha()
+          role === "implement" && workerWorkspace !== null
+            ? await workerWorkspace.workingHeadSha()
             : null;
 
         // Rerun ticket 07: the review's contract pins
         // `reviewed_commit_sha` to the last T11 `[commit: <sha>; …]`
-        // binding. When that binding is stale relative to the dispatch
-        // repo's current HEAD (docs/other commits landed after the
+        // binding. When that binding is stale relative to the worker
+        // tree's current HEAD (docs/other commits landed after the
         // implementation), the review would build its verdict on a dead
         // diff — refuse before the agent runs, naming both SHAs, so the
         // operator re-runs implement instead. Tickets with no T11
         // binding (weird-but-legal trails) are not blocked here.
-        if (role === "review" && dispatchRepository !== null) {
+        // Ticket 13: under worktree routing the reference HEAD is the
+        // per-ticket worktree's, so a main-repo commit that the worker
+        // tree does not carry is stale exactly as in local routing.
+        if (role === "review" && workerRepository !== null && workerWorkspace !== null) {
           const binding = implementationCommitFromAudit(ticket.auditEvents);
           if (binding !== null) {
-            const reviewHead = await dispatchRepository.headSha();
+            const reviewHead = await workerWorkspace.workingHeadSha();
             if (reviewHead !== null && !sameCommit(binding, reviewHead)) {
               const refusalReason =
                 `review dispatch refused: the ticket's last T11 binding ` +
-                `[commit: ${binding}] is stale — the dispatch repo's ` +
+                `[commit: ${binding}] is stale — the worker tree's ` +
                 `current HEAD is ${reviewHead.slice(0, 7)}. The review ` +
                 "would evaluate a commit that no longer carries the " +
                 "implementation. Re-run dsf dispatch so the implement " +
@@ -899,7 +903,7 @@ export async function dispatchUnderLock(args: {
         // trusts, so the refusal happens here — before the transition is
         // recorded.
         if (
-          dispatchRepository !== null &&
+          workerRepository !== null &&
           spawnHead !== null &&
           envelope.kind === "implement" &&
           envelope.proposed_state === "ready-for-ci"
@@ -917,12 +921,12 @@ export async function dispatchUnderLock(args: {
               `HEAD '${shortSpawn}' — create_commit never produced a new ` +
               "commit in this dispatch. Re-run dsf dispatch to let the " +
               "implement agent commit.";
-          } else if (!(await dispatchRepository.commitExists(sha))) {
+          } else if (!(await workerRepository.commitExists(sha))) {
             refusalReason =
               `implement commit_sha '${sha.slice(0, 7)}' does not resolve to ` +
-              `a commit object in the dispatch repo (unknown commit; spawn-time ` +
+              `a commit object in the worker tree's repo (unknown commit; spawn-time ` +
               `HEAD '${shortSpawn}'). Refusing the T11 proposal.`;
-          } else if (!(await dispatchRepository.isAncestor(spawnHead, sha))) {
+          } else if (!(await workerRepository.isAncestor(spawnHead, sha))) {
             refusalReason =
               `implement commit_sha '${sha.slice(0, 7)}' does not descend ` +
               `from the spawn-time HEAD '${shortSpawn}'. Refusing the T11 ` +

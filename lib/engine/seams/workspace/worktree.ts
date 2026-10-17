@@ -167,4 +167,11 @@ export class WorktreeWorkspace implements Workspace {
   commit(message: string, paths?: readonly string[]): Promise<CommitResult> {
     return this.inner.commit(message, paths);
   }
+
+  // Rerun ticket 13 (O2): the worker commits in the worktree, so the T11
+  // guards' reference HEAD is the worktree branch's tip, delegated to the
+  // worktree-rooted LocalWorkspace.
+  workingHeadSha(): Promise<string | null> {
+    return this.inner.workingHeadSha();
+  }
 }

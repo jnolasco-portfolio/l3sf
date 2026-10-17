@@ -107,4 +107,11 @@ export interface Workspace {
   // scope (e.g. noise from `.env`, `.scratch`, or unrelated scaffold) —
   // the default `git add -A` would otherwise over-stage.
   commit(message: string, paths?: readonly string[]): Promise<CommitResult>;
+  // Full commit SHA at this workspace tree's HEAD (`git rev-parse HEAD`),
+  // or `null` when the tree is not a git repository / has an unborn HEAD.
+  // The dispatch verb's T11 guards (rerun tickets 06/07/13) evaluate
+  // against the tree the worker commits in — in `worktree` routing that is
+  // the per-ticket worktree, not the dispatch cwd — so both guard captures
+  // flow through this method rather than shelling out at the verb layer.
+  workingHeadSha(): Promise<string | null>;
 }
