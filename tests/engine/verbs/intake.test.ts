@@ -283,7 +283,7 @@ test("intake: a rejected triage dispatch rolls back the staged ticket and exits 
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "INTAKE_DISPATCH_REFUSED");
-    assert.match(parsed.message, /not a legal Phase 1 transition/);
+    assert.match(parsed.message, /not a legal current-scope transition/);
 
     // Intake is all-or-nothing: the exclusively-created mirror must be removed
     // so a retry of the same intake finds a clean feature instead of a stale

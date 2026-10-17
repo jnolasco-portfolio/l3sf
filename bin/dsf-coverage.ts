@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `dsf coverage` — Report Phase-1 transition coverage for a feature
+// `dsf coverage` — Report current-scope transition coverage for a feature
 //
 // Verbs:
 //   show [--feature=<slug>] [--repo=<path>] [--json]
@@ -17,19 +17,19 @@ interface TransitionInfo {
   from: string;
   to: string;
   phase: string;
-  status: "exercised" | "deferred" | "missing";
+  status: "exercised" | "unexercised" | "missing";
   ticket?: string;
 }
 
 interface CoverageReport {
   exercised: string[];
-  deferred: string[];
+  unexercised: string[];
   missing: string[];
   coverage_pct: number;
   transitions: TransitionInfo[];
 }
 
-const PHASE1_TRANSITIONS: TransitionInfo[] = [
+const SCOPE_TRANSITIONS: TransitionInfo[] = [
   { id: "T01", from: "needs-triage", to: "needs-info", phase: "C1", status: "missing" },
   { id: "T02", from: "needs-triage", to: "ready-to-spec", phase: "C1", status: "missing" },
   { id: "T03", from: "needs-triage", to: "wontfix", phase: "C1", status: "missing" },
@@ -58,7 +58,9 @@ const PHASE1_TRANSITIONS: TransitionInfo[] = [
   { id: "T29", from: "ready-to-merge", to: "awaiting-human-decision", phase: "C7", status: "missing" },
 ];
 
-const DEFERRED_TRANSITIONS = ["T31", "T32"];
+// T31/T32 (the synthetic blocked-family transitions) are not driven by the CLI
+// verbs, so they are reported as `unexercised` rather than `missing`.
+const UNEXERCISED_TRANSITIONS = ["T31", "T32"];
 
 async function cmdShow(args: string[]): Promise<number> {
   const { flags, includes } = parseFlags(args);
@@ -74,7 +76,7 @@ async function cmdShow(args: string[]): Promise<number> {
   // Read ticket statuses and audit events
   const issuesDir = join(repo, ".scratch", feature, "issues");
   if (!existsSync(issuesDir)) {
-    process.stdout.write(JSON.stringify({ kind: "coverage", feature, coverage_pct: 0, transitions: PHASE1_TRANSITIONS }) + "\n");
+    process.stdout.write(JSON.stringify({ kind: "coverage", feature, coverage_pct: 0, transitions: SCOPE_TRANSITIONS }) + "\n");
     return 0;
   }
 
@@ -118,18 +120,18 @@ async function cmdShow(args: string[]): Promise<number> {
   }
 
   // Update transition statuses
-  const transitions: TransitionInfo[] = PHASE1_TRANSITIONS.map(t => ({
+  const transitions: TransitionInfo[] = SCOPE_TRANSITIONS.map(t => ({
     ...t,
-    status: exercised.has(t.id) ? "exercised" : (DEFERRED_TRANSITIONS.includes(t.id) ? "deferred" : "missing"),
+    status: exercised.has(t.id) ? "exercised" : (UNEXERCISED_TRANSITIONS.includes(t.id) ? "unexercised" : "missing"),
   }));
 
   const exercisedCount = transitions.filter(t => t.status === "exercised").length;
-  const totalCount = transitions.filter(t => t.status !== "deferred").length;
+  const totalCount = transitions.filter(t => t.status !== "unexercised").length;
   const coveragePct = Math.round((exercisedCount / totalCount) * 100);
 
   const report: CoverageReport = {
     exercised: transitions.filter(t => t.status === "exercised").map(t => t.id),
-    deferred: DEFERRED_TRANSITIONS,
+    unexercised: UNEXERCISED_TRANSITIONS,
     missing: transitions.filter(t => t.status === "missing").map(t => t.id),
     coverage_pct: coveragePct,
     transitions,
@@ -144,7 +146,7 @@ async function cmdShow(args: string[]): Promise<number> {
     process.stdout.write("| T | From → To | Status |\n");
     process.stdout.write("|---|---|---|\n");
     for (const t of transitions) {
-      if (t.status === "deferred") continue;
+      if (t.status === "unexercised") continue;
       const emoji = t.status === "exercised" ? "✅" : "⬜";
       process.stdout.write(`| ${t.id} | ${t.from} → ${t.to} | ${emoji} |\n`);
     }

@@ -2,10 +2,10 @@
 // state machine names it). The transitions involving `blocked` (T04, T15, T22,
 // T30, T31, T32) were **activated** in `ac63f71` ("chore(phase-2): activate
 // T04, T15, T22, T30, T31, T32 transitions") and are legal here and in the
-// decision layer (`findLegalTransition`). The per-transition `phase1` flag below
+// decision layer (`findLegalTransition`). The per-transition `scope` flag below
 // is currently `true` for every definition, so it does not exclude them; the
 // flag name is legacy and carries no filtering effect today. See ADR-0005
-// (amended).
+// (amended) and ADR-0029.
 export const TICKET_STATES = [
   "needs-triage",
   "needs-info",
@@ -108,11 +108,11 @@ export interface TransitionDefinition {
   trigger: string;
   guard: string;
   owner: ActorRole;
-  // Legacy admission flag. Originally intended to mark the transitions Phase 1
-  // admits (and to exclude the `blocked` family), but after `ac63f71` every
-  // definition is `phase1: true`, so `phase1Only` filters nothing. Retained to
-  // avoid a cross-module type change; treat it as always-true.
-  phase1: boolean;
+  // Legacy admission flag. Originally intended to mark transitions in the
+  // current scope (and to exclude the `blocked` family), but after `ac63f71`
+  // every definition is `scope: true`, so `scopeOnly` filters nothing.
+  // Retained to avoid a cross-module type change; treat it as always-true.
+  scope: boolean;
 }
 
 export const TRANSITIONS: readonly TransitionDefinition[] = [
@@ -123,7 +123,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Missing information identified",
     guard: "Essential context is absent",
     owner: "TriageAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T02",
@@ -132,7 +132,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Item accepted for specification",
     guard: "Request is valid, understood, and in scope",
     owner: "TriageAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T03",
@@ -141,7 +141,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Item rejected",
     guard: "Request is a duplicate, invalid, or out of scope",
     owner: "Orchestrator",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T04",
@@ -150,7 +150,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "External blocker identified",
     guard: "Progress depends on an external condition",
     owner: "Orchestrator",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T05",
@@ -159,7 +159,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Required information received",
     guard: "Information is sufficient to reassess the request",
     owner: "Orchestrator",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T06",
@@ -169,7 +169,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Durable specification, testable acceptance criteria, and applicable ADRs are documented",
     owner: "TicketRefinementAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T07",
@@ -178,7 +178,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "More context required",
     guard: "Specification cannot be completed safely",
     owner: "TicketRefinementAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T08",
@@ -188,7 +188,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Explicit human approval references the exact specification version and evidence",
     owner: "HumanApprover",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T09",
@@ -197,7 +197,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Changes requested",
     guard: "Specification is incomplete, ambiguous, or incorrect",
     owner: "HumanApprover",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T10",
@@ -206,7 +206,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Proposal rejected",
     guard: "Authorized human rejection is recorded with rationale",
     owner: "HumanApprover",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T11",
@@ -216,7 +216,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Approved specification is available and required implementation changes are committed",
     owner: "ImplementationAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T12",
@@ -226,7 +226,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Agent cannot proceed safely because of ambiguity, risk, scope, or unresolved conflict",
     owner: "ImplementationAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T13",
@@ -236,7 +236,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Required build, static checks, automated tests, and configured policy checks succeed for the current commit",
     owner: "CISystem",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T14",
@@ -245,7 +245,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Code or test validation fails",
     guard: "A reproducible implementation or test failure is identified",
     owner: "CISystem",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T15",
@@ -255,7 +255,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Infrastructure, environment, dependency, or CI service failure prevents validation",
     owner: "CISystem",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T16",
@@ -269,7 +269,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
       "`blocked` transitions (T15/T22/T30, ADR-0005): the failure cannot be fixed by " +
       "an in-scope implementation pass, so a human decides.",
     owner: "CISystem",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T17",
@@ -278,7 +278,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Review requests changes",
     guard: "One or more blocking review findings require implementation changes",
     owner: "CodeReviewAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T18",
@@ -288,7 +288,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "The implementation satisfies review standards, scope requirements, and applicable ADRs; no blocking findings remain",
     owner: "CodeReviewAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T19",
@@ -298,7 +298,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Review exposes a scope, risk, security, compliance, or design decision requiring human judgment",
     owner: "CodeReviewAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T20",
@@ -308,7 +308,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Acceptance criteria are satisfied and reproducible verification evidence is recorded for the current commit",
     owner: "VerificationAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T21",
@@ -317,7 +317,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Behavioral verification fails",
     guard: "One or more acceptance criteria are not satisfied",
     owner: "VerificationAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T22",
@@ -327,7 +327,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Infrastructure, environment, dependency, or test-service failure prevents verification",
     owner: "VerificationAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T23",
@@ -340,7 +340,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
       "criterion) as the substitute for the T22 `blocked` transition (ADR-0005): the failure cannot be " +
       "fixed by an in-scope implementation pass, so a human decides.",
     owner: "VerificationAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T24",
@@ -349,7 +349,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Human requests implementation changes",
     guard: "The decision identifies additional work within the approved scope",
     owner: "HumanApprover",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T25",
@@ -359,7 +359,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Requested changes exceed the approved scope or alter approved acceptance criteria",
     owner: "HumanApprover",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T26",
@@ -369,7 +369,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Review and verification evidence are complete, current, and associated with the approved commit; explicit merge approval is recorded",
     owner: "HumanApprover",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T27",
@@ -378,7 +378,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Human decides not to proceed",
     guard: "Authorized rejection or cancellation decision is recorded",
     owner: "HumanApprover",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T28",
@@ -388,7 +388,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "Target branch is valid, merge checks pass, and the approved commit is merged using the approved merge strategy",
     owner: "MergeAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T29",
@@ -398,7 +398,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     guard:
       "The change cannot be merged automatically or a required merge check fails",
     owner: "MergeAgent",
-    phase1: true,
+    scope: true,
   },
   {
     id: "T30",
@@ -407,7 +407,7 @@ export const TRANSITIONS: readonly TransitionDefinition[] = [
     trigger: "Merge environment failure",
     guard: "Merge cannot proceed because of external infrastructure or dependency failure",
     owner: "MergeAgent",
-    phase1: true,
+    scope: true,
   },
 ];
 
@@ -435,13 +435,13 @@ const TRANSITIONS_BY_FROM_TO = new Map<string, TransitionDefinition>(
 );
 
 const TRANSITIONS_BY_FROM = new Map<TicketState, readonly TransitionDefinition[]>();
-const TRANSITIONS_BY_FROM_PHASE1 = new Map<TicketState, readonly TransitionDefinition[]>();
+const TRANSITIONS_BY_FROM_SCOPE = new Map<TicketState, readonly TransitionDefinition[]>();
 for (const t of TRANSITIONS) {
   const all = TRANSITIONS_BY_FROM.get(t.from) ?? [];
   TRANSITIONS_BY_FROM.set(t.from, [...all, t]);
-  if (t.phase1) {
-    const phase1 = TRANSITIONS_BY_FROM_PHASE1.get(t.from) ?? [];
-    TRANSITIONS_BY_FROM_PHASE1.set(t.from, [...phase1, t]);
+  if (t.scope) {
+    const scopeTransitions = TRANSITIONS_BY_FROM_SCOPE.get(t.from) ?? [];
+    TRANSITIONS_BY_FROM_SCOPE.set(t.from, [...scopeTransitions, t]);
   }
 }
 
@@ -467,7 +467,7 @@ export function findTransitionById(
       trigger: "External blocker identified",
       guard: "Progress depends on an external condition",
       owner: "BlockerOwner",
-      phase1: true,
+      scope: true,
     };
   }
   if (id === "T32") {
@@ -478,7 +478,7 @@ export function findTransitionById(
       trigger: "Blocker resolved",
       guard: "The external condition is satisfied and the prior active state can resume",
       owner: "BlockerOwner",
-      phase1: true,
+      scope: true,
     };
   }
   return TRANSITIONS_BY_ID.get(id) ?? null;
@@ -500,7 +500,7 @@ export function findTransitionByFromTo(
       trigger: "External blocker identified",
       guard: "Progress depends on an external condition",
       owner: "BlockerOwner",
-      phase1: true,
+      scope: true,
     } as TransitionDefinition;
   }
 
@@ -513,7 +513,7 @@ export function findTransitionByFromTo(
       trigger: "Blocker resolved",
       guard: "The external condition is satisfied and the prior active state can resume",
       owner: "BlockerOwner",
-      phase1: true,
+      scope: true,
     } as TransitionDefinition;
   }
 
@@ -523,20 +523,20 @@ export function findTransitionByFromTo(
 export function findLegalTransition(
   from: TicketState,
   to: TicketState,
-  phase1Only: boolean = true,
+  scopeOnly: boolean = true,
 ): TransitionDefinition | null {
   const candidate = findTransitionByFromTo(from, to);
   if (candidate === null) return null;
-  if (phase1Only && !candidate.phase1) return null;
+  if (scopeOnly && !candidate.scope) return null;
   return candidate;
 }
 
 export function legalTransitionsFrom(
   state: TicketState,
-  phase1Only: boolean = true,
+  scopeOnly: boolean = true,
 ): readonly TransitionDefinition[] {
-  const base = phase1Only
-    ? (TRANSITIONS_BY_FROM_PHASE1.get(state) ?? [])
+  const base = scopeOnly
+    ? (TRANSITIONS_BY_FROM_SCOPE.get(state) ?? [])
     : (TRANSITIONS_BY_FROM.get(state) ?? []);
 
   // T31: active states can also transition to blocked (when no specific transition exists)
@@ -558,7 +558,7 @@ export function legalTransitionsFrom(
     for (const target of activeTargets) {
       const t32 = findTransitionByFromTo("blocked", target);
       if (t32 !== null && !base.some((t) => t.id === t32.id)) {
-        // Phase 1 filter: T32 is phase1, so it's included
+        // Scope filter: T32 is in scope, so it's included
         additions.push(t32);
       }
     }

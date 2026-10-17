@@ -641,11 +641,11 @@ export function decideTransition(inputs: DecideInputs): Decision {
   // Step 4: validate all transition guards.
   //   The state-machine lookup is the canonical guard check: the transition's
   //   `from` must equal the current state and its `to` must equal `proposed`.
-  //   Phase 1 admits every transition (`phase1: true` on every definition since `ac63f71`).
+  //   Current scope admits every transition (`scope: true` on every definition since `ac63f71`).
   let transition = findLegalTransition(inputs.ticket.status, proposed, true);
   if (transition === null) {
     const reason =
-      `transition '${inputs.ticket.status}' -> '${proposed}' is not a legal Phase 1 transition`;
+      `transition '${inputs.ticket.status}' -> '${proposed}' is not a legal current-scope transition`;
     return {
       kind: "rejection",
       reason,

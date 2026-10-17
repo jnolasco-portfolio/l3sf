@@ -85,9 +85,9 @@ test("isActiveState: true for active states, false otherwise", () => {
   assert.equal(isActiveState("wontfix"), false);
 });
 
-test("TRANSITIONS: every entry has phase1 flag set", () => {
+test("TRANSITIONS: every entry has scope flag set", () => {
   for (const t of TRANSITIONS) {
-    assert.ok(typeof t.phase1 === "boolean", `transition ${t.id} missing phase1 flag`);
+    assert.ok(typeof t.scope === "boolean", `transition ${t.id} missing scope flag`);
   }
 });
 
@@ -112,38 +112,38 @@ test("TRANSITIONS: every transition's from/to is a known ticket state", () => {
   }
 });
 
-test("TRANSITIONS: T04/T15/T22/T30 are marked phase1", () => {
+test("TRANSITIONS: T04/T15/T22/T30 are marked scope", () => {
   const blockedInvolved = TRANSITIONS.filter(
     (t) => t.to === "blocked" || t.from === "blocked",
   );
   assert.ok(blockedInvolved.length > 0);
   for (const t of blockedInvolved) {
-    assert.equal(t.phase1, true, `transition ${t.id} involves blocked but is NOT marked phase1`);
+    assert.equal(t.scope, true, `transition ${t.id} involves blocked but is NOT marked scope`);
   }
 });
 
-test("TRANSITIONS: T01 = needs-triage -> needs-info, phase1", () => {
+test("TRANSITIONS: T01 = needs-triage -> needs-info, scope", () => {
   const t = findTransitionById("T01");
   assert.ok(t !== null);
   assert.equal(t.from, "needs-triage");
   assert.equal(t.to, "needs-info");
-  assert.equal(t.phase1, true);
+  assert.equal(t.scope, true);
 });
 
-test("TRANSITIONS: T05 = needs-info -> needs-triage, phase1", () => {
+test("TRANSITIONS: T05 = needs-info -> needs-triage, scope", () => {
   const t = findTransitionById("T05");
   assert.ok(t !== null);
   assert.equal(t.from, "needs-info");
   assert.equal(t.to, "needs-triage");
-  assert.equal(t.phase1, true);
+  assert.equal(t.scope, true);
 });
 
-test("TRANSITIONS: T28 = ready-to-merge -> done, phase1", () => {
+test("TRANSITIONS: T28 = ready-to-merge -> done, scope", () => {
   const t = findTransitionById("T28");
   assert.ok(t !== null);
   assert.equal(t.from, "ready-to-merge");
   assert.equal(t.to, "done");
-  assert.equal(t.phase1, true);
+  assert.equal(t.scope, true);
 });
 
 test("findTransitionById: returns null for unknown ID", () => {
@@ -161,33 +161,33 @@ test("findTransitionByFromTo: returns null for non-existent pair", () => {
   assert.equal(t, null);
 });
 
-test("findLegalTransition: phase1Only includes blocked transitions", () => {
+test("findLegalTransition: scopeOnly includes blocked transitions", () => {
   const t = findTransitionByFromTo("needs-triage", "blocked");
-  assert.ok(t !== null, "test setup: T04 should exist as a phase1 transition");
+  assert.ok(t !== null, "test setup: T04 should exist as a scope transition");
   const legal = findLegalTransition("needs-triage", "blocked", true);
-  assert.ok(legal !== null, "T04 is reachable in Phase 1 (activated in ac63f71)");
+  assert.ok(legal !== null, "T04 is reachable in current scope (activated in ac63f71)");
   assert.equal(legal.id, "T04");
 });
 
-test("findLegalTransition: phase1Only includes blocked transitions", () => {
+test("findLegalTransition: scopeOnly includes blocked transitions", () => {
   const t = findLegalTransition("needs-triage", "blocked", true);
   assert.ok(t !== null);
-  assert.equal(t.phase1, true);
+  assert.equal(t.scope, true);
 });
 
-test("legalTransitionsFrom: Phase 1 transitions from needs-triage include blocked", () => {
+test("legalTransitionsFrom: current-scope transitions from needs-triage include blocked", () => {
   const ts = legalTransitionsFrom("needs-triage", true);
   const ids = ts.map((t) => t.id);
   assert.deepEqual(ids.sort(), ["T01", "T02", "T03", "T04"]);
 });
 
-test("legalTransitionsFrom: Phase 1 transitions from ready-to-merge include blocked", () => {
+test("legalTransitionsFrom: current-scope transitions from ready-to-merge include blocked", () => {
   const ts = legalTransitionsFrom("ready-to-merge", true);
   const ids = ts.map((t) => t.id);
   assert.deepEqual(ids.sort(), ["T28", "T29", "T30"]);
 });
 
-test("legalTransitionsFrom: Phase 1 view from needs-triage includes blocked transitions", () => {
+test("legalTransitionsFrom: full view from needs-triage includes blocked transitions", () => {
   const ts = legalTransitionsFrom("needs-triage", false);
   const ids = ts.map((t) => t.id);
   assert.ok(ids.includes("T04"), `expected T04 in ${ids.join(",")}`);
@@ -200,12 +200,12 @@ test("legalTransitionsFrom: done and wontfix have no outgoing transitions", () =
   assert.equal(fromWontfix.length, 0);
 });
 
-test("TRANSITIONS: every active state has at least one outgoing Phase 1 transition", () => {
+test("TRANSITIONS: every active state has at least one outgoing current-scope transition", () => {
   for (const state of ACTIVE_STATES) {
     const ts = legalTransitionsFrom(state as TicketState, true);
     assert.ok(
       ts.length > 0,
-      `expected at least one Phase 1 transition from '${state}'`,
+      `expected at least one current-scope transition from '${state}'`,
     );
   }
 });

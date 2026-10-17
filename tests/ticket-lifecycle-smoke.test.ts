@@ -211,7 +211,7 @@ test("smoke: rejection leaves Status unchanged and appends a rejection event", a
     assert.equal(after.auditEvents[0]?.transition_id, "");
     assert.equal(after.auditEvents[0]?.from_state, "needs-triage");
     assert.equal(after.auditEvents[0]?.to_state, "needs-triage");
-    assert.match(after.auditEvents[0]?.reason ?? "", /not a legal Phase 1 transition/);
+    assert.match(after.auditEvents[0]?.reason ?? "", /not a legal current-scope transition/);
   } finally {
     cleanup();
   }

@@ -276,7 +276,7 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
   try {
     const ticketPath = writeTicket(dir, FRESH_TICKET_CONTENT);
     // The 13-step procedure refuses this envelope: it proposes
-    // `done` from `needs-triage`, which is not a legal Phase 1 transition.
+    // `done` from `needs-triage`, which is not a legal current-scope transition.
     const rejectingEnvelope = {
       ...triageAcceptEnvelope(),
       proposed_state: "done",
@@ -297,7 +297,7 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
     assert.equal(result.status, 1, "a rejection must exit 1");
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "DISPATCH_REJECTED");
-    assert.match(parsed.message, /not a legal Phase 1 transition/);
+    assert.match(parsed.message, /not a legal current-scope transition/);
 
     // The ticket is parked at needs-triage (no Status change) and the
     // ## Audit section has one rejection event whose reason matches stderr.

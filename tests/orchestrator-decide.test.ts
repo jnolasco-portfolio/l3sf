@@ -440,13 +440,13 @@ test("decideTransition: illegal transition (needs-triage -> done) is rejected", 
     }),
   );
   assertRejectionKind(d);
-  assert.match(d.reason, /not a legal Phase 1 transition/);
+  assert.match(d.reason, /not a legal current-scope transition/);
   assert.equal(d.auditEvent.event_type, "rejection");
   assert.equal(d.auditEvent.from_state, "needs-triage");
   assert.equal(d.auditEvent.to_state, "needs-triage");
 });
 
-test("decideTransition: blocked transition T04 (needs-triage -> blocked) is accepted in Phase 1", () => {
+test("decideTransition: blocked transition T04 (needs-triage -> blocked) is accepted in current scope", () => {
   resetCounter();
   const d = decideTransition(
     inputs({
@@ -1904,7 +1904,7 @@ test("decide: returns a rejection with the same reason as decideTransition for a
     }),
   );
   assertRejectionKind(decision);
-  assert.match(decision.reason, /not a legal Phase 1 transition/);
+  assert.match(decision.reason, /not a legal current-scope transition/);
 });
 
 // ADR-0025: T08 and T26 auto-fire when the ticket's Policy: is set and the

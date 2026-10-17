@@ -275,12 +275,13 @@ test("WRITE_TODO_LOOP_LIMIT: default bound is 4 (matches ticket 04)", () => {
 
 // ---- End-to-end: dispatcher short-circuit driven by stub tool-calls --------
 
-// Stub model that emits a `write_todo` tool-call on the first N phase-1
-// calls, then a plain-text envelope on phase 2 (and any phase-1 follow-up).
-// `textForPhase2` is the literal envelope emitted by phase 2.
+// Stub model that emits a `write_todo` tool-call on the first N tool-phase
+// calls, then a plain-text envelope on the parse phase (and any tool-phase
+// follow-up).
+// `textForPhase2` is the literal envelope emitted by the parse phase.
 //
-// Phase 1 is dispatched by `ToolLoopAgent.generate` (no `responseFormat`)
-// and phase 2 by `generateText` (with `responseFormat`). The stub
+// The tool phase is dispatched by `ToolLoopAgent.generate` (no `responseFormat`)
+// and the parse phase by `generateText` (with `responseFormat`). The stub
 // distinguishes them by inspecting the `responseFormat` field on the
 // call options so the assertions can count how many calls each phase
 // issued.
@@ -308,7 +309,7 @@ function makeWriteTodoLoopStub(
           warnings: [],
         };
       }
-      // Phase 1: emit a write_todo tool-call on the first N calls.
+      // Tool phase: emit a write_todo tool-call on the first N calls.
       // Once N is reached, the stub emits plain text so the loop exits
       // naturally and the regression pin for the happy-path case
       // verifies the loop is unaffected below the bound.
@@ -382,10 +383,10 @@ function noopWriteTodoTool(): ToolSet {
   };
 }
 
-test("typed-tool-loop: write_todo loop short-circuits phase 1 and the envelope still parses", async () => {
+test("typed-tool-loop: write_todo loop short-circuits the tool phase and the envelope still parses", async () => {
   // Regression pin for ticket 04: when 5 write_todo calls land in
-  // succession the dispatcher exits phase 1 at WRITE_TODO_LOOP_LIMIT+1
-  // (the 5th call), phase 2 runs once to produce the envelope, and the
+  // succession the dispatcher exits the tool phase at WRITE_TODO_LOOP_LIMIT+1
+  // (the 5th call), the parse phase runs once to produce the envelope, and the
   // resulting object matches the schema.
   const { model, phase1Calls, phase2Calls } = makeWriteTodoLoopStub(
     20,
@@ -402,20 +403,20 @@ test("typed-tool-loop: write_todo loop short-circuits phase 1 and the envelope s
   assert.deepEqual(result, { hello: "world" });
   // The loop must have exited before exhausting the queue of 20 write_todo
   // stub calls — WRITE_TODO_LOOP_LIMIT (4) plus the step that triggers it
-  // bounds phase 1 to ≤ 5 model calls.
+  // bounds the tool phase to ≤ 5 model calls.
   assert.ok(
     phase1Calls() <= WRITE_TODO_LOOP_LIMIT + 1,
-    `expected phase 1 calls ≤ ${WRITE_TODO_LOOP_LIMIT + 1}, got ${phase1Calls()}`,
+    `expected tool phase calls ≤ ${WRITE_TODO_LOOP_LIMIT + 1}, got ${phase1Calls()}`,
   );
-  // Phase 2 fires once and the envelope parses.
+  // The parse phase fires once and the envelope parses.
   assert.equal(phase2Calls(), 1);
 });
 
 test("typed-tool-loop: write_todo used within the bound leaves the loop unaffected", async () => {
   // Happy-path pin: writing the spec after ≤ WRITE_TODO_LOOP_LIMIT
   // write_todo calls must not change the loop's behavior. The dispatcher
-  // exits the loop on the natural non-tool-calls finish reason, phase 2
-  // emits the envelope, and the result parses against the schema.
+  // exits the loop on the natural non-tool-calls finish reason, the parse
+  // phase emits the envelope, and the result parses against the schema.
   const { model, phase1Calls, phase2Calls } = makeWriteTodoLoopStub(
     2,
     '{"hello":"world"}',
@@ -429,14 +430,14 @@ test("typed-tool-loop: write_todo used within the bound leaves the loop unaffect
   };
   const result = await runTypedToolLoop(options);
   assert.deepEqual(result, { hello: "world" });
-  // Phase 1 must include the 2 write_todo calls plus the natural
+  // The tool phase must include the 2 write_todo calls plus the natural
   // "tool-calls → text" termination round the agent runs to confirm
   // the model has stopped calling tools. Below the bound, the loop
   // exits naturally on this confirmation round, NOT on the
   // write_todo-loop early-exit.
   assert.ok(
     phase1Calls() > 2 && phase1Calls() <= WRITE_TODO_LOOP_LIMIT + 2,
-    `phase 1 should complete naturally (got ${phase1Calls()}, bound=${WRITE_TODO_LOOP_LIMIT})`,
+    `tool phase should complete naturally (got ${phase1Calls()}, bound=${WRITE_TODO_LOOP_LIMIT})`,
   );
   assert.equal(phase2Calls(), 1);
 });
