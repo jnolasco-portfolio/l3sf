@@ -118,11 +118,11 @@ Full evidence in `probes/phase-implement-context7.md`. Summary:
 | 03 | skill T10 command missing version flags | Low | fixed in `qa-e2e-dsf/SKILL.md` |
 | 04 | implement self-refuses as off-engine when `skill_run` absent | High | fixed: prompt carve-out (`prompts/dsf-implement.md`) |
 | 05 | budget exhaustion misreported (`ToolLoopBudgetExhaustedError`) | High | fixed: `typed-tool-loop.ts` step/commit accounting |
-| 06 | T11 accepted with zero `create_commit` calls (fabricated/parent SHA passes shape check, no newness check) | High | **open** — bug-reports/06 |
-| 07 | review pins `reviewed_commit_sha` to the T11 envelope binding; a stale binding steers the review at a dead commit | High | **open** — bug-reports/07 |
-| 08 | re-dispatched implement runs `git reset` to satisfy a stale review frame (branch rewind, orphaned commits) | Critical | **open** — bug-reports/08 |
-| 09 | T23 → ship (T26) route cannot merge: verification evidence resolves only from T20 events | High | **open** — bug-reports/09 |
-| 10 | DISPATCH_REJECTED message promises "re-dispatching with corrective prompt" that never happens | Low | **open** — bug-reports/10 |
+| 06 | T11 accepted with zero `create_commit` calls (fabricated/parent SHA passes shape check, no newness check) | High | fixed `d1927b4` (fix pass below) |
+| 07 | review pins `reviewed_commit_sha` to the T11 envelope binding; a stale binding steers the review at a dead commit | High | fixed `c41849c` (fix pass below) |
+| 08 | re-dispatched implement runs `git reset` to satisfy a stale review frame (branch rewind, orphaned commits) | Critical | fixed `e3db1dd` (fix pass below) |
+| 09 | T23 → ship (T26) route cannot merge: verification evidence resolves only from T20 events | High | fixed `90d8733` (fix pass below) |
+| 10 | DISPATCH_REJECTED message promises "re-dispatching with corrective prompt" that never happens | Low | fixed `f22e3c8` (fix pass below) |
 
 Upstream routing for 06–10: bug reports + upstream `/to-spec`/`/to-tickets`/
 `/implement` tickets in `.scratch/qa-e2e-2026-10-16-full-rerun/issues/`
@@ -160,3 +160,28 @@ Upstream routing for 06–10: bug reports + upstream `/to-spec`/`/to-tickets`/
 5. `DSF_OPENAI_TIMEOUT_MS=1800000` was set per the network-resilience fix; no
    Lemonade disconnects/timeouts recurred during R2, so the retry path was not
    exercised live this session (unit-covered by `lib/ai/provider.test.ts`).
+
+## Fix pass (2026-10-17, bugs 06–10 via the upstream toolchain)
+
+Bugs 06–10 were authored as five upstream-shape tickets
+(`issues/06-…10-*.md`, `Status: ready-for-agent`) and implemented test-first
+below. Suite after the pass: **1665/1665 PASS**, 0 fail (`npm test`).
+
+| Bug | Fix | Commit | Closed by |
+| --- | --- | --- | --- |
+| 06 | T11 refused unless `commit_sha` exists and descends from the spawn-time HEAD; replay cassettes + worktree routing skipped | `d1927b4` | `tests/engine/verbs/dispatch-t11-newness.test.ts` (4) |
+| 07 | Review dispatch refused pre-agent when the last T11 `[commit: …]` binding is stale vs current HEAD; refusal names both SHAs | `c41849c` | `tests/engine/verbs/dispatch-review-stale.test.ts` (3) |
+| 08 | `run_tests` allowlists caller-supplied commands to test runners; non-runners (e.g. `git reset`) throw `ToolCommandRefusedError` before execution | `e3db1dd` | `tests/engine/seams/tools.test.ts` (+1) |
+| 09 | `verificationPassFromAudit` falls back to a T23 event's evidence when a T26 human approval follows it; merge route `verify→T23→ship→T28` terminates | `90d8733` | `tests/merge-analysis.test.ts` (+3), `tests/merge-transitions.test.ts` smoke (+1) |
+| 10 | Budget-exhausted corrective rejections print `decision.reason` ("corrective budget exhausted; …"), and both conversion sites rewrite the persisted audit event's text | `f22e3c8` | `tests/engine/verbs/dispatch-corrective.test.ts` (2) |
+
+Guard scope notes (both guards skip `dsf.config.json`
+`workspace.kind: "worktree"` routing and the replay seams `REPLAY_SCRIPT` /
+`DSF_REPLAY_ENVELOPE`, where a real agent turn has no commit window).
+
+**Chain closure.** ticket-12 #12 (FR-7) — parked at `ready-to-merge` on bug 09
+— resumed after the fix: `dsf dispatch --feature=todo-app 12` fired **T28
+live** (`ready-to-merge → done`, `evt-dispatch-0013`), merge_record resolving
+the human-approved T23 route with `approved_commit 4dfc04e`. Every T02→T28
+step of ticket 12 is now live-driven; the corridor that produced bugs 06–10
+is verified end-to-end post-fix.
