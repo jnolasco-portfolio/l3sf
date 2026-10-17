@@ -359,8 +359,8 @@ test("setup: interactive TTY path drops .env.example template when absent", asyn
       // is not committed by accident.
       const gitignore = readFileSync(join(dir, ".gitignore"), "utf8");
       assert.ok(
-        gitignore.split("\n").some((line) => line.trimStart().startsWith("/.env")),
-        `.gitignore must include /.env line; got: ${gitignore}`,
+        gitignore.split("\n").includes("/.env"),
+        `.gitignore must include the bare /.env line; got: ${gitignore}`,
       );
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
@@ -776,8 +776,8 @@ test("setup: --non-interactive drops .env.example and adds /.env to .gitignore",
       // .env line added to .gitignore.
       const gitignore = readFileSync(join(dir, ".gitignore"), "utf8");
       assert.ok(
-        gitignore.split("\n").some((line) => line.trimStart().startsWith("/.env")),
-        `.gitignore must include /.env entry; got: ${gitignore}`,
+        gitignore.split("\n").includes("/.env"),
+        `.gitignore must include the bare /.env entry; got: ${gitignore}`,
       );
       // Success payload lists .env.example in files; no skip expected.
       const payload = JSON.parse(stdout.text().trim());
@@ -1604,10 +1604,14 @@ test("setup: --non-interactive creates .gitignore with the per-target opencode.j
       const gitignorePath = join(dir, ".gitignore");
       assert.ok(existsSync(gitignorePath), ".gitignore must be created");
       const contents = readFileSync(gitignorePath, "utf8");
-      assert.match(
-        contents,
-        /\/\.opencode\/opencode\.json\s+# DSF runtime artifact; machine-specific path/,
-        ".gitignore must include the per-target opencode.json entry",
+      const lines = contents.split("\n");
+      assert.ok(
+        lines.includes("# DSF runtime artifact; machine-specific path"),
+        `.gitignore must carry the comment on its own line; got: ${contents}`,
+      );
+      assert.ok(
+        lines.includes("/.opencode/opencode.json"),
+        `.gitignore must include the bare per-target opencode.json pattern (gitignore has no trailing comments); got: ${contents}`,
       );
     } finally {
       if (previousHome === undefined) delete process.env["DSF_HOME"];
@@ -1619,7 +1623,7 @@ test("setup: --non-interactive creates .gitignore with the per-target opencode.j
   }
 });
 
-test("setup: --non-interactive is idempotent for the per-target .gitignore line", async () => {
+test("setup: --non-interactive is idempotent for the per-target .gitignore entry", async () => {
   // AC-5: when .gitignore already contains the line, a re-run must not
   // duplicate it. We also assert that unrelated .gitignore lines survive
   // the append.
@@ -1655,8 +1659,8 @@ test("setup: --non-interactive is idempotent for the per-target .gitignore line"
       }
       const contents = readFileSync(gitignorePath, "utf8");
       assert.ok(contents.startsWith(preexisting), "preexisting lines must survive");
-      const matches = contents.match(/\/\.opencode\/opencode\.json\s+# DSF runtime artifact; machine-specific path/g) ?? [];
-      assert.equal(matches.length, 1, `gitignore line must appear exactly once; found ${matches.length}`);
+      const matches = contents.split("\n").filter((line) => line === "/.opencode/opencode.json");
+      assert.equal(matches.length, 1, `gitignore pattern must appear exactly once; found ${matches.length}`);
     } finally {
       if (previousHome === undefined) delete process.env["DSF_HOME"];
       else process.env["DSF_HOME"] = previousHome;

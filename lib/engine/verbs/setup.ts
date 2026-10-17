@@ -116,7 +116,7 @@ function appendEnvGitignoreEntry(repoPath: string): void {
     return;
   }
   const sep = existing.length === 0 || existing.endsWith("\n") ? "" : "\n";
-  const block = `${sep}/.env  # Local secrets; copy .env.example and fill in\n`;
+  const block = `${sep}# Local secrets; copy .env.example and fill in\n/.env\n`;
   writeFileSync(gitignorePath, existing + block);
 }
 
@@ -405,21 +405,23 @@ function autoCommit(repoPath: string, args: VerbArgs): void {
 // file when absent; skips the append when the entry is already present (NFR-4).
 // The entry points at the absolute `<DSF_HOME>` path baked into the per-target
 // config; committing it would pin every developer to one install location.
-const PER_TARGET_GITIGNORE_LINE =
-  "/.opencode/opencode.json  # DSF runtime artifact; machine-specific path";
+// The comment must be on its own line: `.gitignore` has no trailing-comment
+// syntax, so `pattern  # note` becomes the literal pattern and never matches.
+const PER_TARGET_GITIGNORE_BLOCK =
+  "# DSF runtime artifact; machine-specific path\n/.opencode/opencode.json";
 function appendPerTargetGitignoreEntry(repoPath: string): void {
   const gitignorePath = join(repoPath, ".gitignore");
   const existing = existsSync(gitignorePath)
     ? readFileSync(gitignorePath, "utf8")
     : "";
-  // Match the literal line. Idempotency is anchored on the leading
+  // Match the emitted pattern line. Idempotency is anchored on the leading
   // `/.opencode/opencode.json` token so leading whitespace in the file does
   // not produce a duplicate.
   if (existing.split("\n").some((line) => line.trimStart().startsWith("/.opencode/opencode.json"))) {
     return;
   }
   const sep = existing.length === 0 || existing.endsWith("\n") ? "" : "\n";
-  const block = `${sep}${PER_TARGET_GITIGNORE_LINE}\n`;
+  const block = `${sep}${PER_TARGET_GITIGNORE_BLOCK}\n`;
   writeFileSync(gitignorePath, existing + block);
 }
 
