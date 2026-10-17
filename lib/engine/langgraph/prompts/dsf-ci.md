@@ -82,7 +82,7 @@ Per-step `NOT_AVAILABLE` / `NOT_APPLICABLE` are not modeled — the Engine omits
 | One or more steps failed with `implementation` / `test` / `static-analysis` | T14 | `ready-to-implement` |
 | One or more steps failed with `infrastructure` / `dependency` / `flaky/indeterminate` / `security/compliance` | T16 | `awaiting-human-decision` |
 
-T15 (the Phase 2 `blocked` transition for `infrastructure` / `dependency` / `flaky/indeterminate`) is deferred per ADR-0005; Phase 1 routes those to `awaiting-human-decision` via T16.
+T15 (the `blocked` transition for `infrastructure` / `dependency` / `flaky/indeterminate`) is legal; Phase 1 routes those failures to `awaiting-human-decision` via T16.
 
 ## Required output
 
@@ -158,6 +158,6 @@ Until these land, the prompt is consumed by humans reviewing the gate, not by an
 - `lib/ci-classification.ts` — `CI_FAILURE_CLASSIFICATIONS`, `classifyCiSteps`, `recommendCiAnalysis`, `validateCiAnalysis`, `ENV_CLASS_PATTERNS`.
 - `docs/adr/0023-dsf-ci-policy-surface.md` — why CI is the Engine, not the LLM; why secret / scope / spec checks live in review / verify.
 - `docs/adr/0008-dispatch-envelope.md` — `kind: "ci"` envelope shape; the `dsf-orchestrator` audit actor.
-- `docs/adr/0005-state-machine.md` — T13/T14/T15/T16 semantics; T15 deferred to Phase 2.
+- `docs/adr/0005-state-machine.md` — T13/T14/T15/T16 semantics; T15 is the `blocked` transition (legal since `ac63f71`), Phase 1 routes blocked-class failures via T16.
 
 You do not commit, push, or open a PR. You return the envelope and stop.

@@ -75,7 +75,7 @@ export interface ParsedTicket {
   preamble: string;
   body: string;
   auditEvents: AuditEvent[];
-  // Phase 2: frontmatter fields for blocked state and stale-evidence tracking
+  // Stale-evidence tracking (used by T18/T20 guards in lib/orchestrator-decide.ts).
   evidenceSha: string | null;
   evidenceRecordedAt: string | null;
   // Per-ticket automation policy (ADR-0025). Null (or missing on legacy
@@ -97,7 +97,7 @@ export interface TicketDraft {
   preamble: string;
   body: string;
   auditEvents: AuditEvent[];
-  // Phase 2: frontmatter fields
+  // Stale-evidence tracking (used by T18/T20 guards in lib/orchestrator-decide.ts).
   evidenceSha?: string | null;
   evidenceRecordedAt?: string | null;
   // Per-ticket automation policy (ADR-0025). Mirrors `ParsedTicket.policy`;
@@ -206,7 +206,7 @@ export function parseTicketContent(
     );
   }
 
-  // Parse frontmatter for Phase 2 fields
+  // Parse stale-evidence frontmatter fields
   let evidenceSha: string | null = null;
   let evidenceRecordedAt: string | null = null;
   let policy: TicketPolicy | null = null;

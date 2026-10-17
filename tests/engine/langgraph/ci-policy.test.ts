@@ -1,8 +1,8 @@
 // CI subgraph — policy/infrastructure failure path (ticket 10). A missing
 // command (exit 127) or an env-class error (missing node_modules, etc.)
 // routes to T16 (awaiting-human-decision) because no in-scope implementation
-// pass can fix it (ADR-0005's inline-CI substitute for the deferred
-// `blocked` transitions).
+// pass can fix it (ADR-0005's inline-CI substitute for the `blocked`
+// transitions).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";

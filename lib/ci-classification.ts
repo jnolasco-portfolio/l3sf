@@ -12,9 +12,9 @@
 //     `ready-to-implement` via T14.
 //   - `CI_HUMAN_CLASSIFICATIONS` — infrastructure/policy failures that no
 //     implementation pass can fix while staying in scope; these advance the
-//     ticket to `blocked` via T15 (Phase 2: infrastructure failures now land
-//     in the `blocked` state rather than the Phase 1 `awaiting-human-decision`
-//     substitute, per ADR-0005).
+//     ticket to `blocked` via T15, and Phase 1 routes them to
+//     `awaiting-human-decision` via T16 as the substitute for the `blocked`
+//     transition (per ADR-0005).
 //   - `classifyCiSteps` — the deterministic classifier: when all steps pass the
 //     result is `passed`; otherwise the FIRST failing step's `kind` decides the
 //     classification, except unspawnable commands (and missing commands, exit
@@ -47,9 +47,9 @@ export const CI_RETRY_CLASSIFICATIONS: readonly CiFailureClassification[] = [
 ];
 
 // Failures that cannot be fixed by an in-scope implementation pass: they are
-// environmental, policy, or indeterminate. They route to `blocked` (T15) in
-// Phase 2. Phase 1 routed these to `awaiting-human-decision` (T16) as the
-// stand-in for the deferred `blocked` transition.
+// environmental, policy, or indeterminate. They route to `blocked` (T15).
+// Phase 1 routes these to `awaiting-human-decision` (T16) as the substitute
+// for the `blocked` transition (ADR-0005).
 export const CI_BLOCKED_CLASSIFICATIONS: readonly CiFailureClassification[] = [
   "infrastructure",
   "dependency",

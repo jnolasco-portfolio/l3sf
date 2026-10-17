@@ -641,7 +641,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
   // Step 4: validate all transition guards.
   //   The state-machine lookup is the canonical guard check: the transition's
   //   `from` must equal the current state and its `to` must equal `proposed`.
-  //   Phase 1 only includes main-path transitions (T01–T29 except T04/T15/T22/T30).
+  //   Phase 1 admits every transition (`phase1: true` on every definition since `ac63f71`).
   let transition = findLegalTransition(inputs.ticket.status, proposed, true);
   if (transition === null) {
     const reason =

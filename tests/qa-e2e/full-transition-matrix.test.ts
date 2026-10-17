@@ -628,7 +628,7 @@ function runTransition(args: {
 // The regression test
 // ===========================================================================
 
-test("qa-e2e: every Phase-1 transition driven through the CLI seam (T01..T29 minus Phase-2 deferred)", () => {
+test("qa-e2e: every Phase-1 transition driven through the CLI seam (T01..T29)", () => {
   const target = mkdtempSync(join(tmpdir(), "dsf-qa-e2e-"));
   process.env["QA_TARGET"] = target;
 

@@ -134,8 +134,8 @@ function transitionIdForRoute(
   if (analysis.result === "passed") return "T13";
   const route = ciFailureTransition(analysis.failure_classification as never);
   // ciFailureTransition returns "T14" | "T15" | "T16". Phase 1 routes
-  // T15 to awaiting-human-decision (the deferred-blocked substitute per
-  // ADR-0005) — the dispatch entry handles the substitution; the seam
+  // T15 to awaiting-human-decision (the substitute for the `blocked` state
+  // per ADR-0005) — the dispatch entry handles the substitution; the seam
   // reports T15-substitute so the audit log can disambiguate.
   if (route === "T15") return "T15-substitute";
   return route;

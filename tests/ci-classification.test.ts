@@ -263,7 +263,7 @@ test("classifyCiSteps: env-class override routes to T15 (blocked), not T14 (retr
     }),
   ]);
   assert.equal(c.classification, "infrastructure");
-  // T15 path: infrastructure failures route to blocked in Phase 2.
+  // T15 path: infrastructure failures route to blocked.
   assert.equal(ciFailureTransition(c.classification!), "T15");
 });
 

@@ -570,7 +570,7 @@ dependency failure
 flaky or indeterminate result
 ```
 
-Only reproducible implementation or test failures should automatically return to `ready-to-implement`. Infrastructure and policy failures require `blocked` (Phase 2) or `awaiting-human-decision` (Phase 1 substitute for T15/T22/T30).
+Only reproducible implementation or test failures should automatically return to `ready-to-implement`. Infrastructure and policy failures require `blocked` (T15) or `awaiting-human-decision` (Phase 1 substitute for T15/T22/T30).
 
 ## Code Review Agent
 
@@ -682,7 +682,7 @@ The Merge Agent may not merge a commit that differs materially from the commit r
 | Flaky or indeterminate test | CI or verification | Retry according to policy or escalate | `awaiting-human-decision` (Phase 1 substitute for `blocked`) | 1 |
 | Review finding | Code review | Address blocking findings and resubmit | `ready-to-implement` | 1 |
 | Security or compliance concern | CI, review, or verification | Escalate for explicit human decision | `awaiting-human-decision` | 1 |
-| External dependency failure | Runtime or operations | Pause work and capture blocker | `awaiting-human-decision` (Phase 1 substitute) or `blocked` (Phase 2) | 1 / 2 |
+| External dependency failure | Runtime or operations | Pause work and capture blocker | `awaiting-human-decision` or `blocked` | 1 / 2 |
 | Human decision required | Any applicable gate | Request explicit human action | `awaiting-human-decision` | 1 |
 | Merge conflict | Merge | Preserve evidence, report conflict, request decision | `awaiting-human-decision` | 1 |
 | Merge infrastructure failure | Merge | Capture infrastructure evidence and pause | `awaiting-human-decision` (Phase 1 substitute for T30) | 1 |
@@ -811,7 +811,7 @@ For every proposed action, the procedure must execute the following steps:
 12. Emit the updated state and transition evidence.
 13. If the transition fails validation, leave the state unchanged and record the rejection reason.
 
-The Orchestrator must prefer pausing in `awaiting-human-decision` (Phase 1) or `blocked` (Phase 2) over making an irreversible or consequential assumption.
+The Orchestrator must prefer pausing in `awaiting-human-decision` or `blocked` over making an irreversible or consequential assumption.
 
 ---
 

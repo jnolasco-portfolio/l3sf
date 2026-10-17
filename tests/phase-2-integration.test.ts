@@ -1,6 +1,6 @@
-// Phase 2 integration tests — blocked state, infrastructure failures, stale evidence.
+// Integration tests — blocked state, infrastructure failures, stale evidence.
 //
-// Covers every Phase-2-deferred transition (T04, T15, T22, T30, T31, T32) and
+// Covers every blocked transition (T04, T15, T22, T30, T31, T32) and
 // the stale-evidence SHA pinning guards (T18, T20, T26). Each test exercises
 // the full Orchestrator decision pipeline (env → decide → ticket write) against
 // a temp worktree.

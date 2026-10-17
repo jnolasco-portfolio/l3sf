@@ -12,7 +12,7 @@
 |---|---|---|---|
 | (all steps pass) | T13 | `ready-for-review` | Validation succeeded for the current commit. |
 | `implementation` / `test` / `static-analysis` | T14 | `ready-to-implement` | Reproducible failure; an in-scope Implement pass can fix it. |
-| `infrastructure` / `dependency` / `flaky/indeterminate` | T15 (Phase 2) → `blocked`; T16 (Phase 1) | `awaiting-human-decision` (Phase 1) | No in-scope implementation pass can recover. Phase 1 routes to `awaiting-human-decision` as the substitute for the deferred `blocked` (ADR-0005). |
+| `infrastructure` / `dependency` / `flaky/indeterminate` | T15 → `blocked`; T16 → `awaiting-human-decision` | `awaiting-human-decision` | No in-scope implementation pass can recover. Phase 1 routes to `awaiting-human-decision` (T16) as the substitute for the `blocked` transition (ADR-0005). |
 | `security/compliance` | T16 | `awaiting-human-decision` | A human must decide. |
 
 A `static-analysis` step failing with a missing-`@types` or missing-`node_modules` pattern is reclassified to `infrastructure` (routes T16); the pattern set lives in `lib/ci-classification.ts`.
@@ -42,7 +42,7 @@ Every CI run writes two `output_artifacts` to `<artifactDir>/`, recorded on the 
 G1. No per-step timeout — a hung step blocks the gate indefinitely. Upstream convention: 10-minute cap.
 G2. No untrusted-diff policy — `ciStepsFromPackage` runs whatever the in-repo `package.json` declares.
 G5. No qualitative feedback channel on the envelope (the `## Feedback` block in `factory-ci-gate.md`).
-G6. T15 is a `blocked` transition (Phase 2); Phase 1 routes infrastructure/dependency/flake to `awaiting-human-decision` via T16 instead. ADR-0005 records the deferred Phase 2 transition.
+G6. T15 is a `blocked` transition (activated in `ac63f71`). Phase 1 routes infrastructure/dependency/flake to `awaiting-human-decision` via T16 as the substitute for the `blocked` transition; ADR-0005 records the design.
 
 ## Pointer
 

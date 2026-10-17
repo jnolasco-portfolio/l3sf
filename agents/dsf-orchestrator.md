@@ -25,4 +25,4 @@ Each dispatch produces `agent_result` validated by `lib/agent-result.ts` via `li
 
 ## Audit and decision procedure
 
-Every envelope runs 13-step procedure (`lib/orchestrator-decide.ts`). `transition` / `rejection` / `note` events written atomically via `withTicketLock`. Phase 1: 12-state main path (`blocked` deferred).
+Every envelope runs 13-step procedure (`lib/orchestrator-decide.ts`). `transition` / `rejection` / `note` events written atomically via `withTicketLock`. Phase 1: 12-state main path (`blocked` legal since `ac63f71`, no role proposes it today).

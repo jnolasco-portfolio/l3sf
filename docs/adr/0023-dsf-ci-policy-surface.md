@@ -34,7 +34,7 @@ G2. No untrusted-diff policy. Same pattern.
 G3. No secret detection. Owned by `dsf-review` / `dsf-verify`; a recipe change (add a `gitleaks` step) is the only honest way to add it inside `dsf-ci`.
 G4. No change-scope or spec-conformance check. Owned by `dsf-review` and `dsf-verify`; not a `dsf-ci` concern.
 G5. No qualitative feedback channel. The `ci_analysis` envelope carries the routing decision; a feedback field is a future envelope change.
-G6. T15 (infrastructure → `blocked`) is a Phase 2 transition (ADR-0005). Phase 1 routes to `awaiting-human-decision` via T16. The card names both the classifier output and the Phase 1 routing so the deferred transition is on the record.
+G6. T15 (infrastructure → `blocked`) is a legal transition (activated in `ac63f71`). Phase 1 routes to `awaiting-human-decision` via T16. The card names both the classifier output and the Phase 1 routing so the blocked transition is on the record.
 
 ### The four-transition table is the card, not the seven-bucket vocabulary
 

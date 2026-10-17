@@ -32,7 +32,7 @@ The complete 13-state canonical ticket vocabulary, listed so no state is lost. T
 
 Notes:
 
-- DSF triage proposes `needs-info`, `ready-to-spec`, `wontfix`, and `blocked` (spec § Triage Agent). `blocked` (T04) is deferred to Phase 2 (ADR-0005), so Phase 1 triage emits only `needs-info`, `ready-to-spec`, and `wontfix`.
+- DSF triage proposes `needs-info`, `ready-to-spec`, `wontfix`, and `blocked` (spec § Triage Agent). `blocked` (T04) is legal (activated in `ac63f71`); Phase 1 triage emits only `needs-info`, `ready-to-spec`, and `wontfix`.
 - `ready-to-spec` is the triage-faithful mapping for the upstream `ready-for-agent` role: both mean "a valid, in-scope request an agent can act on". The planned-ticket entry point is `needs-triage` — the vendored `/to-tickets` fork writes `Status: needs-triage`, the same initial state intake produces, so planned and raw requests run the same pipeline.
 - `spec-awaiting-human` is the refinement-gate state (`ready-to-spec` → `spec-awaiting-human`, T06) and the mapping for the upstream `ready-for-human` role: the point where a human decision is required.
 - `blocked` has no role counterpart.

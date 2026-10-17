@@ -446,7 +446,7 @@ test("decideTransition: illegal transition (needs-triage -> done) is rejected", 
   assert.equal(d.auditEvent.to_state, "needs-triage");
 });
 
-test("decideTransition: blocked transition T04 (needs-triage -> blocked) is accepted in Phase 2", () => {
+test("decideTransition: blocked transition T04 (needs-triage -> blocked) is accepted in Phase 1", () => {
   resetCounter();
   const d = decideTransition(
     inputs({

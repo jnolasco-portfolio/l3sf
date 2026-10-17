@@ -440,9 +440,8 @@ path):
 | T28 | merged | → `done` | Merge |
 
 The other 4 states (`needs-info`, `wontfix`, `done`, plus the
-canonical-but-Phase-1-deferred `blocked` per ADR-0005) are reachable
-through other transitions; see `docs/spec.md` for the full T01–T32
-table.
+canonical `blocked` state per ADR-0005) are reachable through other
+transitions; see `docs/spec.md` for the full T01–T32 table.
 
 ---
 
