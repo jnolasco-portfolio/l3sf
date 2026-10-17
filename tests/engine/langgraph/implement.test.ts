@@ -1,7 +1,7 @@
 // Implement subgraph tests (ticket 06). Direct subgraph invocation with stub models
-// validates the Phase 2 skeleton (tool-loop → emit), typed-envelope production via
+// validates the two-phase skeleton (tool-loop → emit), typed-envelope production via
 // Output.object({ schema: DispatchEnvelopeSchema }) — including the schema-enforced
-// commit/scope cross-field invariants — rejection of malformed emissions (the Phase 1
+// commit/scope cross-field invariants — rejection of malformed emissions (the tool-phase
 // repair/give-up loop was removed), and dispatch routing. The fixture test drives a
 // real git repo in a tempdir.
 import { test } from "node:test";
@@ -200,7 +200,7 @@ test("implement subgraph: tool-loop → emit returns a valid implement envelope 
     operation_id: "op-implement-1",
   }) as ImplementSubgraphState;
 
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "implement");
   assert.equal(result.envelope.operation_id, "op-003");
@@ -233,18 +233,18 @@ test("implement subgraph: malformed emission is rejected (no silent repair on pe
   );
 });
 
-test("implement subgraph: a phase-2 parse failure recovers on the corrective round", async () => {
+test("implement subgraph: a parse-phase failure recovers on the corrective round", async () => {
   // QA r3 F2 regression: the T11 first-attempt flakiness the r3 sweep saw
-  // — "No object generated" then retry succeeded — comes from a phase-2
+  // — "No object generated" then retry succeeded — comes from a parse-phase
   // parse failure that the previous code surfaced as a fatal
   // `NoObjectGeneratedError`. With the role prompt's corrective section
   // wired in, the same scenario recovers on the corrective round.
   //
   // The prompt is the real role prompt file plus the dispatch context
   // line, so `parseRolePromptSections` finds the corrective section. The
-  // queue rotates through three texts: anything (phase 1 sees this; the
+  // queue rotates through three texts: anything (the tool phase sees this; the
   // tool loop has no tools to call, so the loop ends and we move to
-  // phase 2), garbage (phase 2 first call fails to parse), then a valid
+  // parse phase), garbage (the parse phase's first call fails to parse), then a valid
   // envelope (the corrective round parses and returns).
   const { readFileSync } = await import("node:fs");
   const rolePrompt = readFileSync(
@@ -258,7 +258,7 @@ test("implement subgraph: a phase-2 parse failure recovers on the corrective rou
     rolePrompt +
     "\n\n## Phase-1 user prompt\n\n- ticket_path: .scratch/engine-inversion/issues/03-implement-test.md\n- current_state: ready-to-implement\n";
   const { model, calls } = makeQueueModel([
-    "{ phase 1 sees this, has no tool to call, loop ends }",
+    "{ the tool phase sees this, has no tool to call, loop ends }",
     "{ definitely not an envelope }",
     envelopeJson(),
   ]);
@@ -273,7 +273,7 @@ test("implement subgraph: a phase-2 parse failure recovers on the corrective rou
   assert.equal(
     calls.length,
     3,
-    `expected one phase-1 call, one failed phase-2 call, and one corrective phase-2 call; got calls: ${JSON.stringify(calls)}`,
+    `expected one tool-phase call, one failed parse-phase call, and one corrective parse-phase call; got calls: ${JSON.stringify(calls)}`,
   );
   assert.notStrictEqual(result.envelope, null, "envelope must be present after the corrective round");
   assert.equal(result.envelope.kind, "implement");
@@ -380,7 +380,7 @@ test("implement subgraph: runAgent({role:'implement', model}) routing returns En
     prompt: "- ticket_path: .scratch/engine-inversion/issues/03-implement-test.md\n- current_state: ready-to-implement",
     model,
   });
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "implement");
   assert.equal(envelope.operation_id, "op-003");
@@ -406,7 +406,7 @@ test("implement subgraph: real git repo fixture — emits valid commit_sha", asy
       operation_id: "op-implement-fixture",
     }) as ImplementSubgraphState;
 
-    assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+    assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
     assert.notStrictEqual(result.envelope, null);
     assert.equal(result.envelope.kind, "implement");
     const sha = result.envelope.implement_analysis.commit_sha;

@@ -1,7 +1,7 @@
 // Probe tests with a stubbed HTTP layer (no live model). Each probe is driven
 // through the same code path production uses (`runRoleProbes`), so the tests
 // pin the wire-shape expectations the plan defined: structured vs text-form
-// tool calls, argument-schema validation, loop stalls, phase-2 envelope
+// tool calls, argument-schema validation, loop stalls, parse-phase envelope
 // parsing, and the triage verbatim-quote check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -325,7 +325,7 @@ test("runRoleProbes passes end-to-end against a compliant scripted route", async
     const messages = body.messages ?? [];
     const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
     if (!hasTools) {
-      // P_chat is a single user turn; anything else here is phase 2.
+      // P_chat is a single user turn; anything else here is the parse phase.
       if (messages.length === 1) return chatResponse({ content: "pong" });
       return chatResponse({ content: JSON.stringify(TRIAGE_ENVELOPE) });
     }
@@ -351,11 +351,11 @@ test("runRoleProbes passes end-to-end against a compliant scripted route", async
   assert.ok(run.phase1LatencyMs !== null);
 });
 
-test("production-shaped probes omit max_tokens; phase 2 sets response_format and phase 1 does not", async () => {
+test("production-shaped probes omit max_tokens; the parse phase sets response_format and the tool phase does not", async () => {
   // Fidelity: production's ToolLoopAgent and Output.object set no
   // max_tokens, so the server default applies. A hardcoded cap would
   // false-negative a reasoning model that emits content after a long chain
-  // of thought. Phase 1 and phase 2 also never share tools + response_format
+  // of thought. The tool phase and the parse phase also never share tools + response_format
   // (ADR-0026 grammar-compile split).
   const bodies: Record<string, unknown>[] = [];
   const fetchImpl: HttpFetch = async (_url, init) => {
@@ -375,20 +375,20 @@ test("production-shaped probes omit max_tokens; phase 2 sets response_format and
   const hasTools = (b: Record<string, unknown>): boolean =>
     Array.isArray(b["tools"]) && (b["tools"] as unknown[]).length > 0;
   const phase1 = bodies.filter(hasTools);
-  assert.ok(phase1.length > 0, "expected phase-1 tool requests");
+  assert.ok(phase1.length > 0, "expected tool-phase requests");
   for (const b of phase1) {
-    assert.equal(b["max_tokens"], undefined, "phase-1 must omit max_tokens");
-    assert.equal(b["response_format"], undefined, "phase 1 must not set response_format");
+    assert.equal(b["max_tokens"], undefined, "the tool phase must omit max_tokens");
+    assert.equal(b["response_format"], undefined, "the tool phase must not set response_format");
   }
 
-  // Phase 2: no tools, full message history, response_format set.
+  // Parse phase: no tools, full message history, response_format set.
   const phase2 = bodies.filter(
     (b) => !hasTools(b) && ((b["messages"] as unknown[]) ?? []).length > 1,
   );
-  assert.ok(phase2.length > 0, "expected a phase-2 envelope request");
+  assert.ok(phase2.length > 0, "expected a parse-phase envelope request");
   for (const b of phase2) {
-    assert.equal(b["max_tokens"], undefined, "phase-2 must omit max_tokens");
-    assert.ok(b["response_format"] !== undefined, "phase-2 must set response_format");
+    assert.equal(b["max_tokens"], undefined, "the parse phase must omit max_tokens");
+    assert.ok(b["response_format"] !== undefined, "the parse phase must set response_format");
   }
 });
 
@@ -424,7 +424,7 @@ test("runRoleProbes flags a stalled loop and skips the terminal", async () => {
   assert.equal(byId.get("R_terminal"), "skip");
 });
 
-test("runRoleProbes fails the terminal when phase 2 emits a hallucinated quote", async () => {
+test("runRoleProbes fails the terminal when the parse phase emits a hallucinated quote", async () => {
   const fetchImpl: HttpFetch = async (_url, init) => {
     const body = JSON.parse(String(init.body)) as { tools?: unknown; messages?: readonly unknown[] };
     const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
@@ -445,7 +445,7 @@ test("runRoleProbes fails the terminal when phase 2 emits a hallucinated quote",
   assert.equal(byId.get("R_quote"), "fail");
 });
 
-test("probeEnvelope surfaces a phase-2 parse failure on R_terminal", async () => {
+test("probeEnvelope surfaces a parse-phase failure on R_terminal", async () => {
   const fetchImpl: HttpFetch = async (_url, init) => {
     const body = JSON.parse(String(init.body)) as { tools?: unknown; messages?: readonly unknown[] };
     const hasTools = Array.isArray(body.tools) && body.tools.length > 0;

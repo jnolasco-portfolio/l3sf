@@ -8,7 +8,7 @@
 //                       R_latency is within budget.
 //   conditional (role)  the role can still land via the runtime's
 //                       corrective-retry safety net (inline-body prompt for
-//                       body_quote; a second phase-2 attempt for a parse
+//                       body_quote; a corrective retry on parse
 //                       failure), but first-pass reliability is not there.
 //   fail (role)         the route cannot serve the role: chat fails, no
 //                       structured tool calling at all, arguments fail the
@@ -61,7 +61,7 @@ export function evaluateRole(run: RoleProbeRun): RoleProbeSummary {
       condReasons.push(`forced tool_choice failed while auto worked — grammar is fragile (${detailOf(run, "R_grammar") ?? "no detail"})`);
     }
     if (statusOf(run, "R_terminal") === "fail") {
-      condReasons.push(`phase-2 envelope did not parse; the corrective retry is the safety net (${detailOf(run, "R_terminal") ?? "no detail"})`);
+      condReasons.push(`the parse phase did not produce a valid envelope; the corrective retry is the safety net (${detailOf(run, "R_terminal") ?? "no detail"})`);
     }
     if (statusOf(run, "R_quote") === "fail") {
       condReasons.push(`body_quote not verbatim; the body_quote corrective retry is the safety net (${detailOf(run, "R_quote") ?? "no detail"})`);

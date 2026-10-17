@@ -11,13 +11,13 @@
 //                  tool in the role's set, args parse
 //   R_args_schema  every emitted call's arguments validates against the
 //                  tool's canonical Zod input schema
-//   R_loop         driven multi-turn phase 1 (stub tool results) until a
+//   R_loop         driven multi-turn tool phase (stub tool results) until a
 //                  terminal, with stall detection (ADR-0026 two-phase shape)
-//   R_terminal     phase 2 envelope JSON parses against the role's typed
+//   R_terminal     parse-phase envelope JSON parses against the role's typed
 //                  envelope schema (no tools on the wire, like production)
 //   R_quote        triage only: body_quote is a verbatim substring of the
 //                  read_file output (the orchestrator guard's exact check)
-//   R_latency      N repeats of the phase-1 auto payload → mean/min/max and
+//   R_latency      N repeats of the tool-phase auto payload → mean/min/max and
 //                  read_file rate
 //
 // Cross-cutting probes (P_cache, P_size_fit, P_concurrent) live here too but
@@ -476,10 +476,10 @@ export async function probeAuto(
 }
 
 // R_loop + R_terminal (+ R_quote for triage) — the ADR-0026 two-phase shape.
-// Phase 1 drives the loop with stub tool results until the model stops
-// calling tools (or stalls / exhausts its turn budget); phase 2 asks for the
+// The tool phase drives the loop with stub tool results until the model stops
+// calling tools (or stalls / exhausts its turn budget); the parse phase asks for the
 // typed envelope with no tools on the wire and parses it against the role's
-// envelope schema. The corrective-retry net the runtime has for phase-2 parse
+// envelope schema. The corrective-retry net the runtime has for parse-phase
 // failures is NOT applied here — the probe reports the raw result.
 export async function probeLoop(
   env: ProbeEnv,
@@ -577,7 +577,7 @@ export async function probeLoop(
   return out;
 }
 
-// Phase 2: schema-only turn. `response_format` json_schema when the server
+// Parse phase: schema-only turn. `response_format` json_schema when the server
 // accepts it; plain-text extraction as the fallback (some servers cannot
 // compile the envelope grammar — the 400 is a server characteristic, not a
 // model verdict, so a fallback still measures the model's emission).
@@ -639,7 +639,7 @@ async function probeEnvelope(
     }
     const content = firstMessageContent(data);
     if (content.trim().length === 0) {
-      return { result: result("R_terminal", "fail", "phase-2 response had no content", t0), parsed: null };
+      return { result: result("R_terminal", "fail", "parse-phase response had no content", t0), parsed: null };
     }
     let parsed: unknown;
     try {
@@ -649,7 +649,7 @@ async function probeEnvelope(
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       return {
-        result: result("R_terminal", "fail", "phase-2 output was not a JSON object", t0),
+        result: result("R_terminal", "fail", "parse-phase output was not a JSON object", t0),
         parsed: null,
       };
     }
@@ -712,7 +712,7 @@ function probeQuote(ctx: RoleProbeContext, parsed: unknown | null): ProbeResult 
   return result("R_quote", "pass", "verbatim substring of the read_file output", t0);
 }
 
-// R_latency — N repeats of the exact phase-1 auto payload. Reports
+// R_latency — N repeats of the exact tool-phase auto payload. Reports
 // mean/min/max wall-clock and the read_file-call rate (the share of requests
 // whose first structured call was read_file, mirroring the 96bc207
 // assessment's reliability metric).
@@ -737,7 +737,7 @@ export async function probeLatency(
         tools: wire,
         tool_choice: "auto",
         temperature: 0.2,
-        // No max_tokens: mirrors the phase-1 production payload.
+        // No max_tokens: mirrors the tool-phase production payload.
       });
       const calls = structuredToolCalls(firstMessage(data)) ?? [];
       if (calls.some((c) => c.function.name === "read_file")) readHits += 1;
@@ -820,7 +820,7 @@ export async function runRoleProbes(
 // Cross-cutting probes (run once per eval, not per role)
 // ---------------------------------------------------------------------------
 
-// P_cache — runs the phase-1 payload twice and checks the second response
+// P_cache — runs the tool-phase payload twice and checks the second response
 // reports cached prompt tokens. Informational; some servers never report it.
 export async function probePromptCache(
   env: ProbeEnv,

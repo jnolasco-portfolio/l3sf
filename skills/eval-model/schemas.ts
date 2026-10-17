@@ -84,7 +84,7 @@ export const EvalOutputSchema = z.object({
 export type EvalOutput = z.infer<typeof EvalOutputSchema>;
 
 // The CLI input. Zod defaults mirror the plan's recommended thresholds:
-// triage + implement default scope, 30 s phase-1 latency budget, 0.8
+// triage + implement default scope, 30 s tool-phase latency budget, 0.8
 // read_file rate, 2 repeated identical calls = stall.
 export const EvalInputSchema = z.object({
   model: z.string().min(1),

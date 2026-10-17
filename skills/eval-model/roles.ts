@@ -31,7 +31,7 @@ export interface RoleMeta {
   readonly tools: readonly ToolName[];
   // Bundled role prompt filename under lib/engine/langgraph/prompts/.
   readonly promptFile: string;
-  // Flat per-role envelope schema phase 2 of the runtime parses against
+  // Flat per-role envelope schema the parse phase of the runtime parses against
   // (ADR-0026) — the terminal shape every role probe checks.
   readonly envelopeSchema: z.ZodType;
   // Name of the tool whose call the grammar probe forces (every role's
@@ -139,7 +139,7 @@ export function probeTicketPath(ticketPath: string | undefined): string {
   return ticketPath ?? "/eval/sample-ticket.md";
 }
 
-// Role-parameterized phase-1 user prompt. The triage variant is the exact
+// Role-parameterized tool-phase user prompt. The triage variant is the exact
 // payload that reliably drove read_file → envelope during the Ornith-35B
 // assessment; other roles get the same scaffold with their own context lines.
 export function buildProbePrompt(role: RoleName, ticketPath: string): string {

@@ -1,6 +1,6 @@
-// Full Phase-1 transition matrix regression test (qa-e2e-dsf skill).
+// Full current-scope transition matrix regression test (qa-e2e-dsf skill).
 //
-// Drives every Phase-1 transition (T01–T29 except T04/T15/T22/T30/T31/T32)
+// Drives every current-scope transition (T01–T29 except T04/T15/T22/T30/T31/T32)
 // through the real CLI seam (`tsx bin/dsf.ts`) using the replay-envelope
 // shortcut. Each transition seeds a ticket at its `from_state`, runs
 // `dsf dispatch <NN>` (or `dsf answer-gate <NN>` for human gates) with
@@ -628,7 +628,7 @@ function runTransition(args: {
 // The regression test
 // ===========================================================================
 
-test("qa-e2e: every Phase-1 transition driven through the CLI seam (T01..T29)", () => {
+test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T29)", () => {
   const target = mkdtempSync(join(tmpdir(), "dsf-qa-e2e-"));
   process.env["QA_TARGET"] = target;
 

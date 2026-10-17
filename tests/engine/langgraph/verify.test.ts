@@ -1,9 +1,9 @@
 // Verify subgraph tests (ticket 08). Direct subgraph invocation with stub models
-// validates the Phase 2 skeleton (tool-loop → emit), typed-envelope production via
+// validates the two-phase skeleton (tool-loop → emit), typed-envelope production via
 // Output.object({ schema: DispatchEnvelopeSchema }), the post-parse verification
 // contract (passed ⇒ every criterion passed; failed ⇒ ≥1 failed; blocked ⇒ no
 // failed and ≥1 not_run/blocked), rejection of malformed / wrong-kind emissions
-// (the Phase 1 repair/give-up loop was removed), and dispatch routing.
+// (the tool-phase repair/give-up loop was removed), and dispatch routing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -231,7 +231,7 @@ test("verify subgraph: tool-loop → emit returns a valid verify envelope (all c
     operation_id: "op-verify-1",
   }) as VerifySubgraphState;
 
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "verify");
   const parseResult = VerificationAnalysisSchema.safeParse(result.envelope.verification_analysis);
@@ -314,9 +314,9 @@ test("verify subgraph: passed verdict with a failed criterion is rejected by the
   );
 });
 
-test("verify subgraph: a non-verify envelope is rejected at phase 2 parse (flat arm schema)", async () => {
+test("verify subgraph: a non-verify envelope is rejected at the parse phase (flat arm schema)", async () => {
   // The two-phase loop (ADR-0026) hands the model the flat per-role
-  // VerifyEnvelopeSchema in phase 2. A triage-kind envelope violates the
+  // VerifyEnvelopeSchema in the parse phase. A triage-kind envelope violates the
   // kind literal at parse and the subgraph throws NoObjectGeneratedError
   // — no kind auto-correct, no silent repair. The dispatch refuses.
   const triageEnvelope = {
@@ -350,7 +350,7 @@ test("verify subgraph: a non-verify envelope is rejected at phase 2 parse (flat 
       operation_id: "op-verify-5",
     }),
     /No object generated/,
-    "wrong-kind envelope must fail phase-2 parse against the flat VerifyEnvelopeSchema",
+    "wrong-kind envelope must fail the parse phase against the flat VerifyEnvelopeSchema",
   );
 });
 
@@ -403,16 +403,16 @@ test("verify subgraph: runAgent({role:'verify', model}) routing returns Envelope
     prompt: "- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify",
     model,
   });
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "verify");
   assert.equal(envelope.operation_id, "op-verify-1");
 });
 
 // QA r3 F2 regression: same pattern as the implement corrective test. A
-// phase-2 parse failure recovers on the corrective round when the role
+// parse-phase failure recovers on the corrective round when the role
 // prompt declares a `## Corrective prompt` section.
-test("verify subgraph: a phase-2 parse failure recovers on the corrective round", async () => {
+test("verify subgraph: a parse-phase failure recovers on the corrective round", async () => {
   const { readFileSync } = await import("node:fs");
   const rolePrompt = readFileSync(
     new URL(
@@ -425,7 +425,7 @@ test("verify subgraph: a phase-2 parse failure recovers on the corrective round"
     rolePrompt +
     "\n\n## Phase-1 user prompt\n\n- ticket_path: .scratch/dsf-v0/issues/03\n- current_state: ready-for-verify\n";
   const { model, calls } = makeQueueModel([
-    "{ phase 1 sees this, has no tool to call, loop ends }",
+    "{ the tool phase sees this, has no tool to call, loop ends }",
     "{ definitely not an envelope }",
     envelopeJson(),
   ]);
@@ -440,7 +440,7 @@ test("verify subgraph: a phase-2 parse failure recovers on the corrective round"
   assert.equal(
     calls.length,
     3,
-    `expected one phase-1 call, one failed phase-2 call, and one corrective phase-2 call; got calls: ${JSON.stringify(calls)}`,
+    `expected one tool-phase call, one failed parse-phase call, and one corrective parse-phase call; got calls: ${JSON.stringify(calls)}`,
   );
   assert.notStrictEqual(result.envelope, null, "envelope must be present after the corrective round");
   assert.equal(result.envelope.kind, "verify");

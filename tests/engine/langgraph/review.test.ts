@@ -1,8 +1,8 @@
 // Review subgraph tests (ticket 07). Direct subgraph invocation with stub models
-// validates the Phase 2 skeleton (tool-loop → emit), typed-envelope production via
+// validates the two-phase skeleton (tool-loop → emit), typed-envelope production via
 // Output.object({ schema: DispatchEnvelopeSchema }), the post-parse review contract
 // (approved ⇒ no blocking findings, changes_requested ⇒ ≥1 blocking), rejection of
-// malformed / wrong-kind emissions (the Phase 1 repair/give-up loop was removed),
+// malformed / wrong-kind emissions (the tool-phase repair/give-up loop was removed),
 // and dispatch routing. The fixture test drives a real git repo in a tempdir.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -221,7 +221,7 @@ test("review subgraph: tool-loop → emit returns a valid review envelope with f
     operation_id: "op-review-1",
   }) as ReviewSubgraphState;
 
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "review");
   assert.equal(result.envelope.operation_id, "op-004");
@@ -285,9 +285,9 @@ test("review subgraph: changes_requested without a blocking finding is rejected 
   );
 });
 
-test("review subgraph: a non-review envelope is rejected at phase 2 parse (flat arm schema)", async () => {
+test("review subgraph: a non-review envelope is rejected at the parse phase (flat arm schema)", async () => {
   // The two-phase loop (ADR-0026) hands the model the flat per-role
-  // ReviewEnvelopeSchema in phase 2. A triage-kind envelope violates the
+  // ReviewEnvelopeSchema in the parse phase. A triage-kind envelope violates the
   // kind literal at parse and the subgraph throws NoObjectGeneratedError
   // — no kind auto-correct, no silent repair. The dispatch refuses.
   const triageEnvelope = {
@@ -321,7 +321,7 @@ test("review subgraph: a non-review envelope is rejected at phase 2 parse (flat 
       operation_id: "op-review-5",
     }),
     /No object generated/,
-    "wrong-kind envelope must fail phase-2 parse against the flat ReviewEnvelopeSchema",
+    "wrong-kind envelope must fail the parse phase against the flat ReviewEnvelopeSchema",
   );
 });
 
@@ -415,7 +415,7 @@ test("review subgraph: runAgent({role:'review', model}) routing returns Envelope
     prompt: "- ticket_path: .scratch/engine-inversion/issues/04-review-test.md\n- current_state: ready-for-review",
     model,
   });
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "review");
   assert.equal(envelope.operation_id, "op-004");
@@ -452,7 +452,7 @@ test("review subgraph: real git repo fixture — emits valid findings envelope",
       operation_id: "op-review-fixture",
     }) as ReviewSubgraphState;
 
-    assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+    assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
     assert.notStrictEqual(result.envelope, null);
     assert.equal(result.envelope.kind, "review");
     const sha = result.envelope.review_analysis.reviewed_commit_sha;

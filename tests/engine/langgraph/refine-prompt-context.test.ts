@@ -84,8 +84,8 @@ function makeSpecBody(): string {
 }
 
 // Stub model that writes the spec via apply_patch, then returns the envelope.
-// The tool loop calls the model once per phase: phase 1 writes the spec
-// (tool-call), phase 2 returns the typed envelope (text).
+// The tool loop calls the model once per phase: the tool phase writes the spec
+// (tool-call), the parse phase returns the typed envelope (text).
 function makeSpecWritingModel(opts: {
   specPath: string;
   specContent: string;

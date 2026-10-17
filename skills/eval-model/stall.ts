@@ -85,7 +85,7 @@ export function isVerbatimSubstring(quote: string, body: string): boolean {
   return normalizeWhitespace(body).includes(needle);
 }
 
-// Extracts the first JSON object from a model's phase-2 content: strips
+// Extracts the first JSON object from a model's parse-phase content: strips
 // markdown fences, then slices from the first `{` to the last `}` and parses.
 // Throws with a descriptive error when no parseable object is present.
 export function extractEnvelopeJson(content: string): unknown {

@@ -5,7 +5,7 @@
 // default) is pinned here; subgraph wiring is covered by the planner and
 // provider tests elsewhere.
 //
-// Note: Phase 2 flipped DEFAULT_PROVIDER from "anthropic" to "openai" and
+// Note: a provider cutover flipped DEFAULT_PROVIDER from "anthropic" to "openai" and
 // DEFAULT_MODEL_ID from "anthropic/claude-sonnet-4-5" to
 // "openai/agnes-2.5-flash". Tests that construct a LanguageModel without an
 // explicit anthropic/ prefix therefore require DSF_OPENAI_BASE_URL /
@@ -185,7 +185,7 @@ test("parseModelId: splits provider/model and defaults a bare id to the default 
     provider: "openrouter",
     modelId: "openai/o3",
   });
-  // Bare ids resolve onto the default provider (openai post-Phase 2 cutover).
+  // Bare ids resolve onto the default provider (openai by default).
   assert.deepEqual(parseModelId("claude-sonnet-4-5"), {
     provider: "openai",
     modelId: "claude-sonnet-4-5",

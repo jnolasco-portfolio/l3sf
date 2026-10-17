@@ -1,5 +1,5 @@
 // Refine subgraph tests (ticket 05). Direct subgraph invocation with stub models
-// validates the Phase 2 skeleton (tool-loop → emit), spec-sidecar writing from
+// validates the two-phase skeleton (tool-loop → emit), spec-sidecar writing from
 // the typed refine envelope, rejection of malformed / wrong-kind emissions, and
 // dispatch routing.
 import { test } from "node:test";
@@ -232,7 +232,7 @@ test("refine subgraph: tool-loop → emit writes the spec sidecar and returns a 
       operation_id: "op-refine-1",
     }) as RefineSubgraphState;
 
-    assert.equal(callCount(), 3, "expected phase 1 (tool call + final text) then phase 2 (envelope)");
+    assert.equal(callCount(), 3, "expected the tool phase (tool call + final text) then the parse phase (envelope)");
     assert.equal(patchInputs.length, 1, "the sub-agent should have written the spec via apply_patch");
     assert.notStrictEqual(result.envelope, null, "envelope must be present");
     assert.equal(result.envelope.kind, "refine");
@@ -638,9 +638,9 @@ test("refine subgraph: malformed emission is rejected (repair loop removed)", as
   }
 });
 
-test("refine subgraph: a non-refine envelope is rejected at phase 2 parse (flat arm schema)", async () => {
+test("refine subgraph: a non-refine envelope is rejected at the parse phase (flat arm schema)", async () => {
   // The two-phase loop (ADR-0026) hands the model the flat per-role
-  // RefineEnvelopeSchema in phase 2. A triage-kind envelope violates the
+  // RefineEnvelopeSchema in the parse phase. A triage-kind envelope violates the
   // kind literal at parse and the subgraph throws NoObjectGeneratedError
   // — the previous emit-side kind auto-correct + injected refine_analysis
   // (BUG-10 pattern) is removed because it is dead under the flat-arm
@@ -678,7 +678,7 @@ test("refine subgraph: a non-refine envelope is rejected at phase 2 parse (flat 
         operation_id: "op-refine-3",
       }),
       /No object generated/,
-      "wrong-kind envelope must fail phase-2 parse against the flat RefineEnvelopeSchema",
+      "wrong-kind envelope must fail the parse phase against the flat RefineEnvelopeSchema",
     );
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -698,7 +698,7 @@ test("refine subgraph: runAgent({role:'refine', model}) routing returns Envelope
       model,
       cwd,
     });
-    assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+    assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
     assert.notStrictEqual(envelope, null);
     assert.equal(envelope.kind, "refine");
     assert.ok(typeof envelope.operation_id === "string" && envelope.operation_id.length > 0);

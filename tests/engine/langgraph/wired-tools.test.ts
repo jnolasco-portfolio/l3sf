@@ -1,4 +1,4 @@
-// Phase 2 wiring tests: role tool binding (bindRoleTools), subgraph
+// Wiring tests: role tool binding (bindRoleTools), subgraph
 // option plumbing (toolDeps / policyGate), and an end-to-end subgraph
 // run over wired tools. Mirrors tests/engine/langgraph/triage.test.ts.
 import { test } from "node:test";

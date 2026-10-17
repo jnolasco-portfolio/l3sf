@@ -1,7 +1,7 @@
 // Triage subgraph tests (ticket 04). Direct subgraph invocation with stub models
-// validates the Phase 2 skeleton (tool-loop → emit), typed-envelope production
+// validates the two-phase skeleton (tool-loop → emit), typed-envelope production
 // via Output.object({ schema: DispatchEnvelopeSchema }), rejection of malformed
-// emissions (the Phase 1 repair/give-up loop was removed), and dispatch routing.
+// emissions (the tool-phase repair/give-up loop was removed), and dispatch routing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -143,7 +143,7 @@ function makeThrowingModel(opts: { failCalls: number; thenText: string; error: A
 // ---- Test suite -------------------------------------------------------------
 
 test("triage subgraph: tool-loop → emit returns a valid typed triage envelope", async () => {
-  // Phase 2: a single tool-loop call produces the typed envelope via Output.object.
+  // Parse phase: a single tool-loop call produces the typed envelope via Output.object.
   const { model, calls } = makeQueueModel([envelopeJson(VALID_TRIAGE_ENVELOPE)]);
   const graph = buildTriageSubgraph({ model, retryDelayMs: 0 });
   const result = await graph.invoke({
@@ -153,7 +153,7 @@ test("triage subgraph: tool-loop → emit returns a valid typed triage envelope"
     operation_id: "op-triage-1",
   }) as TriageSubgraphState;
 
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   assert.equal(result.envelope.kind, "triage");
   assert.equal(result.envelope.operation_id, "op-001");
@@ -163,7 +163,7 @@ test("triage subgraph: tool-loop → emit returns a valid typed triage envelope"
 });
 
 test("triage subgraph: malformed emission is rejected (repair loop removed)", async () => {
-  // Phase 2: Output.object parses the model text; non-JSON output throws
+  // Parse phase: Output.object parses the model text; non-JSON output throws
   // NoObjectGeneratedError instead of feeding a repair turn.
   const badJson = "{ definitely not an envelope }";
   const { model } = makeQueueModel([badJson]);
@@ -249,7 +249,7 @@ test("triage subgraph: runAgent({role:'triage', model}) routing returns Envelope
     prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
     model,
   });
-  assert.equal(calls.length, 2, "expected one phase-1 call and one phase-2 call");
+  assert.equal(calls.length, 2, "expected one tool-phase call and one parse-phase call");
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "triage");
   assert.equal(envelope.operation_id, "op-001");

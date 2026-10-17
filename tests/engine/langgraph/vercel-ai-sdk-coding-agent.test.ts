@@ -1,4 +1,4 @@
-// Phase 2: the only concrete CodingAgent (spec Implementation Decision 18).
+// The only concrete CodingAgent (spec Implementation Decision 18).
 // Drives `run()` end-to-end with a replay cassette as the model slot —
 // no network, no provider config. Mirrors the dispatch-test fixture.
 import { test } from "node:test";

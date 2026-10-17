@@ -58,7 +58,7 @@ Flags:
   --e2e=<role>               additionally drive the real dsf verb for <role>
                              (triage only, runs dsf intake against a temp repo)
   --ticket=<path>            ticket body file for the read_file stub + quote check
-  --max-phase1-latency-ms=N  phase-1 mean latency budget (default: 30000)
+  --max-phase1-latency-ms=N  tool-phase mean latency budget (default: 30000)
   --min-read-file-rate=F     minimum read_file-call rate 0..1 (default: 0.8)
   --max-d-stall-repeats=N    identical consecutive tool calls that count as a
                              stall (default: 2)

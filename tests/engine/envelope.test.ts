@@ -889,8 +889,8 @@ test("flattenEnvelope: copies the frame fields and routes exactly one analysis b
 
 // --- surface exports (regression: the barrel must expose the split modules) ---
 
-test("module surface: ENVELOPE_INSTRUCTION (deprecated, Phase 2) and ARTIFACT_TYPES remain exported", () => {
-  // Phase 2: the prompt no longer carries ENVELOPE_INSTRUCTION (the tool loop
+test("module surface: ENVELOPE_INSTRUCTION (deprecated, parse phase) and ARTIFACT_TYPES remain exported", () => {
+  // Parse phase: the prompt no longer carries ENVELOPE_INSTRUCTION (the tool loop
   // returns a typed envelope via Output.object); the constant is retained as a
   // deprecated marker that points at the replacement.
   assert.ok(ENVELOPE_INSTRUCTION.includes("DEPRECATED"));

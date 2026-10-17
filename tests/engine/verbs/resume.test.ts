@@ -244,7 +244,7 @@ test("resume: done refuses with TICKET_TERMINAL", () => {
 test("resume: a mid-workflow state with no next verb refuses with TICKET_NOT_RESUMABLE", () => {
   const dir = makeTempDir();
   try {
-    // `needs-info` has no dispatchable role in Phase 1 (only needs-triage
+    // `needs-info` has no dispatchable role in current scope (only needs-triage
     // dispatches today) and is not a human-gate state.
     writeTicket(
       dir,

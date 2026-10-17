@@ -416,7 +416,7 @@ test("decideTransition: legal transition T03 (needs-triage -> wontfix) is accept
     inputs({
       agentResult: makeAgentResult({
         proposed_state: "wontfix",
-        reason: "Out of scope for Phase 1.",
+        reason: "Not in current scope.",
         triage_analysis: duplicateTriageAnalysis({
           duplicate_analysis: {
             is_duplicate: false,

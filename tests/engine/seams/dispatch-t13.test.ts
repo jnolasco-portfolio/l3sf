@@ -16,7 +16,7 @@
 // `gh issue comment <n> --body <comment>`, and (for T13) records the
 // commit SHA on the audit comment.
 //
-// Phase 1 routes CI inline (per `lib/ci-runner.ts`); there is no
+// Current scope routes CI inline (per `lib/ci-runner.ts`); there is no
 // remote CI service to read on PR-B. The "GitHub tracker" view of
 // the CI result is therefore the same source the CI Sub-agent uses:
 // `runCi` against the implementation branch tip.

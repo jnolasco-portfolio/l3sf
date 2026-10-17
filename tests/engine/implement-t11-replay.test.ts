@@ -11,7 +11,7 @@
 //   `commit-<sha>` auto-derive claim. If we synthesised the body, we'd
 //   be testing the engine against itself.
 //
-// What this does (Phase 2: the raw-stdout `extractEnvelope` pipeline was
+// What this does (the raw-stdout `extractEnvelope` pipeline was
 // retired — the tool loop returns a typed envelope via `Output.object` —
 // so the harness pins the schema-level guarantees the run17 shape relied on):
 //   1. Asserts the run17 output_artifacts[0] (which had no `artifact_id`)

@@ -1,4 +1,4 @@
-// Ticket 01 seam tests: `Repository`. Phase 1 declares the minimal surface
+// Ticket 01 seam tests: `Repository`. Current scope declares the minimal surface
 // (`createBranch`, `merge`); `push`/`fetch`/`clone` are deferred. The config
 // schema is the only concrete piece today, so these tests pin it plus the
 // interface/result shapes.
