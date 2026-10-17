@@ -1,0 +1,545 @@
+{
+  "results": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {}
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2024-11-05",
+          "serverInfo": {
+            "name": "dsf-mcp",
+            "version": "0.0.0"
+          },
+          "capabilities": {
+            "tools": {}
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list"
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "tools": [
+            {
+              "name": "read_file",
+              "description": "Read a file from the workspace (relative path).",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "search_files",
+              "description": "Glob for file paths matching a pattern, rooted at the workspace.",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "pattern": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "pattern"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "search_content",
+              "description": "Search file contents for a regex query, optionally scoped to a path.",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "context7_query",
+              "description": "Query context7 for library / framework docs (ADR-0017). Returns canonical library metadata: context7_id, version, API surface. Research uses this to ground external dependencies.",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "library": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "query": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "library"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "web_search",
+              "description": "Web search for recent API changes, error lookups, or unindexed information (ADR-0017). Gated by the PolicyGate — opt-in per call; never default-on. Web content is untrusted; research summarizes and cites source URLs.",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "max_results": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "list_artifacts",
+              "description": "List the output artifacts recorded for a ticket (all when omitted).",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "ticket_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "read_artifact",
+              "description": "Read an output artifact by its artifact id.",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "artifact_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "artifact_id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "dsf_refine",
+              "description": "Refine an intent.md into a durable spec.md on disk (off-engine bridge). Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections, runs the research phase (context7 per external_dependency, brave_search when policy allows), writes `.scratch/<feature>/spec.md` with a `**Research:**` provenance stamp, a `**Source:**` chain pointer, and a `## Changelog` entry.",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "feature": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "feature"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "dsf_to_tickets",
+              "description": "Slice a refined spec.md into per-ticket files (off-engine bridge). Reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` and `## User Stories` sections, and writes one upstream-shape ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`. Tickets are parseable by `dsf intake` on the next `dsf run --prompt`.",
+              "inputSchema": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "feature": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "feature"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_refine",
+          "arguments": {
+            "feature": "g-bridge"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"spec_path\": \".scratch/g-bridge/spec.md\",\n  \"spec_version\": \"1.0.0\",\n  \"acceptance_criteria_version\": \"1.0.0\",\n  \"iter\": \"1\",\n  \"research\": {\n    \"context7_queries\": 1,\n    \"web_searches\": 0,\n    \"codebase_anchors\": 3\n  }\n}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_refine",
+          "arguments": {
+            "feature": "g-bridge"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"spec_path\": \".scratch/g-bridge/spec.md\",\n  \"spec_version\": \"1.0.1\",\n  \"acceptance_criteria_version\": \"1.0.1\",\n  \"iter\": \"2\",\n  \"research\": {\n    \"context7_queries\": 1,\n    \"web_searches\": 0,\n    \"codebase_anchors\": 3\n  }\n}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_to_tickets",
+          "arguments": {
+            "feature": "g-bridge"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"issue_paths\": [\n    \".scratch/g-bridge/issues/01-as-a-developer-i-can-add-a-todo-with-a-title-so-i-remember-i.md\",\n    \".scratch/g-bridge/issues/02-as-a-developer-i-can-list-my-todos-so-i-see-what-is-outstand.md\",\n    \".scratch/g-bridge/issues/03-as-a-developer-i-can-mark-a-todo-done-so-open-items-stay-vis.md\",\n    \".scratch/g-bridge/issues/04-as-a-developer-i-can-remove-a-todo-so-stale-entries-do-not-a.md\",\n    \".scratch/g-bridge/issues/05-fr-1-add-title-appends-a-todo-and-prints-its-id.md\",\n    \".scratch/g-bridge/issues/06-fr-2-list-prints-all-todos-open-first-then-done.md\",\n    \".scratch/g-bridge/issues/07-fr-3-done-id-flips-a-todo-to-done.md\",\n    \".scratch/g-bridge/issues/08-fr-4-rm-id-removes-a-todo.md\",\n    \".scratch/g-bridge/issues/09-fr-5-clear-removes-all-done-todos.md\",\n    \".scratch/g-bridge/issues/10-fr-6-unknown-subcommands-and-bad-args-exit-non-zero-with-a-s.md\"\n  ],\n  \"count\": 10\n}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_to_tickets",
+          "arguments": {
+            "feature": "g-bridge"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"issue_paths\": [\n    \".scratch/g-bridge/issues/01-as-a-developer-i-can-add-a-todo-with-a-title-so-i-remember-i.md\",\n    \".scratch/g-bridge/issues/02-as-a-developer-i-can-list-my-todos-so-i-see-what-is-outstand.md\",\n    \".scratch/g-bridge/issues/03-as-a-developer-i-can-mark-a-todo-done-so-open-items-stay-vis.md\",\n    \".scratch/g-bridge/issues/04-as-a-developer-i-can-remove-a-todo-so-stale-entries-do-not-a.md\",\n    \".scratch/g-bridge/issues/05-fr-1-add-title-appends-a-todo-and-prints-its-id.md\",\n    \".scratch/g-bridge/issues/06-fr-2-list-prints-all-todos-open-first-then-done.md\",\n    \".scratch/g-bridge/issues/07-fr-3-done-id-flips-a-todo-to-done.md\",\n    \".scratch/g-bridge/issues/08-fr-4-rm-id-removes-a-todo.md\",\n    \".scratch/g-bridge/issues/09-fr-5-clear-removes-all-done-todos.md\",\n    \".scratch/g-bridge/issues/10-fr-6-unknown-subcommands-and-bad-args-exit-non-zero-with-a-s.md\"\n  ],\n  \"count\": 10\n}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_refine",
+          "arguments": {}
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"InvalidParams\",\n  \"message\": \"tools/call: missing required string argument 'feature'\",\n  \"code\": -32602,\n  \"param\": \"feature\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_refine",
+          "arguments": {
+            "feature": "does-not-exist"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"MissingIntent\",\n  \"message\": \"intent.md not found at '.scratch/does-not-exist/intent.md'. Write the intent first (hand-authored, or via /dsf-to-spec in dsf tui / dsf run --prompt), then re-run dsf_refine.\",\n  \"path\": \".scratch/does-not-exist/intent.md\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_refine",
+          "arguments": {
+            "feature": "g-partial"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"MissingSections\",\n  \"message\": \"intent.md is missing 16 required section heading(s): \\\"Out of Scope\\\", \\\"User Stories\\\", \\\"Functional Requirements\\\", \\\"Non-Functional Requirements\\\", \\\"Testing Strategy\\\", \\\"Testable Acceptance Criteria\\\", \\\"Edge Cases\\\", \\\"Error-Handling Requirements\\\", \\\"External Dependencies\\\", \\\"Codebase Anchors\\\", \\\"Data and Migration Considerations\\\", \\\"Security and Privacy Considerations\\\", \\\"Observability Requirements\\\", \\\"Rollback Considerations\\\", \\\"Applicable ADRs\\\", \\\"Open Questions\\\". The intent must cover all 18 canonical sections before refine can proceed.\",\n  \"missing\": [\n    \"out_of_scope\",\n    \"user_stories\",\n    \"functional_requirements\",\n    \"non_functional_requirements\",\n    \"testing_strategy\",\n    \"testable_acceptance_criteria\",\n    \"edge_cases\",\n    \"error_handling_requirements\",\n    \"external_dependencies\",\n    \"codebase_anchors\",\n    \"data_and_migration_considerations\",\n    \"security_and_privacy_considerations\",\n    \"observability_requirements\",\n    \"rollback_considerations\",\n    \"applicable_adrs\",\n    \"open_questions\"\n  ]\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_to_tickets",
+          "arguments": {
+            "feature": "g-empty"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"SpecNotFound\",\n  \"message\": \"spec.md not found at '.scratch/g-empty/spec.md'. Run dsf_refine first to produce the durable spec, then re-run dsf_to_tickets.\",\n  \"path\": \".scratch/g-empty/spec.md\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_to_tickets",
+          "arguments": {
+            "feature": "does-not-exist"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"SpecNotFound\",\n  \"message\": \"spec.md not found at '.scratch/does-not-exist/spec.md'. Run dsf_refine first to produce the durable spec, then re-run dsf_to_tickets.\",\n  \"path\": \".scratch/does-not-exist/spec.md\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_to_tickets",
+          "arguments": {}
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"InvalidParams\",\n  \"message\": \"tools/call: missing required string argument 'feature'\",\n  \"code\": -32602,\n  \"param\": \"feature\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/call",
+        "params": {
+          "name": "skill_run",
+          "arguments": {
+            "skill": "dsf-implement"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'skill_run' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and dsf_refine, dsf_to_tickets (the spec-workflow tool set). Use dsf run --prompt or dsf tui for state-mutating tools.\",\n  \"tool\": \"skill_run\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "method": "tools/call",
+        "params": {
+          "name": "apply_patch",
+          "arguments": {
+            "patch": "x"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'apply_patch' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and dsf_refine, dsf_to_tickets (the spec-workflow tool set). Use dsf run --prompt or dsf tui for state-mutating tools.\",\n  \"tool\": \"apply_patch\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "tools/call",
+        "params": {
+          "name": "create_commit",
+          "arguments": {
+            "message": "x"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'create_commit' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and dsf_refine, dsf_to_tickets (the spec-workflow tool set). Use dsf run --prompt or dsf tui for state-mutating tools.\",\n  \"tool\": \"create_commit\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    }
+  ],
+  "stderr": "[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"code\":-32602,\"paramName\":\"feature\",\"name\":\"InvalidParamsError\"}\n[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"intentPath\":\".scratch/does-not-exist/intent.md\",\"name\":\"MissingIntentError\"}\n[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"missing\":[\"out_of_scope\",\"user_stories\",\"functional_requirements\",\"non_functional_requirements\",\"testing_strategy\",\"testable_acceptance_criteria\",\"edge_cases\",\"error_handling_requirements\",\"external_dependencies\",\"codebase_anchors\",\"data_and_migration_considerations\",\"security_and_privacy_considerations\",\"observability_requirements\",\"rollback_considerations\",\"applicable_adrs\",\"open_questions\"],\"name\":\"MissingSectionsError\"}\n[dsf-mcp] debug: tools/call 'dsf_to_tickets' failed {\"specPath\":\".scratch/g-empty/spec.md\",\"name\":\"SpecNotFoundError\"}\n[dsf-mcp] debug: tools/call 'dsf_to_tickets' failed {\"specPath\":\".scratch/does-not-exist/spec.md\",\"name\":\"SpecNotFoundError\"}\n[dsf-mcp] debug: tools/call 'dsf_to_tickets' failed {\"code\":-32602,\"paramName\":\"feature\",\"name\":\"InvalidParamsError\"}\n[dsf-mcp] debug: tools/call 'skill_run' failed {\"toolName\":\"skill_run\",\"name\":\"ToolNotAvailableError\"}\n[dsf-mcp] debug: tools/call 'apply_patch' failed {\"toolName\":\"apply_patch\",\"name\":\"ToolNotAvailableError\"}\n[dsf-mcp] debug: tools/call 'create_commit' failed {\"toolName\":\"create_commit\",\"name\":\"ToolNotAvailableError\"}\n"
+}
