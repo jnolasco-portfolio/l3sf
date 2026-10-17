@@ -16,7 +16,7 @@
 
 This document is the **authoritative specification** for the Dark Software Factory (DSF). It supersedes the prior `spec-draft.md` at the repo root (reconciled per ticket 06; the prior draft is preserved at `.scratch/conversational/spec-draft.md` for historical reference). Per-ticket implementation details live in `agents/`, `lib/`, `skills/`, and `tests/`; per-decision rationale lives in `docs/adr/`. This document states what DSF is, not why each decision was made — for rationale, follow the cross-references.
 
-**Versioning:** changes to this document are themselves recorded as ADR candidates in `docs/adr/`. Phase 1 / Phase 2 boundaries are marked inline.
+**Versioning:** changes to this document are themselves recorded as ADR candidates in `docs/adr/`. Scope boundaries are marked inline.
 
 ---
 
@@ -277,7 +277,7 @@ The Orchestrator must reject any transition that:
 
 # Blocked-State Persistence
 
-> **Phase 2 (reconciled per ticket 06 row 10):** the `blocked` state, the transitions that produce it (T04, T15, T22, T30, T31, T32), and the persistence contract below **were activated** in `ac63f71` ("chore(phase-2): activate T04, T15, T22, T30, T31, T32 transitions"). The transition table and `lib/state-machine.ts` admit them, so the engine no longer refuses a transition to or from `blocked`. The persistence contract below is the target shape for that state; it is documented here as the Phase 2 implementation target.
+> **Phase 2 (reconciled per ticket 06 row 10; now in current scope per ac63f71):** the `blocked` state, the transitions that produce it (T04, T15, T22, T30, T31, T32), and the persistence contract below **were activated** in `ac63f71` ("chore(phase-2): activate T04, T15, T22, T30, T31, T32 transitions"). The transition table and `lib/state-machine.ts` admit them, so the engine no longer refuses a transition to or from `blocked`. The persistence contract below is the target shape for that state; it is documented here as the deferred-scope implementation target.
 
 When an item enters `blocked`, the Orchestrator must persist:
 
@@ -764,7 +764,7 @@ The audit log must be append-only. Existing events may not be edited or deleted.
 
 # Exit Criteria for `done`
 
-> **Phase 2 (reconciled per ticket 06 row 18):** the 14-item closure checklist below is not enforced by Phase 1 code. Items already covered by `lib/merge-analysis.ts:validateMergeAnalysis` (commit shape, merge strategy, branch protection) are enforced today; the rest are deferred. Phase 2 will add an exit-criteria gate at T28.
+> **Deferred scope (reconciled per ticket 06 row 18):** the 14-item closure checklist below is not enforced by current-scope code. Items already covered by `lib/merge-analysis.ts:validateMergeAnalysis` (commit shape, merge strategy, branch protection) are enforced today; the rest are deferred. Deferred-scope work will add an exit-criteria gate at T28.
 
 An item may transition to `done` only when all applicable conditions are satisfied:
 
@@ -845,5 +845,5 @@ The bridge maps each spec-workflow failure mode to a JSON-RPC error envelope wit
   "Orchestrator Decision Procedure" reframed as the contract the Engine's pure
   `decide()` in `lib/orchestrator-decide.ts` implements. Workflow / state machine /
   transition table / audit / artifact sections unchanged and still enforced.
-- **v0.2 (this file, 2026-09-17)** — promoted to authoritative. Reconciled against `lib/`, the orchestrator prompt, and CONTEXT.md (now GLOSSARY.md) per ticket 06. ADR-0006 codifies the audit_event empty-state exception for pre-state-machine intake events. T31/T32 and the `blocked`-state persistence contract documented as Phase 2 deferred. CI System marked as the Phase 1 inline recipe (Orchestrator + `lib/ci-runner.ts`) rather than a peer Sub-agent (ADR-0005).
+- **v0.2 (this file, 2026-09-17)** — promoted to authoritative. Reconciled against `lib/`, the orchestrator prompt, and CONTEXT.md (now GLOSSARY.md) per ticket 06. ADR-0006 codifies the audit_event empty-state exception for pre-state-machine intake events. T31/T32 and the `blocked`-state persistence contract documented as deferred scope. CI System marked as the current-scope inline recipe (Orchestrator + `lib/ci-runner.ts`) rather than a peer Sub-agent (ADR-0005).
 - **v0.1 (prior `spec-draft.md`)** — preserved at `.scratch/conversational/spec-draft.md` for historical reference.

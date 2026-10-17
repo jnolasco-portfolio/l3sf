@@ -4,10 +4,10 @@ status: accepted
 
 # llama.cpp as the primary inference runtime; flat per-role schemas + two-phase tool loop
 
-The LLM-driven subgraphs (triage, refine, implement, review, verify, research) no longer drive `tools` and `response_format` on the same model request. Every tool-loop turn is split into two phases against the same OpenAI-compatible wire:
+The LLM-driven subgraphs (triage, refine, implement, review, verify, research) no longer drive `tools` and `response_format` on the same model request. Every tool-loop turn is split into a **tool phase** and a **parse phase** against the same OpenAI-compatible wire (terminology per ADR-0029):
 
-- **Phase 1.** `ToolLoopAgent` with `tools` and `instructions`; no `output` → `response_format` is never set, so llama.cpp serves tool-call turns.
-- **Phase 2.** `generateText({ model, messages: loop.responseMessages, system: instructions, output: Output.object({ schema: <role's flat arm> }) })` with **no `tools`**, so `response_format` is the only structured field on the wire.
+- **Tool phase.** `ToolLoopAgent` with `tools` and `instructions`; no `output` → `response_format` is never set, so llama.cpp serves tool-call turns.
+- **Parse phase.** `generateText({ model, messages: loop.responseMessages, system: instructions, output: Output.object({ schema: <role's flat arm> }) })` with **no `tools`**, so `response_format` is the only structured field on the wire.
 
 The shared helper lives at `lib/engine/langgraph/typed-tool-loop.ts`. Each subgraph's `output:` is a single flat per-role arm (`RoleEnvelopeSchema[role]`), never the union.
 
@@ -43,10 +43,10 @@ The provider routing is unchanged (`openai/` via `DSF_OPENAI_BASE_URL` at `lib/a
 
 A shared helper `runTypedToolLoop({ model, tools, instructions, prompt, schema, retry?, correctivePrompt? })`:
 
-- Phase 1: `new ToolLoopAgent({ model, tools, instructions })` → `agent.generate({ prompt })`. No `output`. `response_format` is absent.
-- Phase 2: `generateText({ model, system: instructions, messages: [...loop.responseMessages, { role: "user", content: <finalize-instruction> }], output: Output.object({ schema }) })`. No `tools`. `response_format` is the only structured field.
-- `responseMessages` from the tool loop contains only assistant/tool messages (it does not include the original user prompt or system). Phase 2 re-attaches `system: instructions` and appends a finalizing user message so the model can resolve the schema.
-- Parse failure (`NoObjectGeneratedError.isInstance`) on phase 2 → optional `correctivePrompt?` re-runs phase 2 once with the corrective message appended; without it, the error propagates and the dispatch refuses. The corrective round is a phase-2-only retry (matches the existing refine corrective semantics: re-prompt, re-parse, no tool re-run).
+- Tool phase: `new ToolLoopAgent({ model, tools, instructions })` → `agent.generate({ prompt })`. No `output`. `response_format` is absent.
+- Parse phase: `generateText({ model, system: instructions, messages: [...loop.responseMessages, { role: "user", content: <finalize-instruction> }], output: Output.object({ schema }) })`. No `tools`. `response_format` is the only structured field.
+- `responseMessages` from the tool loop contains only assistant/tool messages (it does not include the original user prompt or system). The parse phase re-attaches `system: instructions` and appends a finalizing user message so the model can resolve the schema.
+- Parse failure (`NoObjectGeneratedError.isInstance`) in the parse phase → optional `correctivePrompt?` re-runs the parse phase once with the corrective message appended; without it, the error propagates and the dispatch refuses. The corrective round is a parse-phase-only retry (matches the existing refine corrective semantics: re-prompt, re-parse, no tool re-run).
 - `withTransientRetry` wraps each phase independently (transient TIMEOUT/RATE_LIMITED, exponential backoff, `retryDelayMs` configurable).
 
 ### 3. Flat per-role arms
@@ -82,8 +82,8 @@ Status auto-corrects (verify:78–83, review:78–84) stay as small post-checks 
 
 The change is verified end-to-end against local llama.cpp before sign-off:
 
-- Lemonade Gemma-4-12B: phase 1 emits a real tool call; phase 2 compiles and parses a clean flat envelope.
-- Lemonade Qwen3.6-35B: both phases compile (probe A already proves phase-2 wire = 200); phase 1 must now show tool calls instead of the 400 grammar failure.
+- Lemonade Gemma-4-12B: the tool phase emits a real tool call; the parse phase compiles and parses a clean flat envelope.
+- Lemonade Qwen3.6-35B: both phases compile (probe A already proves the parse-phase wire = 200); the tool phase must now show tool calls instead of the 400 grammar failure.
 - A `dsf run --feature=hello-world --prompt=...` smoke reaches phase 2 on at least one of the two models without grammar 400.
 
 ## Consequences

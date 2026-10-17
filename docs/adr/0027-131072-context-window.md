@@ -23,10 +23,10 @@ Two scopes are covered:
 
 ### 2. DSF budgets prompt + schema + tool-loop history within 131072
 
-The two-phase loop (ADR-0026) emits two requests per subgraph run:
+The two-phase loop (ADR-0026, "tool phase" / "parse phase" per ADR-0029) emits two requests per subgraph run:
 
-- **Phase 1.** A `ToolLoopAgent` with `instructions` (the role's system prompt + ticket context) and `prompt` (the role's `TOOL_LOOP_PROMPT`), driving one or more tool-call turns.
-- **Phase 2.** A `generateText` with `system: instructions` + `messages: [...responseMessages, { role: "user", content: <finalize> }]` + `output: Output.object({ schema: <flat arm> })`.
+- **Tool phase.** A `ToolLoopAgent` with `instructions` (the role's system prompt + ticket context) and `prompt` (the role's `TOOL_LOOP_PROMPT`), driving one or more tool-call turns.
+- **Parse phase.** A `generateText` with `system: instructions` + `messages: [...responseMessages, { role: "user", content: <finalize> }]` + `output: Output.object({ schema: <flat arm> })`.
 
 The per-turn budget is `(system + schema + history) ≤ 131072`. The two largest inputs are:
 

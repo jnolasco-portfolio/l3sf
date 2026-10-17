@@ -162,6 +162,18 @@ _Avoid_: ingestion, onboarding, sync.
 A refusal emitted by `classifyIntake` when the canonical `## Audit` heading is absent but the body contains an audit-shaped JSON line on an otherwise parseable DSF ticket (`intake.audit_heading_missing`), when `## Audit` is present and non-empty on an otherwise parseable DSF ticket (`intake.already_in_flight` — the ticket is mid-workflow), or when the body is not a parseable DSF ticket (`intake.not_a_dsf_ticket` — a wayfinder signature, or any unparseable audit-bearing body such as a bare audit-event JSON object). The two recorded reasons are emitted only for bodies `parseTicketContent` accepts, so the runtime can always append to them. Attempted as a `rejection` audit event with no transition; the canonical state is left unchanged. The recording is best-effort: when the refusal body itself is not a parseable DSF ticket (`intake.not_a_dsf_ticket`), the write is silently skipped and the refusal is returned to the caller without an audit record (the runtime's only silent-skip). `intake.audit_heading_missing` and `intake.already_in_flight` refusals are recorded — the carrier materialises the `## Audit` heading when absent and appends the `rejection`, preserving any orphan audit-shaped JSON line as body text.
 _Avoid_: intake error (overloaded), rejection (overloaded with state-machine rejections).
 
+**Scope boundary**:
+The distinction between **current scope** (transitions, states, and invariants the Engine ships and admits today) and **deferred scope** (planned but not yet shipped). Vocabulary introduced by ADR-0029 to disambiguate the overloaded "Phase 1" / "Phase 2". The `TransitionDefinition.scope` flag (formerly `phase1`) encodes this boundary in the type system; `scopeOnly` on `findLegalTransition` / `legalTransitionsFrom` filters to current-scope transitions (currently every definition is `scope: true`, so the filter admits all).
+_Avoid_: Phase 1 / Phase 2 (overloaded with the tool loop and roadmap language), version (no version numbers exist).
+
+**Tool phase**:
+The first request of the two-phase typed tool loop (ADR-0026, `lib/engine/langgraph/typed-tool-loop.ts`): a `ToolLoopAgent` with `tools` + `instructions` and no `output`, so `response_format` is absent and the server compiles a plain chat-completion grammar. Renamed from "Phase 1" per ADR-0029 §2.
+_Avoid_: Phase 1 (collides with feature scope), planning phase.
+
+**Parse phase**:
+The second request of the two-phase typed tool loop (ADR-0026): a `generateText` with `output: Output.object({ schema: <flat per-role arm> })` and no `tools`, so `response_format` is the only structured field on the wire and the model emits a typed envelope parsed in one step. A parse failure re-runs the parse phase once when a `correctivePrompt` is supplied. Renamed from "Phase 2" per ADR-0029 §2.
+_Avoid_: Phase 2 (collides with feature scope), emit phase.
+
 ## Refinement concepts
 
 **Research artifact**:

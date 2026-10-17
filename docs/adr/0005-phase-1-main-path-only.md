@@ -21,10 +21,10 @@ Phase 1 ships the main-path state machine (12 states, no `blocked`) plus the two
 
 ## Amendment (2026-10-16)
 
-The `blocked` transitions named above (T04, T15, T22, T30, T31, T32) were **activated** in `ac63f71` ("chore(phase-2): activate T04, T15, T22, T30, T31, T32 transitions"). The original decision text above is retained as the Phase 1 record; this note supersedes it on the specific point of deferral.
+The `blocked` transitions named above (T04, T15, T22, T30, T31, T32) were **activated** in `ac63f71` ("chore(phase-2): activate T04, T15, T22, T30, T31, T32 transitions"). The original decision text above is retained as the historical record of what was chosen; this note supersedes it on the specific point of deferral. Per ADR-0029, the "Phase 1" / "Phase 2" naming in the original body is superseded by "current scope" / "deferred scope"; the body is unchanged as the historical record.
 
 Consequences of the activation:
 
 - `lib/state-machine.ts` lists T04/T15/T22/T30 in `TRANSITIONS` and builds T31/T32 synthetically, so `findTransitionById`, `findTransitionByFromTo`, and `legalTransitionsFrom` all resolve them.
-- `lib/state-machine.ts`'s per-transition `phase1` flag is `true` for every definition, so `findLegalTransition(..., phase1Only: true)` does not exclude the `blocked` family. The decision layer (`lib/orchestrator-decide.ts`) therefore accepts a `blocked` proposal from a Sub-agent. The guard is the absence of a role that proposes it, not the `phase1` flag.
+- `lib/state-machine.ts`'s per-transition `scope` flag (formerly `phase1`, renamed per ADR-0029) is `true` for every definition, so `findLegalTransition(..., scopeOnly: true)` does not exclude the `blocked` family. The decision layer (`lib/orchestrator-decide.ts`) therefore accepts a `blocked` proposal from a Sub-agent. The guard is the absence of a role that proposes it, not the `scope` flag.
 - Earlier documentation still described the deferral (`docs/spec.md` § Blocked-State Persistence, the `lib/state-machine.ts` header comment, and the `qa-e2e-dsf` skill's exclusion list). Those were corrected alongside this amendment.

@@ -104,7 +104,7 @@ Emit a flat envelope object whose `verification_analysis` slot is the canonical 
 
 ## Corrective prompt (phase-2 parse failure)
 
-Your previous phase-2 response could not be parsed into the `RoleEnvelopeSchema["verify"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same verify envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `acceptance_criteria_results[]` terse (one `status` per criterion, one short `notes`); zero entries with `status === "failed"` is `passed`, any `failed` is `failed`, any `not_run`/`blocked` with no `failed` is `blocked`. `commit_sha` MUST be the exact SHA in the ticket's `## Audit` (the last T11 event) — never re-derived. This is the only corrective retry.
+Your previous parse-phase response could not be parsed into the `RoleEnvelopeSchema["verify"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same verify envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `acceptance_criteria_results[]` terse (one `status` per criterion, one short `notes`); zero entries with `status === "failed"` is `passed`, any `failed` is `failed`, any `not_run`/`blocked` with no `failed` is `blocked`. `commit_sha` MUST be the exact SHA in the ticket's `## Audit` (the last T11 event) — never re-derived. This is the only corrective retry.
 
 ## Reference
 

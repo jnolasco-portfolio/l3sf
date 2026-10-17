@@ -101,7 +101,7 @@ Emit a flat envelope object whose `implement_analysis` slot is the canonical `Im
 
 ## Corrective prompt (phase-2 parse failure)
 
-Your previous phase-2 response could not be parsed into the `RoleEnvelopeSchema["implement"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same implement envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `tdd_seams` terse (one short `name`, one short `description`); keep `summary` to one sentence. The `commit_sha` is the exact SHA the `create_commit` tool returned (or `null` for T12) — see Envelope rules. This is the only corrective retry.
+Your previous parse-phase response could not be parsed into the `RoleEnvelopeSchema["implement"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same implement envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `tdd_seams` terse (one short `name`, one short `description`); keep `summary` to one sentence. The `commit_sha` is the exact SHA the `create_commit` tool returned (or `null` for T12) — see Envelope rules. This is the only corrective retry.
 
 ## Reference
 

@@ -66,7 +66,7 @@ CRITICAL: The review_analysis.result must be one of: "approved", "changes_reques
 CRITICAL: Include at least one output_artifact of type "review" with artifact_id, uri, and content_sha256.
 CRITICAL: Include at least one evidence_ref pointing to that review artifact.
 CRITICAL: review_analysis.reviewed_commit_sha must be the EXACT commit under review — the T11 implementation commit recorded in the ticket's ## Audit (last T11 event's "[commit: <sha>; ...]" binding). Use read_file on the ticket_path from the context to read ## Audit before emitting — never invent a SHA.
-CRITICAL: proposed_state must be non-null and must be a legal Phase-1 target from ready-for-review ("ready-for-verify" when approved, "ready-to-implement" when changes_requested, "awaiting-human-decision" when human_decision_required).
+CRITICAL: proposed_state must be non-null and must be a legal current-scope target from ready-for-review ("ready-for-verify" when approved, "ready-to-implement" when changes_requested, "awaiting-human-decision" when human_decision_required).
 CRITICAL: current_state_observed must be the state you actually observed: "ready-for-review".
 
 ## Preconditions
@@ -120,7 +120,7 @@ Emit a flat envelope object whose `review_analysis` slot is the canonical `Revie
 
 ## Corrective prompt (phase-2 parse failure)
 
-Your previous phase-2 response could not be parsed into the `RoleEnvelopeSchema["review"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing analysis prose inside the JSON object. Re-emit the same review in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `findings` terse (one sentence per `description`, one sentence per `impact`, one short `recommendation`); zero `blocking` findings is approval. This is the only corrective retry.
+Your previous parse-phase response could not be parsed into the `RoleEnvelopeSchema["review"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing analysis prose inside the JSON object. Re-emit the same review in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `findings` terse (one sentence per `description`, one sentence per `impact`, one short `recommendation`); zero `blocking` findings is approval. This is the only corrective retry.
 
 ## Reference
 

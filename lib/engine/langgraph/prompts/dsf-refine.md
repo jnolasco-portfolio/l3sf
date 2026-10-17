@@ -53,7 +53,7 @@ The Engine strips these markers when rendering the ticket body's `- [ ]` checkli
 - **Never omit a template section.** The Orchestrator refuses T06 unless `refine_analysis.elements` covers every section of the template. A missing `Security and Privacy Considerations` is a hard rejection, not a small omission.
 - **Never claim a version you did not write.** `refine_analysis.spec_version` and `acceptance_criteria_version` must match the frontmatter of the file at `refine_analysis.spec_path` exactly. The Orchestrator verifies this before dispatching.
 - **Never `write` outside `.scratch/<feature>/spec.md`.** You may create or overwrite exactly one file: the spec. You never edit the ticket, source, or docs. The Orchestrator writes the ticket based on your returned envelope.
-- **Bound planning before execution.** Your terminal action is exactly one `write` call to `{{SPEC_PATH}}`. `write_todo` is an annotation tool, not the work itself — call it at most twice in a row before you must proceed to the terminal `write`. A sustained run of `write_todo` calls burns the output budget on planning text and exhausts the visible-content window before the spec lands on disk; the dispatcher enforces a hard ceiling (`WRITE_TODO_LOOP_LIMIT` in `lib/engine/langgraph/typed-tool-loop.ts`) and will short-circuit phase 1 if you exceed it. When that happens, follow the directive the dispatcher appends to your phase-2 prompt: skip further `write_todo` calls and write the spec directly.
+- **Bound planning before execution.** Your terminal action is exactly one `write` call to `{{SPEC_PATH}}`. `write_todo` is an annotation tool, not the work itself — call it at most twice in a row before you must proceed to the terminal `write`. A sustained run of `write_todo` calls burns the output budget on planning text and exhausts the visible-content window before the spec lands on disk; the dispatcher enforces a hard ceiling (`WRITE_TODO_LOOP_LIMIT` in `lib/engine/langgraph/typed-tool-loop.ts`) and will short-circuit the tool phase if you exceed it. When that happens, follow the directive the dispatcher appends to your parse-phase prompt: skip further `write_todo` calls and write the spec directly.
 - **Never fabricate scope.** If the request is under-specified, that is what T07 (`needs-info`) is for.
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The canonical mis-cite is the input ticket path — a file you *read*, not one you *produce*. The spec you just wrote is the valid row.
 - **Never return an empty `refine_analysis`.** Populate `spec_path`, `spec_version`, `acceptance_criteria_version`, and `elements` every time. The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
@@ -62,7 +62,7 @@ The Engine strips these markers when rendering the ticket body's `- [ ]` checkli
 
 You do not commit, push, or open a PR. You return the envelope and stop.
 
-- **Never return a `kind` other than `"refine"`.** The flat per-role envelope schema (`RoleEnvelopeSchema["refine"]`) rejects any other kind at phase-2 parse; this rule is documentary, the schema is the binding gate.
+- **Never return a `kind` other than `"refine"`.** The flat per-role envelope schema (`RoleEnvelopeSchema["refine"]`) rejects any other kind at parse phase; this rule is documentary, the schema is the binding gate.
 
 ## Phase-1 user prompt
 

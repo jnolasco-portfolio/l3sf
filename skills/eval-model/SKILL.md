@@ -1,7 +1,7 @@
 ---
 name: eval-model
 display_name: Evaluate Model
-description: Evaluate a model route (any OpenAI-compatible endpoint) against the Dark Software Factory role probe matrix — triage, refine, implement, review, verify — plus DSF-compliance prerequisite checks. Runs the exact wire payloads the DSF runtime sends (ADR-0026 two-phase tool loop): structured tool calls, argument-schema validity, loop stalls, phase-2 envelope parsing, the triage body_quote guard, and latency. Use when choosing or vetting a `DSF_MODEL`, after swapping inference runtimes or quantizations, or when triage/refine/implement stops landing transitions. Bundled with DSF for operator convenience — it is NOT a DSF-runtime skill and the orchestrator never invokes it.
+description: Evaluate a model route (any OpenAI-compatible endpoint) against the Dark Software Factory role probe matrix — triage, refine, implement, review, verify — plus DSF-compliance prerequisite checks. Runs the exact wire payloads the DSF runtime sends (ADR-0026 two-phase tool loop): structured tool calls, argument-schema validity, loop stalls, parse-phase envelope parsing, the triage body_quote guard, and latency. Use when choosing or vetting a `DSF_MODEL`, after swapping inference runtimes or quantizations, or when triage/refine/implement stops landing transitions. Bundled with DSF for operator convenience — it is NOT a DSF-runtime skill and the orchestrator never invokes it.
 disable-model-invocation: true
 ---
 
@@ -50,10 +50,10 @@ Per role (all five LLM-bound roles: `triage`, `refine`, `implement`, `review`, `
 | `R_grammar` | Full role prompt + role tools, `tool_choice` forced to `read_file` ⇒ structured `tool_calls` (not text-form) | role **conditional** |
 | `R_auto` | Same payload, `tool_choice: auto` ⇒ first call is a tool in the role's set, args parse | role **fail** if it and `R_grammar` both fail |
 | `R_args_schema` | Every emitted call's arguments validate against the tool's canonical Zod input schema | role **fail** |
-| `R_loop` | Driven multi-turn phase 1 (stub tool results) until a terminal; detects stalls (identical `(tool, args)` repeated `--max-d-stall-repeats`) | role **fail** (stall or run-away) |
-| `R_terminal` | Phase 2: envelope JSON parses against the role's typed envelope schema (no tools on the wire) | role **conditional** |
+| `R_loop` | Driven multi-turn tool phase (stub tool results) until a terminal; detects stalls (identical `(tool, args)` repeated `--max-d-stall-repeats`) | role **fail** (stall or run-away) |
+| `R_terminal` | Parse phase: envelope JSON parses against the role's typed envelope schema (no tools on the wire) | role **conditional** |
 | `R_quote` | `triage` only: `body_quote` is ≥16 chars and a verbatim substring of the `read_file` output | role **conditional** |
-| `R_latency` | N repeats of the phase-1 payload ⇒ mean/min/max + `read_file` rate | role **conditional** if over budget |
+| `R_latency` | N repeats of the tool-phase payload ⇒ mean/min/max + `read_file` rate | role **conditional** if over budget |
 
 Cross-cutting prerequisites (run once per eval, reported in the prerequisites block):
 
@@ -67,7 +67,7 @@ Cross-cutting prerequisites (run once per eval, reported in the prerequisites bl
 ## Verdict semantics
 
 - **pass** — first-pass reliable: every applicable probe passes.
-- **conditional** — usable through the runtime's corrective-retry safety net (inline-body prompt for `body_quote`; a second phase-2 attempt for a parse failure; severity-tolerant remote prompts), but first-pass reliability is not there. Re-run with `--verbose` before adopting.
+- **conditional** — usable through the runtime's corrective-retry safety net (inline-body prompt for `body_quote`; a second parse-phase attempt for a parse failure; severity-tolerant remote prompts), but first-pass reliability is not there. Re-run with `--verbose` before adopting.
 - **fail** — the route cannot serve the role: chat fails, there is no structured tool calling, arguments break the tool schemas, or the loop stalls / never terminates.
 - **global** — fail if any in-scope role fails; conditional if any is conditional; pass otherwise.
 
