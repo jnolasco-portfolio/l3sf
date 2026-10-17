@@ -230,3 +230,71 @@ test("ticket 07: a ticket with no T11 binding is not blocked by the guard", asyn
     cleanup();
   }
 });
+
+// ---- Ticket 11 (rerun): guard skips must be visible in the ticket audit ----
+
+test("ticket 11: replay cassette skip applies the review and writes one guard-skip note", async () => {
+  const dir = makeTempDir();
+  try {
+    const { ticketPath, head } = seedRepo(dir);
+    process.env["REPLAY_SCRIPT"] = "/tmp/nonexistent-replay-script.json";
+
+    let agentCalled = 0;
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      // A stale binding would be refused live; under replay (ticket 11's
+      // state — ticket 12 later makes this guard live) it is skipped with
+      // an audit note.
+      runAgentOverride: async () => {
+        agentCalled += 1;
+        return makeReviewEnvelope("abc1234") as never;
+      },
+    });
+
+    assert.equal(agentCalled, 1);
+    assert.equal(outcome.kind, "applied");
+    if (outcome.kind !== "applied") return;
+    assert.equal(outcome.transitionId, "T18");
+
+    const onDisk = readFileSync(ticketPath, "utf8");
+    const matches = onDisk.match(/t11-binding-staleness-guard skipped/g) ?? [];
+    assert.equal(matches.length, 1, "exactly one skip note");
+    assert.match(onDisk, /skipped: replay cassette active/);
+    assert.doesNotMatch(onDisk, /worktree routing/);
+  } finally {
+    delete process.env["REPLAY_SCRIPT"];
+    cleanup();
+  }
+});
+
+test("ticket 11: a live local staleness refusal writes no guard-skip note", async () => {
+  const dir = makeTempDir();
+  try {
+    const { ticketPath, head: binding } = seedRepo(dir);
+    writeFileSync(join(dir, "NOTES.md"), "docs drift\n", "utf8");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "docs: add notes");
+
+    let agentCalled = 0;
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: async () => {
+        agentCalled += 1;
+        return makeReviewEnvelope(binding) as never;
+      },
+    });
+
+    assert.equal(agentCalled, 0);
+    assert.equal(outcome.kind, "refused");
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.doesNotMatch(onDisk, /t11-binding-staleness-guard skipped/);
+  } finally {
+    cleanup();
+  }
+});

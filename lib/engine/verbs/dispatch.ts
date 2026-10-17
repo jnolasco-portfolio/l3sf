@@ -755,27 +755,63 @@ export async function dispatchUnderLock(args: {
         // can drive any role without a live model.
         const runAgentFn = args.runAgentOverride ?? runAgent;
 
-        // Rerun ticket 06: T11 commit-newness guard. The implement
-        // envelope must pin a commit the agent produced **in this
-        // dispatch** — the SHA must exist and be a strict descendant of
-        // the spawn-time HEAD. Captured before the agent runs so a
-        // stale/fabricated SHA cannot pass SHA-shape validation.
-        // Skipped when the workspace config routes the worker to a
-        // dedicated per-ticket worktree (its HEAD is branch base, and the
-        // commit lands on the ticket branch, not the dispatch cwd), and
-        // skipped under the replay cassettes (REPLAY_SCRIPT /
-        // DSF_REPLAY_ENVELOPE): a replayed run has no real agent turn, so
-        // there is no commit window between the spawn-time HEAD capture
-        // and the check — canned fixture SHAs are legitimate there.
+        // Rerun tickets 06 / 07 / 11: two integrity guards on the
+        // implement and review dispatches, evaluated before the
+        // sub-agent runs. Ticket 11: when a guard is skipped (replay
+        // cassette or worktree routing), the ticket audit must record it
+        // via a note event — the trail cannot silently omit guard
+        // coverage.
+        const replayActive =
+          process.env["REPLAY_SCRIPT"] !== undefined ||
+          process.env["DSF_REPLAY_ENVELOPE"] !== undefined;
+        const worktreeRouting =
+          resolveDsfConfigWorkspace(args.cwd).kind === "worktree";
+
+        const guardApplicable = role === "implement" || role === "review";
+        if (guardApplicable) {
+          const guardId =
+            role === "implement"
+              ? "t11-commit-newness-guard"
+              : "t11-binding-staleness-guard";
+          const causes: string[] = [];
+          if (replayActive) {
+            causes.push(
+              role === "implement"
+                ? "replay cassette active (no real agent commit window; commit newness not evaluated)"
+                : "replay cassette active (binding staleness not evaluated)",
+            );
+          }
+          if (worktreeRouting) {
+            causes.push(
+              role === "implement"
+                ? "worktree routing (the dispatch cwd's HEAD is not the worker's commit tree; spawn-time newness not evaluated)"
+                : "worktree routing (the dispatch cwd's HEAD is not the worker's commit tree; binding staleness not evaluated)",
+            );
+          }
+          if (causes.length > 0) {
+            pendingNoteEvents.push({
+              event_id: generateEventId(),
+              ticket_id: ticketPathRelative,
+              event_type: "note",
+              transition_id: "",
+              from_state: ticket.status,
+              to_state: ticket.status,
+              actor_type: actor.actorType,
+              actor_id: actor.actorId,
+              operation_id: "guard-skip",
+              reason: `${guardId} skipped: ${causes.join("; ")}`,
+              evidence_refs: [],
+              timestamp,
+            });
+          }
+        }
+
         const dispatchRepository =
-          (role === "implement" || role === "review") &&
-          process.env["REPLAY_SCRIPT"] === undefined &&
-          process.env["DSF_REPLAY_ENVELOPE"] === undefined &&
-          resolveDsfConfigWorkspace(args.cwd).kind !== "worktree"
+          guardApplicable && !replayActive && !worktreeRouting
             ? new GitRepository({ cwd: args.cwd })
             : null;
         const spawnHead =
-          dispatchRepository !== null && role === "implement"
+          role === "implement" && dispatchRepository !== null
             ? await dispatchRepository.headSha()
             : null;
 

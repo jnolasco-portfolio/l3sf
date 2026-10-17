@@ -128,9 +128,19 @@ test("replay: one ticket needs-triage -> done through all six Sub-agents and bot
 
     // --- The v0 acceptance: a done ticket with a complete, valid audit ---
     assert.equal(done.status, "done");
-    assert.equal(done.auditEvents.length, 9);
+    // Ticket 11: the replayed implement (T11) and review (T18) dispatches
+    // each append one guard-skip note, interleaved after their
+    // transitions; transition assertions filter to event_type transition.
+    const transitions = done.auditEvents.filter(
+      (e) => e.event_type === "transition",
+    );
+    const skipNotes = done.auditEvents.filter(
+      (e) => e.event_type === "note" && e.reason.includes("guard skipped"),
+    );
+    assert.equal(skipNotes.length, 2, "one guard-skip note each for the replayed implement and review dispatches");
+    assert.equal(transitions.length, 9);
     assert.deepEqual(
-      done.auditEvents.map((e) => e.transition_id),
+      transitions.map((e) => e.transition_id),
       ["T02", "T06", "T08", "T11", "T13", "T18", "T20", "T26", "T28"],
       "the audit history must cover every transition in order",
     );
@@ -146,21 +156,21 @@ test("replay: one ticket needs-triage -> done through all six Sub-agents and bot
 
     // The two human gates were answered by a human; the six Sub-agent steps
     // were recorded under each worker's own identity (CI is the Orchestrator's).
-    assert.equal(done.auditEvents[0]?.actor_id, "dsf-triage");
-    assert.equal(done.auditEvents[1]?.actor_id, "dsf-refine");
-    assert.equal(done.auditEvents[2]?.actor_type, "human");
-    assert.equal(done.auditEvents[2]?.actor_id, "human-answer-gate");
-    assert.equal(done.auditEvents[3]?.actor_id, "dsf-implement");
-    assert.equal(done.auditEvents[4]?.actor_id, "dsf-orchestrator");
-    assert.equal(done.auditEvents[5]?.actor_id, "dsf-review");
-    assert.equal(done.auditEvents[6]?.actor_id, "dsf-verify");
-    assert.equal(done.auditEvents[7]?.actor_type, "human");
-    assert.equal(done.auditEvents[7]?.actor_id, "human-answer-gate");
-    assert.equal(done.auditEvents[8]?.actor_id, "dsf-merge");
+    assert.equal(transitions[0]?.actor_id, "dsf-triage");
+    assert.equal(transitions[1]?.actor_id, "dsf-refine");
+    assert.equal(transitions[2]?.actor_type, "human");
+    assert.equal(transitions[2]?.actor_id, "human-answer-gate");
+    assert.equal(transitions[3]?.actor_id, "dsf-implement");
+    assert.equal(transitions[4]?.actor_id, "dsf-orchestrator");
+    assert.equal(transitions[5]?.actor_id, "dsf-review");
+    assert.equal(transitions[6]?.actor_id, "dsf-verify");
+    assert.equal(transitions[7]?.actor_type, "human");
+    assert.equal(transitions[7]?.actor_id, "human-answer-gate");
+    assert.equal(transitions[8]?.actor_id, "dsf-merge");
 
     // Both gates recorded an approval artifact in their evidence.
-    assert.equal(done.auditEvents[2]?.evidence_refs.length, 1);
-    assert.equal(done.auditEvents[7]?.evidence_refs.length, 1);
+    assert.equal(transitions[2]?.evidence_refs.length, 1);
+    assert.equal(transitions[7]?.evidence_refs.length, 1);
 
     assertNoWorkflowResidue(dir);
   } finally {
@@ -450,7 +460,7 @@ test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands 
     const events = eventsRaw !== undefined
       ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
       : [];
-    assert.equal(events.length, 1, `expected 1 audit event; got ${events.length}`);
+    assert.equal(events.length, 2, `expected 1 transition + 1 guard-skip note; got ${events.length}`);
     const event = events[0] as Record<string, unknown>;
     assert.equal(event.event_type, "transition");
     assert.equal(event.transition_id, "T11");
@@ -458,6 +468,15 @@ test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands 
     assert.equal(event.to_state, "ready-for-ci");
     assert.equal(event.actor_type, "agent");
     assert.equal(event.actor_id, "dsf-implement");
+    // Ticket 11: the replayed implement dispatch is not commit-newness
+    // checked (no real agent turn) and must record that in the audit.
+    const note = events[1] as Record<string, unknown>;
+    assert.equal(note.event_type, "note");
+    assert.equal(note.transition_id, "");
+    assert.match(
+      note.reason as string,
+      /t11-commit-newness-guard skipped: replay cassette active/,
+    );
     assertNoWorkflowResidue(dir);
   } finally {
     cleanupTempWorktrees();
@@ -520,7 +539,7 @@ test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18
     const events = eventsRaw !== undefined
       ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
       : [];
-    assert.equal(events.length, 1, `expected 1 audit event; got ${events.length}`);
+    assert.equal(events.length, 2, `expected 1 transition + 1 guard-skip note; got ${events.length}`);
     const event = events[0] as Record<string, unknown>;
     assert.equal(event.event_type, "transition");
     assert.equal(event.transition_id, "T18");
@@ -528,6 +547,15 @@ test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18
     assert.equal(event.to_state, "ready-for-verify");
     assert.equal(event.actor_type, "agent");
     assert.equal(event.actor_id, "dsf-review");
+    // Ticket 11: the replayed review dispatch is not staleness-checked and
+    // must record that in the audit (ticket 12 removes this skip).
+    const note = events[1] as Record<string, unknown>;
+    assert.equal(note.event_type, "note");
+    assert.equal(note.transition_id, "");
+    assert.match(
+      note.reason as string,
+      /t11-binding-staleness-guard skipped: replay cassette active/,
+    );
     assertNoWorkflowResidue(dir);
   } finally {
     cleanupTempWorktrees();

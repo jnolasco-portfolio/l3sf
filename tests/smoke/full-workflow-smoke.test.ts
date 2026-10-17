@@ -45,15 +45,25 @@ test("smoke: one ticket driven needs-triage -> done through the CLI, all six Sub
     const done = runHappyPath(dir, script);
 
     // --- The v0 acceptance: a done ticket with a complete, valid audit ---
+    // Ticket 11: the replayed implement (T11) and review (T18) dispatches
+    // each append one guard-skip note, interleaved after their
+    // transitions; transition assertions filter to event_type transition.
     assert.equal(done.status, "done");
-    assert.equal(done.auditEvents.length, 9);
+    const transitions = done.auditEvents.filter(
+      (e) => e.event_type === "transition",
+    );
+    const skipNotes = done.auditEvents.filter(
+      (e) => e.event_type === "note" && e.reason.includes("guard skipped"),
+    );
+    assert.equal(skipNotes.length, 2, "one guard-skip note each for the replayed implement and review dispatches");
+    assert.equal(transitions.length, 9);
     assert.deepEqual(
-      done.auditEvents.map((e) => e.transition_id),
+      transitions.map((e) => e.transition_id),
       ["T02", "T06", "T08", "T11", "T13", "T18", "T20", "T26", "T28"],
       "the audit history must cover every transition in order",
     );
     assert.deepEqual(
-      done.auditEvents.map((e) => e.from_state),
+      transitions.map((e) => e.from_state),
       [
         "needs-triage",
         "ready-to-spec",
@@ -67,7 +77,7 @@ test("smoke: one ticket driven needs-triage -> done through the CLI, all six Sub
       ],
     );
     assert.deepEqual(
-      done.auditEvents.map((e) => e.to_state),
+      transitions.map((e) => e.to_state),
       [
         "ready-to-spec",
         T08_GATE_STATE,
@@ -91,16 +101,16 @@ test("smoke: one ticket driven needs-triage -> done through the CLI, all six Sub
     // references the approval artifacts the gate machinery recorded (the merge
     // approval id was generated at answer-gate runtime, so it must be present
     // rather than a fixed fixture value).
-    assert.equal(done.auditEvents[2]?.actor_type, "human");
-    assert.equal(done.auditEvents[7]?.actor_type, "human");
-    assert.equal(done.auditEvents[2]?.evidence_refs.length, 1);
+    assert.equal(transitions[2]?.actor_type, "human");
+    assert.equal(transitions[7]?.actor_type, "human");
+    assert.equal(transitions[2]?.evidence_refs.length, 1);
     assert.ok(
-      typeof done.auditEvents[2]?.evidence_refs[0]?.artifact_id === "string" &&
-        (done.auditEvents[2]?.evidence_refs[0]?.artifact_id as string).length > 0,
+      typeof transitions[2]?.evidence_refs[0]?.artifact_id === "string" &&
+        (transitions[2]?.evidence_refs[0]?.artifact_id as string).length > 0,
     );
     assert.ok(
-      typeof done.auditEvents[7]?.evidence_refs[0]?.artifact_id === "string" &&
-        (done.auditEvents[7]?.evidence_refs[0]?.artifact_id as string).length > 0,
+      typeof transitions[7]?.evidence_refs[0]?.artifact_id === "string" &&
+        (transitions[7]?.evidence_refs[0]?.artifact_id as string).length > 0,
     );
 
     // The ticket file itself carries the final Status, and the run leaves no

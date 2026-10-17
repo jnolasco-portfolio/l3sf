@@ -209,3 +209,95 @@ test("ticket 06: a T12 scope-change proposal (commit_sha null) is unaffected", a
     cleanup();
   }
 });
+
+// ---- Ticket 11 (rerun): guard skips must be visible in the ticket audit ----
+
+test("ticket 11: replay cassette skip applies the canned T11 and writes one guard-skip note", async () => {
+  const dir = makeTempDir();
+  try {
+    const ticketPath = seedRepo(dir);
+    const spawnHead = git(dir, "rev-parse", "HEAD");
+    process.env["REPLAY_SCRIPT"] = "/tmp/nonexistent-replay-script.json";
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      // Pinning the spawn-time HEAD would be refused live; under replay
+      // the guard is skipped and the canned SHA is legitimate.
+      runAgentOverride: async () => makeImplementEnvelope(spawnHead) as never,
+    });
+
+    assert.equal(outcome.kind, "applied");
+    if (outcome.kind !== "applied") return;
+    assert.equal(outcome.transitionId, "T11");
+
+    const onDisk = readFileSync(ticketPath, "utf8");
+    const matches = onDisk.match(/t11-commit-newness-guard skipped/g) ?? [];
+    assert.equal(matches.length, 1, "exactly one skip note");
+    assert.match(onDisk, /skipped: replay cassette active/);
+    assert.doesNotMatch(onDisk, /worktree routing/);
+    // The note must not change state or record a transition.
+    assert.match(onDisk, /"event_type":"note"/);
+    assert.match(onDisk, /"transition_id":""/);
+  } finally {
+    delete process.env["REPLAY_SCRIPT"];
+    cleanup();
+  }
+});
+
+test("ticket 11: worktree routing skip applies the canned T11 and writes one guard-skip note", async () => {
+  const dir = makeTempDir();
+  try {
+    const ticketPath = seedRepo(dir);
+    const spawnHead = git(dir, "rev-parse", "HEAD");
+    writeFileSync(
+      join(dir, "dsf.config.json"),
+      JSON.stringify({ workspace: { kind: "worktree" } }),
+      "utf8",
+    );
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: async () => makeImplementEnvelope(spawnHead) as never,
+    });
+
+    assert.equal(outcome.kind, "applied");
+    if (outcome.kind !== "applied") return;
+    assert.equal(outcome.transitionId, "T11");
+
+    const onDisk = readFileSync(ticketPath, "utf8");
+    const matches = onDisk.match(/t11-commit-newness-guard skipped/g) ?? [];
+    assert.equal(matches.length, 1, "exactly one skip note");
+    assert.match(onDisk, /worktree routing/);
+    assert.doesNotMatch(onDisk, /replay cassette/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("ticket 11: a live local refusal writes no guard-skip note", async () => {
+  const dir = makeTempDir();
+  try {
+    const ticketPath = seedRepo(dir);
+    const spawnHead = git(dir, "rev-parse", "HEAD");
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: async () => makeImplementEnvelope(spawnHead) as never,
+    });
+
+    assert.equal(outcome.kind, "refused");
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.doesNotMatch(onDisk, /t11-commit-newness-guard skipped/);
+  } finally {
+    cleanup();
+  }
+});
