@@ -42,6 +42,7 @@ test("refine contract: RoleTooling lists only canonical tool names", () => {
     "search_files",
     "search_content",
     "apply_patch",
+    "write_file",
     "skill_run",
     "write_todo",
   ]);
