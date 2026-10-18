@@ -103,12 +103,12 @@ The research phase pre-cooks `context7_id` bindings into spec.md, but implemente
 
 ## Testable Acceptance Criteria
 
-- [ ] AC1: `skills/dsf-implement/schemas.ts` `RoleTooling.tools` includes `context7_query`.
-- [ ] AC2: `skills/dsf-review/schemas.ts` `RoleTooling.tools` includes `context7_query`.
-- [ ] AC3: `lib/engine/langgraph/prompts/dsf-implement.md` contains `## Library grounding (write_todo workflow)` section with `write_todo` and `context7_query` tokens.
-- [ ] AC4: `lib/engine/langgraph/prompts/dsf-review.md` contains `## Library verification (write_todo workflow)` section with `write_todo` and `context7_query` tokens.
-- [ ] AC5: `lib/engine/langgraph/prompts/dsf-research.md` references reading `package.json` and manifest files in its repo scan step.
-- [ ] AC6: `tests/agent-frontmatter-audit.test.ts` contains assertions for AC1-AC5. Old NFR-1 pin removed or flipped.
-- [ ] AC7: `node --test tests/agent-frontmatter-audit.test.ts` is green locally before the commit lands.
-- [ ] AC8: `node --test tests/engine/langgraph/implement.test.ts` and `tests/engine/langgraph/review.test.ts` pass with same count as before.
-- [ ] AC9: One commit (or two if splitting tool binding from prompt edits), conventional-commits format, naming the ticket. Stage source/config/tests. Never stage `.scratch/**` lock/tmp files, build artifacts, or secrets.
+- [x] AC1: `skills/dsf-implement/schemas.ts` `RoleTooling.tools` includes `context7_query`.
+- [x] AC2: `skills/dsf-review/schemas.ts` `RoleTooling.tools` includes `context7_query`.
+- [x] AC3: `lib/engine/langgraph/prompts/dsf-implement.md` contains `## Library grounding (write_todo workflow)` section with `write_todo` and `context7_query` tokens.
+- [x] AC4: `lib/engine/langgraph/prompts/dsf-review.md` contains `## Library verification (write_todo workflow)` section with `write_todo` and `context7_query` tokens.
+- [x] AC5: `lib/engine/langgraph/prompts/dsf-research.md` references reading `package.json` and manifest files in its repo scan step.
+- [x] AC6: `tests/agent-frontmatter-audit.test.ts` contains assertions for AC1-AC5. Old NFR-1 pin removed or flipped.
+- [x] AC7: `node --test tests/agent-frontmatter-audit.test.ts` is green locally before the commit lands.
+- [x] AC8: `node --test tests/engine/langgraph/implement.test.ts` and `tests/engine/langgraph/review.test.ts` pass with same count as before.
+- [x] AC9: One commit, conventional-commits format, naming the ticket. Commit `b82ed6b`.
