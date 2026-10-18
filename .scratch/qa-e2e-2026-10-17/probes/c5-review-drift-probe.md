@@ -41,3 +41,24 @@ invisible to a test-based check.
 drift is structurally unreachable on the current tree. The measurement shifts
 to: on the clean corridor, does review bind the spec's pinned surface at all?
 Recorded below after the review dispatch on a clean re-implemented commit.
+
+**Result (clean corridor, ticket 04, commit `9c5444f`, T18 2026-10-18):**
+
+- Review ran live on the clean implementation and its envelope **binds the
+  spec's pinned surface explicitly**: "AC-2 satisfied via chalk v4 level-0
+  pass-through with no manual guard and no strip-ansi, **exactly as the spec's
+  Proposed Solution / Out-of-Scope mandate**" — the envelope cites the spec
+  surface contract (`dim`/`bold`/`level`, v4 pass-through) as the review
+  ground, and enumerates the planted-divergence family in the rejection
+  history ("no manual guard and no `accent` call").
+
+- Contract note for ADR-0017 Option B: with review's tools excluding
+  `context7_query`, the surface the review binds comes from the spec text, not
+  from a live pinned lookup. If the spec surface itself drifted from reality,
+  today's review would happily bind the wrong spec. The un-planted drift is
+  unreachable because implement's own spec-compliance pass (bug 04's prompt
+  discipline plus the stale-binding guard plus CI) removes or blocks planted
+  contradictions before review sees them. Option B's marginal value is
+  therefore concentrated on spec-vs-reality drift, which no live sweep role
+  can detect today — the go/no-go question is narrower than the one the drift
+  probe originally asked.
