@@ -30,6 +30,15 @@ Tool allowlist — exactly five tools: `read_file`, `search_files`, `search_cont
 
 2. **Repo scan.** Use `read_file`, `search_files`, `search_content` to map the repo surface the ticket touches. Emit `codebase_anchors` entries with path, role, and line range. Empty array when greenfield.
 
+   **Manifest scanning.** Read package manifest files at the repo root to detect the full tech stack:
+   - `package.json` — runtime deps (`dependencies`), dev deps (`devDependencies`), peer deps (`peerDependencies`), engines (`engines.node`)
+   - `tsconfig.json` — TypeScript version and config
+   - `vitest.config.ts` — Vitest version and config
+   - `.eslintrc*` — ESLint version and config
+   - `package-lock.json` / `pnpm-lock.yaml` / `yarn.lock` — resolved versions (fallback when package.json is absent)
+
+   For each detected package, emit an `external_dependencies` entry. When context7 has no entry for a package, emit `context7_id: null`, `version` from the lockfile or package.json, `surface: null`.
+
 3. **Library research.** For each library, call `context7_query`. Emit `external_dependencies` entries. If context7 returns nothing for a library, emit `context7_id: null`, `surface: null` — refine proceeds; the implementer does the API discovery.
 
 4. **Web search (opt-in).** Only when `web_search_enabled: true`:

@@ -31,7 +31,7 @@ export type ReviewOutput = z.infer<typeof ReviewOutputSchema>;
 // diff — it never writes.
 // `write_todo` (ADR-0019) tracks the per-dimension review pass.
 export const RoleTooling: { tools: readonly ToolName[] } = {
-  tools: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo"],
+  tools: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
 };
 
 // Data-only registration payload for lib/engine/seams/skill-registry.ts. The

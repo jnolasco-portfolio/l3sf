@@ -44,6 +44,7 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
     "inspect_git_diff",
     "create_commit",
     "write_todo",
+    "context7_query",
   ],
 };
 

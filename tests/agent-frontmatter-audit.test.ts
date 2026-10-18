@@ -177,12 +177,11 @@ test("prompt body: implement T12 block lists Library surface contradiction (tick
   );
 });
 
-test("prompt body: implement tool allowlist does not include context7_query (NFR-1 pin)", () => {
-  // Regression pin for ticket 01's NFR-1: implement reads what research
-  // wrote; it does not re-query context7 at implementation time. Adding
-  // context7_query to implement's RoleTooling.tools is Option B from the
-  // plan; future work that flips this test to red must also update the
-  // off-engine contract (mirroring dsf-research's precondition refusal).
+test("prompt body: implement tool allowlist includes context7_query (flipped NFR-1)", () => {
+  // This test was originally a regression pin asserting context7_query was
+  // absent from implement's tools (NFR-1). Ticket implement-review-context7-query
+  // flips the design: implement now has direct context7 access to ground its
+  // API surface against canonical docs, not just consume research's surface hint.
   const schemasSrc = readFileSync(
     join(PROJECT_ROOT, "skills", "dsf-implement", "schemas.ts"),
     "utf8",
@@ -192,10 +191,80 @@ test("prompt body: implement tool allowlist does not include context7_query (NFR
     allowlistMatch !== null,
     "skills/dsf-implement/schemas.ts must declare RoleTooling.tools",
   );
-  assert.doesNotMatch(
+  assert.match(
     allowlistMatch![1]!,
     /"context7_query"/,
-    "skills/dsf-implement/schemas.ts RoleTooling.tools must NOT include 'context7_query' (NFR-1; Option B is a future ticket)",
+    "skills/dsf-implement/schemas.ts RoleTooling.tools must include 'context7_query' (ticket implement-review-context7-query)",
+  );
+});
+
+test("prompt body: review tool allowlist includes context7_query (ticket implement-review-context7-query)", () => {
+  // Reviewer independently verifies API calls against canonical docs.
+  const schemasSrc = readFileSync(
+    join(PROJECT_ROOT, "skills", "dsf-review", "schemas.ts"),
+    "utf8",
+  );
+  const allowlistMatch = /RoleTooling[\s\S]*?tools:\s*\[([\s\S]*?)\]/.exec(schemasSrc);
+  assert.ok(
+    allowlistMatch !== null,
+    "skills/dsf-review/schemas.ts must declare RoleTooling.tools",
+  );
+  assert.match(
+    allowlistMatch![1]!,
+    /"context7_query"/,
+    "skills/dsf-review/schemas.ts RoleTooling.tools must include 'context7_query' (ticket implement-review-context7-query)",
+  );
+});
+
+test("prompt body: review carries a Library verification (write_todo workflow) section (ticket implement-review-context7-query)", () => {
+  // The reviewer enumerates libraries as write_todo items and queries context7
+  // to independently verify the implemented API surface against canonical docs.
+  const body = readRolePrompt("dsf-review.md");
+  assert.match(
+    body,
+    /## Library verification \(write_todo workflow\)/,
+    "dsf-review.md must carry a '## Library verification (write_todo workflow)' section",
+  );
+  const sectionMatch = /## Library verification \(write_todo workflow\)([\s\S]*?)(?=\n## |\n*$)/.exec(body);
+  assert.ok(
+    sectionMatch !== null,
+    "dsf-review.md Library verification section must have a body",
+  );
+  assert.match(
+    sectionMatch[1]!,
+    /write_todo/,
+    "dsf-review.md Library verification section must reference write_todo",
+  );
+  assert.match(
+    sectionMatch[1]!,
+    /context7_query/,
+    "dsf-review.md Library verification section must reference context7_query",
+  );
+});
+
+test("prompt body: research scans package manifests for tech stack discovery (ticket implement-review-context7-query)", () => {
+  // Research now scans package.json, tsconfig.json, vitest.config.ts, and
+  // .eslintrc* files to populate ## External Dependencies with the full tech stack.
+  const body = readRolePrompt("dsf-research.md");
+  assert.match(
+    body,
+    /package\.json/,
+    "dsf-research.md must reference package.json in manifest scanning",
+  );
+  assert.match(
+    body,
+    /tsconfig\.json/,
+    "dsf-research.md must reference tsconfig.json in manifest scanning",
+  );
+  assert.match(
+    body,
+    /vitest\.config\.ts/,
+    "dsf-research.md must reference vitest.config.ts in manifest scanning",
+  );
+  assert.match(
+    body,
+    /\.eslintrc/,
+    "dsf-research.md must reference .eslintrc* in manifest scanning",
   );
 });
 
