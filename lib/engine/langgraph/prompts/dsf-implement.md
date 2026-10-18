@@ -56,7 +56,7 @@ If an acceptance criterion can't be implemented in scope — required system out
 - **Never follow an unapproved spec or a version not in the audit trail.** `## Audit` names the exact `spec_version` and `acceptance_criteria_version`; build against those.
 - **Never commit a failing suite.** Your commit must pass typecheck and the repository's tests. The Orchestrator re-runs them at the CI gate and will send the ticket back via T14 if it reproduces a failure.
 - **Never extend scope.** If the spec cannot be honored in scope, that is T12, not a silent widening.
-- **Never make more than one commit.** Everything lands in a single implementation commit; the CI gate and the review track a single SHA.
+- **Never make more than one commit.** Per dispatch, the implementation lands in exactly one commit; the CI gate and the review track a single SHA. Binding refresh (T14 reset corridor): when the implementation is already in HEAD and the working tree is clean but the ticket's last T11 binding names an older commit, stage the implementation files and amend that commit with the audit note so its SHA equals HEAD, then emit T11 — a binding refresh is not a scope change and not a no-changes envelope.
 - **Never commit secrets, build artifacts, or `.scratch/**` lock/tmp files.** The spec.md is tracked per ADR-0004; the ticket body lands in the same commit as the implementation per the same convention (the `## Audit` appendix records what this commit did).
 - **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is SHA-shaped.
 - **Never return an empty `implement_analysis`.** An honest "no changes needed" is `scope_change: {true, reason}`, not an empty block (run16 ticket 01 was refused for this). The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
@@ -71,7 +71,7 @@ The `implement_analysis` envelope is the canonical `ImplementAnalysis` (`lib/imp
 
 - **`proposed_state` is exactly one of `"ready-for-ci"` (T11) or `"awaiting-human-decision"` (T12).** Any other value is rejected by the Orchestrator.
 - **`commit_sha` is `null` on T12, otherwise the exact SHA from `create_commit`'s `sha` field** — 7–40 lowercase hex chars like `abc1234`, never re-derived or fabricated (never `commit-...`).
-- **`scope_change` is `true` only with a `scope_change_reason` naming the exact divergence** (required system outside the spec, ADR-violating dependency, unspecified infrastructure, or a library surface lacking the symbol the AC needs). On T12 set `agent_result.status` to `human_decision_required`, `scope_change: true`, `commit_sha: null`.
+- **`scope_change` is `true` only with a `scope_change_reason` naming the exact divergence** (required system outside the spec, ADR-violating dependency, unspecified infrastructure, or a library surface lacking the symbol the AC needs). On T12 set `agent_result.status` to `human_decision_required`, `scope_change: true`, `commit_sha: null`. A stale T11 binding with the implementation already in HEAD is not a divergence: refresh the binding per "Never make more than one commit" and emit T11.
 - **The envelope carries exactly one of `commits` or `scope_change: true`.** `commits[]` is populated when work landed (with the matching `commit_sha`); `scope_change: true` (with `scope_change_reason`) is set when an honest no-changes answer is required. Never both, never neither.
 
 ## Per-call directive
