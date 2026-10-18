@@ -1,0 +1,79 @@
+{
+  "results": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {}
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2024-11-05",
+          "serverInfo": {
+            "name": "dsf-mcp",
+            "version": "0.0.0"
+          },
+          "capabilities": {
+            "tools": {}
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_refine",
+          "arguments": {
+            "feature": "g-partial"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"MissingSections\",\n  \"message\": \"intent.md is missing 2 required section heading(s): \\\"Rollback Considerations\\\", \\\"Open Questions\\\". The intent must cover all 18 canonical sections before refine can proceed.\",\n  \"missing\": [\n    \"rollback_considerations\",\n    \"open_questions\"\n  ]\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "dsf_refine",
+          "arguments": {
+            "feature": "g-brave"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"error\": \"BraveSearchUnavailable\",\n  \"message\": \"web search unavailable — check BRAVE_SEARCH_API_KEY\"\n}"
+            }
+          ],
+          "isError": true
+        }
+      }
+    }
+  ],
+  "stderr": "[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"missing\":[\"rollback_considerations\",\"open_questions\"],\"name\":\"MissingSectionsError\"}\n[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"name\":\"BraveSearchUnavailableError\"}\n"
+}

@@ -1,0 +1,23 @@
+[
+  {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}},
+  {"jsonrpc":"2.0","id":2,"method":"tools/list"},
+
+  {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"dsf_refine","arguments":{"feature":"g-bridge"}}},
+  {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"dsf_refine","arguments":{"feature":"g-bridge"}}},
+  {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"dsf_to_tickets","arguments":{"feature":"g-bridge"}}},
+  {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"dsf_to_tickets","arguments":{"feature":"g-bridge"}}},
+
+  {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"dsf_refine","arguments":{}}},
+  {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"dsf_refine","arguments":{"feature":"does-not-exist"}}},
+  {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"dsf_refine","arguments":{"feature":"g-partial"}}},
+  {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"dsf_refine","arguments":{"feature":"g-brave"}}},
+
+  {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"dsf_to_tickets","arguments":{}}},
+  {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"dsf_to_tickets","arguments":{"feature":"does-not-exist"}}},
+
+  {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"skill_run","arguments":{"skill":"dsf-implement"}}},
+  {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"apply_patch","arguments":{"patch":"x"}}},
+  {"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"create_commit","arguments":{"message":"x"}}},
+
+  {"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"read_file","arguments":{"path":".scratch/g-bridge/spec.md"}}}
+]
