@@ -81,6 +81,7 @@ const DSF_ENV_EXAMPLE_STUB = `# DSF provider/model env vars. Pick one provider a
 DSF_MODEL=openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M
 DSF_OPENAI_BASE_URL=http://localhost:13305/v1
 DSF_OPENAI_API_KEY=
+DSF_OPENAI_TIMEOUT_MS=1800000
 
 # --- Anthropic (built-in adapter; no base URL needed) ---
 # DSF_MODEL=anthropic/claude-sonnet-4-5
