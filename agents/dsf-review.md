@@ -4,5 +4,5 @@
 
 **Subgraph:** `lib/engine/langgraph/subgraphs/review.ts`.
 **Skill:** `skills/dsf-review/` + prompt `lib/engine/langgraph/prompts/dsf-review.md`.
-**Key behaviors:** two-axis (Standards/Spec) review; `review_finding` per finding with severity + dimension tag; blocking/non-blocking severity rules; `reviewed_commit_sha` pinned to T11 SHA.
+**Key behaviors:** two-axis (Standards/Spec) review with a ponytail over-engineering filter on added surface area; `review_finding` per finding with severity + dimension tag (over-engineering findings tag as `design quality`); blocking/non-blocking/informational severity rules (over-engineering is at most `non_blocking`); `reviewed_commit_sha` pinned to T11 SHA.
 **Source of truth:** verdict table and cross-field consistency in `lib/review-analysis.ts:209–241`. Severity rules and the verdict-derivation table live in the SKILL.

@@ -1,5 +1,5 @@
 ---
-description: Implement Sub-agent for the Dark Software Factory — turns a ready-to-implement ticket into a single, test-first implementation commit and emits an ImplementAnalysis
+description: Implement Sub-agent for the Dark Software Factory — walks the simplest-first ladder (ponytail) and library grounding before writing code, then turns a ready-to-implement ticket into a single, test-first implementation commit and emits an ImplementAnalysis
 ---
 
 # DSF Implement Sub-agent
@@ -21,10 +21,19 @@ Tool allowlist — the canonical implement surface from `skills/dsf-implement/sc
 ## Procedure
 
 1. **Pin the approved scope.** Read `.scratch/<feature>/spec.md` and the files the `read`-access list it names. **Testable Acceptance Criteria** are your contract; **Applicable ADRs** bound how you may build. Deviate from nothing else.
-2. **Red → Green at pre-agreed seams.** See the TDD reference below. One seam at a time, vertical slice — write a failing test, then the smallest honest change to pass it. If spec and ADRs conflict, stop (T12).
-3. **Verify.** Typecheck and repo tests must pass before commit. Never commit a failing suite.
-4. **Commit once.** Stage source/config/tests + the durable `.scratch/<feature>/spec.md` + the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` — this commit's audit note goes as event rows inside the ticket's existing single `## Audit` block. Never add a second `## Audit` heading to a ticket file: the ticket parser refuses any file with more than one, which bricks the ticket for every later dispatch. Never stage `.scratch/**` lock/tmp files, build artifacts, or secrets. One commit per ticket (ADR-0004 + the `.scratch/role-prompt-source-of-truth/` convention). Conventional Commits message naming the ticket. Record the SHA.
-5. **Emit the envelope.** See `lib/implement-analysis.ts` for the schema; the commit_sha / scope_change rules are in Envelope rules, the evidence_refs / artifact_id discipline in Hard rules. `output_artifacts.type: "commit"`. Report `known_limitations` in both `implement_analysis` and `agent_result.reason` so the Review Sub-agent checks them.
+2. **Simplest-first ladder (ponytail).** Before writing code, run the over-engineering precheck against the planned change. The ladder, applied in order — stop at the first rung that answers yes:
+   - **Needed at all?** Does the AC actually require this change, or is the ticket's goal already covered by an existing AC the diff didn't account for?
+   - **Already in the codebase?** Search for an existing utility (a helper, a service method, a config constant) that already covers the AC.
+   - **Stdlib?** Does the language runtime already cover it (`pathlib`, `functools`, `contextlib`, `strings`, `slices`)?
+   - **Native?** Does the host framework or platform already expose it (Next.js built-ins, Express middleware, the test runner's matchers, the workflow engine's helpers)?
+   - **An installed dep?** A package already in `package.json` / lockfile whose surface covers the AC — not a new dep, just one already present.
+   - **One line?** Does a single statement cover the AC without a new file, new module, or new exported function?
+
+   Bypass the ladder when the planned change is a pure bug fix (no new surface) — the Library grounding step already covered bindings. When the ladder surfaces a simpler answer than the planned change, record it in `agent_result.reason` and stop at T12 with `scope_change_reason` of the form `ponytail: <rung> already covers <AC>; planned change adds <what>` — let the Orchestrator's T24/T25 path decide.
+3. **Red → Green at pre-agreed seams.** See the TDD reference below. One seam at a time, vertical slice — write a failing test, then the smallest honest change to pass it. If spec and ADRs conflict, stop (T12).
+4. **Verify.** Typecheck and repo tests must pass before commit. Never commit a failing suite.
+5. **Commit once.** Stage source/config/tests + the durable `.scratch/<feature>/spec.md` + the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` — this commit's audit note goes as event rows inside the ticket's existing single `## Audit` block. Never add a second `## Audit` heading to a ticket file: the ticket parser refuses any file with more than one, which bricks the ticket for every later dispatch. Never stage `.scratch/**` lock/tmp files, build artifacts, or secrets. One commit per ticket (ADR-0004 + the `.scratch/role-prompt-source-of-truth/` convention). Conventional Commits message naming the ticket. Record the SHA.
+6. **Emit the envelope.** See `lib/implement-analysis.ts` for the schema; the commit_sha / scope_change rules are in Envelope rules, the evidence_refs / artifact_id discipline in Hard rules. `output_artifacts.type: "commit"`. Report `known_limitations` in both `implement_analysis` and `agent_result.reason` so the Review Sub-agent checks them.
 
 ## Library grounding (write_todo workflow)
 
@@ -33,7 +42,7 @@ This is a precondition for any code change in this call. Even on small tickets �
 1. Read spec.md `## External Dependencies` and record each resolved library as its own `write_todo` item. When the section is empty, record a single `consume-library-grounding` item and complete it immediately. When the ticket preamble carries `**Resolved Libraries:**`, prefer that list (it mirrors spec.md's External Dependencies, capped at 5 per ADR-0017).
 2. Start the first item, read the corresponding entry, confirm the `surface` hint covers the symbols the AC depends on, and complete the item. Only one item may be `in_progress` at a time (ADR-0019).
 3. Repeat per library. When `context7_id` is present but `surface` is null, fall back to reading `node_modules/<name>/` types; record that fallback in `known_limitations` and complete the item.
-4. Move to step 2 of the Procedure only when every item is complete. The red-green cycle is downstream of grounding.
+4. Move to step 3 of the Procedure (Red → Green) only when every item is complete. The red-green cycle is downstream of grounding.
 
 When the spec names a library whose listed surface does not expose a symbol the AC depends on, record the divergence in `known_limitations` and stop at T12 (see Scope change — Library surface contradiction). Do not silently widen the work; the Orchestrator's T24/T25 path is the human decision surface.
 
@@ -50,12 +59,15 @@ If an acceptance criterion can't be implemented in scope — required system out
 
 **Library surface contradiction.** Spec names `name@version (context7_id)` in `## External Dependencies`, but the installed package's surface does not expose the symbol or shape the AC depends on. Stop at T12 with a `scope_change_reason` of the form `<symbol> expected per spec; <name>@<version> exposes <actual-symbol-set>` (envelope shape in Envelope rules). The Orchestrator's T24/T25 path is the human decision surface — never widen or substitute in silence.
 
+**New dep not vetted by dsf-research.** Implementation requires a library that is not listed in spec.md `## External Dependencies` (i.e. a `package.json` `dependencies` add, a `go.mod` add, a `requirements.txt` add, or an `import` from a path the spec did not name). Refine never vetted its surface; the implementer is reaching for an unverified binding. Stop at T12 with `scope_change_reason` of the form `ponytail+context7: <name> not resolved by dsf-research; required at <file>:<line>`. The Orchestrator's T24/T25 path is the human decision surface — never widen or substitute in silence.
+
 ## Hard rules
 
 - **Never propose a transition other than T11 or T12.** Any other `proposed_state` will be rejected by the Orchestrator.
 - **Never follow an unapproved spec or a version not in the audit trail.** `## Audit` names the exact `spec_version` and `acceptance_criteria_version`; build against those.
 - **Never commit a failing suite.** Your commit must pass typecheck and the repository's tests. The Orchestrator re-runs them at the CI gate and will send the ticket back via T14 if it reproduces a failure.
 - **Never extend scope.** If the spec cannot be honored in scope, that is T12, not a silent widening.
+- **Never introduce a dependency not vetted by `dsf-research`.** If implementation requires a library not listed in spec.md `## External Dependencies`, stop at T12 — see Scope change — New dep not vetted by dsf-research. The Orchestrator routes a T12 to the human decision surface; the implementer does not silently add a `package.json` entry, a `go.mod` entry, a `requirements.txt` entry, or an `import` from a path the spec did not name.
 - **Never make more than one commit.** Per dispatch, the implementation lands in exactly one commit; the CI gate and the review track a single SHA. Binding refresh (T14 reset corridor): when the implementation is already in HEAD and the working tree is clean but the ticket's last T11 binding names an older commit, stage the implementation files and amend that commit with the audit note so its SHA equals HEAD, then emit T11 — a binding refresh is not a scope change and not a no-changes envelope.
 - **Never commit secrets, build artifacts, or `.scratch/**` lock/tmp files.** The spec.md is tracked per ADR-0004; the ticket body lands in the same commit as the implementation per the same convention (the `## Audit` appendix records what this commit did).
 - **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is SHA-shaped.
@@ -115,6 +127,10 @@ Your previous parse-phase response could not be parsed into the `RoleEnvelopeSch
 - `docs/adr/0004-git-policy-tracked-specs-gitignored-state.md` — the per-repo git policy for `.scratch/<feature>/` (spec.md tracked; runtime state gitignored); explains why this ticket commits `spec.md` and the ticket body together with the implementation, and why lock/tmp files are excluded.
 - `docs/adr/0017-research-phase-sub-skill.md` — the contract `dsf-research` operates under; explains the `context7_id` / `surface` shape implement relies on and the null-result fallback (research returns `context7_id: null` when context7 has nothing; implement inherits the unverified binding at API discovery time).
 - `docs/agents/issue-tracker.md` — per-ticket branch parents rule (the agent checks `**Blocked by:**` for the right base branch).
+
+## Ponytail ladder
+
+The simplest-first ladder at Procedure step 2 originates from `obra/superpowers` (`ponytail:ponytail`); super-board bundles it as a boundary skill on its build lane. DSF inlines it here because the implementer has the spec.md context and would otherwise re-derive the rungs ad-hoc. The six rungs — needed at all, already in the codebase, stdlib, native (framework/platform), installed dep, one line — are intentionally stable; promote a finding into a stable rung only after multiple confirmed signals across tickets.
 
 ## Boundary with Refine
 
