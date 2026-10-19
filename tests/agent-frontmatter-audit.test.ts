@@ -159,6 +159,34 @@ test("prompt body: implement carries a Library grounding (write_todo workflow) s
   );
 });
 
+test("prompt body: implement grounds via context7_query (ticket 02, roletooling-context7-pin-drift)", () => {
+  // The schema map (RoleTooling.tools, skills/dsf-implement/schemas.ts)
+  // has carried `context7_query` since b82ed6b, but its prompt consumers
+  // lagged until ticket 02 of roletooling-context7-pin-drift: the
+  // allowlist line still listed 10 tools and the Library grounding step
+  // jumped straight to the node_modules fallback — so a model honoring
+  // the prompt literally would never call the bound tool. Pin both the
+  // allowlist line (the map-order string ending the tool list) and the
+  // grounding call so a future map expansion cannot desync the prompt
+  // again.
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /`context7_query`. Everything else is denied/,
+    "dsf-implement.md tool allowlist must name context7_query last, in RoleTooling.tools order, before the denial sentence",
+  );
+  const sectionMatch = /## Library grounding \(write_todo workflow\)([\s\S]*?)(?=\n## |\n*$)/.exec(body);
+  assert.ok(
+    sectionMatch !== null,
+    "dsf-implement.md Library grounding section must have a body",
+  );
+  assert.match(
+    sectionMatch![1]!,
+    /`context7_query`/,
+    "dsf-implement.md Library grounding section must call context7_query before the node_modules fallback",
+  );
+});
+
 test("prompt body: implement T12 block lists Library surface contradiction (ticket 01)", () => {
   // The four T12 trigger categories: required system outside spec,
   // dependency violates an ADR, infrastructure unspecified, and library
