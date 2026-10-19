@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildResearchSubgraph } from "../../../lib/engine/langgraph/subgraphs/research.ts";
+import { DispatchError } from "../../../lib/engine/dispatch-error.ts";
 import { ResearchArtifactSchema } from "../../../skills/dsf-research/schemas.ts";
 import type { ResearchSubgraphState } from "../../../lib/engine/langgraph/subgraphs/research.ts";
 
@@ -111,8 +112,11 @@ test("research subgraph: rejects an artifact that violates the schema", async ()
     const graph = buildResearchSubgraph({ model });
 
     // The tool loop validates the output against ResearchArtifactSchema.
-    // Zod v4 rejects the artifact before it reaches state, so the
-    // subgraph throws AI_NoObjectGeneratedError.
+    // Zod v4 rejects the artifact before it reaches state. Ticket 01
+    // (qa-e2e-quick-2026-10-19): the terminal parse failure is repackaged as
+    // a typed `DispatchError` (code `ENVELOPE_PARSE_FAILED`) so the verb
+    // refusal names the code; the AI-SDK class name (`NoObjectGeneratedError`
+    // — surfaced in the message) is preserved inside the reason text.
     await assert.rejects(
       async () =>
         graph.invoke({
@@ -121,7 +125,10 @@ test("research subgraph: rejects an artifact that violates the schema", async ()
           cwd: dir,
           operation_id: "op-research-02",
         }),
-      /AI_NoObjectGeneratedError/,
+      (err: unknown) =>
+        err instanceof DispatchError &&
+        err.code === "ENVELOPE_PARSE_FAILED" &&
+        /NoObjectGeneratedError|No object generated/.test(err.message),
     );
   } finally {
     cleanup(dir);

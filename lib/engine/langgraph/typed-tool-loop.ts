@@ -41,6 +41,7 @@ import {
 import type { z } from "zod";
 
 import { withTransientRetry } from "./transient-retry.ts";
+import { DispatchError } from "../dispatch-error.ts";
 import { getOpenAIOutputLimit } from "../../ai/provider.ts";
 
 /**
@@ -115,6 +116,12 @@ const DEFAULT_FINALIZE_PROMPT =
 // `DSF_OPENAI_MAX_OUTPUT_TOKENS=8192`).
 export const WRITE_TODO_LOOP_LIMIT = 4;
 
+// Hard ceiling on tool-phase steps (the `stepCountIs` stopWhen arm). The
+// catch-block budget classifier reads the same constant — float the two
+// sites together or classification silently degrades (the ceiling was
+// already bumped 20 → 40 once for this reason).
+export const STEP_CEILING = 40;
+
 const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP = [
   "Your planning budget for this refine run is exhausted (cumulative",
   "`write_todo` calls exceeded the bound). Do NOT call `write_todo` again.",
@@ -140,8 +147,8 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     retry = {},
     finalizePrompt = DEFAULT_FINALIZE_PROMPT,
     correctivePrompt,
-    requireToolCall = false,
     role,
+    requireToolCall = false,
   } = options;
 
   // Tool phase — tools-only turns.
@@ -170,7 +177,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     instructions,
     maxOutputTokens: getOpenAIOutputLimit(role),
     stopWhen: [
-      stepCountIs(40),
+      stepCountIs(STEP_CEILING),
       ({ steps }) => {
         const last = steps[steps.length - 1];
         if (last === undefined) return false;
@@ -258,47 +265,112 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     const result = await withTransientRetry(() => conclude(), retry);
     return result.output as z.infer<S>;
   } catch (err) {
+    const stepCount = loopSteps.length;
+    const commitCalls = loopSteps
+      .flatMap((s) => toolCallsOf(s))
+      .filter((c) => c.toolName === "create_commit")
+      .length;
+    const roleForError = role ?? "unspecified";
+    const writeTodoExhausted = isWriteTodoLoopExhausted(
+      loopSteps,
+      WRITE_TODO_LOOP_LIMIT,
+    );
     // Bug 05: distinguish step-budget exhaustion from schema parse failure.
-    // If the loop exhausted its step budget (stopWhen fired at stepCountIs(40)),
-    // surface a distinct error so the dispatch refusal names the budget rather
-    // than reporting "No object generated: response did not match schema".
-    const loopStepsForBudget = loopSteps;
-    if (isWriteTodoLoopExhausted(loopStepsForBudget, WRITE_TODO_LOOP_LIMIT) === false) {
-      // Also check step-count exhaustion (hard ceiling). The ToolLoopAgent
-      // returns after stopWhen fires; when steps.length === 40 and no create_commit,
-      // treat it as budget exhaustion in the parse phase context.
-      const stepCount = loopStepsForBudget.length;
-      const hasCreateCommit =
-        loopStepsForBudget.flatMap((s) => toolCallsOf(s)).some((c) => c.toolName === "create_commit") ||
-        (loop as { responseMessages?: ReadonlyArray<unknown> }).responseMessages?.some((m) => {
-          if (typeof m !== "object" || m === null) return false;
-          const mm = m as { role?: unknown };
-          if (mm.role === "tool") return true;
-          return false;
-        }) === false; // not directly; but easier: count steps
-      const stepCeilingReached = stepCount >= 40;
-      const commitCalls = loopStepsForBudget.flatMap((s) => toolCallsOf(s)).filter((c) => c.toolName === "create_commit").length;
-      if (stepCeilingReached && commitCalls === 0) {
-        const budgetErr = new Error(
-          `tool-loop budget exhausted at ${stepCount} steps; no implement envelope produced (steps=${stepCount} commit_calls=${commitCalls})`,
-        );
-        (budgetErr as { name?: string }).name = "ToolLoopBudgetExhaustedError";
-        throw budgetErr;
-      }
+    // If the loop exhausted its step budget (stopWhen fired at
+    // stepCountIs(STEP_CEILING)), surface a distinct error so the dispatch
+    // refusal names the budget rather than reporting "No object generated:
+    // response did not match schema".
+    //
+    // Ticket 01 (qa-e2e-quick-2026-10-19): both budget paths and the
+    // un-repairable parse path throw a typed `DispatchError` instead of a
+    // plain `Error`/raw AI-SDK text, so the verb refusal names the code.
+    // Step-ceiling classification fires BEFORE the corrective round (a
+    // corrective prompt cannot summon a commit that never happened) but
+    // ONLY on a schema rejection — a transient/parse-transport failure at
+    // the step ceiling is a different remedy (network vs budget pacing),
+    // so it keeps the raw propagation contract below.
+    if (
+      !writeTodoExhausted &&
+      stepCount >= STEP_CEILING &&
+      commitCalls === 0 &&
+      NoObjectGeneratedError.isInstance(err)
+    ) {
+      throw budgetDispatchError(role, "step_ceiling", stepCount, commitCalls);
     }
     // Corrective round: only fires on a parse/schema rejection from the parse
     // phase. Transient failures are already handled by `withTransientRetry`
     // (TIMEOUT / RATE_LIMITED); non-NoObjectGeneratedError non-transient
     // failures (network, provider 5xx) propagate so the dispatch can map
     // them to a typed DispatchError.
-    if (correctivePrompt === undefined) throw err;
+    if (correctivePrompt === undefined) {
+      if (NoObjectGeneratedError.isInstance(err)) {
+        throw new DispatchError(
+          "ENVELOPE_PARSE_FAILED",
+          roleForError,
+          `envelope parse failed with no corrective round: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+          { corrective_rounds: 0 },
+        );
+      }
+      throw err;
+    }
     if (!NoObjectGeneratedError.isInstance(err)) throw err;
-    const corrected = await withTransientRetry(
-      () => conclude(correctivePrompt),
-      retry,
-    );
+    let corrected;
+    try {
+      corrected = await withTransientRetry(
+        () => conclude(correctivePrompt),
+        retry,
+      );
+    } catch (correctiveErr) {
+      // The corrective round only re-runs the parse phase; a failure that is
+      // NOT a schema rejection (transient, network) propagates raw under the
+      // existing contract.
+      if (!NoObjectGeneratedError.isInstance(correctiveErr)) throw correctiveErr;
+      if (writeTodoExhausted) {
+        // Tool-phase short-circuit fired on write_todo exhaustion and even the
+        // corrective round could not produce a parseable envelope: classify as
+        // the budget error with the write_todo_loop trigger (operational
+        // remedy differs from the step ceiling: pacing the todo list vs
+        // the commit pace).
+        throw budgetDispatchError(role, "write_todo_loop", stepCount, commitCalls);
+      }
+      const causeMessage =
+        correctiveErr instanceof Error
+          ? correctiveErr.message
+          : String(correctiveErr);
+      throw new DispatchError(
+        "ENVELOPE_PARSE_FAILED",
+        roleForError,
+        `envelope parse failed after 1 corrective round: ${causeMessage}`,
+        { corrective_rounds: 1 },
+      );
+    }
     return corrected.output as z.infer<S>;
   }
+}
+
+// Shared raiser for both TOOL_LOOP_BUDGET_EXHAUSTED triggers: code, role, and
+// the `{ trigger, steps, commit_calls }` telemetry clump are identical; only
+// the prose differs. The write_todo wording reflects the predicate —
+// `isWriteTodoLoopExhausted` requires count > WRITE_TODO_LOOP_LIMIT — so the
+// loop had already burned limit+1 planning calls when it fired.
+function budgetDispatchError(
+  role: string | undefined,
+  trigger: "step_ceiling" | "write_todo_loop",
+  stepCount: number,
+  commitCalls: number,
+): DispatchError {
+  const reason =
+    trigger === "step_ceiling"
+      ? `tool-loop budget exhausted at ${stepCount} steps; no implement envelope produced (steps=${stepCount} commit_calls=${commitCalls})`
+      : `tool-loop write_todo budget exhausted (more than ${WRITE_TODO_LOOP_LIMIT} write_todo calls); no implement envelope produced (steps=${stepCount} commit_calls=${commitCalls})`;
+  return new DispatchError(
+    "TOOL_LOOP_BUDGET_EXHAUSTED",
+    role ?? "unspecified",
+    reason,
+    { trigger, steps: stepCount, commit_calls: commitCalls },
+  );
 }
 
 function hasToolCall(messages: readonly ModelMessage[]): boolean {

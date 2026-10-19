@@ -36,8 +36,12 @@
 // LLM-driven roles no longer raise extraction/validation codes (parse phase): the
 // tool-loop node parses the model emission with `Output.object({ schema:
 // DispatchEnvelopeSchema })` and the post-parse contract validators, and any
-// failure throws inside the subgraph. The dispatch verb maps those generic
-// throws to `DISPATCH_FAILED` (see lib/engine/verbs/dispatch.ts). Former codes
+// failure throws inside the subgraph. The two terminal tool-loop paths raise
+// typed codes (ticket 01, qa-e2e-quick-2026-10-19): step-ceiling/write_todo
+// exhaustion as `TOOL_LOOP_BUDGET_EXHAUSTED` and un-repairable parse failure
+// as `ENVELOPE_PARSE_FAILED`. The dispatch verb surfaces those two verbatim
+// in refusals and maps every other DispatchError code (and plain throws) to
+// `DISPATCH_FAILED` (see lib/engine/verbs/dispatch.ts). Former codes
 // `ENVELOPE_VALIDATION_FAILED` and `RATE_LIMITED` were pruned in the parse phase —
 // schema failures surface via the tool-loop throw and rate limiting is handled
 // by `withTransientRetry` at the model-call site (lib/engine/langgraph/
@@ -84,32 +88,13 @@ import { getModel } from "../ai/provider.ts";
 // Replay-cassette stubs are v4-shaped and match this type.
 type ResolvedRoleModel = ReturnType<typeof getModel>;
 
-export type DispatchErrorCode =
-  | "SPAWN_FAILED"
-  | "ENVELOPE_EXTRACTION_FAILED";
-
-export class DispatchError extends Error {
-  readonly code: DispatchErrorCode;
-  readonly role: string;
-  // Optional cause chain: a spawn error, an `AiError`/`NoOutputGeneratedError`,
-  // or a Zod issue list. Tests and verb handlers read `cause.code`/`cause.issues`
-  // to render a specific refusal.
-  override readonly cause?: unknown;
-  constructor(
-    code: DispatchErrorCode,
-    role: string,
-    reason: string,
-    cause?: unknown,
-  ) {
-    super(`dispatch(${role}): ${code} — ${reason}`);
-    this.name = "DispatchError";
-    this.code = code;
-    this.role = role;
-    if (cause !== undefined) {
-      this.cause = cause;
-    }
-  }
-}
+// `DispatchError` lives in `./dispatch-error.ts` (leaf module) so the typed
+// tool loop can throw it without a circular import; imported here for this
+// module's own throw sites and re-exported so
+// `import { runAgent, DispatchError } from ".../engine/dispatch.ts"` keeps
+// resolving for every existing call site.
+import { DispatchError, type DispatchErrorCode } from "./dispatch-error.ts";
+export { DispatchError, type DispatchErrorCode } from "./dispatch-error.ts";
 
 export interface RunAgentInput {
   // The Sub-agent role. Picks the LangGraph subgraph and the bundled role

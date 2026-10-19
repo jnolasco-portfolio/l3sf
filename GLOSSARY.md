@@ -62,6 +62,10 @@ _Avoid_: queued (different meaning), throttled.
 *A retired concept.* ADR-0010's subprocess retry loop (`TIMEOUT` / `RATE_LIMITED` / no-envelope retries with backoff) died with the subprocess carrier in ADR-0011: `TIMEOUT` is no longer a `DispatchErrorCode`, and the dispatcher no longer retries. Model-level flakiness is owned by the model/replay seams (`lib/ai`), not the dispatcher. The permanent refusal codes remain `SPAWN_FAILED`, `ENVELOPE_EXTRACTION_FAILED`, `ENVELOPE_VALIDATION_FAILED`, `RATE_LIMITED`.
 _Avoid_: retryable failure (implies the system retries everything).
 
+**Tool-loop dispatch failure**:
+The two terminal tool-loop paths raise typed `DispatchError` codes (`lib/engine/dispatch-error.ts`): `TOOL_LOOP_BUDGET_EXHAUSTED` (trigger `step_ceiling` — the step ceiling burned with zero `create_commit` calls — or `write_todo_loop` — the planning budget exceeded) and `ENVELOPE_PARSE_FAILED` (the parse phase failed schema validation with no corrective round, or the corrective round failed too). The dispatch verb surfaces these codes verbatim in refusals; every other dispatch raise keeps the generic `DISPATCH_FAILED`.
+_Avoid_: referring to these as generic dispatch failures in triage notes (the codes exist so the failure family reads off the refusal line).
+
 **Dispatch Envelope**:
 The typed, validated JSON document (`lib/engine/envelope.ts`) a workflow role's subgraph emit node produces: a frame (`operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `reason`, artifacts, evidence, `created_at`) plus exactly one kind-discriminated per-role analysis block. The Engine validates what the subgraph emits and feeds the flattened projection to the decision procedure.
 _Avoid_: agent result (retired name), message.
