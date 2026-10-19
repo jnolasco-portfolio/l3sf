@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { dispatchUnderLock } from "../../../lib/engine/verbs/dispatch.ts";
+import { DispatchError } from "../../../lib/engine/dispatch-error.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 
 const FEATURE = "dsf-dispatch-corrective";
@@ -186,6 +187,87 @@ test("ticket 10: a plain rejection (no corrective round) prints the decide reaso
       outcome.message,
       /re-dispatching with corrective prompt/,
     );
+  } finally {
+    cleanup();
+  }
+});
+
+// Ticket 01 (qa-e2e-quick-2026-10-19): the typed tool-loop codes surface
+// verbatim in refusalCode at the initial-dispatch exit; legacy DispatchError
+// codes keep the generic DISPATCH_FAILED surface their consumers match on.
+test("ticket 01: a TOOL_LOOP_BUDGET_EXHAUSTED dispatch raise names the code in refusalCode and audit", async () => {
+  const dir = makeTempDir();
+  try {
+    seedRepo(dir);
+    const ticketPath = seedNeedsTriageTicket(dir);
+
+    const override = async (): Promise<Envelope> => {
+      throw new DispatchError(
+        "TOOL_LOOP_BUDGET_EXHAUSTED",
+        "triage",
+        "tool-loop budget exhausted at 40 steps; no envelope produced (steps=40 commit_calls=0)",
+        { trigger: "step_ceiling", steps: 40, commit_calls: 0 },
+      );
+    };
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: override,
+    });
+
+    assert.equal(outcome.kind, "refused");
+    if (outcome.kind !== "refused") return;
+    assert.equal(
+      outcome.refusalCode,
+      "TOOL_LOOP_BUDGET_EXHAUSTED",
+      `refusalCode must be the typed code; got: ${outcome.refusalCode}`,
+    );
+    assert.match(outcome.message, /TOOL_LOOP_BUDGET_EXHAUSTED/);
+
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.match(
+      onDisk,
+      /dispatch\(triage\): TOOL_LOOP_BUDGET_EXHAUSTED — /,
+      "the written audit event must name the typed code",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("ticket 01: legacy DispatchError codes keep the generic DISPATCH_FAILED refusalCode", async () => {
+  const dir = makeTempDir();
+  try {
+    seedRepo(dir);
+    const ticketPath = seedNeedsTriageTicket(dir);
+
+    const override = async (): Promise<Envelope> => {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        "triage",
+        "planner subgraph completed without producing an envelope",
+      );
+    };
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: override,
+    });
+
+    assert.equal(outcome.kind, "refused");
+    if (outcome.kind !== "refused") return;
+    assert.equal(
+      outcome.refusalCode,
+      "DISPATCH_FAILED",
+      `legacy codes must keep the generic surface; got: ${outcome.refusalCode}`,
+    );
+    assert.match(outcome.message, /SPAWN_FAILED/);
   } finally {
     cleanup();
   }

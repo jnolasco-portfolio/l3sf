@@ -47,7 +47,10 @@
 //                               already on the ticket's audit log.
 //   DISPATCH_FAILED           — the dispatch primitive raised (binary
 //                               missing, spawn failure, envelope
-//                               extraction / validation, RATE_LIMITED).
+//                               extraction / validation). The tool-loop's
+//                               typed codes (TOOL_LOOP_BUDGET_EXHAUSTED,
+//                               ENVELOPE_PARSE_FAILED) surface verbatim
+//                               instead of this generic code.
 import { readFile } from "node:fs/promises";
 
 import {

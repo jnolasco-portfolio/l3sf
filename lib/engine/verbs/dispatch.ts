@@ -10,7 +10,13 @@
 //                               (binary missing, spawn failed, timeout, envelope
 //                               extraction/validation); the rejection audit
 //                               event is appended under the per-ticket `flock`
-//                               and the verb exits 1.
+//                               and the verb exits 1. The tool-loop's typed
+//                               codes (TOOL_LOOP_BUDGET_EXHAUSTED,
+//                               ENVELOPE_PARSE_FAILED — ticket 01,
+//                               qa-e2e-quick-2026-10-19) surface VERBATIM in
+//                               refusalCode/audit/CLI at every dispatch-raise
+//                               site; other DispatchError codes keep the
+//                               generic DISPATCH_FAILED surface.
 //   - DISPATCH_REJECTED       — the dispatch returned a typed envelope but
 //                               the 13-step procedure refused the proposed
 //                               transition; the rejection audit event is
@@ -51,7 +57,7 @@ import {
   verificationPassFromAudit,
 } from "../../merge-analysis.ts";
 import { roleForState } from "../../state-machine.ts";
-import { runAgent, DispatchError } from "../dispatch.ts";
+import { runAgent, DispatchError, type DispatchErrorCode } from "../dispatch.ts";
 import { resolveDsfHome } from "../dsf-home.ts";
 import { defaultPolicyGate } from "../seams/policy-gate.ts";
 import { buildDispatchWorkspace } from "../seams/workspace/factory.ts";
@@ -103,6 +109,21 @@ function resolveIntegrationBranch(cwd: string): string {
 // Sub-agent identity. The map is exhaustive over the LangGraph `Role` union so
 // a role added to `langgraph/roles.ts` but missing here is a compile error —
 // never a silent audit mis-attribution.
+// Ticket 01 (qa-e2e-quick-2026-10-19): the two typed tool-loop terminal
+// codes surface verbatim in `refusalCode` everywhere a dispatch raise is
+// converted to a refusal; every other error keeps the generic
+// DISPATCH_FAILED surface (legacy consumers pattern-match on it).
+const TYPED_TOOL_LOOP_CODES: ReadonlySet<DispatchErrorCode> = new Set([
+  "TOOL_LOOP_BUDGET_EXHAUSTED",
+  "ENVELOPE_PARSE_FAILED",
+] satisfies ReadonlyArray<DispatchErrorCode>);
+
+function dispatchRefusalCode(err: unknown): string {
+  return err instanceof DispatchError && TYPED_TOOL_LOOP_CODES.has(err.code)
+    ? err.code
+    : "DISPATCH_FAILED";
+}
+
 const ROLE_ACTOR_IDS: Record<Role, string> = {
   triage: "dsf-triage",
   refine: "dsf-refine",
@@ -959,6 +980,13 @@ export async function dispatchUnderLock(args: {
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
+      // Ticket 01 (qa-e2e-quick-2026-10-19): the typed tool-loop codes —
+      // TOOL_LOOP_BUDGET_EXHAUSTED / ENVELOPE_PARSE_FAILED — surface verbatim
+      // in refusalCode, the audit reason, and the CLI message, so the failure
+      // family is triageable without opening the dispatch log. Legacy
+      // DispatchError codes (SPAWN_FAILED, ENVELOPE_EXTRACTION_FAILED) keep
+      // the generic DISPATCH_FAILED surface their consumers were built
+      // against; non-DispatchError failures also fall back to it.
       const dispatchCode =
         err instanceof DispatchError ? err.code : "DISPATCH_FAILED";
       const event: AuditEvent = {
@@ -979,7 +1007,7 @@ export async function dispatchUnderLock(args: {
       return {
         kind: "refused",
         exitCode: 1,
-        refusalCode: "DISPATCH_FAILED",
+        refusalCode: dispatchRefusalCode(err),
         message: `dispatch failed: ${dispatchCode} — ${reason}`,
       };
     }
@@ -1256,7 +1284,7 @@ export async function dispatchUnderLock(args: {
         return {
           kind: "refused",
           exitCode: 1,
-          refusalCode: "DISPATCH_FAILED",
+          refusalCode: dispatchRefusalCode(err),
           message: reason,
         };
       }
@@ -1469,7 +1497,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   } catch (err) {
     writeRefusal(args.stderr, {
       kind: "refused",
-      refusalCode: "DISPATCH_FAILED",
+      refusalCode: dispatchRefusalCode(err),
       message: err instanceof Error ? err.message : String(err),
     });
     return 1;

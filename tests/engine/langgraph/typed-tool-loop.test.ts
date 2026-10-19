@@ -20,6 +20,7 @@ import {
   WRITE_TODO_LOOP_LIMIT,
   type TypedToolLoopOptions,
 } from "../../../lib/engine/langgraph/typed-tool-loop.ts";
+import { DispatchError } from "../../../lib/engine/dispatch-error.ts";
 import type { LanguageModel, ToolSet } from "ai";
 import { tool } from "ai";
 import { z } from "zod";
@@ -440,4 +441,231 @@ test("typed-tool-loop: write_todo used within the bound leaves the loop unaffect
     `tool phase should complete naturally (got ${phase1Calls()}, bound=${WRITE_TODO_LOOP_LIMIT})`,
   );
   assert.equal(phase2Calls(), 1);
+});
+
+// ---- Bug 05 follow-up (qa-e2e-quick-2026-10-19 ticket 01): typed failure ---
+//
+// The two terminal paths of the tool loop were surfaced as the same generic
+// `DISPATCH_FAILED` verb refusal: (a) step-ceiling exhaustion with zero
+// create_commit calls threw a plain `Error` with an overridden `name`; (b) a
+// parse-phase `NoObjectGeneratedError` that also failed the corrective round
+// (or had no corrective prompt) propagated raw, leaking AI-SDK text without
+// the role name. The live sweep's newer failure family — the same item the
+// sweep saw twice on Ornith-1.5-35B (20 min per wasted attempt) — is pinned
+// by the three tests below as typed `DispatchError`s.
+
+// Stub model whose tool phase ALWAYS emits a `read_file` tool call, so the
+// loop only ends on the `stepCountIs(40)` ceiling. The parse phase returns
+// `textForPhase2` for every parse call.
+function makeCeilingStub(textForPhase2: string, toolName: string): {
+  model: LanguageModel;
+  phase2Calls: () => number;
+} {
+  let phase2 = 0;
+  const model = {
+    specificationVersion: "v4" as const,
+    provider: "stub-ceiling-loop",
+    modelId: "stub/ceiling-loop",
+    supportedUrls: {} as Record<string, never>,
+    generateId: () => "stub-id",
+    async doGenerate(options: unknown = {}) {
+      const opts = options as { responseFormat?: unknown };
+      if (opts.responseFormat != null) {
+        phase2 += 1;
+        return {
+          content: [{ type: "text" as const, text: textForPhase2 }],
+          finishReason: { unified: "stop" as const },
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          warnings: [],
+        };
+      }
+      return {
+        content: [
+          {
+            type: "tool-call" as const,
+            toolCallId: `tc-${Math.random()}`,
+            toolName,
+            input: "{}",
+          },
+        ],
+        finishReason: { unified: "tool-calls" as const },
+        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+        warnings: [],
+      };
+    },
+    async doStream() {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.close();
+        },
+      });
+      return {
+        stream,
+        response: { id: "stub", timestamp: new Date(), modelId: "stub/ceiling-loop" },
+      };
+    },
+  } as unknown as LanguageModel;
+  return { model, phase2Calls: () => phase2 };
+}
+
+function noopNamedTool(name: string): ToolSet {
+  return {
+    [name]: tool({
+      description: "no-op tool for typed-tool-loop tests",
+      inputSchema: z.object({}).passthrough(),
+      execute: async () => ({ ok: true }),
+    }),
+  };
+}
+
+test("typed-tool-loop: step-ceiling exhaustion with zero commits is a typed DispatchError", async () => {
+  // Failure mode (a): the tool phase burns the full stepCountIs(40) ceiling
+  // without ever calling create_commit, then the parse phase fails. The
+  // classification fires BEFORE the corrective round (a corrective prompt
+  // cannot summon a commit that never happened), so exactly one parse
+  // call runs (the loop's terminal parse; classification happens in the
+  // catch of conclude()) and no corrective round is spent. The sweep
+  // wasted ~20 min on plain-Error budget exhaustions that a verb-level
+  // code would have triaged on sight.
+  const { model, phase2Calls } = makeCeilingStub("not json", "read_file");
+  const options: TypedToolLoopOptions = {
+    model,
+    tools: noopNamedTool("read_file"),
+    instructions: "do the thing",
+    prompt: "go",
+    schema: SCHEMA,
+    role: "implement",
+  };
+  await assert.rejects(
+    () => runTypedToolLoop(options),
+    (err: unknown) => {
+      if (!(err instanceof DispatchError)) return false;
+      const budget = err as DispatchError;
+      const cause = budget.cause as {
+        trigger?: string;
+        steps?: number;
+        commit_calls?: number;
+      } | undefined;
+      return (
+        budget.code === "TOOL_LOOP_BUDGET_EXHAUSTED" &&
+        budget.role === "implement" &&
+        cause?.trigger === "step_ceiling" &&
+        cause?.steps === 40 &&
+        cause?.commit_calls === 0 &&
+        /budget exhausted.*steps=40 commit_calls=0/.test(budget.message)
+      );
+    },
+    "step-ceiling exhaustion with zero commits must throw a typed TOOL_LOOP_BUDGET_EXHAUSTED DispatchError carrying trigger/steps/commit_calls",
+  );
+  assert.equal(
+    phase2Calls(),
+    1,
+    "exactly the terminal parse call runs; no corrective round after step-ceiling classification",
+  );
+});
+
+test("typed-tool-loop: write_todo exhaustion + failed corrective round is a typed budget DispatchError", async () => {
+  // Failure mode (a′): write_todo exhaustion tripped the tool-phase
+  // short-circuit, then BOTH parse attempts failed. Previously the catch
+  // skipped budget classification when write-todo exhaustion was true and
+  // the raw `NoObjectGeneratedError` propagated; now it classifies as the
+  // budget error with the write_todo_loop trigger. The corrective round
+  // still runs before classification (asymmetry with the step-ceiling path
+  // is intentional: a spec-write omission is repairable, a missing commit
+  // is not).
+  const { model, phase2Calls } = makeWriteTodoLoopStub(20, "not json");
+  const options: TypedToolLoopOptions = {
+    model,
+    tools: noopWriteTodoTool(),
+    instructions: "do the thing",
+    prompt: "go",
+    schema: SCHEMA,
+    correctivePrompt: "re-emit the envelope",
+    role: "implement",
+  };
+  await assert.rejects(
+    () => runTypedToolLoop(options),
+    (err: unknown) => {
+      if (!(err instanceof DispatchError)) return false;
+      const budget = err as DispatchError;
+      const cause = budget.cause as {
+        trigger?: string;
+        steps?: number;
+        commit_calls?: number;
+      } | undefined;
+      return (
+        budget.code === "TOOL_LOOP_BUDGET_EXHAUSTED" &&
+        cause?.trigger === "write_todo_loop" &&
+        /write_todo budget exhausted/.test(budget.message)
+      );
+    },
+    "write_todo exhaustion with a failed corrective round must throw a typed TOOL_LOOP_BUDGET_EXHAUSTED DispatchError",
+  );
+  assert.equal(phase2Calls(), 2, "initial parse + corrective round must both have run");
+});
+
+test("typed-tool-loop: double parse failure is a typed ENVELOPE_PARSE_FAILED DispatchError", async () => {
+  // Failure mode (b): the parse phase AND its corrective round both failed
+  // schema validation, and neither budget trigger fired. The raw AI-SDK
+  // message (which the /No object generated/ regexes in implement.test.ts
+  // and review.test.ts match on the subgraph surface) is preserved inside
+  // the DispatchError reason so those pins keep passing.
+  const { model, phase2Calls } = makeWriteTodoLoopStub(2, "not json");
+  const options: TypedToolLoopOptions = {
+    model,
+    tools: noopWriteTodoTool(),
+    instructions: "do the thing",
+    prompt: "go",
+    schema: SCHEMA,
+    correctivePrompt: "re-emit the envelope",
+    role: "implement",
+  };
+  await assert.rejects(
+    () => runTypedToolLoop(options),
+    (err: unknown) => {
+      if (!(err instanceof DispatchError)) return false;
+      const parse = err as DispatchError;
+      const cause = parse.cause as { corrective_rounds?: number } | undefined;
+      return (
+        parse.code === "ENVELOPE_PARSE_FAILED" &&
+        parse.role === "implement" &&
+        cause?.corrective_rounds === 1 &&
+        /No object generated/.test(parse.message) &&
+        /corrective/.test(parse.message)
+      );
+    },
+    "double parse failure must throw a typed ENVELOPE_PARSE_FAILED DispatchError carrying the AI-SDK message",
+  );
+  assert.equal(phase2Calls(), 2, "initial parse + corrective round must both have run");
+});
+
+test("typed-tool-loop: parse failure with no corrective prompt stays a typed ENVELOPE_PARSE_FAILED DispatchError", async () => {
+  // Without a corrective section the parse failure still propagates (one
+  // re-prompt is the only resource available), but as the typed DispatchError
+  // with corrective_rounds = 0 — the verb refusal names the code either way
+  // and the role is pasted to the operator without digging through prose.
+  const { model } = makeTextOnlyModel(["not json"], "stub-no-corrective");
+  const options: TypedToolLoopOptions = {
+    model,
+    tools: {},
+    instructions: "do the thing",
+    prompt: "go",
+    schema: SCHEMA,
+    role: "triage",
+  };
+  await assert.rejects(
+    () => runTypedToolLoop(options),
+    (err: unknown) => {
+      if (!(err instanceof DispatchError)) return false;
+      const parse = err as DispatchError;
+      const cause = parse.cause as { corrective_rounds?: number } | undefined;
+      return (
+        parse.code === "ENVELOPE_PARSE_FAILED" &&
+        parse.role === "triage" &&
+        cause?.corrective_rounds === 0 &&
+        /No object generated/.test(parse.message)
+      );
+    },
+    "parse failure without a corrective prompt must throw a typed ENVELOPE_PARSE_FAILED DispatchError with corrective_rounds=0",
+  );
 });
