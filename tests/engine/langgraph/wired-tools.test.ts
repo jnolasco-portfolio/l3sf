@@ -96,7 +96,10 @@ function makeTempGitRepo(): string {
 // triage-hallucination fix (F1) extends this to triage — its 4-step
 // procedure (read body → scan duplicates → classify → verify quote) is
 // tracked via write_todo so the agent cannot silently skip the read step.
-// The four-tool triage set is the supported surface; production observation
+// The implement and review sets carry `context7_query` since the
+// implement-review-context7-query spec (commit b82ed6b) expanded both
+// role maps for library grounding. The four-tool triage set is the
+// supported surface; production observation
 // (2026-10-10) shows Ornith-1.5-35B, Anthropic, and OpenAI routes emit
 // structured tool_calls under the 8 KB role prompt. The Qwen3.6-35B Q4_XS
 // route degrades to text-form tool calls and relies on the corrective retry.
@@ -107,8 +110,8 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
   const expected: Record<string, readonly string[]> = {
     triage: ["read_file", "search_files", "search_content", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "skill_run", "write_todo"],
-    implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit", "write_todo"],
-    review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo"],
+    implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit", "write_todo", "context7_query"],
+    review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
     verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
     merge: [],
     ci: [],
