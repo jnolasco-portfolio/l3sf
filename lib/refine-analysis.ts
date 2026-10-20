@@ -73,10 +73,43 @@ export interface ChangelogEntry {
 // Research-phase provenance for a changelog entry (ADR-0017). Counts of the
 // calls the dsf-research sub-skill made and the codebase anchors it
 // returned. Empty when the research phase was skipped.
+//
+// `context7_queries` counts the queries the phase ATTEMPTED. Before the two
+// counts were distinguished, the counter incremented in both the success
+// path and the failure path, so the stamp reported the same number whether
+// every lookup had succeeded or every one had failed. `context7_resolved`
+// counts the ones that actually succeeded, so a reader can tell whether the
+// spec's bindings came from a live lookup or from a fallback.
+//
+// `context7_resolved` is `null` for a stamp written before the two counts
+// were distinguished: that form carried one number and cannot say how many
+// of the attempts succeeded. `null` means unknown, not zero.
 export interface ChangelogResearchProvenance {
   context7_queries: number;
+  context7_resolved: number | null;
   web_searches: number;
   codebase_anchors: number;
+}
+
+// Renders the provenance as the canonical one-line stamp. One home for the
+// form, so the spec header, the changelog entry, and the ticket's
+// `**Research:**` line cannot drift apart.
+//
+// A `context7_resolved` of `null` renders the pre-split form (one number),
+// which is what a spec written before the split carries. The parser reads
+// that form back as unknown, so a round trip does not invent a number.
+export function formatResearchProvenance(
+  provenance: ChangelogResearchProvenance,
+): string {
+  const resolved =
+    provenance.context7_resolved === null
+      ? ""
+      : `, context7_resolved=${provenance.context7_resolved}`;
+  return (
+    `context7=${provenance.context7_queries} queries${resolved}, ` +
+    `web_search=${provenance.web_searches} queries, ` +
+    `anchors=${provenance.codebase_anchors}`
+  );
 }
 
 // Canonical `## ` heading for the changelog section. Matched case-insensitively
