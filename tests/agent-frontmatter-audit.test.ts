@@ -756,6 +756,34 @@ test("prompt body: every GLOSSARY.md term a role prompt cites resolves to a GLOS
   }
 });
 
+// Ticket `implement-envelope-emit-discipline/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun, bug 08): four consecutive implement
+// dispatches completed grounding, then voluntarily emitted an "honest
+// no-changes" envelope instead of writing the failing test, quoting the
+// prompt's own no-changes rule as the justification. The prompt must define
+// the term: no-changes means the ticket's goal is already satisfied by
+// existing code (or a reproducible blocker stopped the ladder inside this
+// dispatch) — finishing grounding without writing the plan's failing test
+// is not a no-changes condition.
+test("prompt body: implement defines honest no-changes as code-already-covered, not work-not-yet-done (implement-envelope-emit-discipline/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /no-changes answer[\s\S]{0,300}already satisfi/i,
+    "dsf-implement.md must define the honest no-changes answer as goal already satisfied by existing code",
+  );
+  assert.match(
+    body,
+    /grounding[\s\S]{0,300}not.{0,60}no-changes condition/i,
+    "dsf-implement.md must say finishing grounding alone is not a no-changes condition",
+  );
+  assert.match(
+    body,
+    /continue the Per-call directive[\s\S]{0,120}same run/,
+    "dsf-implement.md must direct the agent to continue the Per-call directive in the same run after grounding",
+  );
+});
+
 // Ticket `implement-audit-recall-freshness/01` (sweep
 // qa-e2e-quick-2026-10-19-rerun, bug 06): the implement sub-graph reads the
 // ticket's `## Audit` tail as context. Models using it re-quoted a prior
