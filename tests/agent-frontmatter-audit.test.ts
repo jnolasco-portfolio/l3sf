@@ -82,7 +82,7 @@ test("prompt body: refine forbids citing non-produced evidence_refs (ticket 22)"
 test("prompt body: implement forbids an empty implement_analysis (ticket 23)", () => {
   // Run16 Phase D ticket 01 implement emitted an envelope with no
   // implement_analysis block at all. Engine refused T11. Worker emissions
-  // vary; the prompt must require one of commits or scope_change.
+  // vary; the prompt must require one of commit_sha or scope_change.
   const body = readRolePrompt("dsf-implement.md");
   assert.match(
     body,
@@ -91,14 +91,59 @@ test("prompt body: implement forbids an empty implement_analysis (ticket 23)", (
   );
   assert.match(
     body,
-    /exactly one of `commits`[\s\S]*`scope_change`/i,
-    "dsf-implement.md must require exactly one of `commits` or `scope_change`",
+    /exactly one of `commit_sha`[\s\S]*`scope_change: true`/i,
+    "dsf-implement.md must require exactly one of `commit_sha` or `scope_change: true`",
   );
   // 'No changes' must use scope_change, not be silent.
   assert.match(
     body,
     /no changes.{0,40}scope_change/i,
     "dsf-implement.md must direct an honest no-changes answer into scope_change",
+  );
+});
+
+// Ticket `implement-frame-pin/01` (sweep qa-e2e-quick-2026-10-19-rerun, bug
+// 03): the Implement role prompt never pinned the envelope-frame field the
+// Orchestrator handshakes on (`orchestrator-decide.ts` Step 3 refuses any
+// envelope whose `current_state_observed` differs from the live ticket
+// state). Two live T11 dispatches failed on this gap: one envelope hit the
+// parse refusal, one invented a timestamp for the unpinned field and was
+// rejected as a stale observation. Sibling role prompts (ci/review/verify/
+// merge) pin their frame values; implement must too.
+test("prompt body: implement pins the envelope frame fields the Orchestrator reads (implement-frame-pin/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /`current_state_observed: "ready-to-implement"`/,
+    'dsf-implement.md must pin current_state_observed: "ready-to-implement"',
+  );
+  assert.match(
+    body,
+    /`agent: "dsf-implement"`/,
+    'dsf-implement.md must pin agent: "dsf-implement" in the envelope frame',
+  );
+  assert.match(
+    body,
+    /`kind: "implement"`/,
+    'dsf-implement.md must pin kind: "implement" in the envelope frame',
+  );
+  assert.match(
+    body,
+    /frame `status` to `human_decision_required`/,
+    "dsf-implement.md must pin the T12 frame status: human_decision_required",
+  );
+  // Stale field names must not survive the fix: the analysis slot carries a
+  // single `commit_sha` (not a commits[] array), and the frame carries
+  // `status` / `reason` directly (no `agent_result` nesting).
+  assert.doesNotMatch(
+    body,
+    /`commits\[\]`|`files_touched`|`tdd_seams`/,
+    "dsf-implement.md must not name analysis-slot fields that do not exist",
+  );
+  assert.doesNotMatch(
+    body,
+    /`agent_result\.(status|reason)`/,
+    "dsf-implement.md must name the frame fields directly, not agent_result.*",
   );
 });
 
