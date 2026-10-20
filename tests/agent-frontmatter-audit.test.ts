@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
 import { parseRolePromptSections } from "../lib/engine/langgraph/role-prompt-sections.ts";
+import { TOOL_CATALOG } from "../lib/engine/seams/tools.ts";
 
 function stripFrontmatter(content: string): string {
   return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/u, "");
@@ -48,6 +49,12 @@ type RolePromptName = (typeof DSF_ROLE_PROMPTS)[number] | "dsf-research.md";
 
 function readRolePrompt(name: RolePromptName): string {
   return readFileSync(join(PROMPTS_DIR, name), "utf8");
+}
+
+// The tool description the model reads at dispatch time — the channel a
+// prompt rule and a tool schema can disagree on.
+function readToolDescription(name: "write_file" | "apply_patch"): string {
+  return TOOL_CATALOG[name].description;
 }
 
 // Tickets 22 & 23 — discipline tests on the role prompt **body**. The engine
@@ -1037,5 +1044,41 @@ test("prompt body: verify names the audit's artifact ids as history, not its own
     section,
     /`verification-report`/,
     "dsf-verify.md must not list the role's own artifact id as inherited history",
+  );
+});
+
+// Ticket `implement-no-destructive-overwrite/01` (sweep
+// qa-e2e-quick-2026-10-20-ling, round 3, ticket 06): the implement
+// dispatch rewrote whole files instead of editing them and destroyed the
+// merged work of tickets 03/04/05 (the CLI subcommands, the HTTP routes,
+// the static mounts, and the AC-1..AC-12 tests). The Per-call directive must
+// name the tool choice and its cost.
+test("prompt body: implement edits existing files instead of overwriting them (implement-no-destructive-overwrite/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  const perCall = body.match(/## Per-call directive([\s\S]*?)(?=\n## |$)/);
+  assert.ok(perCall, "dsf-implement.md must keep a Per-call directive section");
+  const section = perCall[1] ?? "";
+  assert.match(
+    section,
+    /`write_file` — create a file with UTF-8 content/,
+    "dsf-implement.md must scope write_file to creating a file",
+  );
+  assert.match(
+    section,
+    /a whole-file overwrite of a file that already exists destroys the merged work of earlier tickets/,
+    "dsf-implement.md must name the cost of overwriting an existing file",
+  );
+  assert.match(
+    section,
+    /`apply_patch` \(existing files\) or `write_file` \(new files\)/,
+    "dsf-implement.md must pair apply_patch with existing files and write_file with new files",
+  );
+  // The tool description the model reads at dispatch time must not sanction
+  // the overwrite either — it is the channel that produced the destruction.
+  const toolDescription = readToolDescription("write_file");
+  assert.match(
+    toolDescription,
+    /a whole-file overwrite of an existing file destroys the merged work of earlier tickets/,
+    "the write_file tool description must name the cost of overwriting an existing file",
   );
 });

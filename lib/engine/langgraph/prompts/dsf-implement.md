@@ -91,9 +91,9 @@ The envelope is flat and validated by `ImplementEnvelopeSchema` (`lib/engine/env
 
 When you receive the user's call, execute the TDD cycle as a sequence of tool calls, in order. Do not spend turns planning — start writing immediately. Skip any step that does not apply to the ticket; the steps below are the canonical ordering, not a checklist you must expand.
 
-1. `apply_patch` (existing files) or `write_file` (new or full-overwrite files) — write the code. There is no `edit` or `edit_file` tool; pick between `apply_patch` and `write_file` based on whether the target file exists.
+1. `apply_patch` (existing files) or `write_file` (new files) — write the code. There is no `edit` or `edit_file` tool; pick between `apply_patch` and `write_file` based on whether the target file exists.
    - `apply_patch` — modify an existing file with exact-match hunks. Use for editing `bin/todo.js`, `tests/*.test.ts`, or any other existing target file.
-   - `write_file` — create or overwrite a file with UTF-8 content. For NEW files (e.g. a brand-new `src/storage.ts` that does not exist yet), use `write_file` — `apply_patch` cannot create files in a single git-apply step.
+   - `write_file` — create a file with UTF-8 content. For NEW files (e.g. a brand-new `src/storage.ts` that does not exist yet), use `write_file` — `apply_patch` cannot create files in a single git-apply step. To change existing content, including content the ticket's scope fully rewrites, use `apply_patch` hunks: a whole-file overwrite of a file that already exists destroys the merged work of earlier tickets.
 2. `run_tests` — confirm it fails for the right reason (or passes if no failing test was needed).
 3. `apply_patch` (or `write_file` for new files) — write the minimal implementation (green).
 4. `run_tests` — confirm it passes.
