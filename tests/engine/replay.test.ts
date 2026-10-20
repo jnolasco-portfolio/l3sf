@@ -140,7 +140,9 @@ test("replay: one ticket needs-triage -> done through all six Sub-agents and bot
     // Ticket 12 (rerun): the review staleness guard is live under replay
     // (it needs no agent turn), so only the implement dispatch (T11) still
     // carries a skip note in this walk.
-    assert.equal(skipNotes.length, 1, "one guard-skip note for the replayed implement dispatch");
+    // Two implement guards skip under replay (newness + commit completeness),
+    // each with its own skip note.
+    assert.equal(skipNotes.length, 2, "one guard-skip note per skipped implement guard");
     assert.equal(transitions.length, 9);
     assert.deepEqual(
       transitions.map((e) => e.transition_id),
@@ -463,7 +465,7 @@ test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands 
     const events = eventsRaw !== undefined
       ? eventsRaw.trim().split(/\r?\n/).filter((l: string) => l.length > 0).map((l: string) => JSON.parse(l))
       : [];
-    assert.equal(events.length, 2, `expected 1 transition + 1 guard-skip note; got ${events.length}`);
+    assert.equal(events.length, 3, `expected 1 transition + 2 guard-skip notes; got ${events.length}`);
     const event = events[0] as Record<string, unknown>;
     assert.equal(event.event_type, "transition");
     assert.equal(event.transition_id, "T11");

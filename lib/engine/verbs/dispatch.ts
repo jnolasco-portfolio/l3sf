@@ -51,6 +51,7 @@ import {
   type TicketDraft,
 } from "../../ticket-file.ts";
 import { implementationCommitFromAudit, sameCommit } from "../../verify-analysis.ts";
+import { implementationDrift } from "../t11-commit-completeness.ts";
 import {
   mergeApprovalFromAudit,
   reviewApprovalFromAudit,
@@ -816,6 +817,21 @@ export async function dispatchUnderLock(args: {
             evidence_refs: [],
             timestamp,
           });
+          pendingNoteEvents.push({
+            event_id: generateEventId(),
+            ticket_id: ticketPathRelative,
+            event_type: "note",
+            transition_id: "",
+            from_state: ticket.status,
+            to_state: ticket.status,
+            actor_type: actor.actorType,
+            actor_id: actor.actorId,
+            operation_id: "guard-skip",
+            reason:
+              "t11-commit-completeness-guard skipped: replay cassette active (no real agent commit window; commit completeness not evaluated)",
+            evidence_refs: [],
+            timestamp,
+          });
         }
 
         // Ticket 13: open the worker workspace before the agent runs so
@@ -823,7 +839,8 @@ export async function dispatchUnderLock(args: {
         // worktree routing this creates (or reuses)
         // `<DSF_HOME>/.worktrees/<feature>/<NN>/`; the subgraph's own
         // surface resolution opens the same tree again. A null
-        // `workingHeadSha` (non-git target) no-ops both guards.
+        // `workingHeadSha` (non-git target) no-ops the newness guard; the
+        // commit-completeness guard records a `not evaluated` note instead.
         const workerWorkspace =
           guardApplicable && !guardSkippedForRole
             ? await buildDispatchWorkspace({
@@ -975,6 +992,86 @@ export async function dispatchUnderLock(args: {
               refusalCode: "DISPATCH_REJECTED",
               message: refusalReason,
             };
+          }
+        }
+
+        // Ticket `t11-commit-completeness/01`: the newness guard above checks
+        // that the commit is new and real; it does not check that the commit
+        // CARRIES the implementation. A dispatch that staged only the file it
+        // edited — leaving the ticket's own test file untracked — produced a
+        // commit whose exact-commit pin described a tree the commit could not
+        // reproduce: the verify step then reported "17/17 green against
+        // commit X" while part of the suite lived in a file X did not
+        // contain. This guard reads the worker tree's uncommitted paths and
+        // refuses the T11 proposal when the implementation is among them.
+        //
+        // The check is repo-wide by design: the pin describes the whole tree,
+        // so a file the commit does not carry makes the pin unfaithful
+        // whatever its origin. The tree is compared against the PROPOSED
+        // commit, not against HEAD — a dispatch that made two commits and
+        // pinned the earlier one leaves files the pin does not describe, and
+        // the guard must see them. The recovery is a new commit on top of
+        // the current HEAD: an amended commit does not descend from the
+        // spawn-time HEAD, so the newness guard refuses it.
+        if (
+          role === "implement" &&
+          envelope.kind === "implement" &&
+          envelope.proposed_state === "ready-for-ci" &&
+          workerWorkspace !== null
+        ) {
+          // Under a replay cassette there is no real agent commit window, so
+          // the worker workspace is never opened and the guard is skipped —
+          // the skip is recorded in the shared guard-skip note above.
+          const proposed = envelope.implement_analysis?.commit_sha ?? undefined;
+          const status = await workerWorkspace.workingTreeStatus(proposed);
+          if (status === null) {
+            pendingNoteEvents.push({
+              event_id: generateEventId(),
+              ticket_id: ticketPathRelative,
+              event_type: "note",
+              transition_id: "",
+              from_state: ticket.status,
+              to_state: ticket.status,
+              actor_type: actor.actorType,
+              actor_id: actor.actorId,
+              operation_id: "t11-commit-completeness-guard",
+              reason:
+                "t11-commit-completeness-guard not evaluated: the worker tree's git status is unavailable (non-git tree, denied command, or a non-zero exit)",
+              evidence_refs: [],
+              timestamp,
+            });
+          } else {
+            const drift = implementationDrift(status);
+            if (drift.length > 0) {
+              const refusalReason =
+                `implement T11 refused: the worker tree still carries files the commit ` +
+                `does not contain: ${drift.join(", ")}. The commit is the ticket's ` +
+                "exact-commit pin — a file left out of it is a file the verification " +
+                "pin does not describe. Re-run dsf dispatch and commit these files on " +
+                "top of the current HEAD — that commit is the ticket's implementation " +
+                "commit — or leave them out of the tree.";
+              const event: AuditEvent = {
+                event_id: generateEventId(),
+                ticket_id: ticketPathRelative,
+                event_type: "rejection",
+                transition_id: "",
+                from_state: ticket.status,
+                to_state: ticket.status,
+                actor_type: actor.actorType,
+                actor_id: actor.actorId,
+                operation_id: "t11-commit-completeness-guard",
+                reason: refusalReason,
+                evidence_refs: [],
+                timestamp,
+              };
+              await appendAuditEventToTicketLocked(args.ticketPath, event);
+              return {
+                kind: "refused",
+                exitCode: 1,
+                refusalCode: "DISPATCH_REJECTED",
+                message: refusalReason,
+              };
+            }
           }
         }
       }

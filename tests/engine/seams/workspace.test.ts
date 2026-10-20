@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -241,6 +241,87 @@ test("Workspace.workingHeadSha: LocalWorkspace resolves its root's HEAD; null of
   } finally {
     rmSync(repo, { recursive: true, force: true });
     rmSync(offRepo, { recursive: true, force: true });
+  }
+});
+
+// Ticket `t11-commit-completeness/01`: `workingTreeStatus()` is the seam
+// surface for the T11 commit-completeness guard — the paths the tree carries
+// that HEAD does not. `null` means "cannot evaluate" (non-git tree, denied
+// command); an empty list means the tree is clean.
+test("Workspace.workingTreeStatus: LocalWorkspace lists the tree's uncommitted paths; null off-repo", async () => {
+  const repo = makeTempGitRepo();
+  const offRepo = mkdtempSync(join(tmpdir(), "dsf-offrepo-"));
+  try {
+    const ws = new LocalWorkspace({ cwd: repo });
+    assert.deepEqual(await ws.workingTreeStatus(), []);
+
+    mkdirSync(join(repo, "tests"), { recursive: true });
+    writeFileSync(join(repo, "tests", "server.test.ts"), "test\n", "utf8");
+    writeFileSync(join(repo, "README.md"), "changed\n", "utf8");
+    const status = await ws.workingTreeStatus();
+    assert.ok(status !== null);
+    const paths = status.map((e) => e.path).sort();
+    assert.deepEqual(paths, ["README.md", "tests/server.test.ts"]);
+    const tracked = status.find((e) => e.path === "README.md");
+    assert.equal(tracked?.tracked, true);
+    const untracked = status.find((e) => e.path === "tests/server.test.ts");
+    assert.equal(untracked?.tracked, false);
+
+    const off = new LocalWorkspace({ cwd: offRepo });
+    assert.equal(await off.workingTreeStatus(), null);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(offRepo, { recursive: true, force: true });
+  }
+});
+
+test("Workspace.workingTreeStatus: a policy that denies git status yields null", async () => {
+  const repo = makeTempGitRepo();
+  try {
+    const denyStatus: PolicyGate = {
+      name: "deny-git-status",
+      allow: (op) =>
+        op.command === "git status --porcelain"
+          ? { allow: false, kind: "deny", reason: "git status is not allowlisted" }
+          : true,
+    };
+    const ws = new LocalWorkspace({ cwd: repo, policyGate: denyStatus });
+    assert.equal(await ws.workingTreeStatus(), null);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("Workspace.workingTreeStatus: WorktreeWorkspace reads the worktree's tree, not the main repo's", async () => {
+  const { repo } = makeWorktreeTempRepo();
+  try {
+    const ws = await WorktreeWorkspace.create({
+      repoDir: repo,
+      dsfHome: repo,
+      feature: "treestatus",
+      nn: "01",
+    });
+    assert.deepEqual(await ws.workingTreeStatus(), []);
+
+    await ws.writeFile("CHANGE.md", "worktree change\n");
+    const status = await ws.workingTreeStatus();
+    assert.ok(status !== null);
+    assert.deepEqual(
+      status.map((e) => e.path),
+      ["CHANGE.md"],
+    );
+
+    // The main repo's tree does not carry the worktree's file — the guard
+    // must see the worktree's tree, not the dispatch cwd's.
+    const main = new LocalWorkspace({ cwd: repo });
+    const mainStatus = await main.workingTreeStatus();
+    assert.ok(mainStatus !== null);
+    assert.equal(
+      mainStatus.some((e) => e.path === "CHANGE.md"),
+      false,
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
   }
 });
 

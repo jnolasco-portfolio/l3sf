@@ -980,3 +980,29 @@ test("prompt body: implement ties scope_change false to a landed commit (impleme
     "dsf-implement.md must sanction the budget-stop case and name the human remedy",
   );
 });
+
+// Ticket `t11-commit-completeness/01` (sweep qa-e2e-quick-2026-10-20-ling,
+// ticket 04): the implement dispatch committed only `src/server.ts` and left
+// the ticket's own `tests/server.test.ts` untracked, so the verify step's
+// "17/17 green against commit 4c51018" counted 7 cases the pinned commit did
+// not contain. The prompt must say the commit carries every file the
+// implementation needs, and that `paths:` scoping excludes only files the
+// dispatch did not write.
+test("prompt body: implement says the commit carries the implementation (t11-commit-completeness/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /The commit carries every file the implementation needs, tests included/,
+    "dsf-implement.md must say the commit carries the whole implementation, tests included",
+  );
+  assert.match(
+    body,
+    /Pass `paths: \[\.\.\.\]` to scope staging to the files the commit must carry/,
+    "dsf-implement.md must scope create_commit staging to the files the commit must carry",
+  );
+  assert.match(
+    body,
+    /exclude the noise this dispatch did not write/,
+    "dsf-implement.md must say the staging scope excludes the noise the dispatch did not write",
+  );
+});

@@ -28,6 +28,7 @@ import type {
   RunResult,
   Workspace,
   WorkspaceConfig,
+  WorkingTreeEntry,
 } from "../workspace.ts";
 
 export interface WorktreeWorkspaceOptions {
@@ -173,5 +174,13 @@ export class WorktreeWorkspace implements Workspace {
   // worktree-rooted LocalWorkspace.
   workingHeadSha(): Promise<string | null> {
     return this.inner.workingHeadSha();
+  }
+
+  // The T11 commit-completeness guard reads the worker tree's uncommitted
+  // paths — the worktree's own, not the dispatch cwd's.
+  workingTreeStatus(
+    base?: string,
+  ): Promise<readonly WorkingTreeEntry[] | null> {
+    return this.inner.workingTreeStatus(base);
   }
 }
