@@ -13,7 +13,14 @@
 // closure throws `BraveSearchUnavailableError` — the research sub-skill
 // only calls web_search when `web_search_enabled` is explicitly passed.
 //
-// The Brave Search API v1 format: GET https://api.search.brave.com/res/v1/web/search
+import {
+  defaultHttpFetch,
+  type HttpFetch,
+} from "./http-transport.ts";
+
+// The Brave Search API v1 format: GET {base}/res/v1/web/search?q=<query>&count=<n>
+export const BRAVE_SEARCH_API_BASE = "https://api.search.brave.com";
+
 export interface BraveSearchResult {
   title: string;
   url: string;
@@ -24,36 +31,71 @@ export interface BraveSearchClient {
   search(query: string, maxResults: number): Promise<BraveSearchResult[]>;
 }
 
-// Throws when the configured client cannot authenticate.
-export class BraveSearchUnavailableError extends Error {
+/** The base class for the seam's typed failures. */
+export class BraveSearchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BraveSearchError";
+  }
+}
+
+/** Throws when the configured client cannot authenticate. */
+export class BraveSearchUnavailableError extends BraveSearchError {
   constructor() {
     super("web search unavailable — check BRAVE_SEARCH_API_KEY");
     this.name = "BraveSearchUnavailableError";
   }
 }
 
+/** Throws when the service rejected the credential (HTTP 401 / 403). */
+export class BraveSearchUnauthenticatedError extends BraveSearchError {
+  constructor() {
+    super("web search credential rejected — check BRAVE_SEARCH_API_KEY");
+    this.name = "BraveSearchUnauthenticatedError";
+  }
+}
+
 // Real HTTP client. Reads `BRAVE_SEARCH_API_KEY` from the process environment;
 // uses `BRAVE_API_BASE` when set, falling back to the production endpoint.
+// The transport is injectable so the seam's tests never touch the network.
 export class HttpBraveSearchClient implements BraveSearchClient {
   private readonly apiKey: string;
   private readonly apiBase: string;
+  private readonly fetchImpl: HttpFetch;
 
-  constructor(apiKey: string, apiBase: string = "https://api.search.brave.com") {
+  constructor(
+    apiKey: string,
+    apiBase: string = BRAVE_SEARCH_API_BASE,
+    fetchImpl: HttpFetch = defaultHttpFetch,
+  ) {
     this.apiKey = apiKey;
-    this.apiBase = apiBase;
+    this.apiBase = apiBase.replace(/\/+$/, "");
+    this.fetchImpl = fetchImpl;
   }
 
   async search(query: string, maxResults: number): Promise<BraveSearchResult[]> {
-    const url = "https://api.search.brave.com/res/v1/web/search";
-    const resp = await fetch(url, {
-      method: "GET",
-      headers: {
-        // Brave API uses both Bearer auth AND X-Subscription-Token
-        Authorization: `Bearer ${this.apiKey}`,
-        "X-Subscription-Token": this.apiKey,
-        Accept: "application/json",
-      },
-    });
+    const url = new URL(`${this.apiBase}/res/v1/web/search`);
+    url.searchParams.set("q", query);
+    url.searchParams.set("count", String(Math.max(1, maxResults)));
+
+    let resp: Awaited<ReturnType<HttpFetch>>;
+    try {
+      resp = await this.fetchImpl(url.toString(), {
+        method: "GET",
+        headers: {
+          // Brave API uses both Bearer auth AND X-Subscription-Token
+          Authorization: `Bearer ${this.apiKey}`,
+          "X-Subscription-Token": this.apiKey,
+          Accept: "application/json",
+        },
+      });
+    } catch {
+      throw new BraveSearchUnavailableError();
+    }
+
+    if (resp.status === 401 || resp.status === 403) {
+      throw new BraveSearchUnauthenticatedError();
+    }
 
     if (!resp.ok) {
       throw new BraveSearchUnavailableError();
@@ -114,5 +156,6 @@ export function createBraveSearchClient(): BraveSearchClient {
       },
     };
   }
-  return new HttpBraveSearchClient(key);
+  const base = process.env.BRAVE_API_BASE ?? BRAVE_SEARCH_API_BASE;
+  return new HttpBraveSearchClient(key, base);
 }

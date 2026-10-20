@@ -66,6 +66,8 @@ import type { ArtifactStore } from "./seams/artifact-store.ts";
 import type { ToolDeps } from "./seams/tools.ts";
 import type { Workspace } from "./seams/workspace.ts";
 import { TodoStore } from "./seams/todo-store.ts";
+import { createContext7Client } from "./seams/context7.ts";
+import { createBraveSearchClient } from "./seams/web-search.ts";
 import { GitRepository } from "./seams/repository/local.ts";
 import type { MergeStrategy } from "../merge-analysis.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
@@ -401,6 +403,12 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
   // subgraph run. Deliberately not shared across roles or rerun attempts —
   // a long-lived list becomes a junk drawer of stale `in_progress` items.
   const todoStore = new TodoStore();
+  // The external-lookup clients backing `context7_query` and `web_search`
+  // (ADR-0017). Resolved once per dispatch so a credential read does not
+  // repeat per tool call, and so a missing credential surfaces as a typed
+  // tool result rather than a crashed dispatch.
+  const context7Client = createContext7Client();
+  const webSearchClient = createBraveSearchClient();
   return {
     cwd,
     dsfHome,
@@ -409,7 +417,14 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
     baseBranch: config?.workspace?.baseBranch,
     artifactStore,
     policyGate,
-    toolDeps: { workspace, artifactStore, skills: { loadSkill }, todoStore },
+    toolDeps: {
+      workspace,
+      artifactStore,
+      skills: { loadSkill },
+      todoStore,
+      context7Client,
+      webSearchClient,
+    },
   };
 }
 
