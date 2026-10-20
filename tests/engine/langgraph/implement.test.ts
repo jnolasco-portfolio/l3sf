@@ -329,6 +329,80 @@ test("implement subgraph: scope_change=false without commit_sha is rejected by t
   );
 });
 
+// Ticket `implement-scope-change-evidence-pollution/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun, bug 07): the post-parse enrichment in
+// `toolLoopNode` used to fabricate `evidence_refs: [{artifact_id:
+// "commit-abc1234"}]` whenever the agent's envelope carried no evidence refs
+// — including T12 scope-change stops, where no commit exists. The Engine
+// wrote the fake reference into the ticket `## Audit`, and later dispatches
+// re-adopted it (every corridor T12 carried `commit-abc1234`). The
+// enrichment must only fire for a real commit SHA.
+test("implement subgraph: scope_change envelope carries no fabricated commit evidence (implement-scope-change-evidence-pollution/01)", async () => {
+  const { model } = makeQueueModel([
+    "{ tool phase sees this, has no tool to call, loop ends }",
+    envelopeJson({
+      agent: "dsf-implement",
+      status: "human_decision_required",
+      proposed_state: "awaiting-human-decision",
+      output_artifacts: [],
+      implement_analysis: {
+        commit_sha: null,
+        spec_version: "1.0.0",
+        acceptance_criteria_version: "1.0.0",
+        files_changed: [],
+        tests_added: [],
+        known_limitations: [],
+        scope_change: true,
+        scope_change_reason: "new dep not vetted by dsf-research",
+      },
+    }),
+  ]);
+  const graph = buildImplementSubgraph({ model, retryDelayMs: 0 });
+  const result = await graph.invoke({
+    role: "implement",
+    prompt: "- ticket_path: .scratch/engine-inversion/issues/03-implement-test.md\n- current_state: ready-to-implement",
+    cwd: "/tmp/dsf-sandbox",
+    operation_id: "op-implement-scope",
+  }) as ImplementSubgraphState;
+
+  assert.notStrictEqual(result.envelope, null, "scope_change envelope must be present");
+  assert.equal(
+    result.envelope.implement_analysis.scope_change,
+    true,
+    "fixture must carry a scope_change stop",
+  );
+  assert.deepEqual(
+    result.envelope.evidence_refs,
+    [],
+    "scope_change stop must not gain a fabricated commit evidence ref",
+  );
+});
+
+test("implement subgraph: enrichment injects the real commit sha into empty evidence_refs", async () => {
+  // Companion pin: the enrichment's real purpose (join the implement commit
+  // artifact back to the SHA) must keep working for commit-bearing T11
+  // envelopes with empty evidence refs.
+  const { model } = makeQueueModel([envelopeJson()]);
+  const graph = buildImplementSubgraph({ model, retryDelayMs: 0 });
+  const result = await graph.invoke({
+    role: "implement",
+    prompt: "- ticket_path: .scratch/engine-inversion/issues/03-implement-test.md\n- current_state: ready-to-implement",
+    cwd: "/tmp/dsf-sandbox",
+    operation_id: "op-implement-enrich",
+  }) as ImplementSubgraphState;
+
+  const sha = result.envelope.implement_analysis.commit_sha;
+  assert.ok(
+    sha && /^[a-f0-9]{7,40}$/i.test(sha),
+    "fixture must carry a commit_sha",
+  );
+  assert.deepEqual(
+    result.envelope.evidence_refs,
+    [{ artifact_id: `commit-${sha}` }],
+    "commit-bearing envelope must gain the real commit evidence ref",
+  );
+});
+
 // Regression: a transient model failure inside the tool loop is retried with
 // backoff rather than surfacing to the caller. `retryDelayMs: 0` keeps the
 // backoff sleep at zero so the assertion stays on the call count, not wall
