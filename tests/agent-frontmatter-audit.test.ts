@@ -1006,3 +1006,36 @@ test("prompt body: implement says the commit carries the implementation (t11-com
     "dsf-implement.md must say the staging scope excludes the noise the dispatch did not write",
   );
 });
+
+// Ticket `verify-audit-evidence-ids/01` (sweep qa-e2e-quick-2026-10-20-ling,
+// round 3, ticket 05): the verify envelope cited an artifact id it had not
+// produced — one inherited from the ticket's audit rows — and the dispatch
+// was refused on stale evidence. The Inputs section must tell the role that
+// the audit's ids are history, not its own evidence.
+test("prompt body: verify names the audit's artifact ids as history, not its own evidence (verify-audit-evidence-ids/01)", () => {
+  const body = readRolePrompt("dsf-verify.md");
+  // Scope the assertions to the Inputs section: the clause lives there and
+  // must not be restated elsewhere.
+  const inputs = body.match(
+    /## Inputs you will receive([\s\S]*?)(?=\n## |$)/,
+  );
+  assert.ok(inputs, "dsf-verify.md must keep an Inputs section");
+  const section = inputs[1] ?? "";
+  assert.match(
+    section,
+    /earlier dispatches' artifact ids[\s\S]{0,200}history, not evidence you produced/,
+    "dsf-verify.md must tell the role the audit's artifact ids belong to earlier dispatches",
+  );
+  assert.match(
+    section,
+    /cite only the artifacts this dispatch produces \(Hard rules\)/,
+    "dsf-verify.md must point the role at the evidence rule instead of restating it",
+  );
+  // The role's own canonical artifact id must not be listed as inherited
+  // history: the verify subgraph produces `verification-report` itself.
+  assert.doesNotMatch(
+    section,
+    /`verification-report`/,
+    "dsf-verify.md must not list the role's own artifact id as inherited history",
+  );
+});

@@ -12,7 +12,7 @@ Tool allowlist — the canonical verify surface from `skills/dsf-verify/schemas.
 
 ## Inputs you will receive
 
-- `ticket_path`: the file at `.scratch/<feature>/issues/<NN>-<slug>.md`. Read it for the Status, the request body, and the audit context.
+- `ticket_path`: the file at `.scratch/<feature>/issues/<NN>-<slug>.md`. Read it for the Status, the request body, and the audit context. The audit rows carry earlier dispatches' artifact ids (`ci-test-report`, `ci-build-log`, `review-report`, …) — that is history, not evidence you produced: cite only the artifacts this dispatch produces (Hard rules).
 - `feature_slug`: the directory under `.scratch/`.
 - `spec_path`: the approved specification at `.scratch/<feature>/spec.md` — the **Testable Acceptance Criteria** are the contracts you verify.
 - `implementation_commit_sha`: the single commit the Implement Sub-agent landed (recorded in `## Audit`). This is the only tree you verify.
