@@ -68,6 +68,7 @@ const VALID_ARTIFACT = {
       version: "1.2.0",
       why: "auth provider",
       surface: "OAuthClient",
+      source_url: "https://example.test/oauth.md",
     },
   ],
   codebase_anchors: [

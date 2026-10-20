@@ -39,7 +39,7 @@ Tool allowlist — exactly five tools: `read_file`, `search_files`, `search_cont
 
    For each detected package, emit an `external_dependencies` entry. When context7 has no entry for a package, emit `context7_id: null`, `version` from the lockfile or package.json, `surface: null`.
 
-3. **Library research.** For each library, call `context7_query`. Emit `external_dependencies` entries. If context7 returns nothing for a library, emit `context7_id: null`, `surface: null` — refine proceeds; the implementer does the API discovery.
+3. **Library research.** For each library, call `context7_query`. Emit `external_dependencies` entries. If context7 returns nothing for a library, emit `context7_id: null`, `surface: null`, `source_url: null` — refine proceeds; the implementer does the API discovery. When context7 does return a surface, `source_url` carries the URL the surface was attributed to, and `surface` is the excerpt itself.
 
 4. **Web search (opt-in).** Only when `web_search_enabled: true`:
    - For each library whose context7 returned null or stale, search "<library> latest version 2026" and similar.
@@ -101,7 +101,8 @@ Emit a typed `ResearchArtifact` envelope (`skills/dsf-research/schemas.ts` `Rese
       "context7_id": "/colinhacks/zod",
       "version": "3.x",
       "why": "input/output schemas",
-      "surface": "z.object, z.string, z.enum"
+      "surface": "z.object, z.string, z.enum",
+      "source_url": "https://github.com/colinhacks/zod/blob/main/README.md"
     }
   ],
   "codebase_anchors": [

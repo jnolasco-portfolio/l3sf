@@ -16,6 +16,7 @@ import {
   type AuditEvent,
 } from "./audit-log.ts";
 import { parseChangelog } from "./refine-spec.ts";
+import { parseResolvedDependencies } from "./resolved-dependencies.ts";
 import {
   ACCEPTANCE_CRITERION_MARKER_PATTERN,
   formatResearchProvenance,
@@ -383,7 +384,6 @@ export function extractResolvedLibraries(content: string): ResolvedLibrary[] {
 // ResearchArtifact's external_dependencies entries. Libraries without
 // a version or context7_id are omitted from the ticket body field
 // (they remain fully listed in spec.md).
-const RESOLVED_LIB_IN_SPEC_PATTERN = /^[-*]?\s*(\S+?)@(\S+)\s*\(([^)]+)\)/;
 const EXTERNAL_DEPS_HEADING_PATTERN =
   /^##\s+External Dependencies\s*$/m;
 
@@ -402,19 +402,16 @@ export function extractResolvedLibrariesFromSpec(
       ? sectionStart + nextHeading.index
       : specContent.length;
   const section = specContent.slice(sectionStart, sectionEnd);
-  const entries: ResolvedLibrary[] = [];
-  for (const line of section.split(/\r?\n/)) {
-    const match = RESOLVED_LIB_IN_SPEC_PATTERN.exec(line);
-    if (match !== null && match[1] !== undefined && match[2] !== undefined) {
-      entries.push({
-        name: match[1].trim(),
-        version: match[2].trim(),
-        context7_id: match[3]?.trim() ?? null,
-      });
-    }
-    if (entries.length >= 5) break;
-  }
-  return entries;
+  // The spec's dependency section is parsed by the module that owns its
+  // format, so the ticket preamble and the spec cannot drift apart.
+  return parseResolvedDependencies(section)
+    .filter((record) => record.resolved && record.version !== null)
+    .slice(0, 5)
+    .map((record) => ({
+      name: record.name,
+      version: record.version!,
+      context7_id: record.context7_id,
+    }));
 }
 
 // --- Research provenance + resolved libraries render (ADR-0018 augmentation) ---

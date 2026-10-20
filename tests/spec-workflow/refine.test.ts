@@ -29,6 +29,9 @@ import { SPEC_SECTION_HEADINGS } from "../../lib/refine-analysis.ts";
 import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
 import type { Context7Client } from "../../lib/engine/seams/context7.ts";
 import { parseChangelog } from "../../lib/refine-spec.ts";
+import { UNRESOLVED_REMEDY } from "../../lib/resolved-dependencies.ts";
+import { Context7NotFoundError } from "../../lib/engine/seams/context7.ts";
+import { extractResolvedLibrariesFromSpec } from "../../lib/ticket-file.ts";
 import { researchProvenanceFromSpec } from "../../lib/ticket-file.ts";
 import { BraveSearchUnavailableError } from "../../lib/engine/seams/web-search.ts";
 import type { BraveSearchClient } from "../../lib/engine/seams/web-search.ts";
@@ -581,6 +584,109 @@ test("refine: the ticket's Research line carries both counts", async () => {
       provenance!,
       /context7=2 queries, context7_resolved=1, web_search=1 queries, anchors=2/,
     );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// --- the durable dependency artifact (ticket
+// `dependency-resolution-grounding/05`) ----------------------------------
+
+test("refine: the spec's External Dependencies section carries the resolved artifact", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-artifact-"));
+  try {
+    writeIntent(tmp, "zeta", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const client: Context7Client = {
+      async query() {
+        return {
+          context7_id: "/test/dsf-runtime",
+          version: "5.3.0",
+          surface: "buildApp, startServer",
+          source_url: "https://example.test/dsf-runtime.md",
+        };
+      },
+    };
+    await runRefine({
+      feature: "zeta",
+      workspace,
+      context7Client: client,
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    const content = readFileSync(join(tmp, ".scratch", "zeta", "spec.md"), "utf8");
+    const section = content.slice(
+      content.indexOf("## External Dependencies"),
+      content.indexOf("## Codebase Anchors"),
+    );
+    assert.match(section, /dsf runtime@5\.3\.0 \(\/test\/dsf-runtime\)/);
+    assert.match(section, /surface: buildApp, startServer/);
+    assert.match(section, /source: https:\/\/example\.test\/dsf-runtime\.md/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: a dependency the phase could not resolve is marked unresolved in the spec", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-unresolved-"));
+  try {
+    writeIntent(tmp, "eta", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const client: Context7Client = {
+      async query() {
+        throw new Context7NotFoundError("dsf runtime");
+      },
+    };
+    await runRefine({
+      feature: "eta",
+      workspace,
+      context7Client: client,
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    const content = readFileSync(join(tmp, ".scratch", "eta", "spec.md"), "utf8");
+    const section = content.slice(
+      content.indexOf("## External Dependencies"),
+      content.indexOf("## Codebase Anchors"),
+    );
+    assert.match(section, /- dsf runtime - unresolved:/);
+    assert.ok(
+      section.includes(UNRESOLVED_REMEDY),
+      "an unresolved dependency must name the implement role's remedy",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: the ticket preamble carries the same bindings the spec carries", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-preamble-"));
+  try {
+    writeIntent(tmp, "theta", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const client: Context7Client = {
+      async query() {
+        return {
+          context7_id: "/test/dsf-runtime",
+          version: "5.3.0",
+          surface: "buildApp",
+          source_url: "https://example.test/dsf-runtime.md",
+        };
+      },
+    };
+    await runRefine({
+      feature: "theta",
+      workspace,
+      context7Client: client,
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    const specContent = readFileSync(join(tmp, ".scratch", "theta", "spec.md"), "utf8");
+    const libraries = extractResolvedLibrariesFromSpec(specContent);
+    assert.equal(libraries.length, 1);
+    assert.equal(libraries[0]!.name, "dsf runtime");
+    assert.equal(libraries[0]!.version, "5.3.0");
+    assert.equal(libraries[0]!.context7_id, "/test/dsf-runtime");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
