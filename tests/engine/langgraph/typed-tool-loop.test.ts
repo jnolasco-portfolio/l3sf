@@ -916,3 +916,101 @@ test("typed-tool-loop: the issue summary names the nested offending field, not t
     "the refusal must name the nested offending field",
   );
 });
+
+// --- the step cost trace (ticket `implementation-ground-truth/01`) -------
+//
+// The wall clock is the budget that matters on a local model: every step
+// re-prefills the whole conversation, and the model's own output dominates
+// the step, so a step count is a poor proxy for cost. The trace is the only
+// window into a dispatch's cost, and it reported step numbers and tool
+// names and nothing else.
+
+async function captureTrace(
+  run: () => Promise<unknown>,
+): Promise<string[]> {
+  const original = process.env["DSF_TRACE_TOOL_LOOP"];
+  process.env["DSF_TRACE_TOOL_LOOP"] = "1";
+  const chunks: string[] = [];
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    await run();
+  } finally {
+    process.stderr.write = originalWrite;
+    if (original === undefined) delete process.env["DSF_TRACE_TOOL_LOOP"];
+    else process.env["DSF_TRACE_TOOL_LOOP"] = original;
+  }
+  return chunks.join("").split("\n").filter((line) => line.length > 0);
+}
+
+test("typed-tool-loop: the trace reports the step's cost and the run's cost so far", async () => {
+  const { model } = makeTextOnlyModel(['{"hello": "world"}'], "openai");
+  const lines = await captureTrace(() =>
+    runTypedToolLoop({
+      model,
+      tools: {},
+      instructions: "do the thing",
+      prompt: "go",
+      schema: SCHEMA,
+    }),
+  );
+  const stepLine = lines.find((l) => l.startsWith("[typed-tool-loop] step "));
+  assert.ok(stepLine !== undefined, `expected a step trace line, got ${JSON.stringify(lines)}`);
+  assert.match(stepLine!, /t=\d+ms/, "the step's own duration");
+  assert.match(stepLine!, /cum=\d+ms/, "the run's cumulative duration");
+  assert.match(stepLine!, /model=\d+ms/, "the model's share of the step");
+  assert.match(stepLine!, /tools=\d+ms/, "the tools' share of the step");
+  assert.match(stepLine!, /in=\d+ out=\d+/, "the step's token counts");
+  // The pre-existing fields survive.
+  assert.match(stepLine!, /finish=/);
+  assert.match(stepLine!, /tools=\(none\)/);
+});
+
+test("typed-tool-loop: the trace's cumulative figure advances by the step's duration", async () => {
+  const { model } = makeTextOnlyModel(['{"hello": "world"}'], "openai");
+  const lines = await captureTrace(() =>
+    runTypedToolLoop({
+      model,
+      tools: {},
+      instructions: "do the thing",
+      prompt: "go",
+      schema: SCHEMA,
+    }),
+  );
+  const stepLine = lines.find((l) => l.startsWith("[typed-tool-loop] step "));
+  assert.ok(stepLine !== undefined);
+  const step = Number(/t=(\d+)ms/.exec(stepLine!)![1]);
+  const cumulative = Number(/cum=(\d+)ms/.exec(stepLine!)![1]);
+  assert.ok(cumulative >= step, `cumulative ${cumulative} must be at least the step ${step}`);
+});
+
+test("typed-tool-loop: without the trace flag no timing is written", async () => {
+  const original = process.env["DSF_TRACE_TOOL_LOOP"];
+  delete process.env["DSF_TRACE_TOOL_LOOP"];
+  const chunks: string[] = [];
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const { model } = makeTextOnlyModel(['{"hello": "world"}'], "openai");
+    await runTypedToolLoop({
+      model,
+      tools: {},
+      instructions: "do the thing",
+      prompt: "go",
+      schema: SCHEMA,
+    });
+  } finally {
+    process.stderr.write = originalWrite;
+    if (original !== undefined) process.env["DSF_TRACE_TOOL_LOOP"] = original;
+  }
+  assert.ok(
+    !chunks.join("").includes("[typed-tool-loop] step"),
+    "the trace is behind the flag",
+  );
+});

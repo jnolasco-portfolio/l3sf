@@ -305,6 +305,10 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   // shape ourselves so the early-exit fires when the commit lands — the
   // post-loop counter on the right uses the same walk.
   const traceToolLoop = process.env.DSF_TRACE_TOOL_LOOP === "1";
+  // The run's cumulative step time, reported by the trace line. The wall
+  // clock is the budget that matters on a local model, so the trace has to
+  // carry it.
+  let cumulativeStepMs = 0;
   const agent = new ToolLoopAgent({
     model,
     tools,
@@ -319,13 +323,32 @@ export async function runTypedToolLoop<S extends z.ZodType>(
       },
       ({ steps }) => isWriteTodoLoopExhausted(steps, WRITE_TODO_LOOP_LIMIT),
     ],
-    onStepEnd({ stepNumber, finishReason, content, text }) {
+    onStepEnd({ stepNumber, finishReason, content, text, performance, usage }) {
       if (!traceToolLoop) return;
       const toolNames =
         toolCallsOf({ content }).map((c) => c.toolName).join(",") || "(none)";
       const textPreview = (text ?? "").slice(0, 200).replace(/\s+/g, " ");
+      // The step's own cost, and the run's cost so far. The wall clock is
+      // the budget that matters on a local model: every step re-prefills
+      // the whole conversation, and the model's own output dominates the
+      // step, so a step count is a poor proxy for cost. The model time and
+      // the tool time come from the SDK's own decomposition, so the trace
+      // separates a slow model from a wasteful tool loop.
+      const stepMs = Math.round(performance?.stepTimeMs ?? 0);
+      cumulativeStepMs += stepMs;
+      const modelMs = Math.round(performance?.responseTimeMs ?? 0);
+      const toolMs = Math.round(
+        Object.values(performance?.toolExecutionMs ?? {}).reduce(
+          (total, ms) => total + ms,
+          0,
+        ),
+      );
+      const inTokens = usage?.inputTokens ?? 0;
+      const outTokens = usage?.outputTokens ?? 0;
       process.stderr.write(
-        `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames} text="${textPreview}"\n`,
+        `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames} ` +
+          `t=${stepMs}ms cum=${cumulativeStepMs}ms model=${modelMs}ms tools=${toolMs}ms ` +
+          `in=${inTokens} out=${outTokens} text="${textPreview}"\n`,
       );
     },
   });
