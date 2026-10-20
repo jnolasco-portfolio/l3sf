@@ -167,7 +167,7 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   write_file: {
     name: "write_file",
     description:
-      "Create or overwrite a file in the workspace with the given UTF-8 content. Use for new files; use `apply_patch` for exact-match hunks against an existing file. `apply_patch` cannot create files in a single step (git-apply semantics), so this tool closes that gap.",
+      "Create or overwrite a file in the workspace with the given UTF-8 content. Use for new files; use `apply_patch` for exact-match hunks against an existing file — a whole-file overwrite of an existing file destroys the merged work of earlier tickets. `apply_patch` cannot create files in a single step (git-apply semantics), so this tool closes that gap.",
     inputSchema: z.object({
       path: z.string().min(1),
       content: z.string(),
