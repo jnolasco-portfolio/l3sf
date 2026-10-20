@@ -132,6 +132,22 @@ const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP = [
   "",
 ].join(" ");
 
+// Ticket `write-todo-directive-leak/01` (sweep qa-e2e-quick-2026-10-19-rerun,
+// bug 04): the refine directive above names refine's terminal action only.
+// Non-refine roles that trip the cumulative `write_todo` ceiling (implement
+// legitimately plans its Library grounding through `write_todo`) must get a
+// role-neutral directive pointing at their own role prompt's terminal
+// action — a refine `{{SPEC_PATH}}` instruction inside an implement
+// dispatch is a role-conflicting injected message that a well-behaved agent
+// must refuse, spending the dispatch on a refusal.
+const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP_ROLE_NEUTRAL = [
+  "Your planning budget for this dispatch is exhausted (cumulative",
+  "`write_todo` calls exceeded the bound). Do NOT call `write_todo` again.",
+  "Skip further planning and proceed directly to the terminal action your",
+  "role prompt defines. Then emit the typed envelope.",
+  "",
+].join(" ");
+
 export async function runTypedToolLoop<S extends z.ZodType>(
   options: TypedToolLoopOptions<S>,
 ): Promise<z.infer<S>> {
@@ -247,6 +263,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   const loopSteps = (loop as { steps?: ReadonlyArray<unknown> }).steps ?? [];
   const promptForParsePhase = parsePhasePromptAfterWriteTodoLoop({
     exhausted: isWriteTodoLoopExhausted(loopSteps, WRITE_TODO_LOOP_LIMIT),
+    role,
     defaultPrompt: finalizePrompt,
   });
   const conclude = (extra?: string) =>
@@ -476,11 +493,19 @@ export function isWriteTodoLoopExhausted(
 export function parsePhasePromptAfterWriteTodoLoop(opts: {
   exhausted: boolean;
   defaultPrompt: string;
+  /** Role serving this tool loop. Only refine gets the spec-write
+   *  directive; every other role gets the role-neutral wording
+   *  (write-todo-directive-leak/01). */
+  role?: string;
 }): string {
   if (!opts.exhausted) return opts.defaultPrompt;
   // Append after the default to preserve the schema-bound finalize
   // instruction. The model reads the directive as a "do this and
   // then return the envelope" instruction; the default finalize
   // instruction remains in place so the schema contract is unchanged.
-  return `${opts.defaultPrompt}\n\n${DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP}`;
+  const directive =
+    opts.role === "refine"
+      ? DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP
+      : DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP_ROLE_NEUTRAL;
+  return `${opts.defaultPrompt}\n\n${directive}`;
 }

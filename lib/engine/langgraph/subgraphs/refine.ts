@@ -175,6 +175,7 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: RefineS
     schema: RoleEnvelopeSchema["refine"],
     retry,
     correctivePrompt: sections.corrective,
+    role: "refine",
   });
   return { envelope };
 }
