@@ -10,11 +10,30 @@ import { join } from "node:path";
 
 import { bindRoleTools } from "../../../lib/engine/langgraph/role-tools.ts";
 import { buildTriageSubgraph } from "../../../lib/engine/langgraph/subgraphs/triage.ts";
-import { wiredToolCatalog, type ToolDeps } from "../../../lib/engine/seams/tools.ts";
+import {
+  wiredToolCatalog,
+  type Context7QueryResult,
+  type ToolDeps,
+  type WebSearchToolResult,
+} from "../../../lib/engine/seams/tools.ts";
 import { LocalWorkspace } from "../../../lib/engine/seams/workspace/local.ts";
 import { LocalArtifactStore } from "../../../lib/engine/seams/artifact-store/local.ts";
 import { loadSkill } from "../../../lib/engine/seams/skill-registry.ts";
 import { TodoStore } from "../../../lib/engine/seams/todo-store.ts";
+import {
+  Context7NotFoundError,
+  Context7UnauthenticatedError,
+  Context7UnavailableError,
+  type Context7Client,
+  type Context7Library,
+} from "../../../lib/engine/seams/context7.ts";
+import {
+  BraveSearchUnavailableError,
+  type BraveSearchClient,
+  type BraveSearchResult,
+} from "../../../lib/engine/seams/web-search.ts";
+import { HttpBraveSearchClient } from "../../../lib/engine/seams/web-search.ts";
+import { ROLE_TOOLING } from "../../../lib/engine/langgraph/role-tools.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 import { TriageAnalysisSchema } from "../../../lib/engine/envelope.ts";
 
@@ -166,4 +185,302 @@ test("buildTriageSubgraph({ toolDeps }) binds wired tools and runs to an envelop
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// --- the external-lookup tools (ADR-0017, ticket
+// `dependency-resolution-grounding/02`) ----------------------------------
+//
+// `context7_query` and `web_search` were declared in three role allowlists
+// and in every role prompt while the engine's wired catalog bound them to
+// the not-wired stub. A role that called one got `ToolNotWiredError` at
+// runtime, mid-dispatch. These tests pin that the two tools are wired, that
+// they report failure as a typed value rather than throwing, and that no
+// role can declare a tool the wired catalog cannot serve.
+
+const RESOLVED_LIBRARY: Context7Library = {
+  context7_id: "/expressjs/express",
+  version: "v5.2.0",
+  surface: "express.static(root, options)",
+  source_url: "https://github.com/expressjs/express/blob/master/express.md",
+  candidate_count: 3,
+};
+
+function makeStubContext7(
+  behaviour: { record?: Context7Library; error?: Error } = {},
+): Context7Client {
+  return {
+    async query() {
+      if (behaviour.error !== undefined) throw behaviour.error;
+      return behaviour.record ?? RESOLVED_LIBRARY;
+    },
+  };
+}
+
+function makeStubBrave(
+  behaviour: { results?: BraveSearchResult[]; error?: Error } = {},
+): BraveSearchClient {
+  return {
+    async search() {
+      if (behaviour.error !== undefined) throw behaviour.error;
+      return behaviour.results ?? [
+        { title: "a title", url: "https://example.test/a", snippet: "a snippet" },
+      ];
+    },
+  };
+}
+
+function makeDepsWith(
+  root: string,
+  context7Client?: Context7Client,
+  webSearchClient?: BraveSearchClient,
+): ToolDeps {
+  return {
+    ...makeDeps(root),
+    ...(context7Client !== undefined ? { context7Client } : {}),
+    ...(webSearchClient !== undefined ? { webSearchClient } : {}),
+  };
+}
+
+type ToolExecute = (input: unknown, options: { toolCallId: string }) => unknown;
+
+function execOf(
+  catalog: Readonly<Record<string, { execute?: unknown }>>,
+  name: string,
+): ToolExecute {
+  const execute = (catalog[name]?.execute ?? {}) as ToolExecute;
+  return execute;
+}
+
+test("wired catalog: context7_query returns the resolved library record", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-"));
+  try {
+    const catalog = wiredToolCatalog(makeDepsWith(root, makeStubContext7()));
+    const result = (await execOf(catalog, "context7_query")(
+      { library: "express", query: "serve static files" },
+      { toolCallId: "call_1" },
+    )) as Context7QueryResult;
+    assert.equal(result.ok, true);
+    assert.equal(result.ok && result.library.context7_id, "/expressjs/express");
+    assert.equal(result.ok && result.library.version, "v5.2.0");
+    assert.equal(result.ok && result.library.source_url !== null, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: web_search returns the search results", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-brave-"));
+  try {
+    const catalog = wiredToolCatalog(makeDepsWith(root, undefined, makeStubBrave()));
+    const result = (await execOf(catalog, "web_search")(
+      { query: "express static", max_results: 3 },
+      { toolCallId: "call_1" },
+    )) as WebSearchToolResult;
+    assert.equal(result.ok, true);
+    assert.equal(result.ok && result.results.length, 1);
+    assert.equal(result.ok && result.results[0]!.url, "https://example.test/a");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: a missing context7 credential is a typed result, not a throw", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-auth-"));
+  try {
+    const catalog = wiredToolCatalog(
+      makeDepsWith(
+        root,
+        makeStubContext7({ error: new Context7UnauthenticatedError() }),
+      ),
+    );
+    const result = (await execOf(catalog, "context7_query")(
+      { library: "express" },
+      { toolCallId: "call_1" },
+    )) as Context7QueryResult;
+    assert.equal(result.ok, false);
+    assert.equal(!result.ok && result.error, "Context7Unauthenticated");
+    assert.match(!result.ok ? result.message : "", /CONTEXT7_API_KEY/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: every context7 failure mode is a distinct typed result", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-modes-"));
+  const cases: Array<[Error, string]> = [
+    [new Context7UnauthenticatedError(), "Context7Unauthenticated"],
+    [new Context7NotFoundError("nope"), "Context7NotFound"],
+    [new Context7UnavailableError(), "Context7Unavailable"],
+  ];
+  try {
+    for (const [error, expected] of cases) {
+      const catalog = wiredToolCatalog(
+        makeDepsWith(root, makeStubContext7({ error })),
+      );
+      const result = (await execOf(catalog, "context7_query")(
+        { library: "express" },
+        { toolCallId: "call_1" },
+      )) as Context7QueryResult;
+      assert.equal(result.ok, false);
+      assert.equal(!result.ok && result.error, expected);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: a missing brave credential is a typed result, not a throw", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-brave-auth-"));
+  try {
+    const catalog = wiredToolCatalog(
+      makeDepsWith(root, undefined, makeStubBrave({ error: new BraveSearchUnavailableError() })),
+    );
+    const result = (await execOf(catalog, "web_search")(
+      { query: "anything" },
+      { toolCallId: "call_1" },
+    )) as WebSearchToolResult;
+    assert.equal(result.ok, false);
+    assert.equal(!result.ok && result.error, "WebSearchUnavailable");
+    assert.match(!result.ok ? result.message : "", /BRAVE_SEARCH_API_KEY/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: the context7 tool's description states the resolution contract", () => {
+  const catalog = wiredToolCatalog(makeDeps(mkdtempSync(join(tmpdir(), "dsf-wired-desc-"))));
+  const description = catalog.context7_query?.description ?? "";
+  assert.match(description, /resolve a package name/i);
+  assert.match(description, /documentation excerpt/i);
+  assert.match(description, /source URL/i);
+});
+
+// The pin that would have caught the original defect: every tool a role
+// declares must have a working binding. A tool declared in an allowlist but
+// bound to the not-wired stub fails at runtime, mid-dispatch, in the middle
+// of the role's procedure.
+test("wired catalog: every tool a role declares has a working binding", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const catalog = wiredToolCatalog(
+      makeDepsWith(root, makeStubContext7(), makeStubBrave()),
+    );
+    for (const [role, tooling] of Object.entries(ROLE_TOOLING)) {
+      for (const name of tooling.tools) {
+        const execute = execOf(catalog, name);
+        try {
+          await execute({}, { toolCallId: `call-${role}-${name}` });
+        } catch (err) {
+          assert.ok(
+            !(err instanceof Error && err.name === "ToolNotWiredError"),
+            `role '${role}' declares '${name}' but the wired catalog does not serve it`,
+          );
+        }
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: the policy gate still governs the external-lookup tools", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-gate-"));
+  try {
+    const denyAll = {
+      name: "deny-all",
+      allow: () => ({ allow: false, kind: "deny", reason: "nope" } as const),
+    };
+    const { wiredTools } = await import("../../../lib/engine/seams/tools.ts");
+    const bound = wiredTools(
+      ["context7_query", "web_search"],
+      makeDepsWith(root, makeStubContext7(), makeStubBrave()),
+      denyAll,
+    );
+    for (const name of ["context7_query", "web_search"]) {
+      await assert.rejects(
+        async () =>
+          (bound[name] as unknown as { execute: (input: unknown) => unknown }).execute({
+            library: "express",
+            query: "q",
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof Error && (err as Error).name === "PolicyDeniedError");
+          return true;
+        },
+        name,
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// The web-search seam's configured base was ignored: the client stored the
+// base and then hardcoded the production endpoint, and it never sent the
+// query at all.
+test("web-search seam: the client targets its configured base and sends the query", async () => {
+  const requests: string[] = [];
+  const client = new HttpBraveSearchClient("key", "https://brave.test/", async (url) => {
+    requests.push(url);
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ web: { results: [] } }),
+      json: async () => ({ web: { results: [] } }),
+    };
+  });
+  await client.search("express static", 5);
+  assert.equal(requests.length, 1);
+  const url = new URL(requests[0]!);
+  assert.equal(url.origin + url.pathname.replace(/\/res\/v1\/web\/search$/, ""), "https://brave.test");
+  assert.equal(url.searchParams.get("q"), "express static");
+  assert.equal(url.searchParams.get("count"), "5");
+});
+
+// The real no-credential path: no client injected, no credential in the
+// environment. The wired catalog builds its own client from the env, and
+// the call must return a typed result naming the missing credential rather
+// than throwing or reporting an empty success.
+const ORIGINAL_CONTEXT7_KEY = process.env["CONTEXT7_API_KEY"];
+const ORIGINAL_BRAVE_KEY = process.env["BRAVE_SEARCH_API_KEY"];
+
+test("wired catalog: with no context7 credential the tool returns a typed reason", async () => {
+  delete process.env["CONTEXT7_API_KEY"];
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-nokey-"));
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "context7_query")(
+      { library: "express" },
+      { toolCallId: "call_1" },
+    )) as Context7QueryResult;
+    assert.equal(result.ok, false);
+    assert.equal(!result.ok && result.error, "Context7Unauthenticated");
+    assert.match(!result.ok ? result.message : "", /CONTEXT7_API_KEY/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: with no brave credential the tool returns a typed reason", async () => {
+  delete process.env["BRAVE_SEARCH_API_KEY"];
+  const root = mkdtempSync(join(tmpdir(), "dsf-wired-brave-nokey-"));
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "web_search")(
+      { query: "anything" },
+      { toolCallId: "call_1" },
+    )) as WebSearchToolResult;
+    assert.equal(result.ok, false);
+    assert.equal(!result.ok && result.error, "WebSearchUnavailable");
+    assert.match(!result.ok ? result.message : "", /BRAVE_SEARCH_API_KEY/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test.after(() => {
+  if (ORIGINAL_CONTEXT7_KEY === undefined) delete process.env["CONTEXT7_API_KEY"];
+  else process.env["CONTEXT7_API_KEY"] = ORIGINAL_CONTEXT7_KEY;
+  if (ORIGINAL_BRAVE_KEY === undefined) delete process.env["BRAVE_SEARCH_API_KEY"];
+  else process.env["BRAVE_SEARCH_API_KEY"] = ORIGINAL_BRAVE_KEY;
 });

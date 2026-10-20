@@ -1,3 +1,88 @@
+// --- the context7 and web-search tool results -----------------------------
+//
+// Both tools report failure as a value, not as a thrown error, so a role
+// that calls one without a configured credential reads a typed reason and
+// can degrade honestly. The seam's typed failure is mapped onto the
+// matching `error` name; the credential never appears in the result.
+
+/** The `context7_query` tool's result. */
+export type Context7QueryResult =
+  | { readonly ok: true; readonly library: Context7Library }
+  | {
+      readonly ok: false;
+      readonly error:
+        | "Context7Unauthenticated"
+        | "Context7NotFound"
+        | "Context7Unavailable"
+        | "Context7Unparseable";
+      readonly message: string;
+      readonly library?: string;
+      readonly excerpt?: string;
+    };
+
+/** The `web_search` tool's result. */
+export type WebSearchToolResult =
+  | { readonly ok: true; readonly results: BraveSearchResult[] }
+  | {
+      readonly ok: false;
+      readonly error: "WebSearchUnauthenticated" | "WebSearchUnavailable";
+      readonly message: string;
+    };
+
+function context7Failure(err: unknown): Context7QueryResult {
+  if (err instanceof Context7UnauthenticatedError) {
+    return { ok: false, error: "Context7Unauthenticated", message: err.message };
+  }
+  if (err instanceof Context7NotFoundError) {
+    return {
+      ok: false,
+      error: "Context7NotFound",
+      message: err.message,
+      library: err.library,
+    };
+  }
+  if (err instanceof Context7UnparseableError) {
+    return {
+      ok: false,
+      error: "Context7Unparseable",
+      message: err.message,
+      excerpt: err.excerpt,
+    };
+  }
+  if (err instanceof Context7UnavailableError) {
+    return { ok: false, error: "Context7Unavailable", message: err.message };
+  }
+  if (err instanceof Context7Error) {
+    return {
+      ok: false,
+      error: "Context7Unavailable",
+      message: err.message,
+    };
+  }
+  return {
+    ok: false,
+    error: "Context7Unavailable",
+    message: err instanceof Error ? err.message : String(err),
+  };
+}
+
+function webSearchFailure(err: unknown): WebSearchToolResult {
+  if (err instanceof BraveSearchUnauthenticatedError) {
+    return { ok: false, error: "WebSearchUnauthenticated", message: err.message };
+  }
+  if (err instanceof BraveSearchUnavailableError) {
+    return { ok: false, error: "WebSearchUnavailable", message: err.message };
+  }
+  if (err instanceof BraveSearchError) {
+    return { ok: false, error: "WebSearchUnavailable", message: err.message };
+  }
+  return {
+    ok: false,
+    error: "WebSearchUnavailable",
+    message: err instanceof Error ? err.message : String(err),
+  };
+}
+
 // The agent-visible tool surface (spec ID #16, #18; ticket 03). Every tool is
 // a `{ description, inputSchema, execute }` triple, named from the canonical
 // list the spec pins. The catalog's *contract* — names, descriptions, input
@@ -26,6 +111,24 @@ import type { ArtifactStore } from "./artifact-store.ts";
 import type { Skill } from "./skill.ts";
 import type { TodoStore } from "./todo-store.ts";
 import type { Workspace } from "./workspace.ts";
+import {
+  Context7Error,
+  Context7NotFoundError,
+  Context7UnauthenticatedError,
+  Context7UnparseableError,
+  Context7UnavailableError,
+  createContext7Client,
+  type Context7Client,
+  type Context7Library,
+} from "./context7.ts";
+import {
+  BraveSearchError,
+  BraveSearchUnauthenticatedError,
+  BraveSearchUnavailableError,
+  createBraveSearchClient,
+  type BraveSearchClient,
+  type BraveSearchResult,
+} from "./web-search.ts";
 
 // Canonical tool names (spec ID #16, ADR-0017, ADR-0019). The per-role
 // `RoleTooling` lists a subset; `bindTools`/`wiredTools` wrap each declared
@@ -71,6 +174,16 @@ export interface ToolDeps {
   // dispatch primitive constructs a fresh `TodoStore` per call so the list
   // lives only for the duration of one subgraph run.
   readonly todoStore: TodoStore;
+  // The context7 client backing the `context7_query` tool (ADR-0017).
+  // Optional so a test that builds a partial ToolDeps still gets a wired
+  // tool; the default is the env-driven factory, which returns a client
+  // whose calls raise `Context7UnauthenticatedError` when no credential is
+  // configured. The tool turns that into a typed result, never a silent
+  // all-null record.
+  readonly context7Client?: Context7Client;
+  // The Brave client backing the `web_search` tool (ADR-0017). Same
+  // optionality and same default as the context7 client.
+  readonly webSearchClient?: BraveSearchClient;
 }
 
 // Thrown by the contract-only stubs. Tests (and the repair loop) can still
@@ -230,7 +343,7 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   context7_query: {
     name: "context7_query",
     description:
-      "Query context7 for library / framework docs (ADR-0017). Returns canonical library metadata: context7_id, version, API surface. Research uses this to ground external dependencies.",
+      "Resolve a package name against context7 and return the library's canonical documentation excerpt (ADR-0017). Returns the library's context7 id, its version, a bounded excerpt of the canonical docs matching the query, and the source URL that excerpt came from. Use it to ground an external dependency. A call with no credential configured returns a typed reason, never an empty record.",
     inputSchema: z.object({
       library: z.string().min(1),
       query: z.string().min(1).optional(),
@@ -324,6 +437,10 @@ export function wiredToolCatalog(
 ): Readonly<Record<ToolName, ToolDefinition>> {
   const ws = deps.workspace;
   const store = deps.artifactStore;
+  // Resolved once per catalog so a credential read or an env lookup does
+  // not repeat per tool call.
+  const context7 = deps.context7Client ?? createContext7Client();
+  const brave = deps.webSearchClient ?? createBraveSearchClient();
   return {
     read_file: {
       ...TOOL_CATALOG.read_file,
@@ -477,11 +594,30 @@ export function wiredToolCatalog(
     },
     context7_query: {
       ...TOOL_CATALOG.context7_query,
-      execute: notWired("context7_query"),
+      execute: async (input) => {
+        const { library, query } = input as { library: string; query?: string };
+        try {
+          const record = await context7.query(library, query);
+          return { ok: true, library: record } satisfies Context7QueryResult;
+        } catch (err) {
+          return context7Failure(err);
+        }
+      },
     },
     web_search: {
       ...TOOL_CATALOG.web_search,
-      execute: notWired("web_search"),
+      execute: async (input) => {
+        const { query, max_results } = input as {
+          query: string;
+          max_results?: number;
+        };
+        try {
+          const results = await brave.search(query, max_results ?? 5);
+          return { ok: true, results } satisfies WebSearchToolResult;
+        } catch (err) {
+          return webSearchFailure(err);
+        }
+      },
     },
     write_todo: {
       ...TOOL_CATALOG.write_todo,

@@ -38,6 +38,7 @@ function jsonResponse(body: unknown, status = 200): Context7FetchResponse {
     ok: status >= 200 && status < 300,
     status,
     text: async () => text,
+    json: async () => JSON.parse(text) as unknown,
   };
 }
 
@@ -46,6 +47,7 @@ function textResponse(body: string, status = 200): Context7FetchResponse {
     ok: status >= 200 && status < 300,
     status,
     text: async () => body,
+    json: async () => JSON.parse(body) as unknown,
   };
 }
 

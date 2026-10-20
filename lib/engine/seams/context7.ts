@@ -28,6 +28,11 @@
 // "this library has no surface". The web-search seam already follows this
 // rule (see `BraveSearchUnavailableError`).
 import { z } from "../../../lib/zod.ts";
+import {
+  defaultHttpFetch,
+  type HttpFetch,
+  type HttpFetchResponse,
+} from "./http-transport.ts";
 
 export const Context7LibrarySchema = z.object({
   context7_id: z.string().nullable(),
@@ -56,25 +61,10 @@ export const CONTEXT7_API_BASE = "https://context7.com/api";
 export const CONTEXT7_SURFACE_CHAR_LIMIT = 2000;
 
 /** The transport the seam uses. Injectable so tests need no network. */
-export interface Context7FetchResponse {
-  readonly ok: boolean;
-  readonly status: number;
-  text(): Promise<string>;
-}
+export type Context7Fetch = HttpFetch;
+export type Context7FetchResponse = HttpFetchResponse;
 
-export type Context7Fetch = (
-  url: string,
-  init: { readonly headers: Readonly<Record<string, string>> },
-) => Promise<Context7FetchResponse>;
-
-const defaultFetch: Context7Fetch = async (url, init) => {
-  const response = await fetch(url, { headers: { ...init.headers } });
-  return {
-    ok: response.ok,
-    status: response.status,
-    text: () => response.text(),
-  };
-};
+const defaultFetch: Context7Fetch = defaultHttpFetch;
 
 // --- typed failures -------------------------------------------------------
 //
@@ -83,8 +73,16 @@ const defaultFetch: Context7Fetch = async (url, init) => {
 // be able to tell an authentication problem from a not-found from a
 // transport problem.
 
+/** The base class for the seam's typed failures. */
+export class Context7Error extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "Context7Error";
+  }
+}
+
 /** The credential is missing or rejected (HTTP 401 / 403). */
-export class Context7UnauthenticatedError extends Error {
+export class Context7UnauthenticatedError extends Context7Error {
   override readonly name = "Context7UnauthenticatedError";
   constructor(message = "context7 credential missing or rejected — check CONTEXT7_API_KEY") {
     super(message);
@@ -92,7 +90,7 @@ export class Context7UnauthenticatedError extends Error {
 }
 
 /** The service matched no library for the package name. */
-export class Context7NotFoundError extends Error {
+export class Context7NotFoundError extends Context7Error {
   override readonly name = "Context7NotFoundError";
   readonly library: string;
   constructor(library: string) {
@@ -102,7 +100,7 @@ export class Context7NotFoundError extends Error {
 }
 
 /** The transport failed, or the service returned a non-success status. */
-export class Context7UnavailableError extends Error {
+export class Context7UnavailableError extends Context7Error {
   override readonly name = "Context7UnavailableError";
   constructor(message = "context7 service unavailable") {
     super(message);
@@ -110,7 +108,7 @@ export class Context7UnavailableError extends Error {
 }
 
 /** The response body was not in a shape the seam recognises. */
-export class Context7UnparseableError extends Error {
+export class Context7UnparseableError extends Context7Error {
   override readonly name = "Context7UnparseableError";
   readonly excerpt: string;
   constructor(message: string, excerpt: string = "") {
