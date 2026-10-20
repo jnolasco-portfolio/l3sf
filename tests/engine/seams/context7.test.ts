@@ -283,7 +283,11 @@ test("context7 seam: an ambiguous resolution reports how many candidates matched
   });
   const client = new HttpContext7Client("key", CONTEXT7_API_BASE, fetch);
   const record = await client.query("express", "q");
-  assert.equal(record.context7_id, "/websites/expressjs", "the best-ranked candidate wins");
+  assert.equal(
+    record.context7_id,
+    "/expressjs/express",
+    "the highest-ranked candidate that reports a version wins (ticket 08)",
+  );
   assert.equal(record.candidate_count, 3, "the caller can see the resolution was ambiguous");
 });
 
@@ -346,4 +350,62 @@ test("context7 seam: sourceUrlOf reads the first source attribution", () => {
 test.after(() => {
   setEnv("CONTEXT7_API_KEY", ORIGINAL_KEY);
   setEnv("CONTEXT7_API_BASE", ORIGINAL_BASE);
+});
+
+// --- the version comes from a candidate that reports one (ticket
+// `dependency-resolution-grounding/08`) ----------------------------------
+//
+// The context7 search mixes a library's repository, which carries version
+// tags, with a documentation website, which usually carries none. The
+// highest-ranked candidate is often the website, and a candidate with no
+// version leaves the record's version null — which renders as a
+// placeholder in the spec's `name@version` form.
+
+test("context7 seam: a versionless top candidate loses to a candidate that reports a version", async () => {
+  const { fetch } = makeTransport({
+    searchBody: {
+      results: [
+        { id: "/websites/expressjs", title: "Express", versions: [] },
+        { id: "/expressjs/express", title: "Express", versions: ["v5.2.0", "v5.1.0"] },
+      ],
+    },
+  });
+  const client = new HttpContext7Client("key", CONTEXT7_API_BASE, fetch);
+  const record = await client.query("express", "serve static assets");
+  assert.equal(record.context7_id, "/expressjs/express", "the versioned candidate wins");
+  assert.equal(record.version, "v5.2.0");
+  assert.equal(record.candidate_count, 2, "the ambiguity stays visible");
+});
+
+test("context7 seam: the id, the version, and the surface come from one candidate", async () => {
+  const { fetch, requests } = makeTransport({
+    searchBody: {
+      results: [
+        { id: "/websites/expressjs", title: "Express", versions: [] },
+        { id: "/expressjs/express", title: "Express", versions: ["v5.2.0"] },
+      ],
+    },
+  });
+  const client = new HttpContext7Client("key", CONTEXT7_API_BASE, fetch);
+  const record = await client.query("express", "serve static files");
+  // The context request must name the chosen candidate's id, so the surface
+  // and the version describe the same library.
+  const context = new URL(requests[1]!.url);
+  assert.equal(context.searchParams.get("libraryId"), record.context7_id);
+});
+
+test("context7 seam: when no candidate reports a version the top candidate wins with a null version", async () => {
+  const { fetch } = makeTransport({
+    searchBody: {
+      results: [
+        { id: "/websites/expressjs", title: "Express" },
+        { id: "/expressjs/express", title: "Express" },
+      ],
+    },
+  });
+  const client = new HttpContext7Client("key", CONTEXT7_API_BASE, fetch);
+  const record = await client.query("express", "serve static files");
+  assert.equal(record.context7_id, "/websites/expressjs", "the top candidate wins");
+  assert.equal(record.version, null);
+  assert.ok(record.surface !== null && record.surface.length > 0, "the record is still complete");
 });
