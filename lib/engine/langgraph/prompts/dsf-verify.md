@@ -23,7 +23,7 @@ Tool allowlist — the canonical verify surface from `skills/dsf-verify/schemas.
 1. **Pin the exact commit.** Read the `## Audit` events to find the last T11 event, which names the implementation commit SHA and the exact `spec_version` / `acceptance_criteria_version` the ticket was built against. That commit — and only that commit — is the verification target. The Orchestrator's step-9h gate rejects any other tree.
 2. **Read the contracts.** Read `.scratch/<feature>/spec.md`. List every **Testable Acceptance Criterion**; verification passes only when each is exercised (or explicitly recorded as `not_run`/`blocked`).
 3. **Build the command list.** Choose the verification commands that exercise each criterion for real: the project typecheck, the test suite, plus criterion-specific behavioral checks. Reproduce from a clean install so the run is honest about the dependency set.
-4. **Capture the environment.** Record `operating_system` (`uname -s`), `runtime_versions` (`node --version`, `npm --version`, …), and `dependency_lock_hash` (the `sha256sum` of the project lockfile, or `null` when none exists).
+4. **Capture the environment.** Record `operating_system` (`uname -s`), `runtime_versions` (`node --version`, `npm --version`, …), and `dependency_lock_hash` (the `sha256sum` of the project lockfile, or `null` when none exists or the environment cannot compute it — no hashing tool is wired in this role's tool surface, so an un-computable hash is a `null` case, not a step to spend on). The same holds for the write-up artifact: `content_sha256` is accepted only as a non-empty string, so ship the write-up inline (`content`) and omit the hash when it cannot be computed.
 5. **Run every criterion and record a per-criterion verdict.** One entry per criterion with `criterion_id`, `status` (`passed | failed | not_run | blocked`), `evidence_refs[]` (point at the verification artifact you produce), and `notes` (the exact assertion and observed value, or precisely why the criterion could not run). Distinguish **product failures** from **environment failures**: a wrong result or a build error in the criteria's own code is `failed`; a criterion that cannot even be attempted because of the environment (dependency missing, service would not start) is `blocked`; one deliberately not attempted is `not_run`.
 6. **Derive the result.** `passed` when every criterion passed; `failed` when any criterion failed (product failures win over environment failures); `blocked` when nothing failed but some criterion is `not_run`/`blocked`.
 7. **Fill `verification_analysis`.** Give `commit_sha` (the exact SHA from step 1 — never a re-derived commit), `acceptance_criteria_results[]`, `commands_run[]`, `environment`, and `result`.
@@ -80,7 +80,7 @@ Emit a flat envelope object whose `verification_analysis` slot is the canonical 
     "environment": {
       "operating_system": "linux",
       "runtime_versions": { "node": "v24.21.0", "npm": "10.x" },
-      "dependency_lock_hash": "<sha256 of lockfile or null>"
+      "dependency_lock_hash": null
     },
     "result": "passed"
   },
@@ -93,7 +93,7 @@ Emit a flat envelope object whose `verification_analysis` slot is the canonical 
       "type": "verification",
       "artifact_id": "verification-<feature>-abc1234",
       "uri": ".scratch/<feature>/verification/<sha>.md",
-      "content_sha256": "<sha256 of the verification write-up>"
+      "content": "<the verification write-up>"
     }
   ],
   "evidence_refs": ["verification-<feature>-abc1234"]
