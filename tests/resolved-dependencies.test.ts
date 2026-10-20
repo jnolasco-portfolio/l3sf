@@ -154,3 +154,18 @@ test("resolved dependencies: a prose bullet keeps its rationale", () => {
     why: "the runtime",
   });
 });
+
+test("resolved dependencies: a multi-line surface is collapsed to one line", () => {
+  const multi = "### Create a basic Express web server\n\nSource: https://example.test/a.md\n\nInitializes the app.\n";
+  const rendered = renderResolvedDependencies([{ ...RESOLVED, surface: multi }]);
+  const surfaceLines = rendered.split("\n").filter((l) => l.trim().startsWith("surface:"));
+  assert.equal(surfaceLines.length, 1, "the surface must occupy exactly one line");
+  assert.ok(!surfaceLines[0]!.includes("\n"));
+  // The round trip must recover the whole excerpt, not just its first line.
+  const parsed = parseResolvedDependencies(rendered);
+  assert.ok(parsed[0]!.surface !== null);
+  assert.ok(
+    parsed[0]!.surface!.includes("Initializes the app."),
+    "the collapsed excerpt must still carry the whole body",
+  );
+});
