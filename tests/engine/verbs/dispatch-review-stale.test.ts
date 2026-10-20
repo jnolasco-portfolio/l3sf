@@ -115,6 +115,10 @@ function makeReviewEnvelope(reviewedSha: string): Envelope {
         artifact_id: "review-1",
         type: "review",
         uri: "file:///review-1",
+        // Canonical row shape: sidecar claim by `uri` + `content_sha256`
+        // (the runAgentOverride path bypasses parse-phase validation, so
+        // the placeholder sha exists for the TS union, not the runtime).
+        content_sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         created_at: "2026-10-17T00:00:02Z",
       },
     ],

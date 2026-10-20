@@ -253,7 +253,11 @@ test("wired tools: run_tests refuses non-test-runner commands (rerun ticket 08)"
     const catalog = wiredToolCatalog(makeWiredDeps(root, ws));
 
     await assert.rejects(
-      catalog.run_tests.execute({ command: "git reset --mixed HEAD~1" }),
+      // `ToolDefinition.execute` returns `Promise<unknown> | unknown` — TS
+      // collapses that union to `unknown`, so the direct invocation is not
+      // assignable to `assert.rejects`'s first parameter. The async arrow
+      // widens the return to Promise<unknown> without a cast.
+      async () => catalog.run_tests.execute({ command: "git reset --mixed HEAD~1" }),
       (err: unknown) =>
         err instanceof ToolCommandRefusedError &&
         err.toolName === "run_tests" &&
