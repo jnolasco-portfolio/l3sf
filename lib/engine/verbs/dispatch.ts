@@ -128,6 +128,7 @@ function dispatchRefusalCode(err: unknown): string {
 const ROLE_ACTOR_IDS: Record<Role, string> = {
   triage: "dsf-triage",
   refine: "dsf-refine",
+  research: "dsf-research",
   implement: "dsf-implement",
   ci: "dsf-orchestrator",
   review: "dsf-review",
