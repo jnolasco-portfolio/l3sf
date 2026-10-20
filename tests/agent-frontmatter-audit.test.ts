@@ -949,3 +949,34 @@ test("prompt body: implement's node_modules grounding fallback names the paths (
     "the grounding fallback must note that the declaration file may be .d.cts",
   );
 });
+
+// Ticket `implement-no-commit-envelope-pairing/01` (sweep
+// qa-e2e-quick-2026-10-20-ling, ticket 04): two implement dispatches ran
+// out of budget without landing a commit and each emitted
+// `scope_change: false` with a null `commit_sha` — a combination the schema
+// forbids, because `scope_change: false` asserts a landed commit. The model
+// had no legal way to say "no commit landed", so it guessed the nearest
+// field combination and the parse refused.
+test("prompt body: implement ties scope_change false to a landed commit (implement-no-commit-envelope-pairing/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /`scope_change: false` asserts that a commit landed/,
+    "dsf-implement.md must say scope_change false asserts a landed commit",
+  );
+  assert.match(
+    body,
+    /dispatch that landed no commit reports `scope_change: true`/,
+    "dsf-implement.md must route a commit-less dispatch to scope_change true",
+  );
+  assert.match(
+    body,
+    /dispatch that landed no commit reports `scope_change: true`[\s\S]{0,240}T12 frame/,
+    "dsf-implement.md must name the T12 frame alongside the scope_change switch",
+  );
+  assert.match(
+    body,
+    /hard stop inside this dispatch[\s\S]{0,240}re-dispatch \(`iterate`\)/,
+    "dsf-implement.md must sanction the budget-stop case and name the human remedy",
+  );
+});
