@@ -852,3 +852,63 @@ test("prompt body: implement's one-commit rule is per ticket, not per dispatch (
     "dsf-implement.md must tell a re-dispatch to amend the existing commit",
   );
 });
+
+// Ticket `review-verify-hash-step-sink/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun, ticket 03): the verify agent exercised
+// every criterion ("All 10 tests pass") and then burned the rest of its
+// step budget trying to compute a lockfile `sha256sum` no wired tool can
+// produce — the final envelope then claimed `passed` with a criterion not
+// marked passed and the orchestrator refused it. The review agent hit the
+// same wall with `content_sha256`. An un-computable hash must be a `null`
+// case, and the role must not spend steps on it.
+test("prompt body: verify records an un-computable lock hash as null (review-verify-hash-step-sink/01)", () => {
+  const body = readRolePrompt("dsf-verify.md");
+  assert.match(
+    body,
+    /dependency_lock_hash[\s\S]{0,300}cannot compute it[\s\S]{0,120}null/i,
+    "dsf-verify.md must say an un-computable lock hash is a null case",
+  );
+  assert.match(
+    body,
+    /not a step to spend on/i,
+    "dsf-verify.md must tell the role not to spend steps on the hash",
+  );
+  // The output-contract example must not present the hash as a mandatory
+  // literal — examples are what the role imitates.
+  assert.match(
+    body,
+    /"dependency_lock_hash": null/,
+    "dsf-verify.md's example must show the nullable lock hash",
+  );
+  assert.doesNotMatch(
+    body,
+    /"content_sha256": "<sha256/,
+    "dsf-verify.md's example must not present the write-up hash as a mandatory literal",
+  );
+});
+
+test("prompt body: review records an un-computable content hash as unavailable (review-verify-hash-step-sink/01)", () => {
+  const body = readRolePrompt("dsf-review.md");
+  assert.match(
+    body,
+    /omit `content_sha256`[\s\S]{0,160}cannot be computed/i,
+    "dsf-review.md must say an un-computable content hash is omitted from the artifact",
+  );
+  assert.match(
+    body,
+    /not worth steps/i,
+    "dsf-review.md must tell the role not to spend steps on the hash",
+  );
+  // `content_sha256: null` is rejected by the artifact schema, so the
+  // example must show the inline-content shape instead.
+  assert.doesNotMatch(
+    body,
+    /"content_sha256": "<sha256/,
+    "dsf-review.md's example must not present the digest as a mandatory literal",
+  );
+  assert.match(
+    body,
+    /"content": "<the review report text>"/,
+    "dsf-review.md's example must show the inline-content artifact shape",
+  );
+});
