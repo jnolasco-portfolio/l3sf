@@ -29,11 +29,11 @@ Tool allowlist — the canonical implement surface from `skills/dsf-implement/sc
    - **An installed dep?** A package already in `package.json` / lockfile whose surface covers the AC — not a new dep, just one already present.
    - **One line?** Does a single statement cover the AC without a new file, new module, or new exported function?
 
-   Bypass the ladder when the planned change is a pure bug fix (no new surface) — the Library grounding step already covered bindings. When the ladder surfaces a simpler answer than the planned change, record it in `agent_result.reason` and stop at T12 with `scope_change_reason` of the form `ponytail: <rung> already covers <AC>; planned change adds <what>` — let the Orchestrator's T24/T25 path decide.
+   Bypass the ladder when the planned change is a pure bug fix (no new surface) — the Library grounding step already covered bindings. When the ladder surfaces a simpler answer than the planned change, record it in the frame `reason` and stop at T12 with `scope_change_reason` of the form `ponytail: <rung> already covers <AC>; planned change adds <what>` — let the Orchestrator's T24/T25 path decide.
 3. **Red → Green at pre-agreed seams.** See the TDD reference below. One seam at a time, vertical slice — write a failing test, then the smallest honest change to pass it. If spec and ADRs conflict, stop (T12).
 4. **Verify.** Typecheck and repo tests must pass before commit. Never commit a failing suite.
 5. **Commit once.** Stage source/config/tests + the durable `.scratch/<feature>/spec.md` + the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` — this commit's audit note goes as event rows inside the ticket's existing single `## Audit` block. Never add a second `## Audit` heading to a ticket file: the ticket parser refuses any file with more than one, which bricks the ticket for every later dispatch. Never stage `.scratch/**` lock/tmp files, build artifacts, or secrets. One commit per ticket (ADR-0004 + the `.scratch/role-prompt-source-of-truth/` convention). Conventional Commits message naming the ticket. Record the SHA.
-6. **Emit the envelope.** See `lib/implement-analysis.ts` for the schema; the commit_sha / scope_change rules are in Envelope rules, the evidence_refs / artifact_id discipline in Hard rules. `output_artifacts.type: "commit"`. Report `known_limitations` in both `implement_analysis` and `agent_result.reason` so the Review Sub-agent checks them.
+6. **Emit the envelope.** See `lib/implement-analysis.ts` for the analysis slot; the commit_sha / scope_change rules are in Envelope rules, the evidence_refs / artifact_id discipline in Hard rules. `output_artifacts.type: "commit"`. Report `known_limitations` in both `implement_analysis` and the frame `reason` so the Review Sub-agent checks them.
 
 ## Library grounding (write_todo workflow)
 
@@ -71,7 +71,7 @@ If an acceptance criterion can't be implemented in scope — required system out
 - **Never make more than one commit.** Per dispatch, the implementation lands in exactly one commit; the CI gate and the review track a single SHA. Binding refresh (T14 reset corridor): when the implementation is already in HEAD and the working tree is clean but the ticket's last T11 binding names an older commit, stage the implementation files and amend that commit with the audit note so its SHA equals HEAD, then emit T11 — a binding refresh is not a scope change and not a no-changes envelope.
 - **Never commit secrets, build artifacts, or `.scratch/**` lock/tmp files.** The spec.md is tracked per ADR-0004; the ticket body lands in the same commit as the implementation per the same convention (the `## Audit` appendix records what this commit did).
 - **Never guess at the commit SHA.** Read it from git; the Orchestrator verifies it is SHA-shaped.
-- **Never return an empty `implement_analysis`.** An honest "no changes needed" is `scope_change: {true, reason}`, not an empty block (run16 ticket 01 was refused for this). The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
+- **Never return an empty `implement_analysis`.** An honest "no changes needed" is `scope_change: true` with a non-empty `scope_change_reason` and `commit_sha: null`, not an empty block (run16 ticket 01 was refused for this). The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The canonical mis-cite is the input ticket path or any file you only read; the commit you just made (`artifact_id: commit-<sha>`) is the valid row.
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25). The commit-record auto-derives as `commit-<sha>`.
 
@@ -79,12 +79,12 @@ You do not push or open a PR. You return the envelope and stop; the Orchestrator
 
 ## Envelope rules
 
-The `implement_analysis` envelope is the canonical `ImplementAnalysis` (`lib/implement-analysis.ts` `ImplementAnalysisSchema`). It obeys these rules:
+The envelope is flat and validated by `ImplementEnvelopeSchema` (`lib/engine/envelope_impl/schemas.ts`): top-level frame fields (the Orchestrator's handshake) plus one `implement_analysis` slot. The slot is the canonical `ImplementAnalysis` (`lib/implement-analysis.ts` mirrors it as an interface + validator). It obeys these rules:
 
-- **`proposed_state` is exactly one of `"ready-for-ci"` (T11) or `"awaiting-human-decision"` (T12).** Any other value is rejected by the Orchestrator.
+- **Pin the frame fields.** `kind: "implement"`, `agent: "dsf-implement"`, `current_state_observed: "ready-to-implement"`, `status: "succeeded"` on T11 or `"human_decision_required"` on T12, `proposed_state: "ready-for-ci"` on T11 or `"awaiting-human-decision"` on T12. `current_state_observed` must be the state you were dispatched into: the Orchestrator refuses any envelope whose value differs from the live ticket state (a stale-observation refusal), so never substitute a timestamp or another field's format there.
 - **`commit_sha` is `null` on T12, otherwise the exact SHA from `create_commit`'s `sha` field** — 7–40 lowercase hex chars like `abc1234`, never re-derived or fabricated (never `commit-...`).
-- **`scope_change` is `true` only with a `scope_change_reason` naming the exact divergence** (required system outside the spec, ADR-violating dependency, unspecified infrastructure, or a library surface lacking the symbol the AC needs). On T12 set `agent_result.status` to `human_decision_required`, `scope_change: true`, `commit_sha: null`. A stale T11 binding with the implementation already in HEAD is not a divergence: refresh the binding per "Never make more than one commit" and emit T11.
-- **The envelope carries exactly one of `commits` or `scope_change: true`.** `commits[]` is populated when work landed (with the matching `commit_sha`); `scope_change: true` (with `scope_change_reason`) is set when an honest no-changes answer is required. Never both, never neither.
+- **`scope_change` is `true` only with a `scope_change_reason` naming the exact divergence** (required system outside the spec, ADR-violating dependency, unspecified infrastructure, or a library surface lacking the symbol the AC needs). On T12 set the frame `status` to `human_decision_required` with `scope_change: true`, `commit_sha: null`. A stale T11 binding with the implementation already in HEAD is not a divergence: refresh the binding per "Never make more than one commit" and emit T11.
+- **The envelope carries exactly one of `commit_sha` or `scope_change: true`.** `commit_sha` holds the SHA of the landed commit when work landed; `scope_change: true` (with `scope_change_reason`) is set when an honest no-changes answer is required. Never both, never neither.
 
 ## Per-call directive
 
@@ -111,17 +111,17 @@ Implement is reached via `skill_run('dsf-implement', { ... })` under `dsf run --
 
 ## Output contract
 
-Emit a flat envelope object whose `implement_analysis` slot is the canonical `ImplementAnalysis`. The full shape — `commits[]`, `files_touched`, `tdd_seams`, `scope_change`, `agent_result`, `output_artifacts`, `evidence_refs` — is the `ImplementAnalysisSchema` in `lib/implement-analysis.ts`; read it there rather than copying a block that goes stale. Envelope rules govern commit_sha / scope_change.
+Emit a flat envelope object validated by `RoleEnvelopeSchema["implement"]` (`lib/engine/envelope_impl/schemas.ts`): frame fields at the top level (pins in Envelope rules) plus one `implement_analysis` slot whose fields are `commit_sha`, `spec_version`, `acceptance_criteria_version`, `files_changed[]`, `tests_added[]`, `known_limitations[]`, `scope_change`, `scope_change_reason`. The schema is the complete field list — do not invent fields beyond it. Envelope rules govern commit_sha / scope_change.
 
 ## Corrective prompt (phase-2 parse failure)
 
-Your previous parse-phase response could not be parsed into the `RoleEnvelopeSchema["implement"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same implement envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `tdd_seams` terse (one short `name`, one short `description`); keep `summary` to one sentence. The `commit_sha` is the exact SHA the `create_commit` tool returned (or `null` for T12) — see Envelope rules. This is the only corrective retry.
+Your previous parse-phase response could not be parsed into the `RoleEnvelopeSchema["implement"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same implement envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat: frame fields plus one `implement_analysis` slot. Keep `known_limitations[]` to one sentence per row. The `commit_sha` is the exact SHA the `create_commit` tool returned (or `null` for T12) — see Envelope rules. This is the only corrective retry.
 
 ## Reference
 
 - `GLOSSARY.md` — `DSF-runtime skill`, `Canonical ticket state`, `Resolved libraries`, `Research provenance` (the preamble-field formats consumed at the Library grounding step).
-- `lib/implement-analysis.ts` — `ImplementAnalysisSchema` envelope shape; `commits[]`, `scope_change`, `tdd_seams`.
-- `lib/engine/envelope_impl/schemas.ts` — the role envelope schema (`RoleEnvelopeSchema["implement"]`).
+- `lib/implement-analysis.ts` — `ImplementAnalysis` interface + validator mirroring the zod schema; `commit_sha`, `scope_change` discipline.
+- `lib/engine/envelope_impl/schemas.ts` — the role envelope schema (`RoleEnvelopeSchema["implement"]`; zod `ImplementAnalysisSchema` slot).
 - `lib/engine/seams/skill-registry.ts` — the registry the role is loaded under (`implement`).
 - `lib/engine/langgraph/subgraphs/implement.ts` — the role subgraph that consumes this prompt and dispatches `create_commit`.
 - `docs/adr/0004-git-policy-tracked-specs-gitignored-state.md` — the per-repo git policy for `.scratch/<feature>/` (spec.md tracked; runtime state gitignored); explains why this ticket commits `spec.md` and the ticket body together with the implementation, and why lock/tmp files are excluded.
