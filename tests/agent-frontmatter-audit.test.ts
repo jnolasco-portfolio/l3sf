@@ -755,3 +755,36 @@ test("prompt body: every GLOSSARY.md term a role prompt cites resolves to a GLOS
     }
   }
 });
+
+// Ticket `implement-audit-recall-freshness/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun, bug 06): the implement sub-graph reads the
+// ticket's `## Audit` tail as context. Models using it re-quoted a prior
+// dispatch's confabulated scope_change verbatim in a fresh envelope, and
+// re-proposed a blocker (module type) that the same dispatch had already
+// verified was resolved mid-loop. Landed work gets thrown away at envelope
+// composition. The prompt must mark prior-dispatch audit events as history
+// and require envelope claims to be re-verified against the current tree
+// and this dispatch's own transcript.
+test("prompt body: implement treats prior-dispatch audit as history and re-verifies claims (implement-audit-recall-freshness/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /prior dispatches.{0,120}as history, not current state/i,
+    "dsf-implement.md must mark prior-dispatch findings as history, not current state",
+  );
+  assert.match(
+    body,
+    /re-verify every claimed blocker or scope_change reason against the current tree[\s\S]{0,200}own tool transcript/,
+    "dsf-implement.md must require re-verifying envelope claims against the current tree and the dispatch's own transcript",
+  );
+  assert.match(
+    body,
+    /no longer reproduces[\s\S]{0,120}does not justify stopping/,
+    "dsf-implement.md must say a stale blocker that no longer reproduces does not justify stopping",
+  );
+  assert.match(
+    body,
+    /`spec_version` and `Resolved Libraries:` pins stay binding/,
+    "dsf-implement.md must keep the audit version pins binding despite the history rule",
+  );
+});

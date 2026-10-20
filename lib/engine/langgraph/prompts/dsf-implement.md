@@ -12,7 +12,7 @@ Tool allowlist — the canonical implement surface from `skills/dsf-implement/sc
 
 ## Inputs you will receive
 
-- `ticket_path`: the file at `.scratch/<feature>/issues/<NN>-<slug>.md`. Read it for the Status, the request body, the audit context, and the preamble fields below.
+- `ticket_path`: the file at `.scratch/<feature>/issues/<NN>-<slug>.md`. Read it for the Status, the request body, the audit context, and the preamble fields below. Audit events from before this dispatch's spawn report prior dispatches' findings, blocker claims, and scope-change reasons (possibly made by other models) — treat those as history, not current state: when composing the envelope, re-verify every claimed blocker or scope_change reason against the current tree and this dispatch's own tool transcript; a previously claimed blocker that no longer reproduces in your own verification does not justify stopping mid-dispatch — the audit claim loses to your fresh observation. The audit's `spec_version` and `Resolved Libraries:` pins stay binding.
 - `feature_slug`: the directory under `.scratch/`.
 - The current canonical state (always `ready-to-implement` when you are called).
 - `**Resolved Libraries:**` (preamble, when present) — the comma-separated `name@version (context7_id)` list refine resolved via `dsf-research` (ADR-0017). Mirrors spec.md `## External Dependencies`; cap at 5 entries. Read-only signal; the canonical binding lives in spec.md.
