@@ -816,3 +816,39 @@ test("prompt body: implement treats prior-dispatch audit as history and re-verif
     "dsf-implement.md must keep the audit version pins binding despite the history rule",
   );
 });
+// Ticket `implement-t11-envelope-invariants/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun, ticket 03): the ImplementAnalysisSchema
+// refine requires `scope_change: false` to pair with a null
+// `scope_change_reason`, and the prompt never said so — the model emitted
+// `""`, the one schema violation in an otherwise complete envelope, and the
+// dispatch refused with ENVELOPE_PARSE_FAILED while the implementation sat
+// committed and the suite green. The same sweep showed the ticket
+// accumulating three implementation commits across re-dispatches: the
+// one-commit rule read "per dispatch" instead of per ticket.
+test("prompt body: implement pins scope_change_reason null on T11 (implement-t11-envelope-invariants/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /`scope_change` is `false` and `scope_change_reason` is `null` on T11/,
+    "dsf-implement.md must pin scope_change false and scope_change_reason null on a commit-bearing T11 envelope",
+  );
+  assert.match(
+    body,
+    /an empty string is not `null`/,
+    "dsf-implement.md must say an empty string is not null for scope_change_reason",
+  );
+});
+
+test("prompt body: implement's one-commit rule is per ticket, not per dispatch (implement-t11-envelope-invariants/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /ticket's implementation lands in exactly one commit/i,
+    "dsf-implement.md must state the one-commit rule as per ticket",
+  );
+  assert.match(
+    body,
+    /amends that commit[\s\S]{0,60}rather than adding another/i,
+    "dsf-implement.md must tell a re-dispatch to amend the existing commit",
+  );
+});
