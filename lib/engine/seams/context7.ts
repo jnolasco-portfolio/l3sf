@@ -201,17 +201,36 @@ export class HttpContext7Client implements Context7Client {
     if (results.length === 0) {
       throw new Context7NotFoundError(library);
     }
-    const first = results[0] as { id?: unknown; versions?: unknown };
-    const id = typeof first.id === "string" ? first.id : null;
+    // The context7 search mixes two kinds of candidate: a library's own
+    // repository, which carries version tags, and a documentation website,
+    // which usually carries none. The highest-ranked candidate is often the
+    // website, and a candidate with no version leaves the record's version
+    // null — which renders as a placeholder in the spec's `name@version`
+    // form. So the resolution prefers the highest-ranked candidate that
+    // reports a version, and the id, the version, and the surface all come
+    // from that one candidate, so the artifact describes a single library.
+    const candidates = results as Array<{ id?: unknown; versions?: unknown }>;
+    const versionOf = (candidate: { versions?: unknown }): string[] =>
+      Array.isArray(candidate.versions)
+        ? candidate.versions.filter((v): v is string => typeof v === "string")
+        : [];
+    let chosen = candidates[0]!;
+    let versions = versionOf(chosen);
+    for (const candidate of candidates) {
+      const candidateVersions = versionOf(candidate);
+      if (candidateVersions.length > 0) {
+        chosen = candidate;
+        versions = candidateVersions;
+        break;
+      }
+    }
+    const id = typeof chosen.id === "string" ? chosen.id : null;
     if (id === null) {
       throw new Context7UnparseableError(
         "context7 search response's first result had no `id`",
         body.slice(0, 200),
       );
     }
-    const versions = Array.isArray(first.versions)
-      ? first.versions.filter((v): v is string => typeof v === "string")
-      : [];
     return { id, versions, matchCount: results.length };
   }
 
