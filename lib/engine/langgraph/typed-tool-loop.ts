@@ -102,18 +102,26 @@ const DEFAULT_FINALIZE_PROMPT =
 
 // Bug 04 (Refine Sub-agent todo-loop budget pressure, ticket 04): the
 // dispatcher mirrors the existing `create_commit` early-exit (lines below)
-// with a second `stopWhen` clause that fires when the cumulative count of
-// `write_todo` tool calls in the current typed-tool-loop exceeds
-// `WRITE_TODO_LOOP_LIMIT`. The bound is permissive (4) so the normal
+// with a second `stopWhen` clause that fires when the run of consecutive
+// PLANNING STEPS in the current typed-tool-loop exceeds
+// `WRITE_TODO_LOOP_LIMIT`. A planning step is one whose tool calls are all
+// `write_todo`; a step carrying any other tool call (read, test run, write)
+// breaks the run. The bound is permissive (4) so the normal
 // refine flow — write_todo interleaved with read/glob/write — proceeds
-// untouched; only a sustained run of pure planning calls trips it. The
+// untouched; only a sustained run of pure planning steps trips it. The
 // role prompt's stricter "≤ 2 in a row" hint is enforced at the model;
 // this ceiling is the last-line budget guard.
 //
 // Default 4 mirrors the ticket acceptance criterion ("default N (default
 // 4)") and matches the empirical observation in the bug report (≥ 5
-// consecutive write_todo calls exhaust the planning budget under
+// consecutive planning steps exhaust the planning budget under
 // `DSF_OPENAI_MAX_OUTPUT_TOKENS=8192`).
+//
+// Ticket `write-todo-loop-consecutive-counting/01`: the bound counts
+// consecutive planning STEPS, not the cumulative number of `write_todo`
+// calls. A cumulative count — and a call-level run count — killed implement
+// dispatches whose Library grounding legitimately plans one item per
+// external dependency, sometimes several in a single generation.
 export const WRITE_TODO_LOOP_LIMIT = 4;
 
 // Hard ceiling on tool-phase steps (the `stepCountIs` stopWhen arm). The
@@ -123,8 +131,8 @@ export const WRITE_TODO_LOOP_LIMIT = 4;
 export const STEP_CEILING = 40;
 
 const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP = [
-  "Your planning budget for this refine run is exhausted (cumulative",
-  "`write_todo` calls exceeded the bound). Do NOT call `write_todo` again.",
+  "Your planning budget for this refine run is exhausted (consecutive",
+  "planning steps exceeded the bound). Do NOT call `write_todo` again.",
   "Skip further planning and proceed directly: write the spec to the",
   "path in the role prompt's `{{SPEC_PATH}}` (the `write` tool is your",
   "terminal action; `write_todo` is an annotation tool, not the work",
@@ -134,15 +142,15 @@ const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP = [
 
 // Ticket `write-todo-directive-leak/01` (sweep qa-e2e-quick-2026-10-19-rerun,
 // bug 04): the refine directive above names refine's terminal action only.
-// Non-refine roles that trip the cumulative `write_todo` ceiling (implement
+// Non-refine roles that trip the consecutive `write_todo` ceiling (implement
 // legitimately plans its Library grounding through `write_todo`) must get a
 // role-neutral directive pointing at their own role prompt's terminal
 // action — a refine `{{SPEC_PATH}}` instruction inside an implement
 // dispatch is a role-conflicting injected message that a well-behaved agent
 // must refuse, spending the dispatch on a refusal.
 const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP_ROLE_NEUTRAL = [
-  "Your planning budget for this dispatch is exhausted (cumulative",
-  "`write_todo` calls exceeded the bound). Do NOT call `write_todo` again.",
+  "Your planning budget for this dispatch is exhausted (consecutive",
+  "planning steps exceeded the bound). Do NOT call `write_todo` again.",
   "Skip further planning and proceed directly to the terminal action your",
   "role prompt defines. Then emit the typed envelope.",
   "",
@@ -256,8 +264,8 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   //
   // Bug 04: if the tool phase short-circuited because of the write_todo-loop
   // clause, append the spec-writing directive to the default finalize
-  // prompt. The clause fires once `WRITE_TODO_LOOP_LIMIT+1` write_todo
-  // calls have completed; without the directive the model would emit
+  // prompt. The clause fires once `WRITE_TODO_LOOP_LIMIT+1` consecutive
+  // planning steps have completed; without the directive the model would emit
   // an empty envelope because no `write` tool call has actually fired
   // yet. The directive tells the model what the envelope must claim.
   const loopSteps = (loop as { steps?: ReadonlyArray<unknown> }).steps ?? [];
@@ -381,7 +389,7 @@ function budgetDispatchError(
   const reason =
     trigger === "step_ceiling"
       ? `tool-loop budget exhausted at ${stepCount} steps; no implement envelope produced (steps=${stepCount} commit_calls=${commitCalls})`
-      : `tool-loop write_todo budget exhausted (more than ${WRITE_TODO_LOOP_LIMIT} write_todo calls); no implement envelope produced (steps=${stepCount} commit_calls=${commitCalls})`;
+      : `tool-loop write_todo budget exhausted (more than ${WRITE_TODO_LOOP_LIMIT} consecutive planning steps); no implement envelope produced (steps=${stepCount} commit_calls=${commitCalls})`;
   return new DispatchError(
     "TOOL_LOOP_BUDGET_EXHAUSTED",
     role ?? "unspecified",
@@ -455,7 +463,8 @@ function toolCallsOf(
 }
 
 // Bug 04 (Refine Sub-agent todo-loop budget pressure): returns true when
-// the cumulative count of `write_todo` tool calls across all completed
+// the run of consecutive PLANNING STEPS (steps whose tool calls are all
+// `write_todo`) across all completed
 // steps in the current typed-tool-loop exceeds `limit`. Mirrors the
 // `toolCallsOf` walk so the bound sees every write_todo call regardless
 // of which surface (`toolCalls[]` vs `content[]`) the AI SDK populates
@@ -470,13 +479,28 @@ export function isWriteTodoLoopExhausted(
   steps: ReadonlyArray<unknown>,
   limit: number = WRITE_TODO_LOOP_LIMIT,
 ): boolean {
-  let count = 0;
+  // Count consecutive PLANNING STEPS: a step whose tool calls are all
+  // `write_todo` is one planning round; a step that carries any other tool
+  // call (a read, a test run, a write) breaks the run. The unit is the step,
+  // not the call: one generation can carry several parallel `write_todo`
+  // calls (the Implement agent records one grounding item per external
+  // dependency), and a call-level count killed legitimate grounding with
+  // TOOL_LOOP_BUDGET_EXHAUSTED.
+  // (Ticket `write-todo-loop-consecutive-counting/01`, sweep
+  // qa-e2e-quick-2026-10-19-rerun.)
+  let run = 0;
   for (const step of steps) {
-    for (const call of toolCallsOf(step)) {
-      if (call.toolName === "write_todo") count += 1;
+    const calls = toolCallsOf(step);
+    const isPlanningStep =
+      calls.length > 0 && calls.every((call) => call.toolName === "write_todo");
+    if (isPlanningStep) {
+      run += 1;
+      if (run > limit) return true;
+    } else {
+      run = 0;
     }
   }
-  return count > limit;
+  return false;
 }
 
 // Bug 04: choose the user instruction that the parse phase sends to the model.

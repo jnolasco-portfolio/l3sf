@@ -4,8 +4,9 @@
 // exempted so hand-authored fixtures keep passing.
 //
 // Ticket 04 (Refine Sub-agent todo-loop budget pressure): the dispatcher
-// must short-circuit the tool phase when the cumulative count of `write_todo`
-// calls exceeds the bound and emit a parse-phase directive instructing the
+// must short-circuit the tool phase when the run of consecutive planning
+// steps (steps whose tool calls are all `write_todo`) exceeds the bound and
+// emit a parse-phase directive instructing the
 // model to write the spec via `write` directly. The predicate lives at
 // `isWriteTodoLoopExhausted` and the directive builder at
 // `parsePhasePromptAfterWriteTodoLoop`.
@@ -201,6 +202,25 @@ function writeTodoStep(toolName: string): { content: unknown[]; toolCalls: unkno
   };
 }
 
+// Multi-call step: one generation can carry several parallel tool calls
+// (the AI SDK's `StepResult.toolCalls` is an array). The planning-step rule
+// must treat a step whose calls are all `write_todo` as one planning round
+// and any mixed step as a run break.
+function writeTodoCallsStep(toolNames: string[]): {
+  content: unknown[];
+  toolCalls: unknown[];
+} {
+  return {
+    content: toolNames.map((toolName, i) => ({
+      type: "tool-call",
+      toolName,
+      toolCallId: `tc-${toolName}-${i}`,
+      input: "{}",
+    })),
+    toolCalls: toolNames.map((toolName) => ({ toolName })),
+  };
+}
+
 test("isWriteTodoLoopExhausted: returns false when below the limit", () => {
   // A trace with 2 write_todo calls and 1 write call must NOT trip the
   // short-circuit (well under WRITE_TODO_LOOP_LIMIT). The Refine Sub-agent
@@ -214,13 +234,91 @@ test("isWriteTodoLoopExhausted: returns false when below the limit", () => {
   assert.equal(isWriteTodoLoopExhausted(steps), false);
 });
 
-test("isWriteTodoLoopExhausted: returns true when cumulative count exceeds the limit", () => {
+test("isWriteTodoLoopExhausted: returns true when consecutive count exceeds the limit", () => {
   // Bug 04 trace: 5 consecutive write_todo calls exhaust the planning
   // budget (WRITE_TODO_LOOP_LIMIT=4, predicate requires count > N). The
   // dispatcher must stop the tool phase here, before the model burns any more
   // planning text on tool-call rounds.
   const steps = Array.from({ length: 5 }, () => writeTodoStep("write_todo"));
   assert.equal(isWriteTodoLoopExhausted(steps), true);
+});
+
+// Ticket `write-todo-loop-consecutive-counting/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun, ticket 03 implement dispatch): the guard
+// counted write_todo calls CUMULATIVELY, so the Implement agent's Library
+// grounding (one planning item per external dependency) crossed the bound
+// of 4 while interleaved with real work and the dispatch died with
+// TOOL_LOOP_BUDGET_EXHAUSTED. The constant's own comment states the bound
+// targets "a sustained run of pure planning calls" and its empirical basis
+// is "≥ 5 consecutive write_todo calls". Planning interleaved with other
+// tool calls must not trip the guard.
+test("isWriteTodoLoopExhausted: interleaved write_todo calls do not trip the guard (write-todo-loop-consecutive-counting/01)", () => {
+  const steps = [
+    writeTodoStep("write_todo"),
+    writeTodoStep("write_todo"),
+    writeTodoStep("read"),
+    writeTodoStep("write_todo"),
+    writeTodoStep("run_tests"),
+    writeTodoStep("write_todo"),
+    writeTodoStep("write_todo"),
+    writeTodoStep("write_file"),
+  ];
+  assert.equal(
+    isWriteTodoLoopExhausted(steps),
+    false,
+    "write_todo calls interleaved with other tools must not exhaust the planning budget",
+  );
+});
+
+// Same ticket: the counting unit is the PLANNING STEP, not the call. A
+// generation can carry several parallel `write_todo` calls — the Implement
+// agent records one grounding item per external dependency, and the
+// Resolved Libraries list is capped at 5 — and a call-level run count
+// killed that dispatch with the same refusal the ticket was filed against.
+test("isWriteTodoLoopExhausted: parallel write_todo calls in one step are one planning step (write-todo-loop-consecutive-counting/01)", () => {
+  const steps = [writeTodoCallsStep(["write_todo", "write_todo", "write_todo", "write_todo", "write_todo"])];
+  assert.equal(
+    isWriteTodoLoopExhausted(steps),
+    false,
+    "five parallel write_todo calls in one generation must count as one planning step",
+  );
+});
+
+// The live failure, replayed step for step from the sweep log
+// (`rerun3-t11-b.log`): the dispatch died at step 12 with two consecutive
+// pure planning steps. Under the step-based rule it must not trip.
+test("isWriteTodoLoopExhausted: the live implement failure trace does not trip the guard (write-todo-loop-consecutive-counting/01)", () => {
+  const steps = [
+    writeTodoCallsStep(["run_tests", "write_todo", "write_todo"]),
+    writeTodoCallsStep(["write_todo", "write_todo"]),
+    writeTodoCallsStep(["write_todo"]),
+  ];
+  assert.equal(
+    isWriteTodoLoopExhausted(steps),
+    false,
+    "the live trace (two consecutive planning steps) must not exhaust the planning budget",
+  );
+});
+
+// A step that mixes planning with real work breaks the planning run, in
+// either intra-step order.
+test("isWriteTodoLoopExhausted: a mixed step breaks the planning run (write-todo-loop-consecutive-counting/01)", () => {
+  const steps = [
+    writeTodoCallsStep(["write_todo"]),
+    writeTodoCallsStep(["write_todo", "read"]),
+    writeTodoCallsStep(["write_todo"]),
+    writeTodoCallsStep(["write_todo", "read"]),
+    writeTodoCallsStep(["write_todo"]),
+    writeTodoCallsStep(["write_todo", "read"]),
+    writeTodoCallsStep(["write_todo"]),
+    writeTodoCallsStep(["write_todo", "read"]),
+    writeTodoCallsStep(["write_todo"]),
+  ];
+  assert.equal(
+    isWriteTodoLoopExhausted(steps),
+    false,
+    "runs of exactly the limit broken by mixed steps must not trip the guard",
+  );
 });
 
 test("isWriteTodoLoopExhausted: ignores tool calls other than write_todo", () => {
@@ -262,7 +360,7 @@ test("parsePhasePromptAfterWriteTodoLoop: appends the spec-writing directive whe
 
 // Ticket `write-todo-directive-leak/01` (sweep qa-e2e-quick-2026-10-19-rerun,
 // bug 04): the refine-specific budget directive leaked into a live T11
-// IMPLEMENT dispatch whose Library-grounding step tripped the cumulative
+// IMPLEMENT dispatch whose Library-grounding step tripped the
 // `write_todo` ceiling. The implement agent correctly refused the
 // role-conflicting directive ("I am the Implement Sub-agent, not Refine")
 // and burned a dispatch on an honest T12. Non-refine roles must receive a
