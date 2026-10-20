@@ -25,6 +25,10 @@
 import { z } from "zod";
 
 import {
+  Context7NotFoundError,
+  Context7UnauthenticatedError,
+  Context7UnparseableError,
+  Context7UnavailableError,
   createContext7Client,
   type Context7Client,
 } from "../engine/seams/context7.ts";
@@ -337,6 +341,35 @@ function callErrorToResult(err: unknown): ToolsCallResult {
   if (err instanceof BraveSearchUnavailableError) {
     return encodeCallResult(
       { error: "BraveSearchUnavailable", message: err.message },
+      true,
+    );
+  }
+  // The context7 seam's failure modes are distinguishable (ADR-0017). Each
+  // maps to its own error name so an off-engine caller can tell a missing
+  // credential from a library that matched nothing from a transport problem
+  // from a body the seam could not parse. The generic fallback below would
+  // collapse all four into one opaque error.
+  if (err instanceof Context7UnauthenticatedError) {
+    return encodeCallResult(
+      { error: "Context7Unauthenticated", message: err.message },
+      true,
+    );
+  }
+  if (err instanceof Context7NotFoundError) {
+    return encodeCallResult(
+      { error: "Context7NotFound", message: err.message, library: err.library },
+      true,
+    );
+  }
+  if (err instanceof Context7UnparseableError) {
+    return encodeCallResult(
+      { error: "Context7Unparseable", message: err.message, excerpt: err.excerpt },
+      true,
+    );
+  }
+  if (err instanceof Context7UnavailableError) {
+    return encodeCallResult(
+      { error: "Context7Unavailable", message: err.message },
       true,
     );
   }
