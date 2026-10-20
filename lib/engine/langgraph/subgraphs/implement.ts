@@ -65,11 +65,16 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: Impleme
   // rejections surface at parse phase as NoObjectGeneratedError.)
   if (!envelope.evidence_refs || envelope.evidence_refs.length === 0) {
     const impl = envelope.implement_analysis;
-    const sha =
-      impl.commit_sha && /^[a-f0-9]{7,40}$/i.test(impl.commit_sha)
-        ? impl.commit_sha
-        : "abc1234";
-    envelope.evidence_refs = [{ artifact_id: `commit-${sha}` }];
+    // Only join a real commit artifact back to the SHA. A commit-less
+    // envelope (T12 scope-change stop has a null commit_sha by schema
+    // invariant) must never gain a fabricated sha — the enrichment's stated
+    // purpose is joining the implement commit; inventing "commit-abc1234"
+    // here planted a fake reference into the ticket `## Audit` that later
+    // dispatches adopted. (Ticket `implement-scope-change-evidence-
+    // pollution/01`, sweep qa-e2e-quick-2026-10-19-rerun, bug 07.)
+    if (impl?.commit_sha && /^[a-f0-9]{7,40}$/i.test(impl.commit_sha)) {
+      envelope.evidence_refs = [{ artifact_id: `commit-${impl.commit_sha}` }];
+    }
   }
   return { envelope };
 }
