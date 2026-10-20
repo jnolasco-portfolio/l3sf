@@ -912,3 +912,40 @@ test("prompt body: review records an un-computable content hash as unavailable (
     "dsf-review.md's example must show the inline-content artifact shape",
   );
 });
+
+// Ticket `implement-grounding-node-modules-path/01` (sweep
+// qa-e2e-quick-2026-10-20-ling, ticket 04 implement dispatch): the dispatch
+// burned all 40 steps hunting for the installed package types and never
+// wrote code. `LocalWorkspace.listFiles` skips `node_modules`, and
+// `search_files` / `search_content` are built on it — so the grounding
+// fallback is unsatisfiable through search. The prompt must name the paths.
+test("prompt body: implement's node_modules grounding fallback names the paths (implement-grounding-node-modules-path/01)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  // Scope the assertions to the grounding section: the rule lives in step 3
+  // and must not be restated elsewhere.
+  const grounding = body.match(
+    /## Library grounding \(write_todo workflow\)([\s\S]*?)(?=\n## |$)/,
+  );
+  assert.ok(grounding, "dsf-implement.md must keep a Library grounding section");
+  const section = grounding[1] ?? "";
+  assert.match(
+    section,
+    /Read those files by explicit path/i,
+    "the grounding fallback must tell the role to read package files by explicit path",
+  );
+  assert.match(
+    section,
+    /node_modules\/<name>\/package\.json[\s\S]{0,300}(types|typings)/i,
+    "the grounding fallback must name package.json and its types pointer",
+  );
+  assert.match(
+    section,
+    /node_modules\/@types\/<name>\//,
+    "the grounding fallback must cover the no-bundled-types case (@types)",
+  );
+  assert.match(
+    section,
+    /\.d\.cts/,
+    "the grounding fallback must note that the declaration file may be .d.cts",
+  );
+});
