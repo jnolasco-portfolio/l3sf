@@ -691,3 +691,55 @@ test("refine: the ticket preamble carries the same bindings the spec carries", a
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("refine: the lookup asks context7 for the dependency's rationale", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-query-"));
+  try {
+    writeIntent(tmp, "iota", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const client = makeCountingContext7(() => false);
+    await runRefine({
+      feature: "iota",
+      workspace,
+      context7Client: client,
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    // The intent's bullet is "- dsf runtime" — a name with no rationale.
+    // The lookup asks for the package name, and the query text falls back
+    // to the name too.
+    assert.equal(client.calls.length, 1);
+    assert.equal(client.calls[0]!.library, "dsf runtime");
+    assert.equal(client.calls[0]!.query, undefined, "no rationale means no query text");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: a dependency with a rationale is looked up by that rationale", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-query2-"));
+  try {
+    const intent = SAMPLE_INTENT.replace(
+      "## External Dependencies\n\n- dsf runtime",
+      "## External Dependencies\n\n- express: serve static assets",
+    );
+    writeIntent(tmp, "kappa", intent);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const client = makeCountingContext7(() => false);
+    await runRefine({
+      feature: "kappa",
+      workspace,
+      context7Client: client,
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    assert.equal(client.calls[0]!.library, "express", "the library argument is the package name");
+    assert.equal(
+      client.calls[0]!.query,
+      "serve static assets",
+      "the query text is the rationale, so the service ranks the surface the dependency is needed for",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

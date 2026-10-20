@@ -86,13 +86,22 @@ export function parseDependencyBullet(bullet: string): {
   return { name, why };
 }
 
-/** Truncates a surface excerpt to the spec-level bound. */export function truncateSurface(
+/**
+ * Truncates a surface excerpt to the spec-level bound.
+ *
+ * The excerpt is collapsed to a single line. The spec's dependency section
+ * is line-oriented — the ticket preamble's `**Resolved Libraries:**` line,
+ * the section's own parser, and the diff that compares two spec rounds all
+ * read one entry per line — and a multi-line excerpt would both break the
+ * round trip and make the section unreadable.
+ */
+export function truncateSurface(
   surface: string,
   limit: number = RESOLVED_SURFACE_CHAR_LIMIT,
 ): string {
-  const trimmed = surface.trim();
-  if (trimmed.length <= limit) return trimmed;
-  return `${trimmed.slice(0, limit)}…`;
+  const collapsed = surface.replace(/\s+/g, " ").trim();
+  if (collapsed.length <= limit) return collapsed;
+  return `${collapsed.slice(0, limit)}…`;
 }
 
 /** Renders the resolved dependencies as the spec section's body. */

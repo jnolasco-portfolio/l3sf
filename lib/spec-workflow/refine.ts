@@ -633,10 +633,15 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
   // durable artifact (ADR-0017).
   const resolvedDependencies: ResolvedDependency[] = [];
   for (const bullet of externalDeps) {
-    // The lookup asks for the package name, not the whole bullet.
+    // The lookup asks for the package name, not the whole bullet, and the
+    // query text is the dependency's rationale when the intent states one.
+    // The context7 search ranks by query text: a bare package name ranks
+    // the library's entry points, not the surface the dependency is needed
+    // for, so the rationale is what makes the pinned excerpt cover the
+    // symbols the acceptance criteria depend on.
     const { name, why } = parseDependencyBullet(bullet);
     try {
-      const record = await params.context7Client.query(name);
+      const record = await params.context7Client.query(name, why ?? undefined);
       context7Queries += 1;
       context7Resolved += 1;
       resolvedDependencies.push({
