@@ -18,6 +18,7 @@ import {
 import { parseChangelog } from "./refine-spec.ts";
 import {
   ACCEPTANCE_CRITERION_MARKER_PATTERN,
+  formatResearchProvenance,
   type AcceptanceCriterionMarker,
   type ChangelogResearchProvenance,
 } from "./refine-analysis.ts";
@@ -312,9 +313,10 @@ export function extractWebSearchOptIn(content: string): boolean {
 
 // Research provenance (ADR-0018 augmentation). Extracts the `**Research:**`
 // field from a ticket body. Returns the same provenance string the changelog
-// carries: "context7=N queries, web_search=N queries, anchors=N".
-// Returns null when the field is absent (pre-refine tickets, or research was
-// skipped). Triage may use this to surface research status at a glance.
+// carries: "context7=N queries, context7_resolved=M, web_search=N queries,
+// anchors=N". Returns null when the field is absent (pre-refine tickets, or
+// research was skipped). Triage may use this to surface research status at a
+// glance.
 const RESEARCH_PROVENANCE_PATTERN =
   /^(?:\*\*Research:\*\*|Research:)\s*(.+?)\s*$/m;
 export function extractResearchProvenance(content: string): string | null {
@@ -336,7 +338,7 @@ export function researchProvenanceFromSpec(specContent: string): string | null {
   const changelogResult = parseChangelog(specContent);
   const entry = changelogResult.entries[0];
   if (entry?.research != null) {
-    return `context7=${entry.research.context7_queries} queries, web_search=${entry.research.web_searches} queries, anchors=${entry.research.codebase_anchors}`;
+    return formatResearchProvenance(entry.research);
   }
   return extractResearchProvenance(specContent);
 }

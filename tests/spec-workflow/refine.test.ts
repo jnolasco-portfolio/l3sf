@@ -28,6 +28,8 @@ import {
 import { SPEC_SECTION_HEADINGS } from "../../lib/refine-analysis.ts";
 import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
 import type { Context7Client } from "../../lib/engine/seams/context7.ts";
+import { parseChangelog } from "../../lib/refine-spec.ts";
+import { researchProvenanceFromSpec } from "../../lib/ticket-file.ts";
 import { BraveSearchUnavailableError } from "../../lib/engine/seams/web-search.ts";
 import type { BraveSearchClient } from "../../lib/engine/seams/web-search.ts";
 import type { PolicyGate } from "../../lib/engine/seams/policy-gate.ts";
@@ -108,6 +110,7 @@ test("refine: happy path writes spec.md with all 18 sections + Research + Change
     assert.match(result.spec_version, /^\d+\.\d+\.\d+$/);
     assert.equal(result.iter, "1");
     assert.equal(result.research.context7_queries, 1, "1 external_dependency bullet → 1 context7 query");
+    assert.equal(result.research.context7_resolved, 1, "the lookup succeeded, so it is counted as resolved");
     assert.equal(result.research.codebase_anchors, 2);
     const specPath = join(tmp, ".scratch", "alpha", "spec.md");
     assert.ok(existsSync(specPath), "spec.md must be written to disk");
@@ -117,7 +120,10 @@ test("refine: happy path writes spec.md with all 18 sections + Research + Change
     assert.match(content, /## Problem Statement/);
     assert.match(content, /## Testable Acceptance Criteria/);
     assert.match(content, /## Changelog/);
-    assert.match(content, /context7=1 queries, web_search=1 queries, anchors=2/);
+    assert.match(
+      content,
+      /context7=1 queries, context7_resolved=1, web_search=1 queries, anchors=2/,
+    );
     assert.match(content, /\*\*Trigger:\*\* off-engine bridge \(iter 1\)/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -438,6 +444,143 @@ test("refine: re-refine changelog lists only changed sections, not lifted ones",
     if (lifted === 18) {
       assert.equal(affectedLine, "", "all-lifted entry must not list sections");
     }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// --- the research provenance's two counts (ticket
+// `dependency-resolution-grounding/04`) ----------------------------------
+//
+// The counter incremented in both the success path and the failure path, so
+// the stamp reported the same number whether every lookup had succeeded or
+// every one had failed. A 2026-10-20 sweep report described three DNS
+// failures as "live network" on the strength of exactly this stamp.
+
+interface CountingContext7 extends Context7Client {
+  calls: Array<{ library: string; query?: string }>;
+}
+function makeCountingContext7(failOn: (index: number) => boolean): CountingContext7 {
+  return {
+    calls: [],
+    async query(library, query) {
+      const index = this.calls.length;
+      this.calls.push({ library, ...(query !== undefined ? { query } : {}) });
+      if (failOn(index)) throw new Error("context7 lookup failed");
+      return { context7_id: `/test/${library}`, version: "1.0.0", surface: "fake" };
+    },
+  };
+}
+
+// A two-dependency intent, so the counts can differ.
+const TWO_DEP_INTENT = SAMPLE_INTENT.replace(
+  "## External Dependencies\n\n- dsf runtime",
+  "## External Dependencies\n\n- dsf runtime\n- zod",
+);
+
+test("refine: the provenance reports attempts and successes separately", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-counts-"));
+  try {
+    writeIntent(tmp, "beta", TWO_DEP_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const client = makeCountingContext7((index) => index === 1);
+    const result = await runRefine({
+      feature: "beta",
+      workspace,
+      context7Client: client,
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    assert.equal(result.research.context7_queries, 2, "both lookups were attempted");
+    assert.equal(result.research.context7_resolved, 1, "one lookup succeeded");
+    const content = readFileSync(join(tmp, ".scratch", "beta", "spec.md"), "utf8");
+    assert.match(
+      content,
+      /context7=2 queries, context7_resolved=1, web_search=1 queries, anchors=2/,
+      "the rendered stamp carries both counts",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: a phase where every lookup failed is a legitimate outcome, not an error", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-allfail-"));
+  try {
+    writeIntent(tmp, "gamma", TWO_DEP_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runRefine({
+      feature: "gamma",
+      workspace,
+      context7Client: makeCountingContext7(() => true),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    assert.equal(result.research.context7_queries, 2);
+    assert.equal(result.research.context7_resolved, 0, "no lookup resolved");
+    const content = readFileSync(join(tmp, ".scratch", "gamma", "spec.md"), "utf8");
+    assert.match(content, /context7=2 queries, context7_resolved=0,/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: the rendered stamp round-trips through the spec's parser", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-roundtrip-"));
+  try {
+    writeIntent(tmp, "delta", TWO_DEP_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    await runRefine({
+      feature: "delta",
+      workspace,
+      context7Client: makeCountingContext7((index) => index === 0),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    const content = readFileSync(join(tmp, ".scratch", "delta", "spec.md"), "utf8");
+    const parsed = parseChangelog(content);
+    const research = parsed.entries[0]?.research;
+    assert.ok(research != null, "the changelog entry carries the research provenance");
+    assert.equal(research!.context7_queries, 2);
+    assert.equal(research!.context7_resolved, 1, "the parser recovers the success count");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: a stamp written before the split parses with an unknown success count", async () => {
+  // The pre-split form carried one number. It cannot say how many attempts
+  // succeeded, so the parser reports unknown rather than guessing.
+  const parsed = parseChangelog(
+    "## Changelog\n\n### [1.0.0] 2026-10-14\n\n" +
+      "**Summary:** lifted\n\n" +
+      "**Research:** context7=3 queries, web_search=1 queries, anchors=2\n",
+  );
+  const research = parsed.entries[0]?.research;
+  assert.ok(research != null, "the old form still parses");
+  assert.equal(research!.context7_queries, 3);
+  assert.equal(research!.context7_resolved, null, "the old form cannot say how many resolved");
+});
+
+test("refine: the ticket's Research line carries both counts", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-ticketline-"));
+  try {
+    writeIntent(tmp, "epsilon", TWO_DEP_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    await runRefine({
+      feature: "epsilon",
+      workspace,
+      context7Client: makeCountingContext7((index) => index === 1),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { name: "allow-all", allow: () => true },
+    });
+    const specContent = readFileSync(join(tmp, ".scratch", "epsilon", "spec.md"), "utf8");
+    const provenance = researchProvenanceFromSpec(specContent);
+    assert.ok(provenance !== null, "the spec yields a provenance string");
+    assert.match(
+      provenance!,
+      /context7=2 queries, context7_resolved=1, web_search=1 queries, anchors=2/,
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

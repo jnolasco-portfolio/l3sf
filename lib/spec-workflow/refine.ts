@@ -35,6 +35,7 @@ import { evaluateVerdict, type PolicyGate } from "../engine/seams/policy-gate.ts
 import { WorkspaceEscapeError } from "../engine/seams/workspace/local.ts";
 import {
   SPEC_SECTION_HEADINGS,
+  formatResearchProvenance,
   type SpecElement,
   type ChangelogResearchProvenance,
 } from "../refine-analysis.ts";
@@ -257,9 +258,7 @@ function renderSpec(args: {
   out.push(
     `> Refined by the off-engine \`dsf_refine\` bridge on ${DATE_ISO()}. ` +
       `Intent lifted from ${args.intentPath}. ` +
-      `Research phase counts: context7=${args.research.context7_queries} queries, ` +
-      `web_search=${args.research.web_searches} queries, ` +
-      `anchors=${args.research.codebase_anchors}.`,
+      `Research phase counts: ${formatResearchProvenance(args.research)}.`,
   );
   out.push("");
   for (const element of REQUIRED_ELEMENTS) {
@@ -458,11 +457,7 @@ function formatChangelogEntry(args: FormatEntryArgs): string {
   // before Research so the human-readable actor precedes the
   // machine-readable provenance counts.
   lines.push(`**Trigger:** off-engine bridge (iter ${args.iter})`);
-  lines.push(
-    `**Research:** context7=${args.research.context7_queries} queries, ` +
-      `web_search=${args.research.web_searches} queries, ` +
-      `anchors=${args.research.codebase_anchors}`,
-  );
+  lines.push(`**Research:** ${formatResearchProvenance(args.research)}`);
   return lines.join("\n");
 }
 
@@ -601,7 +596,15 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
   // context7 once per `external_dependencies` bullet and web_search when
   // the policy gate allows it. The bridge mirrors that contract for the
   // off-engine caller.
+  //
+  // Two counts, not one. `context7Queries` counts the attempts; the
+  // counter used to increment in both the success and the failure path, so
+  // the provenance stamp reported the same number whether every lookup had
+  // succeeded or every one had failed. `context7Resolved` counts the ones
+  // that succeeded, so a reader can tell whether the spec's bindings came
+  // from a live lookup or from a fallback.
   let context7Queries = 0;
+  let context7Resolved = 0;
   let webSearches = 0;
   const externalDepsSection = sections.find((s) => s.element === "external_dependencies");
   const externalDeps = externalDepsSection !== undefined
@@ -611,10 +614,12 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
     try {
       await params.context7Client.query(dep);
       context7Queries += 1;
+      context7Resolved += 1;
     } catch {
       // Per ADR-0017, context7 failures fall through to `context7_id: null`
       // — the bridge counts the attempt regardless so the changelog
-      // provenance reflects the work the agent did.
+      // provenance reflects the work the agent did. The success count
+      // records that the lookup did not resolve.
       context7Queries += 1;
     }
   }
@@ -653,6 +658,7 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
     extras,
     research: {
       context7_queries: context7Queries,
+      context7_resolved: context7Resolved,
       web_searches: webSearches,
       codebase_anchors: codebaseAnchors,
     },
@@ -677,6 +683,7 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
     iter,
     research: {
       context7_queries: context7Queries,
+      context7_resolved: context7Resolved,
       web_searches: webSearches,
       codebase_anchors: codebaseAnchors,
     },

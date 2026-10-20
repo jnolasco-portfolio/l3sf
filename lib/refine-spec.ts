@@ -42,6 +42,7 @@ import {
   CHANGELOG_HEADING,
   CHANGELOG_ENTRY_PATTERN,
   CHANGELOG_FIELD_PATTERN,
+  formatResearchProvenance,
   type ChangelogEntry,
   type ChangelogResearchProvenance,
   type SpecElement,
@@ -50,20 +51,26 @@ import {
 } from "./refine-analysis.ts";
 
 // Parses the `**Research:**` changelog field value back into structured
-// provenance: "context7=N queries, web_search=N queries, anchors=N".
-// Returns null when the value doesn't match the format.
+// provenance: "context7=N queries, context7_resolved=M, web_search=N
+// queries, anchors=N".
+//
+// The `context7_resolved` clause is optional. A stamp written before the
+// two counts were distinguished carries one number and cannot say how many
+// attempts succeeded, so it parses with `context7_resolved: null` —
+// unknown, not zero.
 function parseResearchProvenance(
   value: string,
 ): ChangelogResearchProvenance | null {
   const match =
-    /context7=(\d+)\s+queries,\s*web_search=(\d+)\s+queries,\s*anchors=(\d+)/.exec(
+    /context7=(\d+)\s+queries(?:,\s*context7_resolved=(\d+))?,\s*web_search=(\d+)\s+queries,\s*anchors=(\d+)/.exec(
       value,
     );
   if (match === null) return null;
   return {
     context7_queries: Number(match[1]),
-    web_searches: Number(match[2]),
-    codebase_anchors: Number(match[3]),
+    context7_resolved: match[2] === undefined ? null : Number(match[2]),
+    web_searches: Number(match[3]),
+    codebase_anchors: Number(match[4]),
   };
 }
 
@@ -263,7 +270,8 @@ function parseChangelogEntryBlock(
       affectedSections.push(...value.split(",").map((s) => s.trim()));
     else if (key === "Trigger") trigger = value;
     else if (key === "Research") {
-      // Format: "context7=N queries, web_search=N queries, anchors=N"
+      // Format: "context7=N queries, context7_resolved=M, web_search=N
+      // queries, anchors=N"
       const parsed = parseResearchProvenance(value);
       if (parsed !== null) research = parsed;
     }
@@ -336,11 +344,7 @@ export function appendChangelogEntry(args: {
     // ADR-0017: research-phase provenance lives inline in the changelog
     // entry so a reviewer reading spec.md sees what the research phase
     // did without consulting the audit log.
-    fields.push(
-      `**Research:** context7=${entry.research.context7_queries} queries, ` +
-        `web_search=${entry.research.web_searches} queries, ` +
-        `anchors=${entry.research.codebase_anchors}`,
-    );
+    fields.push(`**Research:** ${formatResearchProvenance(entry.research)}`);
   }
   if (entry.trigger.length > 0) {
     fields.push(`**Trigger:** ${entry.trigger}`);
@@ -424,11 +428,7 @@ function entryToBlock(entry: ChangelogEntry): string {
     );
   }
   if (entry.research != null) {
-    fields.push(
-      `**Research:** context7=${entry.research.context7_queries} queries, ` +
-        `web_search=${entry.research.web_searches} queries, ` +
-        `anchors=${entry.research.codebase_anchors}`,
-    );
+    fields.push(`**Research:** ${formatResearchProvenance(entry.research)}`);
   }
   if (entry.trigger.length > 0) {
     fields.push(`**Trigger:** ${entry.trigger}`);
