@@ -14,6 +14,7 @@ import type { ToolName } from "../seams/tools.ts";
 
 import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
 import { RoleTooling as RefineTooling } from "../../../skills/dsf-refine/schemas.ts";
+import { RoleTooling as ResearchTooling } from "../../../skills/dsf-research/schemas.ts";
 import { RoleTooling as ImplementTooling } from "../../../skills/dsf-implement/schemas.ts";
 import { RoleTooling as ReviewTooling } from "../../../skills/dsf-review/schemas.ts";
 import { RoleTooling as VerifyTooling } from "../../../skills/dsf-verify/schemas.ts";
@@ -22,6 +23,12 @@ import { RoleTooling as MergeTooling } from "../../../skills/dsf-merge/schemas.t
 export const ROLE_TOOLING: Readonly<Record<Role, { tools: readonly ToolName[] }>> = {
   triage: TriageTooling,
   refine: RefineTooling,
+  // The research role declares the context7 and web search tools it
+  // documents (ADR-0017). Before this entry existed, the research subgraph
+  // had no slot for its own toolset and borrowed refine's, which declares
+  // neither — so the research sub-skill could not call the tools its
+  // prompt tells it to call.
+  research: ResearchTooling,
   implement: ImplementTooling,
   review: ReviewTooling,
   verify: VerifyTooling,

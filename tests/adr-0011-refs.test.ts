@@ -16,6 +16,7 @@ const exists = (rel: string): boolean => existsSync(join(ROOT, rel));
 const WORKFLOW_ROLES = [
   "triage",
   "refine",
+  "research",
   "implement",
   "review",
   "verify",

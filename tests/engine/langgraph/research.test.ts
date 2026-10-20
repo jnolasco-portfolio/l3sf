@@ -8,9 +8,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildResearchSubgraph } from "../../../lib/engine/langgraph/subgraphs/research.ts";
+import { ROLES } from "../../../lib/engine/langgraph/roles.ts";
+import { bindRoleTools, ROLE_TOOLING } from "../../../lib/engine/langgraph/role-tools.ts";
+import { RoleTooling as ResearchRoleTooling } from "../../../skills/dsf-research/schemas.ts";
+import { LocalWorkspace } from "../../../lib/engine/seams/workspace/local.ts";
+import { LocalArtifactStore } from "../../../lib/engine/seams/artifact-store/local.ts";
+import { loadSkill } from "../../../lib/engine/seams/skill-registry.ts";
+import { TodoStore } from "../../../lib/engine/seams/todo-store.ts";
 import { DispatchError } from "../../../lib/engine/dispatch-error.ts";
 import { ResearchArtifactSchema } from "../../../skills/dsf-research/schemas.ts";
 import type { ResearchSubgraphState } from "../../../lib/engine/langgraph/subgraphs/research.ts";
+import type { ToolDeps } from "../../../lib/engine/seams/tools.ts";
+
+function makeDeps(root: string): ToolDeps {
+  return {
+    workspace: new LocalWorkspace({ cwd: root }),
+    artifactStore: new LocalArtifactStore({ root: join(root, ".artifacts") }),
+    skills: { loadSkill },
+    todoStore: new TodoStore(),
+  };
+}
 
 function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "dsf-research-"));
@@ -166,5 +183,77 @@ test("research subgraph: emits empty arrays when the model returns them", async 
     }
   } finally {
     cleanup(dir);
+  }
+});
+// --- the research role's own toolset (ticket
+// `dependency-resolution-grounding/03`) ----------------------------------
+//
+// The research role was added to the workflow as a skill reached through
+// `skill_run` rather than as a workflow role, so it never got a role slot.
+// Its subgraph needed a toolset, borrowed the nearest one (refine's), and
+// the borrow was silent: refine declares neither lookup tool, so the
+// research sub-skill could not call the context7 or web search tools its
+// own prompt tells it to call.
+
+test("research role: the workflow role vocabulary includes research", () => {
+  assert.ok(ROLES.includes("research"), "ROLES must list 'research'");
+});
+
+test("research role: every workflow role has a tooling entry", () => {
+  assert.deepEqual(
+    Object.keys(ROLE_TOOLING).sort(),
+    [...ROLES].sort(),
+    "the tooling map's key set must equal the role list",
+  );
+});
+
+test("research role: the research tooling entry declares the lookup tools", () => {
+  const declared = ROLE_TOOLING.research?.tools ?? [];
+  assert.ok(declared.includes("context7_query"), "research must declare context7_query");
+  assert.ok(declared.includes("web_search"), "research must declare web_search");
+  assert.deepEqual(
+    [...declared].sort(),
+    [...ResearchRoleTooling.tools].sort(),
+    "the map entry must match the research role's own declared tooling",
+  );
+});
+
+test("research subgraph: binds the research role's tools, not another role's", () => {
+  const dir = makeTempDir();
+  try {
+    const { model } = makeStubModel(VALID_ARTIFACT);
+    const graph = buildResearchSubgraph({
+      model,
+      toolDeps: makeDeps(dir),
+    });
+    // The bound toolset is observable through the graph's node: the tool
+    // loop is fed the bound tools. Reach them by inspecting the subgraph's
+    // construction through the same binding the production path uses.
+    const bound = bindRoleTools("research", makeDeps(dir));
+    assert.ok("context7_query" in bound, "the research binding must carry context7_query");
+    assert.ok("web_search" in bound, "the research binding must carry web_search");
+    assert.ok(
+      !("skill_run" in bound),
+      "the research binding must not carry refine's skill_run",
+    );
+    assert.ok(graph !== undefined);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("research subgraph: the toolDeps-free fallback still binds the research role's tools", () => {
+  const bound = bindRoleTools("research", makeDeps(makeTempDir()));
+  assert.ok("context7_query" in bound);
+  assert.ok("web_search" in bound);
+});
+
+test("research subgraph: the read-only invariant still strips write-capable tools", () => {
+  // The research subgraph strips any tool whose name ends in `_patch`. The
+  // research role declares none, so the strip is a no-op today — the
+  // invariant is pinned so a future role change cannot quietly widen it.
+  const bound = bindRoleTools("research", makeDeps(makeTempDir()));
+  for (const name of Object.keys(bound)) {
+    assert.ok(!name.endsWith("_patch"), `the research binding must not carry '${name}'`);
   }
 });

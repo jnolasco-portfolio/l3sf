@@ -110,6 +110,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
   const expected: Record<string, readonly string[]> = {
     triage: ["read_file", "search_files", "search_content", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "skill_run", "write_todo"],
+    research: ["read_file", "search_files", "search_content", "context7_query", "web_search", "write_todo"],
     implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit", "write_todo", "context7_query"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
     verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
@@ -118,7 +119,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
   };
   const deps = makeDeps(mkdtempSync(join(tmpdir(), "dsf-bindrole-")));
   for (const [role, names] of Object.entries(expected)) {
-    const bound = bindRoleTools(role as "triage" | "refine" | "implement" | "review" | "verify" | "merge" | "ci", deps, undefined);
+    const bound = bindRoleTools(role as "triage" | "refine" | "research" | "implement" | "review" | "verify" | "merge" | "ci", deps, undefined);
     assert.deepEqual(Object.keys(bound).sort(), [...names].sort(), role);
   }
 });

@@ -70,6 +70,11 @@ async function toolLoopNode(
 // The subgraph is currently a tool-loop node only (no emit node): refine
 // reads `research_artifact` from the state and embeds it. Future versions
 // may add an emit node for replay-cassette parity with other roles.
+//
+// The toolset is the research role's own (ADR-0017): read, search, the
+// context7 and web search lookups, and the todo list. It previously bound
+// the refine role's toolset, which declares neither lookup tool, so the
+// sub-skill could not call the tools its prompt tells it to call.
 export function buildResearchSubgraph(
   options: ResearchSubgraphOptions = {},
 ) {
@@ -77,7 +82,7 @@ export function buildResearchSubgraph(
   const tools =
     options.tools ??
     (options.toolDeps !== undefined
-      ? bindRoleTools("refine", options.toolDeps, options.policyGate)
+      ? bindRoleTools("research", options.toolDeps, options.policyGate)
       : roleTools);
   const checkpointer = options.checkpointer;
   const retryOptions = { retryDelayMs: options.retryDelayMs ?? 5_000 };
