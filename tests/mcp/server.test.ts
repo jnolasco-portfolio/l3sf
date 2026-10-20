@@ -14,7 +14,7 @@
 //   - a harness that fails to bind the server fails open (no crash)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -1051,3 +1051,29 @@ iter: "1"
 
 None.
 `;
+
+// Ticket `mcp-eof-close-race/01` (sweep qa-e2e-quick-2026-10-19-rerun, bug 05):
+// the bridge binary used to `process.exit(0)` on stdin EOF while
+// `handleLine` promises were still pending — the slow `dsf_refine` call
+// (live context7 HTTP per external dependency) lost the race and produced
+// no response at all. The close handler must await every pending handler
+// promise (settled) before exiting; a rejecting in-flight call still emits
+// its typed error envelope via the existing `.catch` path. Source-level
+// pin per the STEP_CEILING wiring-pin precedent; a spawn-based test cannot
+// force a slow response without live network.
+test("bin/dsf-mcp.ts collects pending handleLine promises and stays until they settle (mcp-eof-close-race/01)", () => {
+  const source = readFileSync(
+    join(import.meta.dirname, "../../bin/dsf-mcp.ts"),
+    "utf8",
+  );
+  assert.match(
+    source,
+    /pending\.push\(\s*server\s*\.handleLine/,
+    "bin/dsf-mcp.ts main() must push every handleLine promise into a pending list",
+  );
+  assert.match(
+    source,
+    /await\s+Promise\.allSettled\(pending\)/,
+    "bin/dsf-mcp.ts rl.on(close) must await Promise.allSettled(pending) before process.exit",
+  );
+});
