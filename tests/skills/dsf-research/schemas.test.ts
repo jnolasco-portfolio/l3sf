@@ -59,6 +59,7 @@ test("research contract: ExternalDependencySchema allows null context7_id and su
     version: null,
     why: "auth provider",
     surface: null,
+    source_url: null,
   });
   assert.equal(result.success, true);
 });
@@ -112,6 +113,7 @@ test("research contract: ResearchArtifactSchema accepts the four arrays", () => 
         version: "1.2.0",
         why: "auth provider",
         surface: "OAuthClient",
+    source_url: null,
       },
     ],
     codebase_anchors: [
@@ -136,6 +138,7 @@ test("research contract: each array is capped at 5 entries", () => {
     version: "1.0.0",
     why: "test",
     surface: null,
+    source_url: null,
   }));
   const sixDeps = Array.from({ length: 6 }, (_, i) => ({
     name: `lib-${i}`,
@@ -143,6 +146,7 @@ test("research contract: each array is capped at 5 entries", () => {
     version: "1.0.0",
     why: "test",
     surface: null,
+    source_url: null,
   }));
 
   const fiveOk = ResearchArtifactSchema.safeParse({

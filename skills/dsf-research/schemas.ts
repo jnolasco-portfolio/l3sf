@@ -26,6 +26,9 @@ export const ExternalDependencySchema = z.object({
   version: z.string().nullable(),
   why: z.string().min(1),
   surface: z.string().nullable(),
+  // The URL the surface excerpt was attributed to. Nullable so a record
+  // whose lookup did not resolve a source still validates.
+  source_url: z.string().nullable(),
 });
 
 export const CodebaseAnchorSchema = z.object({

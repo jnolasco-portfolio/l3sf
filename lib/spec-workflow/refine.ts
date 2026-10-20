@@ -34,6 +34,11 @@ import {
 import { evaluateVerdict, type PolicyGate } from "../engine/seams/policy-gate.ts";
 import { WorkspaceEscapeError } from "../engine/seams/workspace/local.ts";
 import {
+  parseDependencyBullet,
+  renderResolvedDependencies,
+  type ResolvedDependency,
+} from "../resolved-dependencies.ts";
+import {
   SPEC_SECTION_HEADINGS,
   formatResearchProvenance,
   type SpecElement,
@@ -232,6 +237,11 @@ function renderSpec(args: {
   intentPath: string;
   sections: readonly ParsedIntentSection[];
   extras: readonly string[];
+  // The resolved dependency records the research phase produced. The
+  // `## External Dependencies` section is rendered from them instead of the
+  // intent's bare bullets, so the section carries the version, the context7
+  // id, the surface excerpt, and the source URL per dependency.
+  resolvedDependencies: readonly ResolvedDependency[];
   research: ChangelogResearchProvenance;
   specVersion: string;
   acceptanceCriteriaVersion: string;
@@ -269,6 +279,12 @@ function renderSpec(args: {
       out.push("_Not provided in intent.md._");
     } else if (section.body.length === 0) {
       out.push("_Empty section._");
+    } else if (element === "external_dependencies" && args.resolvedDependencies.length > 0) {
+      // The durable dependency artifact. The research phase resolved each
+      // dependency; the section carries the version, the context7 id, the
+      // bounded surface excerpt, and the source URL per dependency, so the
+      // implement role grounds from the spec rather than from the network.
+      out.push(renderResolvedDependencies(args.resolvedDependencies));
     } else if (element === "testable_acceptance_criteria") {
       // Bug 02 fix: the engine's `parseAcceptanceCriterionLine`
       // (`lib/ticket-file.ts:1025-1053`) requires the ADR-0014 checklist
@@ -610,17 +626,43 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
   const externalDeps = externalDepsSection !== undefined
     ? extractBullets(externalDepsSection.body)
     : [];
-  for (const dep of externalDeps) {
+  // The resolved dependency records. The research phase used to discard the
+  // context7 result, so the spec's `## External Dependencies` section kept
+  // the intent's bare bullets and every downstream reader had to re-derive
+  // the library's surface at implementation time. The records are the
+  // durable artifact (ADR-0017).
+  const resolvedDependencies: ResolvedDependency[] = [];
+  for (const bullet of externalDeps) {
+    // The lookup asks for the package name, not the whole bullet.
+    const { name, why } = parseDependencyBullet(bullet);
     try {
-      await params.context7Client.query(dep);
+      const record = await params.context7Client.query(name);
       context7Queries += 1;
       context7Resolved += 1;
+      resolvedDependencies.push({
+        name,
+        why,
+        version: record.version,
+        context7_id: record.context7_id,
+        surface: record.surface,
+        source_url: record.source_url ?? null,
+        resolved: true,
+      });
     } catch {
       // Per ADR-0017, context7 failures fall through to `context7_id: null`
       // — the bridge counts the attempt regardless so the changelog
       // provenance reflects the work the agent did. The success count
       // records that the lookup did not resolve.
       context7Queries += 1;
+      resolvedDependencies.push({
+        name,
+        why,
+        version: null,
+        context7_id: null,
+        surface: null,
+        source_url: null,
+        resolved: false,
+      });
     }
   }
   if (webSearchAllowed(params.policyGate) && externalDeps.length > 0) {
@@ -656,6 +698,7 @@ export async function runRefine(params: RunRefineParams): Promise<RefineResult> 
     intentPath,
     sections,
     extras,
+    resolvedDependencies,
     research: {
       context7_queries: context7Queries,
       context7_resolved: context7Resolved,
