@@ -100,6 +100,116 @@ export interface TypedToolLoopOptions<S extends z.ZodType = z.ZodType> {
 const DEFAULT_FINALIZE_PROMPT =
   "Return your final typed envelope as a single JSON object that satisfies the required schema. No prose, no markdown, no code fences.";
 
+// Ticket `envelope-parse-failure-diagnostics/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun): a parse-phase schema rejection used to
+// surface as "No object generated: response did not match schema." with no
+// view of what the model produced, so a dispatch that landed the work but
+// emitted a malformed envelope was undebuggable. The AI SDK's
+// `NoObjectGeneratedError` carries the raw text and the zod cause; surface
+// both, bounded.
+//
+// The refusal message always carries a bounded excerpt (the verbs write
+// one JSON refusal line to stderr and the drive verb parses the first
+// stderr line, so extra stderr output must stay behind the trace flag); the
+// full raw text goes to stderr when tracing is enabled.
+//
+// Ordering note for operators: with `DSF_TRACE_TOOL_LOOP=1` the trace lines
+// (tool-phase steps and this dump) come BEFORE the refusal JSON line, so the
+// drive verb's first-stderr-line parse only holds with the flag off.
+const RAW_OUTPUT_LOG_LIMIT = 2000;
+const RAW_OUTPUT_EXCERPT_LIMIT = 200;
+const SCHEMA_ISSUE_LIMIT = 25;
+const SCHEMA_ISSUE_MESSAGE_LIMIT = 160;
+
+function schemaIssueSummary(cause: unknown): string {
+  // The AI SDK's `NoObjectGeneratedError.cause` is a `TypeValidationError`
+  // whose own `cause` is the zod error, so the issue list sits one or more
+  // levels down the chain. Walk it (bounded depth) instead of assuming the
+  // taxonomy.
+  let current: unknown = cause;
+  for (let depth = 0; depth <= 3; depth++) {
+    if (current === null || typeof current !== "object") return "";
+    const issues = (current as { issues?: unknown }).issues;
+    if (Array.isArray(issues)) {
+      // Rank nested paths first: the role schemas declare a dozen flat frame
+      // fields, so a partial envelope reports every missing frame field
+      // before the one genuinely malformed nested field (the frame noise
+      // buried `implement_analysis.commit_sha` under the cap).
+      const ranked = [...issues].sort((a, b) => {
+        const depthOf = (issue: unknown): number => {
+          const path = (issue as { path?: unknown }).path;
+          return Array.isArray(path) ? path.length : 0;
+        };
+        return depthOf(b) - depthOf(a);
+      });
+      const lines: string[] = [];
+      for (const issue of ranked.slice(0, SCHEMA_ISSUE_LIMIT)) {
+        const candidate = issue as { path?: unknown; message?: unknown };
+        const path = Array.isArray(candidate.path)
+          ? candidate.path
+              .map((segment) =>
+                typeof segment === "symbol" ? segment.toString() : String(segment),
+              )
+              .join(".")
+          : "";
+        const message =
+          typeof candidate.message === "string"
+            ? candidate.message.slice(0, SCHEMA_ISSUE_MESSAGE_LIMIT)
+            : "";
+        const line = path && message ? `${path}: ${message}` : path || message;
+        if (line) lines.push(line);
+      }
+      const omitted = ranked.length - lines.length;
+      if (omitted > 0) lines.push(`(+${omitted} more issues)`);
+      return lines.join("; ");
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return "";
+}
+
+interface EnvelopeParseDiagnostics {
+  /** Bounded, whitespace-collapsed excerpt of the raw model output. */
+  excerpt: string;
+  /** Bounded summary of the schema mismatch (`path: message`). */
+  issues: string;
+  /** The raw model output, bounded for logging. */
+  rawText: string;
+}
+
+function envelopeParseDiagnostics(err: unknown): EnvelopeParseDiagnostics {
+  const raw = (err as { text?: unknown } | undefined)?.text;
+  const rawText = typeof raw === "string" ? raw : "";
+  return {
+    excerpt: rawText.slice(0, RAW_OUTPUT_EXCERPT_LIMIT).replace(/\s+/g, " "),
+    issues: schemaIssueSummary((err as { cause?: unknown } | undefined)?.cause),
+    rawText: rawText.slice(0, RAW_OUTPUT_LOG_LIMIT),
+  };
+}
+
+function logEnvelopeParseFailure(
+  role: string,
+  diagnostics: EnvelopeParseDiagnostics,
+  trace: boolean,
+): void {
+  if (!trace) return;
+  process.stderr.write(
+    `[typed-tool-loop] envelope parse failed (role=${role}): raw output (first ${RAW_OUTPUT_LOG_LIMIT} chars):\n${diagnostics.rawText}\n`,
+  );
+  if (diagnostics.issues) {
+    process.stderr.write(`[typed-tool-loop] schema issues: ${diagnostics.issues}\n`);
+  }
+}
+
+// One place builds the refusal suffix, so both raise sites carry the same
+// bounded diagnostics.
+function diagnosticSuffix(diagnostics: EnvelopeParseDiagnostics): string {
+  const parts: string[] = [];
+  if (diagnostics.excerpt) parts.push(`raw output excerpt: ${diagnostics.excerpt}`);
+  if (diagnostics.issues) parts.push(`schema issues: ${diagnostics.issues}`);
+  return parts.length > 0 ? ` — ${parts.join(" — ")}` : "";
+}
+
 // Bug 04 (Refine Sub-agent todo-loop budget pressure, ticket 04): the
 // dispatcher mirrors the existing `create_commit` early-exit (lines below)
 // with a second `stopWhen` clause that fires when the run of consecutive
@@ -320,7 +430,17 @@ export async function runTypedToolLoop<S extends z.ZodType>(
       commitCalls === 0 &&
       NoObjectGeneratedError.isInstance(err)
     ) {
-      throw budgetDispatchError(role, "step_ceiling", stepCount, commitCalls);
+      // The parse phase still produced no envelope — surface the raw output
+      // on this path too (the budget code stays; the diagnostics are added).
+      const diagnostics = envelopeParseDiagnostics(err);
+      logEnvelopeParseFailure(roleForError, diagnostics, traceToolLoop);
+      throw budgetDispatchError(
+        role,
+        "step_ceiling",
+        stepCount,
+        commitCalls,
+        diagnosticSuffix(diagnostics),
+      );
     }
     // Corrective round: only fires on a parse/schema rejection from the parse
     // phase. Transient failures are already handled by `withTransientRetry`
@@ -329,18 +449,24 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     // them to a typed DispatchError.
     if (correctivePrompt === undefined) {
       if (NoObjectGeneratedError.isInstance(err)) {
+        const diagnostics = envelopeParseDiagnostics(err);
+        logEnvelopeParseFailure(roleForError, diagnostics, traceToolLoop);
         throw new DispatchError(
           "ENVELOPE_PARSE_FAILED",
           roleForError,
           `envelope parse failed with no corrective round: ${
             err instanceof Error ? err.message : String(err)
-          }`,
+          }${diagnosticSuffix(diagnostics)}`,
           { corrective_rounds: 0 },
         );
       }
       throw err;
     }
     if (!NoObjectGeneratedError.isInstance(err)) throw err;
+    // The first attempt's raw output is the one closest to the original
+    // failure — log it before the corrective round replaces it.
+    const firstAttempt = envelopeParseDiagnostics(err);
+    logEnvelopeParseFailure(roleForError, firstAttempt, traceToolLoop);
     let corrected;
     try {
       corrected = await withTransientRetry(
@@ -357,17 +483,28 @@ export async function runTypedToolLoop<S extends z.ZodType>(
         // corrective round could not produce a parseable envelope: classify as
         // the budget error with the write_todo_loop trigger (operational
         // remedy differs from the step ceiling: pacing the todo list vs
-        // the commit pace).
-        throw budgetDispatchError(role, "write_todo_loop", stepCount, commitCalls);
+        // the commit pace). The raw output rides along so the operator can
+        // see what the model produced.
+        const diagnostics = envelopeParseDiagnostics(correctiveErr);
+        logEnvelopeParseFailure(roleForError, diagnostics, traceToolLoop);
+        throw budgetDispatchError(
+          role,
+          "write_todo_loop",
+          stepCount,
+          commitCalls,
+          diagnosticSuffix(diagnostics),
+        );
       }
       const causeMessage =
         correctiveErr instanceof Error
           ? correctiveErr.message
           : String(correctiveErr);
+      const diagnostics = envelopeParseDiagnostics(correctiveErr);
+      logEnvelopeParseFailure(roleForError, diagnostics, traceToolLoop);
       throw new DispatchError(
         "ENVELOPE_PARSE_FAILED",
         roleForError,
-        `envelope parse failed after 1 corrective round: ${causeMessage}`,
+        `envelope parse failed after 1 corrective round: ${causeMessage}${diagnosticSuffix(diagnostics)}`,
         { corrective_rounds: 1 },
       );
     }
@@ -385,6 +522,7 @@ function budgetDispatchError(
   trigger: "step_ceiling" | "write_todo_loop",
   stepCount: number,
   commitCalls: number,
+  diagnosticsSuffix = "",
 ): DispatchError {
   const reason =
     trigger === "step_ceiling"
@@ -393,7 +531,7 @@ function budgetDispatchError(
   return new DispatchError(
     "TOOL_LOOP_BUDGET_EXHAUSTED",
     role ?? "unspecified",
-    reason,
+    `${reason}${diagnosticsSuffix}`,
     { trigger, steps: stepCount, commit_calls: commitCalls },
   );
 }
