@@ -221,6 +221,12 @@ test("prompt body: implement grounds via context7_query (ticket 02, roletooling-
   // allowlist line (the map-order string ending the tool list) and the
   // grounding call so a future map expansion cannot desync the prompt
   // again.
+  //
+  // Ticket `dependency-resolution-grounding/06` reversed the second half of
+  // this pin: the grounding step now reads the surface the spec pins
+  // instead of making a live context7 call. The allowlist still names the
+  // tool — it is available for a surface the spec does not pin — so the
+  // allowlist assertion below is unchanged.
   const body = readRolePrompt("dsf-implement.md");
   assert.match(
     body,
@@ -232,10 +238,64 @@ test("prompt body: implement grounds via context7_query (ticket 02, roletooling-
     sectionMatch !== null,
     "dsf-implement.md Library grounding section must have a body",
   );
-  assert.match(
+  assert.doesNotMatch(
     sectionMatch![1]!,
     /`context7_query`/,
-    "dsf-implement.md Library grounding section must call context7_query before the node_modules fallback",
+    "dsf-implement.md Library grounding section must not make a live context7 call — the surface is read from the spec",
+  );
+  assert.match(
+    sectionMatch![1]!,
+    /read the entry's pinned surface/,
+    "dsf-implement.md Library grounding section must read the pinned surface from the spec",
+  );
+  assert.match(
+    sectionMatch![1]!,
+    /`node_modules\/<name>\/`/,
+    "dsf-implement.md Library grounding section must keep the installed-package read as the documented fallback",
+  );
+});
+
+test("prompt body: implement grounds from the spec, not the network (dependency-resolution-grounding/06)", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  const sectionMatch = /## Library grounding \(write_todo workflow\)([\s\S]*?)(?=\n## |\n*$)/.exec(body);
+  assert.ok(sectionMatch !== null);
+  const section = sectionMatch![1]!;
+
+  // The spec is the source of the surface.
+  assert.match(
+    section,
+    /`## External Dependencies` carries, per dependency, the resolved version, the context7 id, the canonical documentation excerpt/,
+    "the grounding section must say where the surface comes from",
+  );
+  assert.match(
+    section,
+    /Do not query the network for a library surface/,
+    "the grounding section must forbid a live lookup",
+  );
+  assert.match(
+    section,
+    /Record the grounding outcome for each item/,
+    "the grounding section must still require the role to record what it grounded against",
+  );
+
+  // The fallback is named for a dependency the spec could not resolve.
+  assert.match(
+    section,
+    /When the spec marks the dependency unresolved/,
+    "the grounding section must name the unresolved case",
+  );
+
+  // The grounding still precedes the red-green cycle.
+  const groundingAt = body.indexOf("## Library grounding (write_todo workflow)");
+  const tddAt = body.indexOf("## TDD rules");
+  assert.ok(groundingAt !== -1 && tddAt !== -1);
+  assert.ok(groundingAt < tddAt, "the grounding section must precede the TDD cycle");
+
+  // The contradiction trigger survives and names both surfaces.
+  assert.match(
+    body,
+    /Library surface contradiction\.[\s\S]*?the pinned surface and the surface you observed/,
+    "the scope-change trigger must name the pinned surface and the observed surface",
   );
 });
 
