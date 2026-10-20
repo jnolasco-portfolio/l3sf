@@ -30,7 +30,13 @@ import type {
   RunResult,
   Workspace,
   WorkspaceConfig,
+  WorkingTreeEntry,
 } from "../workspace.ts";
+import {
+  isNoisePath,
+  parsePorcelainStatus,
+  NOISE_PATHSPEC_EXCLUDES,
+} from "../../t11-commit-completeness.ts";
 
 export interface LocalWorkspaceOptions {
   /** Root of the workspace. Defaults to `process.cwd()`. */
@@ -257,5 +263,93 @@ export class LocalWorkspace implements Workspace {
     if (rev.exitCode !== 0) return null;
     const sha = rev.stdout.trim();
     return sha.length > 0 ? sha : null;
+  }
+
+  // The paths the working tree carries that the base commit does not. A
+  // non-repo tree, a policy denying `git status`, or a non-zero exit all
+  // yield `null` — the T11 commit-completeness guard treats that as "cannot
+  // evaluate" and records a note rather than passing the check silently.
+  //
+  // Two git reads, one per half of the answer:
+  //   - untracked paths come from `git status --porcelain -z`, whose
+  //     collapsed untracked directories (`?? tests/`) are expanded with a
+  //     second read only when the directory is not noise — the collapsed
+  //     form would hide the very file the guard exists to find, and the
+  //     expanded form over every file would enumerate a whole unignored
+  //     `node_modules/`;
+  //   - tracked paths come from `git diff --name-only <base>`, which
+  //     compares the base commit's tree to the working tree. `base` is the
+  //     commit the caller checks the tree against (the proposed T11 commit);
+  //     omitted, the comparison is against HEAD.
+  //
+  // `-z` is the NUL-delimited machine-readable form — git does not quote
+  // paths in it. The dependency/build directories are excluded from the
+  // pathspec so an unignored `node_modules/` costs one line, not thousands.
+  async workingTreeStatus(
+    base?: string,
+  ): Promise<readonly WorkingTreeEntry[] | null> {
+    const excludes = [".", ...NOISE_PATHSPEC_EXCLUDES];
+    const untracked: WorkingTreeEntry[] = [];
+    let status: RunResult;
+    try {
+      status = await this.run("git", [
+        "status",
+        "--porcelain",
+        "-z",
+        "--",
+        ...excludes,
+      ]);
+    } catch {
+      return null;
+    }
+    if (status.exitCode !== 0) return null;
+    for (const entry of parsePorcelainStatus(status.stdout)) {
+      if (entry.tracked) continue;
+      if (!entry.path.endsWith("/")) {
+        untracked.push(entry);
+        continue;
+      }
+      // A collapsed untracked directory — expand it unless it is noise.
+      const dir = entry.path.slice(0, -1);
+      if (isNoisePath(dir)) continue;
+      let inside: RunResult;
+      try {
+        inside = await this.run("git", [
+          "status",
+          "--porcelain",
+          "-z",
+          "--untracked-files=all",
+          "--",
+          dir,
+        ]);
+      } catch {
+        continue;
+      }
+      if (inside.exitCode !== 0) continue;
+      for (const child of parsePorcelainStatus(inside.stdout)) {
+        if (!child.tracked) untracked.push(child);
+      }
+    }
+
+    let diff: RunResult;
+    try {
+      diff = await this.run("git", [
+        "diff",
+        "--name-only",
+        "-z",
+        base ?? "HEAD",
+        "--",
+        ...excludes,
+      ]);
+    } catch {
+      return null;
+    }
+    if (diff.exitCode !== 0) return null;
+    const tracked: WorkingTreeEntry[] = [];
+    for (const path of diff.stdout.split("\0")) {
+      if (path.length === 0) continue;
+      tracked.push({ path, tracked: true });
+    }
+    return [...untracked, ...tracked];
   }
 }

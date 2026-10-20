@@ -134,6 +134,10 @@ _Avoid_: current state, ticket status.
 The implementation commit SHA the verify path must validate against. Pinned in the ticket's `## Audit` by the last T11 event's reason in the stable shape `[commit: <sha>; spec <v>; acceptance criteria <v>]`. The Orchestrator's step-9h guard (`lib/orchestrator-decide.ts`) refuses any `verification_analysis.commit_sha` that doesn't match this SHA via `implementationCommitFromAudit` (case-insensitive, 7-char-prefix tolerant via `sameCommit`). Anchors the verify path's binding evidence and the merge guards' approval-resolved rule.
 _Avoid_: reviewed commit, target commit, HEAD.
 
+**Commit-completeness guard**:
+The T11 guard that refuses an implement proposal whose worker tree still carries files the proposed commit does not contain. The classifier (`lib/engine/t11-commit-completeness.ts`) splits the tree's uncommitted paths into **implementation drift** (a tracked modification, or an untracked source file under a subdirectory) and **noise** (dot-segment paths, dependency/build directories); noise wins. The guard's audit row carries `operation_id: "t11-commit-completeness-guard"`. A commit that omits the implementation makes the **exact-commit pin** describe a tree the commit cannot reproduce.
+_Avoid_: uncommitted-files check, tree drift check, pre-commit hook.
+
 **Verification artifact**:
 The typed envelope slot (`verification_analysis`) emitted by the verify path and recorded against the ticket's T20 audit event. Carries `commit_sha` (the **exact-commit pin**), per-criterion `acceptance_criteria_results[]`, `commands_run[]`, and `environment`. `verificationPassFromAudit` (`lib/merge-analysis.ts`) resolves it back from `## Audit` for the merge guards' `verification_evidence_valid` check.
 _Avoid_: review report (different envelope slot), test report.

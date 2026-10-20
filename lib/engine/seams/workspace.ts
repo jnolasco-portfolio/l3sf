@@ -13,6 +13,10 @@
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI SDK.
 import { z } from "zod";
 
+import type { WorkingTreeEntry } from "../t11-commit-completeness.ts";
+
+export type { WorkingTreeEntry };
+
 // The Zod schema for a workspace's *config* (validated from
 // `dsf.config.json` `workspace` section per call). `kind` names the
 // implementation; the remaining fields tune it.
@@ -114,4 +118,17 @@ export interface Workspace {
   // the per-ticket worktree, not the dispatch cwd — so both guard captures
   // flow through this method rather than shelling out at the verb layer.
   workingHeadSha(): Promise<string | null>;
+  // The paths the working tree carries that the base commit does not
+  // (modified or untracked), as `git status --porcelain -z` reports them.
+  // `base` is the commit the caller checks the tree against — the proposed
+  // T11 commit — so a file that commit does not carry shows up even when a
+  // later commit added it. An empty list means the tree matches the base;
+  // `null` means the engine cannot evaluate (a non-git tree, a denied
+  // command, a non-zero exit) — the dispatch verb's T11
+  // commit-completeness guard (`t11-commit-completeness/01`) reads it to
+  // check that the commit carries the implementation, and records a note
+  // when it cannot evaluate rather than passing the check silently.
+  workingTreeStatus(
+    base?: string,
+  ): Promise<readonly WorkingTreeEntry[] | null>;
 }
