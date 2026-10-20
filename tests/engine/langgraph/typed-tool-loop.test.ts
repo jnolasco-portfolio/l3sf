@@ -25,6 +25,7 @@ import {
   type TypedToolLoopOptions,
 } from "../../../lib/engine/langgraph/typed-tool-loop.ts";
 import { DispatchError } from "../../../lib/engine/dispatch-error.ts";
+import { RoleEnvelopeSchema } from "../../../lib/engine/envelope_impl/schemas.ts";
 import type { LanguageModel, ToolSet } from "ai";
 import { tool } from "ai";
 import { z } from "zod";
@@ -700,7 +701,10 @@ test("typed-tool-loop: step-ceiling exhaustion with zero commits is a typed Disp
         cause?.trigger === "step_ceiling" &&
         cause?.steps === 40 &&
         cause?.commit_calls === 0 &&
-        /budget exhausted.*steps=40 commit_calls=0/.test(budget.message)
+        /budget exhausted.*steps=40 commit_calls=0/.test(budget.message) &&
+        // Ticket `envelope-parse-failure-diagnostics/01`: the budget paths
+        // carry the same bounded raw-output diagnostics as the parse refusal.
+        budget.message.includes("raw output excerpt:")
       );
     },
     "step-ceiling exhaustion with zero commits must throw a typed TOOL_LOOP_BUDGET_EXHAUSTED DispatchError carrying trigger/steps/commit_calls",
@@ -744,7 +748,8 @@ test("typed-tool-loop: write_todo exhaustion + failed corrective round is a type
       return (
         budget.code === "TOOL_LOOP_BUDGET_EXHAUSTED" &&
         cause?.trigger === "write_todo_loop" &&
-        /write_todo budget exhausted/.test(budget.message)
+        /write_todo budget exhausted/.test(budget.message) &&
+        budget.message.includes("raw output excerpt:")
       );
     },
     "write_todo exhaustion with a failed corrective round must throw a typed TOOL_LOOP_BUDGET_EXHAUSTED DispatchError",
@@ -815,5 +820,99 @@ test("typed-tool-loop: parse failure with no corrective prompt stays a typed ENV
       );
     },
     "parse failure without a corrective prompt must throw a typed ENVELOPE_PARSE_FAILED DispatchError with corrective_rounds=0",
+  );
+});
+// Ticket `envelope-parse-failure-diagnostics/01` (sweep
+// qa-e2e-quick-2026-10-19-rerun): a parse-phase schema rejection used to
+// surface as "No object generated: response did not match schema." with no
+// view of what the model produced. The refusal must carry an excerpt of the
+// raw output AND the schema issue paths — the AI SDK wraps the zod error
+// one level down (TypeValidationError.cause), so the issue list has to be
+// unwrapped from the cause chain.
+test("typed-tool-loop: a schema rejection surfaces the raw output and the schema issues (envelope-parse-failure-diagnostics/01)", async () => {
+  const rawText = '{"kind":"implement","implement_analysis":{"commit_sha":null}}';
+  const { model } = makeTextOnlyModel([rawText], "stub-raw-output");
+  const options: TypedToolLoopOptions = {
+    model,
+    tools: {},
+    instructions: "do the thing",
+    prompt: "go",
+    schema: SCHEMA,
+    role: "implement",
+  };
+  await assert.rejects(
+    () => runTypedToolLoop(options),
+    (err: unknown) => {
+      if (!(err instanceof DispatchError)) return false;
+      const message = err.message;
+      return (
+        err.code === "ENVELOPE_PARSE_FAILED" &&
+        message.includes("raw output excerpt:") &&
+        message.includes("implement_analysis") &&
+        message.includes("schema issues:") &&
+        // The schema is `z.object({ hello: z.string() })` — the issue path
+        // must name the offending field, not just echo the raw text.
+        message.includes("hello")
+      );
+    },
+    "the refusal must carry an excerpt of the raw model output and the schema issue paths",
+  );
+});
+
+// Same ticket, second shape: the role envelope schema declares a dozen flat
+// frame fields, so a partial envelope reports every missing frame field
+// before the one malformed nested field. The issue summary must rank nested
+// paths first — otherwise the offending nested field is buried under frame
+// noise and the operator still cannot see the defect. The payload below is
+// structurally complete and violates only the cross-field invariant
+// (`scope_change: false` with a null `commit_sha`), which is the defect the
+// zod refine reports.
+test("typed-tool-loop: the issue summary names the nested offending field, not the frame noise (envelope-parse-failure-diagnostics/01)", async () => {
+  const rawText = JSON.stringify({
+    operation_id: "op-1",
+    ticket_id: ".scratch/todo-app/issues/03-fr-1-cli.md",
+    agent: "dsf-implement",
+    status: "succeeded",
+    proposed_state: "ready-for-ci",
+    current_state_observed: "ready-to-implement",
+    reason: "implementation landed",
+    output_artifacts: [],
+    evidence_refs: [],
+    warnings: [],
+    errors: [],
+    created_at: "2026-10-20T00:00:00Z",
+    kind: "implement",
+    implement_analysis: {
+      commit_sha: null,
+      spec_version: "1.0.0",
+      acceptance_criteria_version: "1.0.0",
+      files_changed: [],
+      tests_added: [],
+      known_limitations: [],
+      scope_change: false,
+      scope_change_reason: null,
+    },
+  });
+  const { model } = makeTextOnlyModel([rawText], "stub-partial-envelope");
+  const options: TypedToolLoopOptions = {
+    model,
+    tools: {},
+    instructions: "do the thing",
+    prompt: "go",
+    schema: RoleEnvelopeSchema["implement"],
+    role: "implement",
+  };
+  await assert.rejects(
+    () => runTypedToolLoop(options),
+    (err: unknown) => {
+      if (!(err instanceof DispatchError)) return false;
+      return (
+        err.code === "ENVELOPE_PARSE_FAILED" &&
+        err.message.includes("schema issues:") &&
+        err.message.includes("implement_analysis") &&
+        err.message.includes("mutually consistent")
+      );
+    },
+    "the refusal must name the nested offending field",
   );
 });
