@@ -9,6 +9,9 @@
 // model to write the spec via `write` directly. The predicate lives at
 // `isWriteTodoLoopExhausted` and the directive builder at
 // `parsePhasePromptAfterWriteTodoLoop`.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -235,22 +238,69 @@ test("isWriteTodoLoopExhausted: ignores tool calls other than write_todo", () =>
 });
 
 test("parsePhasePromptAfterWriteTodoLoop: appends the spec-writing directive when the loop fired", () => {
-  // When the todo-loop early-exit fires, the dispatcher short-circuits
-  // with a directive instructing the model to skip further planning and
-  // write the spec directly via the `write` tool (the parse phase carries no
-  // tools — the directive is informational and tells the model what the
-  // envelope must claim).
+  // When the todo-loop early-exit fires in the REFINE role, the dispatcher
+  // short-circuits with a directive instructing the model to skip further
+  // planning and write the spec directly via the `write` tool (the parse
+  // phase carries no tools — the directive is informational and tells the
+  // model what the envelope must claim).
   const defaultPrompt = "Return your final typed envelope as a single JSON object.";
   const out = parsePhasePromptAfterWriteTodoLoop({
     exhausted: true,
     defaultPrompt,
+    role: "refine",
   });
   assert.match(out, /write_todo/);
-  assert.match(out, /write/);
-  assert.match(out, /spec/i);
+  assert.match(out, /write the spec/);
   // The base finalize instruction must remain present so the schema-bound
   // emission contract is unchanged.
   assert.match(out, /final typed envelope/);
+  // The refine directive keeps its role-specific wording: the refine
+  // role's terminal action is the spec write, referenced via the
+  // `{{SPEC_PATH}}` placeholder marker.
+  assert.match(out, /SPEC_PATH/);
+});
+
+// Ticket `write-todo-directive-leak/01` (sweep qa-e2e-quick-2026-10-19-rerun,
+// bug 04): the refine-specific budget directive leaked into a live T11
+// IMPLEMENT dispatch whose Library-grounding step tripped the cumulative
+// `write_todo` ceiling. The implement agent correctly refused the
+// role-conflicting directive ("I am the Implement Sub-agent, not Refine")
+// and burned a dispatch on an honest T12. Non-refine roles must receive a
+// role-neutral directive that never names a refine run or `{{SPEC_PATH}}`.
+test("parsePhasePromptAfterWriteTodoLoop: non-refine role gets a role-neutral directive (write-todo-directive-leak/01)", () => {
+  const defaultPrompt = "Return your final typed envelope as a single JSON object.";
+  for (const role of ["implement", "review", undefined]) {
+    const out = parsePhasePromptAfterWriteTodoLoop({
+      exhausted: true,
+      defaultPrompt,
+      role,
+    });
+    assert.match(out, /write_todo/);
+    assert.match(out, /terminal action your role prompt defines/);
+    assert.match(out, /final typed envelope/);
+    assert.doesNotMatch(out, /SPEC_PATH/);
+    assert.doesNotMatch(out, /refine/);
+    assert.doesNotMatch(out, /write the spec/);
+  }
+});
+
+// Wiring pin (write-todo-directive-leak/01 review finding 2): the gate
+// inside `parsePhasePromptAfterWriteTodoLoop` selects on
+// `opts.role === "refine"`, so the refine subgraph must actually pass
+// `role: "refine"` to `runTypedToolLoop` — an omitted option silently
+// routes refine to the role-neutral directive, reintroducing the ceiling
+// regression bug 04's original fix targeted. Pin the wiring at source
+// level (same pattern as the STEP_CEILING cross-site pin).
+test("refine subgraph passes role: \"refine\" to runTypedToolLoop (write-todo-directive-leak/01)", () => {
+  const source = readFileSync(
+    join(import.meta.dirname, "../../../lib/engine/langgraph/subgraphs/refine.ts"),
+    "utf8",
+  );
+  assert.match(
+    source,
+    /runTypedToolLoop\(\{[\s\S]*?role: "refine",/i,
+    "lib/engine/langgraph/subgraphs/refine.ts must pass role: \"refine\" to runTypedToolLoop",
+  );
 });
 
 test("parsePhasePromptAfterWriteTodoLoop: returns the default prompt when the loop did not fire", () => {
