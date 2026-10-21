@@ -1208,3 +1208,29 @@ test("prompt body: the implement directive tells the role to use run_command", (
     "the directive must say why run_command and not run_tests",
   );
 });
+
+test("prompt body: the implement directive says run_command is not a shell", () => {
+  // Ticket `implement-tool-surface/09`. The directive fix worked — the model
+  // reached for `run_command` — and then it wrote a pipe, which DSF's
+  // argv-based runner passes through as an ordinary argument. The model
+  // stopped after three steps and reported the work as done.
+  const body = readRolePrompt("dsf-implement.md");
+  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## )/.exec(body);
+  assert.ok(directiveMatch !== null);
+  const directive = directiveMatch![1]!;
+  assert.match(
+    directive,
+    /There is no shell/,
+    "the directive must say run_command is not a shell",
+  );
+  assert.match(
+    directive,
+    /pipe/,
+    "the directive must name the shell syntax run_command does not interpret",
+  );
+  assert.match(
+    directive,
+    /separate `run_command` calls rather than chaining/,
+    "the directive must say to run separate commands in separate calls",
+  );
+});
