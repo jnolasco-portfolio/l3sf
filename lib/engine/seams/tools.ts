@@ -109,6 +109,7 @@ import { tool, type Tool } from "ai";
 import { z } from "zod";
 
 import { canonicalTicketId, type AuditEvent } from "../../audit-log.ts";
+import { globMatch } from "../../glob.ts";
 import { appendAuditEventToTicketLocked } from "../../ticket-file.ts";
 
 import { allowAllGate, guard, type PolicyGate } from "./policy-gate.ts";
@@ -479,26 +480,7 @@ function splitCommand(cmd: string): string[] {
 
 // A small glob matcher for `search_files` (`*` matches within a segment,
 // `**` crosses segments, `?` matches one character — anchored at both ends).
-function globMatch(pattern: string, path: string): boolean {
-  const normalized = path.replace(/^\.\//, "").replace(/\/+/g, "/");
-  let re = "";
-  for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i]!;
-    if (ch === "*") {
-      if (pattern[i + 1] === "*") {
-        re += ".*";
-        i += 1;
-      } else {
-        re += "[^/]*";
-      }
-    } else if (ch === "?") {
-      re += "[^/]";
-    } else {
-      re += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
-  }
-  return new RegExp(`^${re}$`).test(normalized);
-}
+
 
 // Returns a catalog whose executes close over the supplied seams — the wired
 // counterpart of `TOOL_CATALOG`. Each body is a thin typed wrapper over one

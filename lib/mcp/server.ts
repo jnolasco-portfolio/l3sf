@@ -43,6 +43,7 @@ import {
   PolicyDeniedError,
   type PolicyGate,
 } from "../engine/seams/policy-gate.ts";
+import { globMatch } from "../glob.ts";
 import { LocalWorkspace, WorkspaceEscapeError } from "../engine/seams/workspace/local.ts";
 import {
   ArtifactNotFoundError,
@@ -832,31 +833,6 @@ function optionalNumberArg(args: Record<string, unknown>, key: string): number |
     );
   }
   return value;
-}
-
-// Mirror of the engine's `TOOL_CATALOG` glob matcher (`tools.ts:225`) —
-// the engine keeps the catalog SDK-free so we cannot import the matcher
-// directly. The two implementations are equivalent for the patterns MCP
-// clients emit; the test suite asserts against the engine's behavior.
-function globMatch(pattern: string, path: string): boolean {
-  const normalized = path.replace(/^\.\//, "").replace(/\/+/g, "/");
-  let re = "";
-  for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i]!;
-    if (ch === "*") {
-      if (pattern[i + 1] === "*") {
-        re += ".*";
-        i += 1;
-      } else {
-        re += "[^/]*";
-      }
-    } else if (ch === "?") {
-      re += "[^/]";
-    } else {
-      re += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
-  }
-  return new RegExp(`^${re}$`).test(normalized);
 }
 
 // Load a policy gate from `process.env.DSF_POLICY` (a JSON-encoded
