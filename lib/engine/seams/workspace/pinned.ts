@@ -178,6 +178,14 @@ export class PinnedCheckoutWorkspace implements Workspace {
     return this.inner.writeFile(relPath, content);
   }
 
+  editFile(
+    relPath: string,
+    oldText: string,
+    newText: string,
+  ): Promise<boolean> {
+    return this.inner.editFile(relPath, oldText, newText);
+  }
+
   listFiles(relPath?: string): Promise<readonly FileEntry[]> {
     return this.inner.listFiles(relPath);
   }

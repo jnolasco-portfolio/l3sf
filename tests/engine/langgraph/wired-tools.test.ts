@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -131,7 +131,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
     triage: ["read_file", "search_files", "search_content", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "skill_run", "write_todo"],
     research: ["read_file", "search_files", "search_content", "context7_query", "web_search", "write_todo"],
-    implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "run_command", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
+    implement: ["read_file", "search_files", "search_content", "apply_patch", "edit_file", "write_file", "run_tests", "run_typecheck", "run_command", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
     verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
     merge: [],
@@ -619,6 +619,75 @@ test("wired catalog: the policy gate sees the command's arguments", async () => 
         assert.ok(err instanceof Error && (err as Error).name === "PolicyDeniedError");
         return true;
       },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// --- the edit_file tool (ticket `implement-tool-surface/03`) -------------
+//
+// `apply_patch` is git-apply: the hunk's context must match the file
+// exactly, so a model writing a hunk from memory fails on the context
+// rather than on the change it meant. Seven of one dispatch's
+// thirty-nine steps were patch failures, and the role's fallback was to
+// rewrite the whole file.
+
+test("wired catalog: edit_file replaces an exact string and leaves the rest alone", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const original = "line one\nline two\nline three\n";
+    writeFileSync(join(root, "file.txt"), original, "utf8");
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "edit_file")(
+      { path: "file.txt", old_text: "line two", new_text: "line TWO" },
+      { toolCallId: "call_1" },
+    )) as { ok: boolean; replaced?: boolean };
+    assert.equal(result.ok, true);
+    assert.equal(result.replaced, true);
+    assert.equal(
+      readFileSync(join(root, "file.txt"), "utf8"),
+      "line one\nline TWO\nline three\n",
+      "only the replaced string changes",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: edit_file reports that the text is not in the file", async () => {
+  const root = makeTempGitRepo();
+  try {
+    writeFileSync(join(root, "file.txt"), "line one\n", "utf8");
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "edit_file")(
+      { path: "file.txt", old_text: "not here", new_text: "x" },
+      { toolCallId: "call_1" },
+    )) as { ok: boolean; reason?: string; occurrences?: number };
+    assert.equal(result.ok, false);
+    assert.equal(result.occurrences, 0);
+    assert.match(result.reason ?? "", /not in the file/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: edit_file refuses to guess when the text appears twice", async () => {
+  const root = makeTempGitRepo();
+  try {
+    writeFileSync(join(root, "file.txt"), "same\nother\nsame\n", "utf8");
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "edit_file")(
+      { path: "file.txt", old_text: "same", new_text: "changed" },
+      { toolCallId: "call_1" },
+    )) as { ok: boolean; reason?: string; occurrences?: number };
+    assert.equal(result.ok, false);
+    assert.equal(result.occurrences, 2);
+    assert.match(result.reason ?? "", /appears 2 times/);
+    assert.equal(
+      readFileSync(join(root, "file.txt"), "utf8"),
+      "same\nother\nsame\n",
+      "an ambiguous replacement must not be guessed",
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -97,6 +97,23 @@ export interface Workspace {
   searchContent(pattern: string, relPath?: string): Promise<readonly string[]>;
   // Applies a unified diff (git apply semantics). Policy-gated by path.
   applyPatch(patch: Patch): Promise<void>;
+  /**
+   * Replaces an exact string in an existing file.
+   *
+   * `applyPatch` is git-apply: the hunk's context must match the file
+   * exactly, so a model writing a hunk from memory fails on the context
+   * rather than on the change it meant. This is the middle operation
+   * between an exact-context patch and a whole-file rewrite: it changes
+   * one string and leaves everything around it alone.
+   *
+   * Returns false when the string is not in the file, or when it appears
+   * more than once — the tool must not guess which occurrence was meant.
+   */
+  editFile(
+    relPath: string,
+    oldText: string,
+    newText: string,
+  ): Promise<boolean>;
   // Runs a command inside the workspace. Policy-gated (allowlisted commands,
   // paths, sizes, durations — spec ID #17). The worker subprocess is rooted
   // at `this.path` and never inherits an unrestricted shell.

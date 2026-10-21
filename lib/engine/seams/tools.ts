@@ -138,6 +138,7 @@ export const TOOL_NAMES = [
   "search_files",
   "search_content",
   "apply_patch",
+  "edit_file",
   "run_tests",
   "run_typecheck",
   "run_command",
@@ -319,6 +320,21 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
     description: "Run the repository's test command (opt-in to a specific command).",
     inputSchema: z.object({ command: z.string().optional() }),
     execute: notWired("run_tests"),
+  },
+  edit_file: {
+    name: "edit_file",
+    description:
+      "Replace an exact string in an existing file. Use it for a change to " +
+      "one expression inside a file: `apply_patch` needs its hunk context " +
+      "to match the file exactly, and `write_file` rewrites the whole file " +
+      "from your memory of it. This changes one string and leaves everything " +
+      "around it alone.",
+    inputSchema: z.object({
+      path: z.string().min(1),
+      old_text: z.string().min(1),
+      new_text: z.string(),
+    }),
+    execute: notWired("edit_file"),
   },
   run_command: {
     name: "run_command",
@@ -558,6 +574,29 @@ export function wiredToolCatalog(
           }
         }
         return ws.run(argv[0] ?? "npm", argv.slice(1));
+      },
+    },
+    edit_file: {
+      ...TOOL_CATALOG.edit_file,
+      execute: async (input) => {
+        const { path, old_text, new_text } = input as {
+          path: string;
+          old_text: string;
+          new_text: string;
+        };
+        const replaced = await ws.editFile(path, old_text, new_text);
+        if (replaced) return { ok: true, replaced: true };
+        const content = await ws.readFile(path);
+        const occurrences = content.split(old_text).length - 1;
+        return {
+          ok: false,
+          replaced: false,
+          reason:
+            occurrences === 0
+              ? "the text to replace is not in the file; read the file and use its exact text"
+              : `the text to replace appears ${occurrences} times in the file; use a longer, unique excerpt`,
+          occurrences,
+        };
       },
     },
     run_command: {
