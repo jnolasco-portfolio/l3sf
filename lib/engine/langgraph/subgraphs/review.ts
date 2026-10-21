@@ -50,6 +50,9 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: ReviewS
     prompt: sections.user ?? sections.system,
     schema: RoleEnvelopeSchema["review"],
     retry,
+    // D3: this role's step 1 is a tool call, so a tool phase that
+    // produced no tool call at all is a role that planned and stopped.
+    requireToolCall: true,
     // Bug 05 fix: pass the prompt's `## Corrective prompt (phase-2 parse failure)`
     // section so a truncation / parse failure in the parse phase re-runs once with a
     // corrective prompt (matching refine). Without this, the review role's

@@ -17,7 +17,12 @@ export type DispatchErrorCode =
   // refusal. With typed codes the operator triages the failure family from
   // the refusal/audit line alone.
   | "TOOL_LOOP_BUDGET_EXHAUSTED"
-  | "ENVELOPE_PARSE_FAILED";
+  | "ENVELOPE_PARSE_FAILED"
+  // The tool phase produced no tool call at all (D3, the tool-call
+  // precondition). A role whose step 1 is a tool call and which produced
+  // none planned and stopped. It is a different failure from a budget
+  // exhaustion and it needs its own code so the refusal says which.
+  | "TOOL_PHASE_NO_TOOL_CALL";
 
 export class DispatchError extends Error {
   readonly code: DispatchErrorCode;

@@ -41,6 +41,19 @@ import {
 import type { z } from "zod";
 
 import { withTransientRetry } from "./transient-retry.ts";
+import {
+  consecutiveToolErrorRun,
+  CONSECUTIVE_TOOL_ERROR_LIMIT,
+  guardRefusalFor,
+  hasLandedToolCall,
+  isWallClockBudgetExhausted,
+  landedToolCallCount,
+  REPEATED_TOOL_CALL_LIMIT,
+  repeatedToolCallRun,
+  timeBudgetMsForRole,
+  toolStormRun,
+  TOOL_STORM_LIMIT,
+} from "./tool-loop-guards.ts";
 import { DispatchError } from "../dispatch-error.ts";
 import { getOpenAIOutputLimit } from "../../ai/provider.ts";
 
@@ -54,10 +67,10 @@ import { getOpenAIOutputLimit } from "../../ai/provider.ts";
  * body_quote guard is the last-line check; this guard catches the
  * upstream cause.
  */
-export class NoToolCallError extends Error {
+export class NoToolCallError extends DispatchError {
   override readonly name = "NoToolCallError";
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, role: string = "unspecified") {
+    super("TOOL_PHASE_NO_TOOL_CALL", role, message, { trigger: "no_tool_call" });
   }
 }
 
@@ -234,6 +247,15 @@ function diagnosticSuffix(diagnostics: EnvelopeParseDiagnostics): string {
 // external dependency, sometimes several in a single generation.
 export const WRITE_TODO_LOOP_LIMIT = 4;
 
+// The anti-thrash thresholds live in `tool-loop-guards.ts`, beside the
+// predicates they bound. They are re-exported here because the tool loop
+// is where they are enforced.
+export {
+  CONSECUTIVE_TOOL_ERROR_LIMIT,
+  REPEATED_TOOL_CALL_LIMIT,
+  TOOL_STORM_LIMIT,
+} from "./tool-loop-guards.ts";
+
 // Hard ceiling on tool-phase steps (the `stepCountIs` stopWhen arm). The
 // catch-block budget classifier reads the same constant — float the two
 // sites together or classification silently degrades (the ceiling was
@@ -316,12 +338,36 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     maxOutputTokens: getOpenAIOutputLimit(role),
     stopWhen: [
       stepCountIs(STEP_CEILING),
+      // The loop ends when the commit LANDS, not when it is attempted.
+      //
+      // A `create_commit` that threw — a policy denial, a gate refusal —
+      // did not do the work. Ending the loop there hands the run straight
+      // to the parse phase, where the role produces an envelope claiming a
+      // commit that does not exist, and the anti-thrash guards never get
+      // to see the run that got there. The role gets to retry instead.
       ({ steps }) => {
         const last = steps[steps.length - 1];
         if (last === undefined) return false;
-        return toolCallsOf(last).some((c) => c.toolName === "create_commit");
+        return hasLandedToolCall(last, "create_commit");
       },
       ({ steps }) => isWriteTodoLoopExhausted(steps, WRITE_TODO_LOOP_LIMIT),
+      // The anti-thrash detectors. A role that is stuck — the same call
+      // over and over, or one tool failing step after step — is not going
+      // to arrive, and every step it spends is the operator's time. The
+      // refusal names the tool, so the diagnosis is in the audit trail
+      // rather than inferred from a step count.
+      ({ steps }) =>
+        repeatedToolCallRun(steps, REPEATED_TOOL_CALL_LIMIT) !== null,
+      ({ steps }) => toolStormRun(steps, TOOL_STORM_LIMIT) !== null,
+      ({ steps }) =>
+        consecutiveToolErrorRun(steps, CONSECUTIVE_TOOL_ERROR_LIMIT) !== null,
+      // The wall-clock budget. On a local model the clock is the budget
+      // that matters: a step's cost is dominated by the model's own output,
+      // and the same work at a different length costs a different amount.
+      ({ steps }) => {
+        const budget = timeBudgetMsForRole(role);
+        return budget !== null && isWallClockBudgetExhausted(steps, budget);
+      },
     ],
     onStepEnd({ stepNumber, finishReason, content, text, performance, usage }) {
       if (!traceToolLoop) return;
@@ -388,7 +434,10 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   ) {
     throw new NoToolCallError(
       "the tool phase produced no tool calls; roles with `requireToolCall: true` " +
-        "(e.g. triage) must invoke at least one tool before emitting an envelope",
+        "(triage, research, refine, implement, review, verify) must invoke at " +
+        "least one tool before emitting an envelope. A role that produced no " +
+        "tool call at all planned and stopped.",
+      role ?? "unspecified",
     );
   }
 
@@ -402,6 +451,24 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   // an empty envelope because no `write` tool call has actually fired
   // yet. The directive tells the model what the envelope must claim.
   const loopSteps = (loop as { steps?: ReadonlyArray<unknown> }).steps ?? [];
+
+  // The anti-thrash guards and the wall-clock budget fail FAST. A role that
+  // is stuck is not going to arrive, and letting it reach the parse phase
+  // only buys a fabricated envelope on top of the time it already spent.
+  //
+  // The one exception: a dispatch that already landed its commit has done
+  // the work, and the guards must not discard it. So the refusal fires only
+  // when no commit was made.
+  //
+  // The count is of commits that LANDED, not of attempts: a `create_commit`
+  // that threw — a policy denial, a gate refusal — did not do the work, and
+  // a guard must not treat it as finished.
+  const landedCommits = landedToolCallCount(loopSteps, "create_commit");
+  const guardRefusal = buildGuardRefusal(loopSteps, role, landedCommits);
+  if (guardRefusal !== null) {
+    throw guardRefusal;
+  }
+
   const promptForParsePhase = parsePhasePromptAfterWriteTodoLoop({
     exhausted: isWriteTodoLoopExhausted(loopSteps, WRITE_TODO_LOOP_LIMIT),
     role,
@@ -556,6 +623,30 @@ function budgetDispatchError(
     role ?? "unspecified",
     `${reason}${diagnosticsSuffix}`,
     { trigger, steps: stepCount, commit_calls: commitCalls },
+  );
+}
+
+/**
+ * The refusal for a tripped anti-thrash guard or an exhausted wall-clock
+ * budget.
+ *
+ * The diagnosis itself is built in `tool-loop-guards.ts`, where it is a
+ * pure function over the steps and can be unit-tested branch by branch.
+ * This is the wrapper that turns that verdict into the engine's typed
+ * refusal.
+ */
+function buildGuardRefusal(
+  steps: ReadonlyArray<unknown>,
+  role: string | undefined,
+  landedCommits: number,
+): DispatchError | null {
+  const refusal = guardRefusalFor(steps, role, landedCommits);
+  if (refusal === null) return null;
+  return new DispatchError(
+    "TOOL_LOOP_BUDGET_EXHAUSTED",
+    role ?? "unspecified",
+    refusal.message,
+    refusal.telemetry,
   );
 }
 

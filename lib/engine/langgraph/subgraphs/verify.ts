@@ -53,6 +53,9 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: VerifyS
     prompt: sections.user ?? sections.system,
     schema: RoleEnvelopeSchema["verify"],
     retry,
+    // D3: this role's step 1 is a tool call, so a tool phase that
+    // produced no tool call at all is a role that planned and stopped.
+    requireToolCall: true,
     correctivePrompt: sections.corrective,
     role: "verify",
   });

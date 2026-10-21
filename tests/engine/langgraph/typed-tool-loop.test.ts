@@ -606,11 +606,19 @@ test("typed-tool-loop: write_todo used within the bound leaves the loop unaffect
 // Stub model whose tool phase ALWAYS emits a `read_file` tool call, so the
 // loop only ends on the `stepCountIs(40)` ceiling. The parse phase returns
 // `textForPhase2` for every parse call.
-function makeCeilingStub(textForPhase2: string, toolName: string): {
+// The stub alternates between the named tools and varies its arguments.
+//
+// It has to: the anti-thrash guards (implementation-ground-truth/02) fire
+// on a repeated identical call and on a run of one tool, and both would
+// otherwise pre-empt the step ceiling this stub exists to reach. A run that
+// keeps working — alternating tools, changing arguments — is the only run
+// that should arrive at the ceiling.
+function makeCeilingStub(textForPhase2: string, toolNames: readonly string[]): {
   model: LanguageModel;
   phase2Calls: () => number;
 } {
   let phase2 = 0;
+  let step = 0;
   const model = {
     specificationVersion: "v4" as const,
     provider: "stub-ceiling-loop",
@@ -628,13 +636,16 @@ function makeCeilingStub(textForPhase2: string, toolName: string): {
           warnings: [],
         };
       }
+      const toolName = toolNames[step % toolNames.length]!;
+      const callIndex = step;
+      step += 1;
       return {
         content: [
           {
             type: "tool-call" as const,
-            toolCallId: `tc-${Math.random()}`,
+            toolCallId: `tc-${callIndex}`,
             toolName,
-            input: "{}",
+            input: JSON.stringify({ step: callIndex }),
           },
         ],
         finishReason: { unified: "tool-calls" as const },
@@ -676,10 +687,13 @@ test("typed-tool-loop: step-ceiling exhaustion with zero commits is a typed Disp
   // catch of conclude()) and no corrective round is spent. The sweep
   // wasted ~20 min on plain-Error budget exhaustions that a verb-level
   // code would have triaged on sight.
-  const { model, phase2Calls } = makeCeilingStub("not json", "read_file");
+  const { model, phase2Calls } = makeCeilingStub("not json", [
+    "read_file",
+    "list_files",
+  ]);
   const options: TypedToolLoopOptions = {
     model,
-    tools: noopNamedTool("read_file"),
+    tools: { ...noopNamedTool("read_file"), ...noopNamedTool("list_files") },
     instructions: "do the thing",
     prompt: "go",
     schema: SCHEMA,
