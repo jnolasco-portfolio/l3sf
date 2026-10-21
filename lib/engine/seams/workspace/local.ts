@@ -231,6 +231,25 @@ export class LocalWorkspace implements Workspace {
     });
   }
 
+  async changedPaths(
+    base: string,
+    head: string,
+  ): Promise<readonly string[] | null> {
+    this.assertAllowed({ tool: "git_diff" });
+    const result = await this.run("git", [
+      "diff",
+      "--name-only",
+      "--no-color",
+      base,
+      head,
+    ]);
+    if (result.exitCode !== 0) return null;
+    return result.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+  }
+
   async gitDiff(scope?: string | GitDiffScope): Promise<string> {
     this.assertAllowed({ tool: "git_diff" });
     const args = ["diff", "--no-color"];

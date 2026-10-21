@@ -122,6 +122,21 @@ export interface Workspace {
   // (`git diff <base>`), or two refs (`git diff <base> <head>`), with an
   // optional pathspec. Returns the raw diff.
   gitDiff(scope?: string | GitDiffScope): Promise<string>;
+  /**
+   * The paths a commit changed relative to another commit.
+   *
+   * Used to check that a proposed implementation commit actually carries
+   * something. The working tree's status cannot answer that: a commit that
+   * changes only the ticket body leaves the tree clean, so the tree looks
+   * complete while the commit describes nothing.
+   *
+   * Null when the comparison could not be made (a non-git tree, a denied
+   * command, a non-zero exit).
+   */
+  changedPaths(
+    base: string,
+    head: string,
+  ): Promise<readonly string[] | null>;
   // Stages the given paths (or all changes when `paths` is undefined) and
   // commits with the message. Returns the commit result. Pass `paths` to
   // scope staging when the working tree has files outside the ticket's
