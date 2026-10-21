@@ -57,6 +57,7 @@ import {
 } from "./envelope.ts";
 import { resolveDsfHome } from "./dsf-home.ts";
 import { buildDispatchWorkspace } from "./seams/workspace/factory.ts";
+import { PinnedCheckoutWorkspace } from "./seams/workspace/pinned.ts";
 import { defaultPolicyGate, type PolicyGate } from "./seams/policy-gate.ts";
 import { LocalArtifactStore } from "./seams/artifact-store/local.ts";
 import { loadSkill } from "./seams/skill-registry.ts";
@@ -139,6 +140,13 @@ export interface RunAgentInput {
   // commit recorded by the ticket's last T11 event. Production callers (the
   // dispatch verb) pass the audit-derived pin; tests pass a literal.
   approvedCommitSha?: string;
+  // The commit the dispatch must execute against, when the dispatch's
+  // commands have to describe a specific tree. The dispatch primitive then
+  // roots the workspace in a checkout of that commit instead of the working
+  // tree, so a file the working tree carries and the commit does not is
+  // invisible to the dispatch. Used by the verify dispatch and the CI gate
+  // (ticket `implementation-ground-truth/04`).
+  pinnedCommitSha?: string | null;
   // The authorized merge strategy. Defaults to `merge`.
   mergeStrategy?: MergeStrategy;
   // Merge-record context for the T28 audit binding. Production callers (the
@@ -383,6 +391,28 @@ export interface DispatchSurface {
   readonly artifactStore: ArtifactStore;
   readonly policyGate: PolicyGate;
   readonly toolDeps: ToolDeps;
+  // Removes the pinned checkout when the dispatch is over. Null when the
+  // dispatch did not run in one.
+  readonly cleanup: (() => Promise<void>) | null;
+}
+
+/**
+ * Runs a dispatch against a resolved surface and releases the surface's
+ * resources afterwards — including a pinned checkout, which must not be
+ * left behind in the target repository.
+ */
+async function withDispatchSurface<T>(
+  input: RunAgentInput,
+  run: (surface: DispatchSurface) => Promise<T>,
+): Promise<T> {
+  const surface = await resolveDispatchSurface(input);
+  try {
+    return await run(surface);
+  } finally {
+    if (surface.cleanup !== null) {
+      await surface.cleanup();
+    }
+  }
 }
 
 async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSurface> {
@@ -390,13 +420,46 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
   const config = readDsfConfig(cwd);
   const policyGate = defaultPolicyGate(config?.policy);
-  const workspace = await buildDispatchWorkspace({
-    cwd,
-    dsfHome,
-    workspaceConfig: config?.workspace,
-    policyGate,
-    ticketScope: input.ticketScope,
-  });
+  // A pinned commit means the dispatch's commands must describe that
+  // commit's tree, not the working tree's. The checkout carries exactly
+  // the commit's files, so a file the working tree carries and the commit
+  // does not is invisible here.
+  const pinnedSha = input.pinnedCommitSha ?? null;
+  let workspace: Workspace;
+  let cleanup: (() => Promise<void>) | null = null;
+  if (pinnedSha !== null && pinnedSha.trim().length > 0) {
+    const pinned = await PinnedCheckoutWorkspace.create({
+      repoDir: cwd,
+      sha: pinnedSha,
+      dsfHome,
+      policyGate,
+      config: config?.workspace,
+    });
+    if (pinned !== null) {
+      workspace = pinned;
+      cleanup = async () => {
+        await pinned.remove();
+      };
+    } else {
+      // Not a git repository: there is no pinned commit to enforce, so the
+      // dispatch proceeds against the working tree.
+      workspace = await buildDispatchWorkspace({
+        cwd,
+        dsfHome,
+        workspaceConfig: config?.workspace,
+        policyGate,
+        ticketScope: input.ticketScope,
+      });
+    }
+  } else {
+    workspace = await buildDispatchWorkspace({
+      cwd,
+      dsfHome,
+      workspaceConfig: config?.workspace,
+      policyGate,
+      ticketScope: input.ticketScope,
+    });
+  }
   const artifactStore = new LocalArtifactStore({ root: join(dsfHome, ".artifacts") });
   // Fresh per-dispatch todo list (ADR-0019): the `write_todo` tool backs
   // onto an in-memory store that lives only for the duration of one
@@ -417,6 +480,7 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
     baseBranch: config?.workspace?.baseBranch,
     artifactStore,
     policyGate,
+    cleanup,
     toolDeps: {
       workspace,
       artifactStore,
@@ -579,7 +643,7 @@ async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
-  const surface = await resolveDispatchSurface(input);
+  return await withDispatchSurface(input, async (surface) => {
   const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
   let model: ResolvedRoleModel;
@@ -620,6 +684,7 @@ async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
       );
     }
     return envelope;
+  });
   });
 }
 
@@ -731,9 +796,12 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
     }
   }
 
-  const cwd = input.cwd ?? process.cwd();
   const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const workerCwd = await resolveDispatchWorkerCwd(input);
+  // The CI gate's commands must describe the implementation the ticket
+  // pins, so the gate runs against a checkout of that commit when one is
+  // requested (ticket `implementation-ground-truth/04`).
+  return await withDispatchSurface(input, async (surface) => {
+  const workerCwd = surface.workerCwd;
   const prompt = renderPrompt(input, workerCwd, dsfHome);
 
   return runWithCheckpointer(input, async (checkpointer) => {
@@ -766,6 +834,7 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
       );
     }
     return envelope;
+  });
   });
 }
 
