@@ -141,6 +141,7 @@ export const TOOL_NAMES = [
   "run_tests",
   "run_typecheck",
   "inspect_git_diff",
+  "git_status",
   "create_commit",
   "write_file",
   "list_artifacts",
@@ -213,6 +214,12 @@ function notWired(toolName: ToolName): (input: unknown) => never {
 // refused before it reaches the workspace runner, so a role cannot mutate
 // history (or spawn anything arbitrary) through a tool whose contract is
 // "Run the repository's test command".
+// The number of changed paths the `git_status` tool reports. The report is
+// read by a role, not a machine: a tree with thousands of paths would cost
+// thousands of context tokens for no decision. The paths git lists first are
+// the tracked change set, which is what a role usually needs.
+export const GIT_STATUS_PATH_LIMIT = 200;
+
 export const TEST_RUNNER_ALLOWLIST = [
   "node",
   "npm",
@@ -308,6 +315,16 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
       pathspec: z.string().optional(),
     }),
     execute: notWired("inspect_git_diff"),
+  },
+  git_status: {
+    name: "git_status",
+    description:
+      "Report the working tree's changed paths, each marked tracked or untracked. " +
+      "Use it before `create_commit` to see every file the tree carries — a diff " +
+      "does not report untracked files, and a file left uncommitted is a file the " +
+      "commit does not carry. The dependency and build directories are not reported.",
+    inputSchema: z.object({}),
+    execute: notWired("git_status"),
   },
   create_commit: {
     name: "create_commit",
@@ -536,6 +553,31 @@ export function wiredToolCatalog(
       ...TOOL_CATALOG.inspect_git_diff,
       execute: (input) =>
         ws.gitDiff(input as { base?: string; head?: string; pathspec?: string }),
+    },
+    git_status: {
+      ...TOOL_CATALOG.git_status,
+      execute: async () => {
+        const entries = await ws.workingTreeStatus();
+        if (entries === null) {
+          return {
+            ok: false,
+            error: "GIT_STATUS_UNAVAILABLE",
+            message:
+              "the working tree's git status could not be read (a non-git tree, a denied command, or a non-zero exit)",
+          };
+        }
+        return {
+          ok: true,
+          // Bounded: a role reads this, not a machine. The first paths are
+          // the ones git lists first, which is the tracked change set.
+          paths: entries.slice(0, GIT_STATUS_PATH_LIMIT).map((entry) => ({
+            path: entry.path,
+            tracked: entry.tracked,
+          })),
+          truncated: entries.length > GIT_STATUS_PATH_LIMIT,
+          total: entries.length,
+        };
+      },
     },
     create_commit: {
       ...TOOL_CATALOG.create_commit,

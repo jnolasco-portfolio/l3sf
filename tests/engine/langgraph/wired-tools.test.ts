@@ -130,7 +130,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
     triage: ["read_file", "search_files", "search_content", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "skill_run", "write_todo"],
     research: ["read_file", "search_files", "search_content", "context7_query", "web_search", "write_todo"],
-    implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "inspect_git_diff", "create_commit", "write_todo", "context7_query"],
+    implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
     verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
     merge: [],
@@ -484,4 +484,55 @@ test.after(() => {
   else process.env["CONTEXT7_API_KEY"] = ORIGINAL_CONTEXT7_KEY;
   if (ORIGINAL_BRAVE_KEY === undefined) delete process.env["BRAVE_SEARCH_API_KEY"];
   else process.env["BRAVE_SEARCH_API_KEY"] = ORIGINAL_BRAVE_KEY;
+});
+
+// --- the git_status tool (ticket `implement-tool-surface/01`) --------------
+//
+// The implement role wanted the untracked file list. `inspect_git_diff` does
+// not report untracked files, `run_tests` cannot run `git`, and no tool could.
+// The role inferred the list from the diff and got it wrong: the ticket's
+// own test file was left out of the commit, and the verify step then
+// reported "17/17 green" against a commit that did not contain seven of the
+// seventeen cases.
+
+test("wired catalog: git_status reports tracked and untracked paths", async () => {
+  const root = makeTempGitRepo();
+  try {
+    writeFileSync(join(root, "README.md"), "changed\n", "utf8");
+    writeFileSync(join(root, "uncommitted.test.ts"), "test\n", "utf8");
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "git_status")({}, { toolCallId: "call_1" })) as {
+      ok: boolean;
+      paths?: Array<{ path: string; tracked: boolean }>;
+      total?: number;
+    };
+    assert.equal(result.ok, true);
+    const paths = result.paths ?? [];
+    const changed = paths.find((p) => p.path === "README.md");
+    assert.ok(changed !== undefined, `README.md must be reported: ${JSON.stringify(paths)}`);
+    assert.equal(changed!.tracked, true, "a modified tracked file is tracked");
+    const untracked = paths.find((p) => p.path === "uncommitted.test.ts");
+    assert.ok(
+      untracked !== undefined,
+      `the untracked file must be reported: ${JSON.stringify(paths)}`,
+    );
+    assert.equal(untracked!.tracked, false, "an untracked file is not tracked");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: git_status reports that a non-git tree has no status", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsf-git-status-plain-"));
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "git_status")({}, { toolCallId: "call_1" })) as {
+      ok: boolean;
+      error?: string;
+    };
+    assert.equal(result.ok, false);
+    assert.equal(result.error, "GIT_STATUS_UNAVAILABLE");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

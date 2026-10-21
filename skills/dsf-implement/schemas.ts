@@ -42,6 +42,7 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
     "run_tests",
     "run_typecheck",
     "inspect_git_diff",
+    "git_status",
     "create_commit",
     "write_todo",
     "context7_query",

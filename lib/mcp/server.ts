@@ -78,6 +78,7 @@ export const READ_ONLY_TOOL_NAMES = [
   "web_search",
   "list_artifacts",
   "read_artifact",
+  "git_status",
 ] as const satisfies readonly ToolName[];
 
 export type ReadOnlyToolName = (typeof READ_ONLY_TOOL_NAMES)[number];
@@ -582,6 +583,26 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
             created_at: record.created_at,
             sha256: record.sha256,
             content: new TextDecoder().decode(record.bytes),
+          };
+        }
+        case "git_status": {
+          const entries = await workspace.workingTreeStatus();
+          if (entries === null) {
+            return {
+              ok: false,
+              error: "GIT_STATUS_UNAVAILABLE",
+              message:
+                "the working tree's git status could not be read (a non-git tree, a denied command, or a non-zero exit)",
+            };
+          }
+          return {
+            ok: true,
+            paths: entries.slice(0, 200).map((entry) => ({
+              path: entry.path,
+              tracked: entry.tracked,
+            })),
+            truncated: entries.length > 200,
+            total: entries.length,
           };
         }
         default: {
