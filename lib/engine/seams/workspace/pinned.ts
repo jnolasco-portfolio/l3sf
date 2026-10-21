@@ -23,6 +23,8 @@
 //
 // Everything else in the checkout is the commit's tree, exactly.
 import { cpSync, existsSync, symlinkSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { run as spawnRun, type SpawnOptions } from "../../spawn.ts";
@@ -115,7 +117,21 @@ export class PinnedCheckoutWorkspace implements Workspace {
     if (sha.length === 0) {
       throw new PinnedCheckoutError("the pinned commit is empty");
     }
-    const path = join(dsfHome, ".worktrees", "pinned", sha.replace(/[^A-Za-z0-9._-]+/g, "-"));
+    // The checkout's path must have no component that starts with a dot.
+    //
+    // The `send` module that Express's `res.sendFile` delegates to refuses a
+    // path with a dot-directory component when no `root` option is given —
+    // the default `dotfiles` behaviour ignores such a path, and ignoring it
+    // means a 404. `express.static` is unaffected, because it resolves
+    // relative to its root and the dot component sits above that root. A
+    // target that serves its own files with `res.sendFile` therefore fails
+    // every such route when it is run from a checkout under `.worktrees`.
+    //
+    // The target's code is not the engine's to second-guess, so the
+    // checkout goes to the operating system's temporary directory: outside
+    // the target's tree, so it does not appear in the target's `git status`,
+    // and without a dot component.
+    const path = pinnedCheckoutPath(sha);
     const runner = options.runner ?? spawnRun;
 
     if (!(await isGitRepository(repoDir, runner))) return null;
@@ -223,6 +239,17 @@ export class PinnedCheckoutWorkspace implements Workspace {
   ): Promise<readonly WorkingTreeEntry[] | null> {
     return this.inner.workingTreeStatus(base);
   }
+}
+
+/**
+ * The path a pinned checkout is created at.
+ *
+ * Exported so the property is testable: no component of the path may start
+ * with a dot.
+ */
+export function pinnedCheckoutPath(sha: string, root: string = tmpdir()): string {
+  const safe = sha.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 12);
+  return join(root, `dsf-pinned-${safe}-${randomUUID().slice(0, 8)}`);
 }
 
 /**
