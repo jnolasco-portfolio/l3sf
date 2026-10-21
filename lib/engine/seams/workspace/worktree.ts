@@ -169,6 +169,13 @@ export class WorktreeWorkspace implements Workspace {
     return this.inner.run(command, args, env);
   }
 
+  changedPaths(
+    base: string,
+    head: string,
+  ): Promise<readonly string[] | null> {
+    return this.inner.changedPaths(base, head);
+  }
+
   gitDiff(scope?: string | GitDiffScope): Promise<string> {
     return this.inner.gitDiff(scope);
   }

@@ -93,6 +93,23 @@ const SOURCE_EXTENSIONS: readonly string[] = [
 ];
 
 /**
+ * The paths among a commit's changes that are not noise — that is, the
+ * paths that make the commit an implementation rather than a bookkeeping
+ * edit.
+ *
+ * A commit that changes nothing but the ticket body is an audit-only
+ * commit. Naming it as a ticket's implementation commit makes the
+ * verification's exact-commit pin describe a commit that carries no
+ * implementation, which is the same class of defect as a commit that is
+ * missing the implementation's test file.
+ */
+export function implementationBearingPaths(
+  paths: readonly string[],
+): string[] {
+  return paths.filter((path) => !isNoisePath(path));
+}
+
+/**
  * Parses `git status --porcelain -z` output into working-tree entries.
  *
  * The NUL-delimited form (`-z`) is the machine-readable one: git does not

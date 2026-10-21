@@ -51,7 +51,10 @@ import {
   type TicketDraft,
 } from "../../ticket-file.ts";
 import { implementationCommitFromAudit, sameCommit } from "../../verify-analysis.ts";
-import { implementationDrift } from "../t11-commit-completeness.ts";
+import {
+  implementationBearingPaths,
+  implementationDrift,
+} from "../t11-commit-completeness.ts";
 import {
   mergeApprovalFromAudit,
   reviewApprovalFromAudit,
@@ -1100,6 +1103,52 @@ export async function dispatchUnderLock(args: {
               timestamp,
             });
           } else {
+            // The commit itself must carry the implementation. The tree's
+            // status cannot say so: a commit that changes only the ticket
+            // body leaves a clean tree, so the tree looks complete while
+            // the commit describes nothing. That is the same defect class
+            // as a commit that is missing the implementation's test file
+            // (bug 15), and it is how a binding-refresh dispatch produced
+            // an audit-only commit that the verification then pinned.
+            const commitPaths =
+              spawnHead !== null
+                ? await workerWorkspace.changedPaths(spawnHead, proposed!)
+                : null;
+            const bearsImplementation =
+              commitPaths === null
+                ? null
+                : implementationBearingPaths(commitPaths);
+            if (bearsImplementation !== null && bearsImplementation.length === 0) {
+              const changed = commitPaths ?? [];
+              const refusalReason =
+                `implement T11 refused: the proposed commit ${proposed!.slice(0, 7)} changes ` +
+                `only ${changed.length === 0 ? "nothing" : changed.join(", ")} — no implementation. ` +
+                "The commit the event names is the ticket's exact-commit pin, so a commit that " +
+                "carries no implementation makes the verification describe a tree the commit " +
+                "cannot reproduce. Land the implementation in the commit the event names, or " +
+                "report the dispatch honestly.";
+              const event: AuditEvent = {
+                event_id: generateEventId(),
+                ticket_id: ticketPathRelative,
+                event_type: "rejection",
+                transition_id: "",
+                from_state: ticket.status,
+                to_state: ticket.status,
+                actor_type: actor.actorType,
+                actor_id: actor.actorId,
+                operation_id: "t11-commit-carries-implementation-guard",
+                reason: refusalReason,
+                evidence_refs: [],
+                timestamp,
+              };
+              await appendAuditEventToTicketLocked(args.ticketPath, event);
+              return {
+                kind: "refused",
+                exitCode: 1,
+                refusalCode: "DISPATCH_REJECTED",
+                message: refusalReason,
+              };
+            }
             const drift = implementationDrift(status);
             if (drift.length > 0) {
               const refusalReason =
