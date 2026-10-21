@@ -140,6 +140,7 @@ export const TOOL_NAMES = [
   "apply_patch",
   "run_tests",
   "run_typecheck",
+  "run_command",
   "inspect_git_diff",
   "git_status",
   "create_commit",
@@ -214,6 +215,25 @@ function notWired(toolName: ToolName): (input: unknown) => never {
 // refused before it reaches the workspace runner, so a role cannot mutate
 // history (or spawn anything arbitrary) through a tool whose contract is
 // "Run the repository's test command".
+// The binaries `run_command` may execute.
+//
+// A floor UNDER the policy gate, not a replacement for it: a repository
+// with no `policy` section gets the allow-all gate, so this list is the
+// only control on what the role can run. The set is the test runners plus
+// the scripting hosts the role has been reaching for through temporary
+// files — `run_tests` already permits `node`, so this widens what the
+// role can say, not what it can reach.
+export const COMMAND_ALLOWLIST = [
+  "node",
+  "npm",
+  "npx",
+  "pnpm",
+  "yarn",
+  "vitest",
+  "tsc",
+  "python3",
+] as const;
+
 // The number of changed paths the `git_status` tool reports. The report is
 // read by a role, not a machine: a tree with thousands of paths would cost
 // thousands of context tokens for no decision. The paths git lists first are
@@ -299,6 +319,21 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
     description: "Run the repository's test command (opt-in to a specific command).",
     inputSchema: z.object({ command: z.string().optional() }),
     execute: notWired("run_tests"),
+  },
+  run_command: {
+    name: "run_command",
+    description:
+      "Run an allowlisted command with a real argument list. Use it when a " +
+      "command needs an argument with a space, a quote, or a semicolon — " +
+      "`run_tests` splits its command on whitespace, so a quoted argument " +
+      "reaches the process with the quotes still on it, and the only way " +
+      "around that is a script file on disk. The command is run directly, " +
+      "not through a shell, so no argument is ever expanded or split.",
+    inputSchema: z.object({
+      command: z.string().min(1),
+      args: z.array(z.string()).optional(),
+    }),
+    execute: notWired("run_command"),
   },
   run_typecheck: {
     name: "run_typecheck",
@@ -523,6 +558,21 @@ export function wiredToolCatalog(
           }
         }
         return ws.run(argv[0] ?? "npm", argv.slice(1));
+      },
+    },
+    run_command: {
+      ...TOOL_CATALOG.run_command,
+      execute: async (input) => {
+        const { command, args } = input as { command: string; args?: string[] };
+        const argv = args ?? [];
+        if (!(COMMAND_ALLOWLIST as readonly string[]).includes(command)) {
+          throw new ToolCommandRefusedError(
+            "run_command",
+            command,
+            COMMAND_ALLOWLIST,
+          );
+        }
+        return await ws.run(command, argv);
       },
     },
     run_typecheck: {

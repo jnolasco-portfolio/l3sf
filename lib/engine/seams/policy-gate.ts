@@ -201,10 +201,21 @@ export function guard(
       typeof input === "object" && input !== null
         ? (input as Record<string, unknown>)
         : {};
+    // The command signature is the binary and its arguments, so a policy
+    // allowlist entry like "npm test" still means `npm test` and not every
+    // `npm` invocation. The shape matches the workspace's own gate
+    // consultation, which builds the signature the same way.
+    let signature: string | undefined;
+    if (typeof record["command"] === "string") {
+      const argv = Array.isArray(record["args"])
+        ? record["args"].filter((a): a is string => typeof a === "string")
+        : [];
+      signature = [record["command"], ...argv].slice(0, 3).join(" ");
+    }
     const op: ToolOp = {
       tool: definition.name,
       ...(typeof record["path"] === "string" ? { path: record["path"] } : {}),
-      ...(typeof record["command"] === "string" ? { command: record["command"] } : {}),
+      ...(signature !== undefined ? { command: signature } : {}),
     };
     const verdict = evaluateVerdict(gate, op);
     if (!verdict.allowed) {
