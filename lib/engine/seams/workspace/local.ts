@@ -117,6 +117,29 @@ export class LocalWorkspace implements Workspace {
     await writeFile(abs, content, "utf8");
   }
 
+  async editFile(
+    relPath: string,
+    oldText: string,
+    newText: string,
+  ): Promise<boolean> {
+    const abs = resolveInside(this.path, relPath);
+    this.assertAllowed({ tool: "edit_file", path: abs });
+    if (oldText.length === 0) {
+      throw new Error("edit_file: the text to replace is empty");
+    }
+    const content = await readFile(abs, "utf8");
+    const index = content.indexOf(oldText);
+    if (index === -1) return false;
+    // More than one occurrence: the tool must not guess which was meant.
+    if (content.indexOf(oldText, index + oldText.length) !== -1) return false;
+    await writeFile(
+      abs,
+      content.slice(0, index) + newText + content.slice(index + oldText.length),
+      "utf8",
+    );
+    return true;
+  }
+
   async listFiles(relPath?: string): Promise<readonly FileEntry[]> {
     const abs = relPath === undefined ? this.path : resolveInside(this.path, relPath);
     this.assertAllowed({ tool: "list_files", path: abs });
