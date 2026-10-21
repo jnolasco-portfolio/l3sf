@@ -975,6 +975,12 @@ export async function dispatchUnderLock(args: {
           // other role, and for these two when the ticket has no T11
           // binding yet.
           pinnedCommitSha: pinnedCommitFor(role, ticket),
+          // The ticket this dispatch is about, and the audit event-id
+          // generator. The `append_audit` tool writes the role's note into
+          // this ticket's audit trail through the engine's own writer
+          // (ticket `implement-tool-surface/04`).
+          ticketPath: args.ticketPath,
+          generateEventId,
           // Refine-only T06 round count (ADR-0020). The Refine subgraph
           // stamps it onto spec.md's frontmatter as `iter` so the
           // spec-probe seam can match on the next T06. Other roles
@@ -1423,6 +1429,10 @@ export async function dispatchUnderLock(args: {
             ticketNN,
           }),
           ticketScope: { feature: args.feature, nn: ticketNN },
+          // The ticket and the event-id generator, so the corrective round's
+          // `append_audit` call reaches the same ticket and sequence.
+          ticketPath: args.ticketPath,
+          generateEventId,
           ...mergeCtx,
         });
       } catch (err) {
