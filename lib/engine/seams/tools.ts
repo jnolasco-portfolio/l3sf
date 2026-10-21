@@ -399,7 +399,9 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
       "`run_tests` splits its command on whitespace, so a quoted argument " +
       "reaches the process with the quotes still on it, and the only way " +
       "around that is a script file on disk. The command is run directly, " +
-      "not through a shell, so no argument is ever expanded or split.",
+      "not through a shell, so no argument is ever expanded or split — and " +
+      "there is no shell to interpret a pipe, an `&&`, a `;` or a " +
+      "redirection. Run separate commands in separate calls.",
     inputSchema: z.object({
       command: z.string().min(1),
       args: z.array(z.string()).optional(),
