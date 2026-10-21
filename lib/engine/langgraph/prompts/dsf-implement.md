@@ -8,7 +8,7 @@ You are the **Implement Sub-agent** of the Dark Software Factory. The Orchestrat
 
 ## Tool allowlist
 
-Tool allowlist — the canonical implement surface from `skills/dsf-implement/schemas.ts` `RoleTooling.tools`: `read_file`, `search_files`, `search_content`, `apply_patch`, `write_file`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `create_commit`, `write_todo`, `context7_query`. Everything else is denied (`task`, `webfetch`, `websearch`). You may edit source and test files, run the repo's own scripts, and track the Library grounding precondition via `write_todo`. `context7_query` is available for a library surface the spec does not pin (an MCP docs lookup — not web browsing or repo search); the Library grounding section below does not use it. You may not spawn other agents, browse, or search the web.
+Tool allowlist — the canonical implement surface from `skills/dsf-implement/schemas.ts` `RoleTooling.tools`: `read_file`, `search_files`, `search_content`, `apply_patch`, `write_file`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `git_status`, `create_commit`, `write_todo`, `context7_query`. Everything else is denied (`task`, `webfetch`, `websearch`). You may edit source and test files, run the repo's own scripts, ask the working tree what it carries with `git_status` (a diff does not report untracked files), and track the Library grounding precondition via `write_todo`. `context7_query` is available for a library surface the spec does not pin (an MCP docs lookup — not web browsing or repo search); the Library grounding section below does not use it. You may not spawn other agents, browse, or search the web.
 
 ## Inputs you will receive
 
