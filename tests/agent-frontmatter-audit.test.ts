@@ -1142,3 +1142,69 @@ test("prompt body: implement edits existing files instead of overwriting them (i
     "the write_file tool description must name the cost of overwriting an existing file",
   );
 });
+
+// Ticket `implement-tool-surface/08` — the implement role's per-call
+// directive names the tools the role actually has.
+//
+// The directive is the part of the prompt the model follows step by step,
+// and it was never updated when the tool surface changed. It still said
+// "There is no `edit` or `edit_file` tool" after `edit_file` was added,
+// and it named only `run_tests` and `run_typecheck` for running anything —
+// so a model following it wrote a script and reached for `run_tests`, which
+// cannot run one. Forty consecutive `write_file` steps was the result.
+
+test("prompt body: the implement directive names only tools the role has", () => {
+  const body = readRolePrompt("dsf-implement.md");
+
+  // The allowlist line: every backticked tool name in it.
+  const allowlistMatch = /Tool allowlist[\s\S]*?Everything else is denied/.exec(body);
+  assert.ok(allowlistMatch !== null, "the allowlist line must be present");
+  const allowlist = allowlistMatch![0];
+  const allowed = new Set(
+    [...allowlist.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!),
+  );
+  assert.ok(allowed.has("read_file"), "the allowlist must name read_file");
+
+  // The per-call directive: the tools it tells the model to call.
+  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## )/.exec(body);
+  assert.ok(directiveMatch !== null, "the per-call directive must be present");
+  const directive = directiveMatch![1]!;
+
+  // Every tool the directive names as a STEP is in the allowlist. Only the
+  // numbered step lines count: the prose also names `tsc` and
+  // `package.json` as things to look for, and those are not tools.
+  const named = new Set(
+    [...directive.matchAll(/^\d+\.\s+`([a-z_]+)`/gm)].map((m) => m[1]!),
+  );
+  assert.ok(named.size > 0, "the directive must name tools as steps");
+  for (const tool of named) {
+    assert.ok(
+      allowed.has(tool),
+      `the directive names \`${tool}\`, which the allowlist does not`,
+    );
+  }
+
+  // The directive must not deny a tool the allowlist grants.
+  assert.doesNotMatch(
+    directive,
+    /There is no `edit` or `edit_file` tool/,
+    "the directive must not deny a tool the role has",
+  );
+});
+
+test("prompt body: the implement directive tells the role to use run_command", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## )/.exec(body);
+  assert.ok(directiveMatch !== null);
+  const directive = directiveMatch![1]!;
+  assert.match(
+    directive,
+    /`run_command`/,
+    "the directive must name run_command, or a model following it writes a script it cannot run",
+  );
+  assert.match(
+    directive,
+    /splits its command on whitespace/,
+    "the directive must say why run_command and not run_tests",
+  );
+});
