@@ -92,6 +92,7 @@ export const STATE_MUTATING_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName
   "apply_patch",
   "edit_file",
   "write_file",
+  "append_audit",
   "create_commit",
   "run_tests",
   "run_typecheck",

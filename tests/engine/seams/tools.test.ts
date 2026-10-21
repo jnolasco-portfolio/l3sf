@@ -53,6 +53,7 @@ test("tools: TOOL_NAMES lists the 15 canonical tool names (spec ID #16, ADR-0017
     "search_content",
     "apply_patch",
     "edit_file",
+    "append_audit",
     "run_tests",
     "run_typecheck",
     "run_command",

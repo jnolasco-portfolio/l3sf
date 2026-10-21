@@ -739,6 +739,12 @@ export async function dispatchUnderLock(args: {
             ticketNN,
           }),
           ticketScope: { feature: args.feature, nn: ticketNN },
+          // The ticket this dispatch is about, and the audit event-id
+          // generator. The `append_audit` tool writes the role's note into
+          // this ticket's audit trail through the engine's own writer
+          // (ticket `implement-tool-surface/04`).
+          ticketPath: args.ticketPath,
+          generateEventId,
           currentIter:
             role === "refine" && ticket.status === "ready-to-spec"
               ? String(

@@ -140,6 +140,14 @@ export interface RunAgentInput {
   // commit recorded by the ticket's last T11 event. Production callers (the
   // dispatch verb) pass the audit-derived pin; tests pass a literal.
   approvedCommitSha?: string;
+  // The absolute path of the ticket this dispatch is about. The
+  // `append_audit` tool writes the role's note into that ticket's audit
+  // trail through the engine's own writer. Undefined when the dispatch is
+  // not about a ticket.
+  ticketPath?: string | null;
+  // The dispatch's audit event-id generator, so the rows the role writes
+  // through `append_audit` share the dispatch's event-id sequence.
+  generateEventId?: () => string;
   // The commit the dispatch must execute against, when the dispatch's
   // commands have to describe a specific tree. The dispatch primitive then
   // roots the workspace in a checkout of that commit instead of the working
@@ -488,6 +496,11 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
       todoStore,
       context7Client,
       webSearchClient,
+      ticketPath: input.ticketPath ?? null,
+      ...(input.generateEventId !== undefined
+        ? { generateEventId: input.generateEventId }
+        : {}),
+      actorId: input.role,
     },
   };
 }
