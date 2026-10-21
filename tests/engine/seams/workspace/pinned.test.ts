@@ -26,6 +26,7 @@ import { join } from "node:path";
 import {
   PinnedCheckoutError,
   PinnedCheckoutWorkspace,
+  pinnedCheckoutPath,
 } from "../../../../lib/engine/seams/workspace/pinned.ts";
 
 /**
@@ -232,6 +233,51 @@ test("PinnedCheckoutWorkspace: a target that is not a git repository has no pin 
     );
   } finally {
     rmSync(plain, { recursive: true, force: true });
+    rmSync(dsfHome, { recursive: true, force: true });
+  }
+});
+
+// --- the checkout's path (ticket `implementation-ground-truth/05`) ---------
+//
+// The `send` module that Express's `res.sendFile` delegates to refuses a
+// path with a dot-directory component when no `root` option is given. The
+// checkout used to live under `<DSF_HOME>/.worktrees/`, so every
+// `res.sendFile` route in the target 404'd while every `express.static`
+// route worked. The CI gate failed a commit that was perfectly good.
+
+test("PinnedCheckoutWorkspace: the checkout path has no dot component", () => {
+  const path = pinnedCheckoutPath("abc1234");
+  const components = path.split("/").filter((c) => c.length > 0);
+  for (const component of components) {
+    assert.ok(
+      !component.startsWith("."),
+      `the checkout path must have no dot component: ${path}`,
+    );
+  }
+});
+
+test("PinnedCheckoutWorkspace: the checkout path is outside the target's tree", () => {
+  const path = pinnedCheckoutPath("abc1234");
+  assert.ok(
+    !path.includes(".scratch"),
+    `the checkout must not sit inside the target's state directory: ${path}`,
+  );
+});
+
+test("PinnedCheckoutWorkspace: the checkout is created at a path with no dot component", async () => {
+  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+  try {
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    assert.ok(ws !== null);
+    for (const component of ws!.path.split("/").filter((c) => c.length > 0)) {
+      assert.ok(
+        !component.startsWith("."),
+        `the created checkout path must have no dot component: ${ws!.path}`,
+      );
+    }
+    await ws!.remove();
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
     rmSync(dsfHome, { recursive: true, force: true });
   }
 });
