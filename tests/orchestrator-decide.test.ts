@@ -2042,3 +2042,114 @@ test("decideTransition: T08 with policy=null preserves today's approval requirem
   assertRejectionKind(d);
   assert.match(d.reason, /requires evidence/);
 });
+
+// --- the incomplete dispatch (ticket `implementation-ground-truth/02`) ---
+//
+// T12 carries two shapes: a divergence from the approved scope, and a
+// dispatch that could not finish. Both are a human's decision, and the
+// audit line says which one this is.
+
+test("decideTransition: T12 accepts an incomplete dispatch", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: false,
+          scope_change_reason: null,
+          incomplete_reason: "tool-loop budget exhausted at 40 steps; no commit landed",
+        }),
+      }),
+    }),
+  );
+  assert.notStrictEqual(d.kind, "rejection", JSON.stringify(d));
+});
+
+test("decideTransition: an incomplete dispatch is audited as incomplete, not as a scope change", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: false,
+          scope_change_reason: null,
+          incomplete_reason: "tool-loop budget exhausted at 40 steps; no commit landed",
+        }),
+      }),
+    }),
+  );
+  assert.notStrictEqual(d.kind, "rejection", JSON.stringify(d));
+  if (d.kind === "transition") {
+    assert.match(d.auditEvent.reason, /\[incomplete: tool-loop budget exhausted/);
+    assert.doesNotMatch(d.auditEvent.reason, /\[scope_change:/);
+  }
+});
+
+test("decideTransition: T12 rejects an envelope that is neither a divergence nor incomplete", () => {
+  resetCounter();
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "human_decision_required",
+        proposed_state: "awaiting-human-decision",
+        current_state_observed: "ready-to-implement",
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: false,
+          scope_change_reason: null,
+          incomplete_reason: null,
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /scope_change|incomplete_reason/);
+});
+
+test("decideTransition: T11 rejects an incomplete dispatch", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        status: "succeeded",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: null,
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+          scope_change: false,
+          scope_change_reason: null,
+          incomplete_reason: "tool-loop budget exhausted",
+        }),
+      }),
+    }),
+  );
+  assertRejectionKind(d);
+  assert.match(d.reason, /commit_sha/);
+});

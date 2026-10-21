@@ -5,16 +5,22 @@
 //   - T11 (ready-to-implement -> ready-for-ci): `commit_sha` holds the single
 //     implementation commit, `scope_change` is false, and the spec/ac versions
 //     name the approved specification it built against.
-//   - T12 (ready-to-implement -> awaiting-human-decision): the implementer
-//     detected a required scope change and did NOT proceed; `scope_change` is
-//     true, `commit_sha` is null, and `scope_change_reason` records the
-//     divergence from the approved spec/ADRs so the human decision is grounded.
+//   - T12 (ready-to-implement -> awaiting-human-decision), scope divergence:
+//     the implementer detected a required scope change and did NOT proceed;
+//     `scope_change` is true, `commit_sha` is null, and `scope_change_reason`
+//     records the divergence from the approved spec/ADRs so the human decision
+//     is grounded.
+//   - T12 (ready-to-implement -> awaiting-human-decision), incomplete: the
+//     dispatch could not finish — the tool-loop budget ran out, a tool could
+//     not run here. `scope_change` is false, `commit_sha` is null, and
+//     `incomplete_reason` names the cause. This is not a scope problem, and
+//     filing it as one sent the human to "approve_scope_change" for a ticket
+//     whose scope was never wrong.
 //
-// The schema enforces that split: a commit analysis never carries a
-// scope-change reason, and a scope-change analysis never claims a commit.
+// The schema enforces that split: exactly one of the three, never two.
 export interface ImplementAnalysis {
   // SHA of the single implementation commit; null when the implementer did not
-  // commit because it detected a scope change.
+  // commit.
   commit_sha: string | null;
   // The approved specification the implementation follows (recorded for audit;
   // exact-version equality against the T08 approval is a deferred-scope versioning check).
@@ -28,6 +34,9 @@ export interface ImplementAnalysis {
   // true when the implementer stopped rather than guess outside the approved scope.
   scope_change: boolean;
   scope_change_reason: string | null;
+  // Why the dispatch ended without a commit, when the reason is not a scope
+  // divergence. Null on a committed and on a scope-change analysis.
+  incomplete_reason: string | null;
 }
 
 export interface ValidationIssue {
@@ -106,10 +115,30 @@ export function validateImplementAnalysis(
     });
   }
 
-  // Cross-field consistency: scope-change analyses report no commit and must
-  // ground the change; commit analyses must report the SHA and no leftover
-  // scope-change rationale.
+  // The field is optional on the wire — the schema defaults it to null, so
+  // a model that omits it on a committed or scope-change envelope parses
+  // cleanly. An absent field means "not an incomplete dispatch".
+  const rawIncomplete = input["incomplete_reason"];
+  if (
+    rawIncomplete !== null &&
+    rawIncomplete !== undefined &&
+    !isNonEmptyString(rawIncomplete)
+  ) {
+    issues.push({
+      path: "incomplete_reason",
+      message: "must be null or a non-empty string",
+    });
+  }
+
+  // Cross-field consistency: exactly one of three states.
+  //
+  //   1. committed  — a commit landed, no divergence, nothing outstanding.
+  //   2. divergence — the implementer stopped rather than guess outside the
+  //      approved scope, and named the divergence.
+  //   3. incomplete — the dispatch could not finish, and the reason is not a
+  //      divergence.
   const scopeChange = input["scope_change"];
+  const incompleteReason = rawIncomplete ?? null;
   if (scopeChange === true) {
     if (input["commit_sha"] !== null) {
       issues.push({
@@ -125,20 +154,45 @@ export function validateImplementAnalysis(
           "must be a non-empty string when scope_change is true so the human decision is grounded",
       });
     }
-  } else if (scopeChange === false) {
-    if (!isGitSha(input["commit_sha"])) {
+    if (incompleteReason !== null) {
       issues.push({
-        path: "commit_sha",
+        path: "incomplete_reason",
         message:
-          "must be a git commit SHA when scope_change is false (a completed implementation commits)",
+          "must be null when scope_change is true (a scope divergence and an incomplete dispatch are different states)",
       });
     }
-    if (input["scope_change_reason"] !== null) {
-      issues.push({
-        path: "scope_change_reason",
-        message:
-          "must be null when scope_change is false (no pending scope-change rationale)",
-      });
+  } else if (scopeChange === false) {
+    if (incompleteReason !== null) {
+      // The incomplete state: no commit, no divergence, a named cause.
+      if (input["commit_sha"] !== null) {
+        issues.push({
+          path: "commit_sha",
+          message:
+            "must be null when incomplete_reason is set (the dispatch did not land a commit)",
+        });
+      }
+      if (input["scope_change_reason"] !== null) {
+        issues.push({
+          path: "scope_change_reason",
+          message:
+            "must be null when incomplete_reason is set (an incomplete dispatch is not a scope divergence)",
+        });
+      }
+    } else {
+      if (!isGitSha(input["commit_sha"])) {
+        issues.push({
+          path: "commit_sha",
+          message:
+            "must be a git commit SHA when scope_change is false and nothing is outstanding (a completed implementation commits)",
+        });
+      }
+      if (input["scope_change_reason"] !== null) {
+        issues.push({
+          path: "scope_change_reason",
+          message:
+            "must be null when scope_change is false (no pending scope-change rationale)",
+        });
+      }
     }
   }
 
@@ -157,6 +211,8 @@ export function validateImplementAnalysis(
       known_limitations: input["known_limitations"] as string[],
       scope_change: input["scope_change"] as boolean,
       scope_change_reason: input["scope_change_reason"] as string | null,
+      incomplete_reason:
+        incompleteReason === null ? null : (incompleteReason as string),
     },
   };
 }
@@ -170,6 +226,7 @@ export interface BuildImplementAnalysisInput {
   known_limitations?: string[];
   scope_change?: boolean;
   scope_change_reason?: string | null;
+  incomplete_reason?: string | null;
 }
 
 export function buildImplementAnalysis(
@@ -184,5 +241,6 @@ export function buildImplementAnalysis(
     known_limitations: [...(input.known_limitations ?? [])],
     scope_change: input.scope_change ?? false,
     scope_change_reason: input.scope_change_reason ?? null,
+    incomplete_reason: input.incomplete_reason ?? null,
   };
 }

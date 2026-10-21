@@ -95,6 +95,7 @@ function makeImplementEnvelope(commitSha: string): Envelope {
       known_limitations: [],
       scope_change: false,
       scope_change_reason: null,
+      incomplete_reason: null,
     },
   } as Envelope;
 }

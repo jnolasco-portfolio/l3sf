@@ -418,6 +418,13 @@ function transitionReason(
       );
     })
     .with({ id: "T12", impl: P.not(null) }, ({ impl }) => {
+      // Two kinds of T12: a divergence from the approved scope, and a
+      // dispatch that could not finish. The audit line says which, so a
+      // reader can tell a scope problem from an engine problem without
+      // opening the envelope.
+      if (impl.incomplete_reason !== null && impl.incomplete_reason !== undefined) {
+        return `${base} [incomplete: ${impl.incomplete_reason}]`;
+      }
       return `${base} [scope_change: ${impl.scope_change_reason}]`;
     })
     .with({ id: P.union("T13", "T14", "T15", "T16"), ci: P.not(null) }, ({ id, ci }) => {
@@ -1150,10 +1157,17 @@ export function decideTransition(inputs: DecideInputs): Decision {
         };
       }
     } else {
-      if (!impl.scope_change) {
+      // T12 accepts two shapes: a scope divergence, and a dispatch that
+      // could not finish. Both are a human's decision, and both report no
+      // commit — but they are different problems and the audit line says
+      // which one this is.
+      const incompleteReason = impl.incomplete_reason ?? null;
+      const isIncomplete = incompleteReason !== null;
+      if (!impl.scope_change && !isIncomplete) {
         const reason =
-          "transition T12 requires implement_analysis.scope_change to be true " +
-          "(only a stopped-for-scope-change implementation proposes this state)";
+          "transition T12 requires either implement_analysis.scope_change to be true " +
+          "(a divergence from the approved scope) or a non-empty implement_analysis.incomplete_reason " +
+          "(a dispatch that could not finish)";
         return {
           kind: "rejection",
           reason,
@@ -1163,14 +1177,28 @@ export function decideTransition(inputs: DecideInputs): Decision {
       if (impl.commit_sha !== null) {
         const reason =
           "transition T12 requires implement_analysis.commit_sha to be null " +
-          "(an implementation that stopped for a scope change made no commit)";
+          "(an implementation that stopped made no commit)";
         return {
           kind: "rejection",
           reason,
           auditEvent: buildRejectionEvent(ctx, reason),
         };
       }
-      if (impl.scope_change_reason === null || impl.scope_change_reason.trim().length === 0) {
+      if (isIncomplete) {
+        if (impl.scope_change_reason !== null && impl.scope_change_reason.trim().length > 0) {
+          const reason =
+            "transition T12 rejects an envelope that carries both a scope-change reason and an " +
+            "incomplete reason — a scope divergence and an incomplete dispatch are different states";
+          return {
+            kind: "rejection",
+            reason,
+            auditEvent: buildRejectionEvent(ctx, reason),
+          };
+        }
+      } else if (
+        impl.scope_change_reason === null ||
+        impl.scope_change_reason.trim().length === 0
+      ) {
         const reason =
           "transition T12 requires a non-empty implement_analysis.scope_change_reason " +
           "so the human decision is grounded in the divergence from the approved scope";
@@ -1183,7 +1211,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
       if (inputs.agentResult.status !== "human_decision_required") {
         const reason =
           "transition T12 requires agent_result.status to be 'human_decision_required' " +
-          "(a scope change is decided by a human, not silently merged)";
+          "(a scope change and an incomplete dispatch are decided by a human, not silently merged)";
         return {
           kind: "rejection",
           reason,

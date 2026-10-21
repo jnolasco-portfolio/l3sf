@@ -254,27 +254,60 @@ export const ImplementAnalysisSchema = z
     known_limitations: z.array(z.string()),
     scope_change: z.boolean(),
     scope_change_reason: z.string().nullable(),
+    // Why the dispatch ended without a commit, when the reason is NOT a
+    // divergence from the approved scope — the tool-loop budget ran out, a
+    // tool could not run here. Three states, one field each: a landed
+    // commit, a scope divergence, an incomplete dispatch. Filing a budget
+    // exhaustion as a scope change put an engine problem in front of a
+    // human as if the approved scope were wrong.
+    //
+    // Defaulted, so a model that omits the field on a committed or
+    // scope-change envelope parses cleanly. The refine below still rejects
+    // every other combination.
+    incomplete_reason: z.string().nullable().default(null),
   })
   .refine(
     (v) => {
-      if (v.scope_change === true) {
-        return (
-          v.commit_sha === null &&
-          typeof v.scope_change_reason === "string" &&
-          v.scope_change_reason.trim().length > 0
-        );
-      }
-      return (
+      // 1. Committed: the work landed, there is no divergence, and nothing
+      //    is outstanding.
+      if (
         v.scope_change === false &&
         v.commit_sha !== null &&
-        v.scope_change_reason === null
-      );
+        v.scope_change_reason === null &&
+        v.incomplete_reason === null
+      ) {
+        return true;
+      }
+      // 2. Scope divergence: the implementer stopped rather than guess
+      //    outside the approved scope.
+      if (
+        v.scope_change === true &&
+        v.commit_sha === null &&
+        typeof v.scope_change_reason === "string" &&
+        v.scope_change_reason.trim().length > 0 &&
+        v.incomplete_reason === null
+      ) {
+        return true;
+      }
+      // 3. Incomplete: the dispatch could not finish, and the reason is not
+      //    a divergence.
+      if (
+        v.scope_change === false &&
+        v.commit_sha === null &&
+        v.scope_change_reason === null &&
+        typeof v.incomplete_reason === "string" &&
+        v.incomplete_reason.trim().length > 0
+      ) {
+        return true;
+      }
+      return false;
     },
     {
       message:
-        "implement_analysis must be mutually consistent: " +
-        "commit (scope_change=false) requires a non-null git-SHA commit_sha and a null scope_change_reason; " +
-        "scope-change stop (scope_change=true) requires a null commit_sha and a non-empty scope_change_reason",
+        "implement_analysis must be mutually consistent: it is in exactly one of three states — " +
+        "commit (scope_change=false) requires a non-null git-SHA commit_sha, a null scope_change_reason, and a null incomplete_reason; " +
+        "scope-change stop (scope_change=true) requires a null commit_sha, a non-empty scope_change_reason, and a null incomplete_reason; " +
+        "incomplete stop (scope_change=false) requires a null commit_sha, a null scope_change_reason, and a non-empty incomplete_reason",
     },
   );
 

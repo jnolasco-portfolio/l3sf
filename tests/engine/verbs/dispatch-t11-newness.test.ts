@@ -102,6 +102,7 @@ function makeImplementEnvelope(commitSha: string | null, scopeChange = false): E
       known_limitations: [],
       scope_change: scopeChange,
       scope_change_reason: scopeChange ? "canned scope-change reason" : null,
+      incomplete_reason: null,
     },
   } as Envelope;
 }
