@@ -94,6 +94,7 @@ export const STATE_MUTATING_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName
   "create_commit",
   "run_tests",
   "run_typecheck",
+  "run_command",
   "inspect_git_diff",
   "write_todo",
 ]);

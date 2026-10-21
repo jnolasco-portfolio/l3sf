@@ -34,6 +34,7 @@ import {
 } from "../../../lib/engine/seams/web-search.ts";
 import { HttpBraveSearchClient } from "../../../lib/engine/seams/web-search.ts";
 import { ROLE_TOOLING } from "../../../lib/engine/langgraph/role-tools.ts";
+import { defaultPolicyGate } from "../../../lib/engine/seams/policy-gate.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 import { TriageAnalysisSchema } from "../../../lib/engine/envelope.ts";
 
@@ -130,7 +131,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
     triage: ["read_file", "search_files", "search_content", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "skill_run", "write_todo"],
     research: ["read_file", "search_files", "search_content", "context7_query", "web_search", "write_todo"],
-    implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
+    implement: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "run_tests", "run_typecheck", "run_command", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
     verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
     merge: [],
@@ -532,6 +533,93 @@ test("wired catalog: git_status reports that a non-git tree has no status", asyn
     };
     assert.equal(result.ok, false);
     assert.equal(result.error, "GIT_STATUS_UNAVAILABLE");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// --- the run_command tool (ticket `implement-tool-surface/02`) -----------
+//
+// `run_tests` splits its command on whitespace, so a quoted argument
+// reaches the process with the quotes still on it. The role's only way
+// around that was a script file on disk, and four of those helper files
+// were still in the target tree at the end of the sweep.
+
+test("wired catalog: run_command passes an argument with a space intact", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "run_command")(
+      { command: "node", args: ["-e", "console.log('a b c')"] },
+      { toolCallId: "call_1" },
+    )) as { stdout?: string; exitCode?: number };
+    assert.equal(result.exitCode, 0, JSON.stringify(result));
+    assert.match(
+      result.stdout ?? "",
+      /a b c/,
+      "the argument must reach the process as one argument, not three",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: run_command does not treat a semicolon as a separator", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "run_command")(
+      { command: "node", args: ["-e", "console.log('a;b')"] },
+      { toolCallId: "call_1" },
+    )) as { stdout?: string };
+    assert.match(result.stdout ?? "", /a;b/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: run_command refuses a binary outside the allowlist", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    await assert.rejects(
+      async () =>
+        execOf(catalog, "run_command")(
+          { command: "curl", args: ["https://example.test"] },
+          { toolCallId: "call_1" },
+        ),
+      (err: unknown) => {
+        assert.ok(err instanceof Error, "the refusal must be an error");
+        assert.match(err.message, /not a test runner|allowlist|refused/i);
+        return true;
+      },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: the policy gate sees the command's arguments", async () => {
+  // A policy that allows "node -e" must not allow "node script.js": the
+  // signature the gate reads is the binary plus its arguments, so the
+  // allowlist entry means what it says.
+  const root = makeTempGitRepo();
+  try {
+    const deps = makeDeps(root);
+    const gate = defaultPolicyGate({ allowCommands: ["node -e"] });
+    const { wiredTools } = await import("../../../lib/engine/seams/tools.ts");
+    const bound = wiredTools(["run_command"], deps, gate);
+    await assert.rejects(
+      async () =>
+        (bound.run_command as unknown as { execute: (input: unknown) => unknown }).execute({
+          command: "node",
+          args: ["script.js"],
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof Error && (err as Error).name === "PolicyDeniedError");
+        return true;
+      },
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

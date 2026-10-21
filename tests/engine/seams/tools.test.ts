@@ -54,6 +54,7 @@ test("tools: TOOL_NAMES lists the 15 canonical tool names (spec ID #16, ADR-0017
     "apply_patch",
     "run_tests",
     "run_typecheck",
+    "run_command",
     "inspect_git_diff",
     "git_status",
     "create_commit",
