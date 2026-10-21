@@ -122,6 +122,7 @@ function resolveIntegrationBranch(cwd: string): string {
 const TYPED_TOOL_LOOP_CODES: ReadonlySet<DispatchErrorCode> = new Set([
   "TOOL_LOOP_BUDGET_EXHAUSTED",
   "ENVELOPE_PARSE_FAILED",
+  "TOOL_PHASE_NO_TOOL_CALL",
 ] satisfies ReadonlyArray<DispatchErrorCode>);
 
 // The commit a dispatch's commands must describe.

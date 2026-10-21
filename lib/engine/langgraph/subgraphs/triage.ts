@@ -54,7 +54,11 @@ async function toolLoopNode(model: LanguageModel, tools: ToolSet, state: TriageS
     instructions: sections.system,
     prompt: sections.user ?? sections.system,
     schema: RoleEnvelopeSchema["triage"],
+    role: "triage",
     retry,
+    // D3: this role's step 1 is a tool call, so a tool phase that
+    // produced no tool call at all is a role that planned and stopped.
+    requireToolCall: true,
   });
   return { envelope };
 }

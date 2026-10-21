@@ -272,3 +272,50 @@ test("ticket 01: legacy DispatchError codes keep the generic DISPATCH_FAILED ref
     cleanup();
   }
 });
+
+// Ticket anti-thrash-guards/01: the tool-call precondition's typed code
+// surfaces verbatim in refusalCode, the same way the other typed tool-loop
+// codes do. Before this, the refusal was a plain `Error` and every
+// consumer saw the generic DISPATCH_FAILED.
+test("anti-thrash-guards/01: a TOOL_PHASE_NO_TOOL_CALL dispatch raise names the code in refusalCode and audit", async () => {
+  const dir = makeTempDir();
+  try {
+    seedRepo(dir);
+    const ticketPath = seedNeedsTriageTicket(dir);
+
+    const override = async (): Promise<Envelope> => {
+      throw new DispatchError(
+        "TOOL_PHASE_NO_TOOL_CALL",
+        "triage",
+        "the tool phase produced no tool calls; a role that produced no tool call at all planned and stopped.",
+        { trigger: "no_tool_call" },
+      );
+    };
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: override,
+    });
+
+    assert.equal(outcome.kind, "refused");
+    if (outcome.kind !== "refused") return;
+    assert.equal(
+      outcome.refusalCode,
+      "TOOL_PHASE_NO_TOOL_CALL",
+      `refusalCode must be the typed code; got: ${outcome.refusalCode}`,
+    );
+    assert.match(outcome.message, /TOOL_PHASE_NO_TOOL_CALL/);
+
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.match(
+      onDisk,
+      /dispatch\(triage\): TOOL_PHASE_NO_TOOL_CALL — /,
+      "the written audit event must name the typed code",
+    );
+  } finally {
+    cleanup();
+  }
+});

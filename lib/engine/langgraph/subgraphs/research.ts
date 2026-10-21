@@ -58,7 +58,11 @@ async function toolLoopNode(
     instructions: sections.system,
     prompt: sections.user ?? sections.system,
     schema: ResearchArtifactSchema,
+    role: "research",
     retry,
+    // D3: this role's step 1 is a tool call, so a tool phase that
+    // produced no tool call at all is a role that planned and stopped.
+    requireToolCall: true,
   });
   return { research_artifact };
 }
