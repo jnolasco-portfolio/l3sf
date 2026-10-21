@@ -269,6 +269,31 @@ export const TEST_RUNNER_ALLOWLIST = [
   "tsc",
 ] as const;
 
+/**
+ * Thrown when a command's binary is outside the tool's own allowlist.
+ *
+ * A separate class from `ToolCommandRefusedError` because the message
+ * differs: that one is about the test runner, and reusing it for a general
+ * command runner made the refusal claim the tool "runs the repository's test
+ * command only". A model that believed the refusal stopped using the tool
+ * for anything but a bare test runner.
+ */
+export class ToolBinaryRefusedError extends Error {
+  readonly toolName: ToolName;
+  readonly firstToken: string;
+  constructor(toolName: ToolName, firstToken: string, allowed: readonly string[]) {
+    super(
+      `tool '${toolName}' refused command: '${firstToken}' is not an allowed binary. ` +
+        `This tool runs an allowlisted binary directly, with no shell. ` +
+        `Allowed binaries: ${allowed.join(", ")}. ` +
+        `Use one of those, or record the limitation instead.`,
+    );
+    this.name = "ToolBinaryRefusedError";
+    this.toolName = toolName;
+    this.firstToken = firstToken;
+  }
+}
+
 export class ToolCommandRefusedError extends Error {
   readonly toolName: ToolName;
   readonly firstToken: string;
@@ -650,7 +675,7 @@ export function wiredToolCatalog(
         const { command, args } = input as { command: string; args?: string[] };
         const argv = args ?? [];
         if (!(COMMAND_ALLOWLIST as readonly string[]).includes(command)) {
-          throw new ToolCommandRefusedError(
+          throw new ToolBinaryRefusedError(
             "run_command",
             command,
             COMMAND_ALLOWLIST,

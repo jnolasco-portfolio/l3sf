@@ -8,9 +8,9 @@
 // No code path here hands the agent an unrestricted shell: `run` routes
 // through `spawn.run` with a fixed cwd + argv, and the gate gets the final
 // word.
-import { readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
 import { unlinkSync } from "node:fs";
@@ -114,6 +114,11 @@ export class LocalWorkspace implements Workspace {
   async writeFile(relPath: string, content: string): Promise<void> {
     const abs = resolveInside(this.path, relPath);
     this.assertAllowed({ tool: "write_file", path: abs });
+    // The parent directory is created when it does not exist. A role writing
+    // a file into a new directory had no other route: `write_file` failed
+    // with ENOENT, and the role's only way forward was to write a setup
+    // script and run it — two steps and a file on disk for a directory.
+    await mkdir(dirname(abs), { recursive: true });
     await writeFile(abs, content, "utf8");
   }
 

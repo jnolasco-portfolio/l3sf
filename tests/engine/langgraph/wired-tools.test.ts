@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -764,6 +764,60 @@ test("wired catalog: append_audit reports that a dispatch with no ticket has no 
     )) as { ok: boolean; error?: string };
     assert.equal(result.ok, false);
     assert.equal(result.error, "NO_TICKET");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// --- the tool surface's refusals and directory creation (ticket
+// `implement-tool-surface/06`) -------------------------------------------
+//
+// `run_command` refused with `run_tests`'s message, which said the tool
+// "runs the repository's test command only". The model believed it and
+// stopped using the tool for anything but a bare test runner. And
+// `write_file` could not create a file's parent directory, so a role
+// writing into a new directory had to write a setup script and run it.
+
+test("wired catalog: a refused run_command names its own contract, not the test runner's", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    await assert.rejects(
+      async () =>
+        execOf(catalog, "run_command")(
+          { command: "mkdir", args: ["public"] },
+          { toolCallId: "call_1" },
+        ),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /not an allowed binary/);
+        assert.doesNotMatch(
+          err.message,
+          /test command/i,
+          "the refusal must not claim the tool runs the repository's test command",
+        );
+        assert.match(err.message, /node/, "the refusal must name the allowed binaries");
+        return true;
+      },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: write_file creates the file's parent directory", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "write_file")(
+      { path: "public/index.html", content: "<html></html>\n" },
+      { toolCallId: "call_1" },
+    )) as { ok?: boolean } | undefined;
+    assert.ok(result === undefined || result.ok !== false, JSON.stringify(result));
+    assert.ok(
+      existsSync(join(root, "public", "index.html")),
+      "the write must create the directory the file goes in",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
