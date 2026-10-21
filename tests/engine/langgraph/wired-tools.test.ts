@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -131,7 +131,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
     triage: ["read_file", "search_files", "search_content", "write_todo"],
     refine: ["read_file", "search_files", "search_content", "apply_patch", "write_file", "skill_run", "write_todo"],
     research: ["read_file", "search_files", "search_content", "context7_query", "web_search", "write_todo"],
-    implement: ["read_file", "search_files", "search_content", "apply_patch", "edit_file", "write_file", "run_tests", "run_typecheck", "run_command", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
+    implement: ["read_file", "search_files", "search_content", "apply_patch", "edit_file", "write_file", "append_audit", "run_tests", "run_typecheck", "run_command", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
     verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
     merge: [],
@@ -689,6 +689,81 @@ test("wired catalog: edit_file refuses to guess when the text appears twice", as
       "same\nother\nsame\n",
       "an ambiguous replacement must not be guessed",
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// --- the append_audit tool (ticket `implement-tool-surface/04`) -----------
+//
+// The `## Audit` block is a structured, engine-owned document. The role was
+// asked to write a row into it by hand, and its only route to the block was
+// a text editor — four steps and a temporary file for one line.
+
+const MINIMAL_TICKET = `Status: ready-to-implement
+
+# Some ticket title
+
+Body content here.
+
+## Audit
+`;
+
+test("wired catalog: append_audit records the note in the ticket's audit trail", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const ticketPath = join(root, ".scratch", "feature", "issues", "01-x.md");
+    mkdirSync(join(root, ".scratch", "feature", "issues"), { recursive: true });
+    writeFileSync(ticketPath, MINIMAL_TICKET, "utf8");
+
+    let counter = 0;
+    const deps: ToolDeps = {
+      ...makeDeps(root),
+      ticketPath,
+      generateEventId: () => `evt-dispatch-${(counter += 1).toString().padStart(4, "0")}`,
+      actorId: "dsf-implement",
+    };
+    const catalog = wiredToolCatalog(deps);
+    const result = (await execOf(catalog, "append_audit")(
+      { reason: "implemented FR-3 static asset serving" },
+      { toolCallId: "call_1" },
+    )) as { ok: boolean; event_id?: string };
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.event_id, "evt-dispatch-0001", "the row shares the dispatch's event-id sequence");
+
+    const content = readFileSync(ticketPath, "utf8");
+    const headings = content.match(/^##\s+Audit\s*$/gm) ?? [];
+    assert.equal(headings.length, 1, "the block must still have exactly one heading");
+    assert.match(content, /implemented FR-3 static asset serving/);
+    // The row is a canonical audit event.
+    const row = content
+      .split(/\r?\n/)
+      .find((line) => line.includes("implemented FR-3 static asset serving"));
+    assert.ok(row !== undefined);
+    const parsed = JSON.parse(row) as {
+      event_type: string;
+      actor_type: string;
+      actor_id: string;
+      event_id: string;
+    };
+    assert.equal(parsed.event_type, "note");
+    assert.equal(parsed.actor_type, "agent");
+    assert.equal(parsed.actor_id, "dsf-implement");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wired catalog: append_audit reports that a dispatch with no ticket has no trail", async () => {
+  const root = makeTempGitRepo();
+  try {
+    const catalog = wiredToolCatalog(makeDeps(root));
+    const result = (await execOf(catalog, "append_audit")(
+      { reason: "nothing to append to" },
+      { toolCallId: "call_1" },
+    )) as { ok: boolean; error?: string };
+    assert.equal(result.ok, false);
+    assert.equal(result.error, "NO_TICKET");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

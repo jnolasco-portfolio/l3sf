@@ -103,8 +103,13 @@ function webSearchFailure(err: unknown): WebSearchToolResult {
 // consumes (spec Implementation Decision 6), so `bindTools`/`wiredTools` adapt
 // the framework-free triples above into the SDK's `Tool` objects. The
 // catalog itself stays SDK-free.
+import { randomUUID } from "node:crypto";
+
 import { tool, type Tool } from "ai";
 import { z } from "zod";
+
+import { canonicalTicketId, type AuditEvent } from "../../audit-log.ts";
+import { appendAuditEventToTicketLocked } from "../../ticket-file.ts";
 
 import { allowAllGate, guard, type PolicyGate } from "./policy-gate.ts";
 import type { ArtifactStore } from "./artifact-store.ts";
@@ -139,6 +144,7 @@ export const TOOL_NAMES = [
   "search_content",
   "apply_patch",
   "edit_file",
+  "append_audit",
   "run_tests",
   "run_typecheck",
   "run_command",
@@ -187,6 +193,17 @@ export interface ToolDeps {
   // The Brave client backing the `web_search` tool (ADR-0017). Same
   // optionality and same default as the context7 client.
   readonly webSearchClient?: BraveSearchClient;
+  // The absolute path of the ticket this dispatch is about. The
+  // `append_audit` tool writes the role's note into that ticket's audit
+  // trail through the engine's own writer. Null when the dispatch is not
+  // about a ticket.
+  readonly ticketPath?: string | null;
+  // The dispatch's audit event-id generator. The `append_audit` tool uses
+  // it so the role's rows share the dispatch's event-id sequence.
+  readonly generateEventId?: () => string;
+  // The role this dispatch is running as, recorded as the audit event's
+  // actor.
+  readonly actorId?: string | null;
 }
 
 // Thrown by the contract-only stubs. Tests (and the repair loop) can still
@@ -320,6 +337,18 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
     description: "Run the repository's test command (opt-in to a specific command).",
     inputSchema: z.object({ command: z.string().optional() }),
     execute: notWired("run_tests"),
+  },
+  append_audit: {
+    name: "append_audit",
+    description:
+      "Record a note in this ticket's `## Audit` trail, through the engine's " +
+      "own writer. Use it instead of editing the ticket file: the audit " +
+      "block is structured, and a hand-written row can leave the ticket " +
+      "unreadable for every later dispatch. The note is written before the " +
+      "commit, so it cannot name the commit's SHA — the engine's own " +
+      "transition event carries that.",
+    inputSchema: z.object({ reason: z.string().min(1) }),
+    execute: notWired("append_audit"),
   },
   edit_file: {
     name: "edit_file",
@@ -574,6 +603,40 @@ export function wiredToolCatalog(
           }
         }
         return ws.run(argv[0] ?? "npm", argv.slice(1));
+      },
+    },
+    append_audit: {
+      ...TOOL_CATALOG.append_audit,
+      execute: async (input) => {
+        const { reason } = input as { reason: string };
+        const ticketPath = deps.ticketPath ?? null;
+        if (ticketPath === null || ticketPath.length === 0) {
+          return {
+            ok: false,
+            error: "NO_TICKET",
+            message: "this dispatch is not about a ticket, so there is no audit trail to append to",
+          };
+        }
+        const event: AuditEvent = {
+          event_id:
+            deps.generateEventId?.() ??
+            `evt-role-${randomUUID().slice(0, 8)}`,
+          ticket_id: canonicalTicketId(ticketPath),
+          event_type: "note",
+          transition_id: "",
+          from_state: "",
+          to_state: "",
+          actor_type: "agent",
+          actor_id: deps.actorId ?? "dsf-agent",
+          operation_id: "append_audit",
+          reason,
+          evidence_refs: [],
+          timestamp: new Date().toISOString(),
+        };
+        // The `_Locked` variant: the dispatch verb holds the per-ticket
+        // flock for the whole dispatch, so the lock is already held.
+        await appendAuditEventToTicketLocked(ticketPath, event);
+        return { ok: true, event_id: event.event_id };
       },
     },
     edit_file: {
