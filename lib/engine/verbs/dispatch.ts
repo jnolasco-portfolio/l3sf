@@ -59,6 +59,8 @@ import {
 } from "../../merge-analysis.ts";
 import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError, type DispatchErrorCode } from "../dispatch.ts";
+import { isReplayActive } from "../replay-cassette.ts";
+import { resolveModelId } from "../../ai/provider.ts";
 import { resolveDsfHome } from "../dsf-home.ts";
 import { defaultPolicyGate } from "../seams/policy-gate.ts";
 import { buildDispatchWorkspace } from "../seams/workspace/factory.ts";
@@ -118,6 +120,28 @@ const TYPED_TOOL_LOOP_CODES: ReadonlySet<DispatchErrorCode> = new Set([
   "TOOL_LOOP_BUDGET_EXHAUSTED",
   "ENVELOPE_PARSE_FAILED",
 ] satisfies ReadonlyArray<DispatchErrorCode>);
+
+// The model that produced a dispatch, for the audit event.
+//
+// The id is resolved the same way the provider resolves it for the role
+// (`getModel` calls `resolveModelId` internally), so the audit trail names
+// the model that actually ran. Two cases record no model at all: a dispatch
+// driven by a test double, and a dispatch replayed from a cassette. Both
+// produced their envelope without a model, and recording the configured
+// route for them would be a false record.
+function dispatchModelId(
+  role: string,
+  cwd: string | undefined,
+  usedTestDouble: boolean,
+): string | null {
+  if (usedTestDouble) return null;
+  if (isReplayActive()) return null;
+  try {
+    return resolveModelId(role, cwd);
+  } catch {
+    return null;
+  }
+}
 
 function dispatchRefusalCode(err: unknown): string {
   return err instanceof DispatchError && TYPED_TOOL_LOOP_CODES.has(err.code)
@@ -1345,6 +1369,7 @@ export async function dispatchUnderLock(args: {
       timestamp,
       generateEventId,
       ticketPathRelative,
+      model: dispatchModelId(role, args.cwd, args.runAgentOverride !== undefined),
     });
 
     // F2 (triage-hallucination fix): when the decision layer emits
@@ -1402,6 +1427,7 @@ export async function dispatchUnderLock(args: {
           timestamp,
           generateEventId,
           ticketPathRelative,
+          model: dispatchModelId(role, args.cwd, args.runAgentOverride !== undefined),
         });
       if (decision.kind === "retry_with_corrective" && correctiveRoundsLeft === 0) {
         // Budget exhausted on a second failure — convert to terminal rejection.

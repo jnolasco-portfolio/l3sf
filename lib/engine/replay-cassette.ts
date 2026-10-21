@@ -45,6 +45,31 @@ export function resolveReplayModel(): ResolvedRoleModel | null {
   return null;
 }
 
+/**
+ * Whether a replay cassette is in play, WITHOUT consuming it.
+ *
+ * `resolveReplayModel` builds the stub, and building the script-backed stub
+ * advances the script's cursor. A caller that only wants to know whether a
+ * cassette is configured must not call it — the next dispatch would find the
+ * script one envelope short. This mirrors `resolveReplayModel`'s decision
+ * exactly, without the side effect.
+ */
+export function isReplayActive(): boolean {
+  const scriptPath = process.env["REPLAY_SCRIPT"];
+  if (scriptPath !== undefined && scriptPath.trim().length > 0) return true;
+  const singleValue = process.env["DSF_REPLAY_ENVELOPE"];
+  if (singleValue !== undefined && singleValue.trim().length > 0) {
+    const trimmed = singleValue.trim();
+    try {
+      JSON.parse(trimmed);
+      return true;
+    } catch {
+      return existsSync(singleValue);
+    }
+  }
+  return false;
+}
+
 // For deterministic roles (merge — ticket 09) the replay cassette must be
 // consumed directly as the envelope, not fed through a model slot. Returns
 // the raw JSON string when DSF_REPLAY_ENVELOPE is set, or null otherwise.

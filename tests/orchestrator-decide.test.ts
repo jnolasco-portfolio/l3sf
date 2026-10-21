@@ -2153,3 +2153,63 @@ test("decideTransition: T11 rejects an incomplete dispatch", () => {
   assertRejectionKind(d);
   assert.match(d.reason, /commit_sha/);
 });
+
+// --- the model that produced the dispatch (ticket
+// `implementation-ground-truth/03`) ---------------------------------------
+//
+// A sweep report has to name the route it ran against. The audit trail is
+// where that record belongs: it is per dispatch, it is already written, and
+// it is the record a reader consults.
+
+test("decideTransition: the audit event names the model that produced the dispatch", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      model: "Ornith-1.5-35B-A3B-GGUF-Q4_K_M",
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: "abc1234",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+        }),
+      }),
+    }),
+  );
+  assert.notStrictEqual(d.kind, "rejection", JSON.stringify(d));
+  if (d.kind === "transition") {
+    assert.equal(d.auditEvent.model, "Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
+  }
+});
+
+test("decideTransition: an event with no model records no model", () => {
+  resetCounter();
+  const commitArtifact = makeArtifact({ artifact_id: "commit-1", type: "commit" });
+  const d = decideTransition(
+    inputs({
+      ticket: makeTicket({ status: "ready-to-implement" }),
+      agentResult: makeAgentResult({
+        agent: "dsf-implement",
+        proposed_state: "ready-for-ci",
+        current_state_observed: "ready-to-implement",
+        evidence_refs: [{ artifact_id: "commit-1" }],
+        output_artifacts: [commitArtifact],
+        implement_analysis: buildImplementAnalysis({
+          commit_sha: "abc1234",
+          spec_version: "1.0.0",
+          acceptance_criteria_version: "1.1.0",
+        }),
+      }),
+    }),
+  );
+  assert.notStrictEqual(d.kind, "rejection", JSON.stringify(d));
+  if (d.kind === "transition") {
+    assert.equal(d.auditEvent.model, undefined);
+  }
+});
