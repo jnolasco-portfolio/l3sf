@@ -121,6 +121,23 @@ const TYPED_TOOL_LOOP_CODES: ReadonlySet<DispatchErrorCode> = new Set([
   "ENVELOPE_PARSE_FAILED",
 ] satisfies ReadonlyArray<DispatchErrorCode>);
 
+// The commit a dispatch's commands must describe.
+//
+// The verify role and the CI gate exercise the implementation, and a
+// working tree carries files the implementation commit does not. The
+// verification's headline evidence can therefore describe a tree the
+// commit cannot reproduce — a defect the 2026-10-20 sweep hit, where
+// "17/17 green against commit 4c51018" counted seven cases from a file
+// that commit did not contain.
+//
+// These two roles therefore run against a checkout of the commit the
+// ticket's audit trail pins (ticket `implementation-ground-truth/04`).
+// Every other role works on the working tree.
+function pinnedCommitFor(role: string, ticket: ParsedTicket): string | null {
+  if (role !== "verify" && role !== "ci") return null;
+  return implementationCommitFromAudit(ticket.auditEvents) ?? null;
+}
+
 // The model that produced a dispatch, for the audit event.
 //
 // The id is resolved the same way the provider resolves it for the role
@@ -947,6 +964,11 @@ export async function dispatchUnderLock(args: {
           // `workspace.kind: "worktree"` config isolates the worker inside
           // `<DSF_HOME>/.worktrees/<feature>/<NN>/`.
           ticketScope: { feature: args.feature, nn: ticketNN },
+          // The commit the verify role and the CI gate must describe
+          // (ticket `implementation-ground-truth/04`). Null for every
+          // other role, and for these two when the ticket has no T11
+          // binding yet.
+          pinnedCommitSha: pinnedCommitFor(role, ticket),
           // Refine-only T06 round count (ADR-0020). The Refine subgraph
           // stamps it onto spec.md's frontmatter as `iter` so the
           // spec-probe seam can match on the next T06. Other roles
