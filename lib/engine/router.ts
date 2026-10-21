@@ -4,6 +4,7 @@ import { handle as pendingHandle } from "./verbs/pending.ts";
 import { handle as ticketsHandle } from "./verbs/tickets.ts";
 import { handle as ticketHandle } from "./verbs/ticket.ts";
 import { handle as auditHandle } from "./verbs/audit.ts";
+import { handle as routeHandle } from "./verbs/route.ts";
 import { handle as dispatchHandle } from "./verbs/dispatch.ts";
 import { handle as answerGateHandle } from "./verbs/answer-gate.ts";
 import { handle as resumeHandle } from "./verbs/resume.ts";
@@ -74,6 +75,15 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "audit",
       description: "Print the ## Audit history of a ticket as line-delimited JSON",
       handle: auditHandle,
+    },
+  ],
+  [
+    "route",
+    {
+      name: "route",
+      description:
+        "Print the active model route — the model, the endpoint, and the serving recipe — so a sweep report can name what it ran against",
+      handle: routeHandle,
     },
   ],
   [

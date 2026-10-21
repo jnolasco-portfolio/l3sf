@@ -214,3 +214,31 @@ test("canonicalTicketId: normalizes Windows-style separators and preserves non-t
   assert.equal(canonicalTicketId("/etc/hosts"), "/etc/hosts");
   assert.equal(canonicalTicketId("a\\b\\c"), "a/b/c");
 });
+// --- the model that produced a dispatch (ticket
+// `implementation-ground-truth/03`) ---------------------------------------
+//
+// The route is more than a model id, but the id is what the engine can
+// record without asking the server. The field is optional, so an event
+// written before this change still parses.
+
+test("audit-log: an event without a model still validates", () => {
+  assert.equal(validateAuditEvent(makeEvent()), true);
+});
+
+test("audit-log: an event carrying a model validates and round-trips", () => {
+  const event = makeEvent({ model: "Ornith-1.5-35B-A3B-GGUF-Q4_K_M" });
+  assert.equal(validateAuditEvent(event), true);
+  const parsed = parseAuditLog(serializeAuditEvent(event));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.events[0]!.model, "Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
+  }
+});
+
+test("audit-log: an event with an empty model is rejected", () => {
+  assert.equal(
+    validateAuditEvent({ ...makeEvent(), model: "" }),
+    false,
+    "a model id must be non-empty when it is present",
+  );
+});

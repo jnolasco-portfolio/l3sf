@@ -127,6 +127,11 @@ export interface DecideInputs {
   // Workspace-relative ticket path for audit events (ticket 09). Defaults to
   // `ticket.filePath` when omitted.
   ticketPathRelative?: string | null;
+  // The model that produced the dispatch, recorded on the audit event so a
+  // sweep report can name the route a dispatch ran against. Optional: an
+  // event written before this change still parses, and a dispatch that ran
+  // against a cassette records no model at all.
+  model?: string | null;
 }
 
 /**
@@ -263,6 +268,8 @@ export interface DecideEnvelopeInputs {
   generateEventId: () => string;
   // Workspace-relative ticket path for audit events (ticket 09).
   ticketPathRelative?: string | null;
+  // The model that produced the dispatch, recorded on the audit event.
+  model?: string | null;
 }
 
 export function decide(inputs: DecideEnvelopeInputs): Decision {
@@ -273,6 +280,7 @@ export function decide(inputs: DecideEnvelopeInputs): Decision {
     timestamp: inputs.timestamp,
     generateEventId: inputs.generateEventId,
     ticketPathRelative: inputs.ticketPathRelative,
+    model: inputs.model,
   });
 }
 
@@ -317,6 +325,8 @@ interface RejectionContext {
   generateEventId: () => string;
   // Workspace-relative ticket path for audit events (ticket 09).
   ticketPathRelative?: string | null;
+  // The model that produced the dispatch, recorded on the audit event.
+  model?: string | null;
 }
 
 // Returns workspace-relative ticket id for audit events when provided;
@@ -344,6 +354,7 @@ function buildRejectionEvent(
     reason,
     evidence_refs: ctx.agentResult.evidence_refs,
     timestamp: ctx.timestamp,
+    ...(ctx.model !== undefined && ctx.model !== null ? { model: ctx.model } : {}),
   };
 }
 
@@ -364,6 +375,7 @@ function buildTransitionEvent(
     reason: transitionReason(ctx, transition),
     evidence_refs: ctx.agentResult.evidence_refs,
     timestamp: ctx.timestamp,
+    ...(ctx.model !== undefined && ctx.model !== null ? { model: ctx.model } : {}),
   };
 }
 
@@ -600,6 +612,7 @@ export function decideTransition(inputs: DecideInputs): Decision {
     timestamp: inputs.timestamp,
     generateEventId: inputs.generateEventId,
     ticketPathRelative: inputs.ticketPathRelative,
+    model: inputs.model,
   };
 
   // Step 1: load the current canonical ticket state.

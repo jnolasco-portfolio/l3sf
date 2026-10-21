@@ -36,6 +36,13 @@ export interface AuditEvent {
   reason: string;
   evidence_refs: AuditEvidenceRef[];
   timestamp: string;
+  // The model that produced the dispatch. Optional, so an event written
+  // before this change still parses, and a dispatch that ran against a
+  // cassette records no model at all. The route is more than a model id —
+  // the same checkpoint at a different quantization, or with a different
+  // reasoning budget, is a different measurement — but the id is what the
+  // engine can record without asking the server.
+  model?: string;
 }
 
 /**
@@ -114,6 +121,12 @@ export function validateAuditEvent(input: unknown): input is AuditEvent {
   if (!Array.isArray(input["evidence_refs"])) return false;
   if (!input["evidence_refs"].every(isEvidenceRef)) return false;
   if (!isNonEmptyString(input["timestamp"])) return false;
+  if (
+    input["model"] !== undefined &&
+    !isNonEmptyString(input["model"])
+  ) {
+    return false;
+  }
   return true;
 }
 
