@@ -98,14 +98,14 @@ test("prompt body: implement forbids an empty implement_analysis (ticket 23)", (
   );
   assert.match(
     body,
-    /exactly one of `commit_sha`[\s\S]*`scope_change: true`/i,
-    "dsf-implement.md must require exactly one of `commit_sha` or `scope_change: true`",
+    /exactly one of three states/i,
+    "dsf-implement.md must require the analysis to be in exactly one of three states",
   );
-  // 'No changes' must use scope_change, not be silent.
+  // 'No changes' must name a state, not be silent.
   assert.match(
     body,
-    /no changes.{0,40}scope_change/i,
-    "dsf-implement.md must direct an honest no-changes answer into scope_change",
+    /honest no-changes answer is state 2 or state 3/i,
+    "dsf-implement.md must direct an honest no-changes answer into a named state",
   );
 });
 
@@ -896,8 +896,8 @@ test("prompt body: implement pins scope_change_reason null on T11 (implement-t11
   const body = readRolePrompt("dsf-implement.md");
   assert.match(
     body,
-    /`scope_change` is `false` and `scope_change_reason` is `null` on T11/,
-    "dsf-implement.md must pin scope_change false and scope_change_reason null on a commit-bearing T11 envelope",
+    /A commit landed\*\*\s*\(T11\): `scope_change: false`, `commit_sha` is the SHA, `scope_change_reason: null`, `incomplete_reason: null`/,
+    "dsf-implement.md must pin scope_change false, scope_change_reason null, and incomplete_reason null on a commit-bearing T11 envelope",
   );
   assert.match(
     body,
@@ -1028,23 +1028,23 @@ test("prompt body: implement ties scope_change false to a landed commit (impleme
   const body = readRolePrompt("dsf-implement.md");
   assert.match(
     body,
-    /`scope_change: false` asserts that a commit landed/,
-    "dsf-implement.md must say scope_change false asserts a landed commit",
+    /A commit landed\*\*\s*\(T11\)[\s\S]{0,200}scope_change: false/,
+    "dsf-implement.md must say a landed commit is scope_change false with a commit SHA",
   );
   assert.match(
     body,
-    /dispatch that landed no commit reports `scope_change: true`/,
-    "dsf-implement.md must route a commit-less dispatch to scope_change true",
+    /An incomplete dispatch\*\* \(T12\): `scope_change: false`, `commit_sha: null`, `scope_change_reason: null`, `incomplete_reason` names why the dispatch could not finish/,
+    "dsf-implement.md must route a commit-less dispatch that could not finish to the incomplete state",
   );
   assert.match(
     body,
-    /dispatch that landed no commit reports `scope_change: true`[\s\S]{0,240}T12 frame/,
-    "dsf-implement.md must name the T12 frame alongside the scope_change switch",
+    /hard stop inside this dispatch \(an exhausted tool-loop budget, a tool that cannot run here\) prevented the commit/,
+    "dsf-implement.md must sanction the budget-stop case as the incomplete state",
   );
   assert.match(
     body,
-    /hard stop inside this dispatch[\s\S]{0,240}re-dispatch \(`iterate`\)/,
-    "dsf-implement.md must sanction the budget-stop case and name the human remedy",
+    /hard stop inside this dispatch[\s\S]{0,400}re-dispatch \(`iterate`\)/,
+    "dsf-implement.md must name the human remedy for a budget stop",
   );
 });
 

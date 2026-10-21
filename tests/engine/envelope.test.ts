@@ -114,6 +114,20 @@ const IMPLEMENT_ANALYSIS_SCOPE = {
   scope_change_reason: "needs an extra dependency",
 };
 
+// The third state (ticket `implementation-ground-truth/02`): a dispatch
+// that ended without a commit and whose reason is not a divergence.
+const IMPLEMENT_ANALYSIS_INCOMPLETE = {
+  commit_sha: null,
+  spec_version: "1.0.0",
+  acceptance_criteria_version: "1.0.0",
+  files_changed: ["src/a.ts"],
+  tests_added: [],
+  known_limitations: [],
+  scope_change: false,
+  scope_change_reason: null,
+  incomplete_reason: "tool-loop budget exhausted at 40 steps; no commit landed",
+};
+
 function makeImplementEnvelope(overrides: Record<string, unknown> = {}): unknown {
   return {
     ...BASE_FRAME,
@@ -599,6 +613,51 @@ test("envelope: implement rejects scope_change=true with a non-null commit_sha",
     makeImplementEnvelope({
       implement_analysis: {
         ...IMPLEMENT_ANALYSIS_SCOPE,
+        commit_sha: "abc1234567",
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: implement accepts an incomplete stop (T12)", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      status: "human_decision_required",
+      proposed_state: "awaiting-human-decision",
+      implement_analysis: IMPLEMENT_ANALYSIS_INCOMPLETE,
+    }),
+  );
+  assert.equal(result.success, true);
+});
+
+test("envelope: implement accepts a committed analysis that omits incomplete_reason", () => {
+  // The field is defaulted on the wire: a model that omits it on a
+  // committed envelope parses cleanly.
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({ implement_analysis: IMPLEMENT_ANALYSIS_COMMIT }),
+  );
+  assert.equal(result.success, true);
+});
+
+test("envelope: implement rejects an analysis that is both a divergence and incomplete", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      implement_analysis: {
+        ...IMPLEMENT_ANALYSIS_INCOMPLETE,
+        scope_change: true,
+        scope_change_reason: "needs an extra dependency",
+      },
+    }),
+  );
+  assert.equal(result.success, false);
+});
+
+test("envelope: implement rejects an incomplete stop that claims a commit", () => {
+  const result = DispatchEnvelopeSchema.safeParse(
+    makeImplementEnvelope({
+      implement_analysis: {
+        ...IMPLEMENT_ANALYSIS_INCOMPLETE,
         commit_sha: "abc1234567",
       },
     }),
