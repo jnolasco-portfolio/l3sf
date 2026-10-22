@@ -237,12 +237,21 @@ test("isWriteTodoLoopExhausted: returns false when below the limit", () => {
 });
 
 test("isWriteTodoLoopExhausted: returns true when consecutive count exceeds the limit", () => {
-  // Bug 04 trace: 5 consecutive write_todo calls exhaust the planning
-  // budget (WRITE_TODO_LOOP_LIMIT=4, predicate requires count > N). The
-  // dispatcher must stop the tool phase here, before the model burns any more
+  // The predicate requires count > N, so the kill comes on step N+1. The
+  // dispatcher must stop the tool phase there, before the model burns more
   // planning text on tool-call rounds.
-  const steps = Array.from({ length: 5 }, () => writeTodoStep("write_todo"));
-  assert.equal(isWriteTodoLoopExhausted(steps), true);
+  const atLimit = Array.from({ length: WRITE_TODO_LOOP_LIMIT }, () =>
+    writeTodoStep("write_todo"),
+  );
+  assert.equal(
+    isWriteTodoLoopExhausted(atLimit),
+    false,
+    "the bound itself must not fire; a legitimate run may reach it",
+  );
+  const pastLimit = Array.from({ length: WRITE_TODO_LOOP_LIMIT + 1 }, () =>
+    writeTodoStep("write_todo"),
+  );
+  assert.equal(isWriteTodoLoopExhausted(pastLimit), true);
 });
 
 // Ticket `write-todo-loop-consecutive-counting/01` (sweep
@@ -415,13 +424,20 @@ test("parsePhasePromptAfterWriteTodoLoop: returns the default prompt when the lo
   assert.equal(out, defaultPrompt);
 });
 
-test("WRITE_TODO_LOOP_LIMIT: default bound is 4 (matches ticket 04)", () => {
-  // The ticket pins the bound at 4; the role prompt suggests ≤ 2 in a
-  // row to the model, but the dispatcher ceiling is more permissive so
-  // brief interleavings of read/glob/write between write_todo calls
-  // (the normal refine flow) are not penalized. The two limits together
-  // form the budget pressure they were intended to relieve.
-  assert.equal(WRITE_TODO_LOOP_LIMIT, 4);
+test("WRITE_TODO_LOOP_LIMIT: 8, twice the longest legitimate observation", () => {
+  // corridor-2026-10-22/11: the original bound (4, from one observation in a
+  // bug report) sat ON the legitimate ceiling. The corridor run of
+  // 2026-10-22 measured a review role using four consecutive planning steps
+  // while grounding one item per library — one step short of the kill — and
+  // an implement dispatch on the same ticket was killed at five with a
+  // nearly-complete envelope in hand. Every budget in this program is at
+  // least twice the longest legitimate observation for its role.
+  assert.equal(WRITE_TODO_LOOP_LIMIT, 8);
+  const longestLegitimateObservation = 4;
+  assert.ok(
+    WRITE_TODO_LOOP_LIMIT >= 2 * longestLegitimateObservation,
+    "the planning bound must leave room for a legitimate grounded role",
+  );
 });
 
 // ---- End-to-end: dispatcher short-circuit driven by stub tool-calls --------
