@@ -471,7 +471,33 @@ export async function hydrateSpecArtifacts(args: {
 
   for (const artifact of envelope.output_artifacts) {
     if (artifact.type !== "specification") continue;
-    if (!("content" in artifact) || artifact.content.length === 0) continue;
+
+    // A specification row that names a file the worker wrote, with no
+    // inline content: the worker cannot hash the file (the refine role has
+    // no shell and no hash tool), so the engine hashes it here. The
+    // worker's file stays authoritative — nothing is transcribed, so
+    // nothing can be garbled.
+    if (!("content" in artifact) || artifact.content.length === 0) {
+      if (artifact.content_sha256 !== undefined) continue;
+      const uri = artifact.uri;
+      if (uri === undefined) continue;
+      const claimed = resolve(cwd, uri);
+      if (!isUnderScratch(claimed, cwd)) continue;
+      let specContent: string;
+      try {
+        specContent = await readFile(claimed, "utf8");
+      } catch {
+        // The file the worker claims is not on disk. The T06 guard will
+        // refuse the transition, and it will say the artifact was not
+        // produced. Nothing to fill in.
+        continue;
+      }
+      artifact.content_sha256 = createHash("sha256")
+        .update(specContent)
+        .digest("hex");
+      artifact.created_at ??= ts;
+      continue;
+    }
 
     const inline = artifact as Envelope["output_artifacts"][number] & {
       content: string;
