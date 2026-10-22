@@ -133,7 +133,11 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
     research: ["read_file", "search_files", "search_content", "context7_query", "web_search", "write_todo"],
     implement: ["read_file", "search_files", "search_content", "apply_patch", "edit_file", "write_file", "append_audit", "run_tests", "run_typecheck", "run_command", "inspect_git_diff", "git_status", "create_commit", "write_todo", "context7_query"],
     review: ["read_file", "search_files", "search_content", "inspect_git_diff", "write_todo", "context7_query"],
-    verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "read_artifact", "write_todo"],
+    // `run_command` is the verify role's environment capture: the prompt
+    // names `uname -s` and `node --version`, and the envelope requires
+    // `operating_system` and `runtime_versions`. `run_tests` is restricted
+    // to test runners and cannot answer either (corridor, 2026-10-22).
+    verify: ["read_file", "search_files", "search_content", "run_tests", "run_typecheck", "run_command", "read_artifact", "write_todo"],
     merge: [],
     ci: [],
   };

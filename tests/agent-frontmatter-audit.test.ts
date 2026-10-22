@@ -1329,3 +1329,21 @@ test("prompt body: the refine prompt carries the researched surface verbatim", (
     "the implement prompt must say the excerpt it grounds against is verbatim",
   );
 });
+
+test("prompt body: the verify prompt names run_command for the environment", () => {
+  // The corridor run of 2026-10-22: the verify role's envelope requires a
+  // non-empty `operating_system` and a `runtime_versions` map, and the
+  // prompt names `uname -s` and `node --version` — but the role had no tool
+  // that runs a command, and `run_tests` is restricted to test runners.
+  const verify = readRolePrompt("dsf-verify.md");
+  assert.match(
+    verify,
+    /Use `run_command` for the environment commands/,
+    "the verify prompt must name the tool that can answer the environment",
+  );
+  assert.match(
+    verify,
+    /`run_tests` is restricted to test runners/,
+    "the verify prompt must say why run_tests cannot answer the environment",
+  );
+});
