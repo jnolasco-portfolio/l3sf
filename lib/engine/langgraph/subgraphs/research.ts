@@ -60,6 +60,13 @@ async function toolLoopNode(
     schema: ResearchArtifactSchema,
     role: "research",
     retry,
+    // One corrective re-parse, same as implement/refine/review/verify. The
+    // error detector's roles are schema-strict and the model is stochastic:
+    // three of four standalone research runs on 2026-10-22 died on a single
+    // malformed field (`adr_id: "none"`, a non-URL `source_url`) and each
+    // death ended the whole refine dispatch, because refine's
+    // `skill_run('dsf-research', …)` has no retry of its own.
+    correctivePrompt: sections.corrective,
     // D3: this role's step 1 is a tool call, so a tool phase that
     // produced no tool call at all is a role that planned and stopped.
     requireToolCall: true,
