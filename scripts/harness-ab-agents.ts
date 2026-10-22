@@ -71,9 +71,9 @@ export const SEMANTIC_ADAPTATIONS: ReadonlyArray<{
 }> = [
   {
     // `run_command` has no shell; `shell` does.
-    find: /- `shell` takes a PROGRAM and its ARGUMENTS\.[^\n]*/,
+    find: /It takes a PROGRAM and its ARGUMENTS\. There is no shell[^\n]*/,
     replace:
-      "- `shell` takes a command line and runs it through a shell, so a pipe or a `&&` works. Give it the whole line as one argument.",
+      "`shell` takes a command line and runs it through a shell, so a pipe or a `&&` works. Give it the whole line as one argument.",
   },
   {
     // `create_commit` returns the SHA; `shell` does not.
