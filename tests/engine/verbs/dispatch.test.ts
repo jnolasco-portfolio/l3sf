@@ -279,6 +279,60 @@ test("dispatch: refine with inline spec content hydrates spec.md and applies T06
   }
 });
 
+test("dispatch: a specification artifact that names a written file is hashed by the engine", async () => {
+  // The refine role's tool surface has no shell and no hash tool, so it
+  // CANNOT produce a `content_sha256` — the prompt's example asked for one
+  // anyway, and the role's honest answer was to omit the artifact, which
+  // the T06 guard refused with "transition T06 requires an output
+  // artifact of type [specification] but none was produced" (qa corridor,
+  // 2026-10-22).
+  //
+  // So the role names the file it wrote and leaves the hash to the engine,
+  // which hashes the file on disk. The worker's file stays authoritative:
+  // nothing is transcribed, so nothing can be garbled.
+  const dir = makeTempDir();
+  try {
+    seedTicket(dir);
+    // The worker wrote the spec itself.
+    const specPath = join(dir, ".scratch", FEATURE, "spec.md");
+    mkdirSync(join(dir, ".scratch", FEATURE), { recursive: true });
+    writeFileSync(specPath, SPEC_CONTENT, "utf8");
+    // The envelope names the file and carries no hash.
+    const envelopePath = writeCannedEnvelope(
+      dir,
+      refineEnvelope({
+        output_artifacts: [
+          {
+            artifact_id: "artifact-spec-written",
+            type: "specification",
+            uri: `.scratch/${FEATURE}/spec.md`,
+          },
+        ],
+        evidence_refs: [{ artifact_id: "artifact-spec-written" }],
+      }),
+    );
+
+    const result = runDsf(
+      {
+        OPENCODE_BIN: DRIVER_PATH,
+        DSF_REPLAY_ENVELOPE: envelopePath,
+      },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 0, `expected T06 applied; stderr: ${result.stderr}`);
+    const summary = JSON.parse(result.stdout.trim()) as { transition_id: string };
+    assert.equal(summary.transition_id, "T06");
+    // The worker's file is untouched: the engine did not transcribe over it.
+    assert.equal(readFileSync(specPath, "utf8"), SPEC_CONTENT);
+  } finally {
+    cleanup();
+  }
+});
+
 test("dispatch: refine honors a real artifact uri over the spec.md fallback", () => {
   const dir = makeTempDir();
   try {

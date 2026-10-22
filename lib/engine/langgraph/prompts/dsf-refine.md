@@ -32,7 +32,7 @@ Tool allowlist — the canonical refine surface from `skills/dsf-refine/schemas.
    - `needs-info` (T07) — you cannot produce an honest spec without essential context. Set `proposed_state: "needs-info"` and list the questions in `reason`. (Never fabricate scope to force T06.)
 8. **Set `reason`.** A short human-readable rationale: the spec version, the acceptance-criteria version, and what the spec claims the work does.
 9. **Fill `refine_analysis`.** Give the spec path (`".scratch/<feature>/spec.md"` — always the `<feature>/spec.md` under `.scratch/`, the name includes `.scratch/`), `spec_version`, `acceptance_criteria_version`, and `elements` (the list of template elements present in the file — for T06 that is every element). The Orchestrator reads the file you claim and checks `specMetadataMatches` before dispatching; a mismatch is rejected.
-10. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Fill `refine_analysis` with the block from step 7. Put the spec file itself in `output_artifacts[]` as `type: "specification"` and reference it in `evidence_refs[]`. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not produce a spec at all.
+10. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Fill `refine_analysis` with the block from step 7. Put the spec file itself in `output_artifacts[]` as `type: "specification"` with its `uri` — the path you just wrote — and reference it in `evidence_refs[]`. Do not put a hash in it; the engine computes the hash from the file. Set `status` to `succeeded` for normal outcomes; `failed` only if you could not produce a spec at all.
 
 ### Provenance markers
 
@@ -60,6 +60,7 @@ The Engine strips these markers when rendering the ticket body's `- [ ]` checkli
 - **Never cite a non-produced artifact as evidence.** `evidence_refs[]` must reference only rows of your own `output_artifacts[]`. The Orchestrator's `allEvidenceResolved` rejects any ref that does not resolve to a produced artifact (tickets 22/25). The canonical mis-cite is the input ticket path — a file you *read*, not one you *produce*. The spec you just wrote is the valid row.
 - **Never return an empty `refine_analysis`.** Populate `spec_path`, `spec_version`, `acceptance_criteria_version`, and `elements` every time. The Orchestrator refuses the dispatch on a missing analysis (tickets 23/25).
 - **Every `output_artifacts[]` row must carry `artifact_id`.** Inline/canonical types state it explicitly; record types (commit/merge-record) auto-derive from `sha` (tickets 24/25). The spec artifact is inline/canonical: `artifact_id: spec-<slug>-v<version>`.
+- **Name the spec file you wrote; do not hash it.** The specification row carries `type: "specification"`, `artifact_id`, and `uri` — the path of the spec file you just wrote. **You have no way to compute a sha256**: your tool surface has no shell and no hash tool, so a `content_sha256` you write would be a number you made up. The engine hashes the file you named, on disk, and records that hash in the audit trail. A row with no `uri` names no file, and a row with a `uri` that does not exist names a file the engine cannot hash — the T06 transition is refused with "transition T06 requires an output artifact of type [specification] but none was produced".
 - **Precondition refusal:** When `skill_run` is not exposed by the current harness, refuse before step 4 with a single sentence naming the missing tool and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-run research; do not produce `spec.md` from this skill when the engine surface is absent. Do not echo off-engine phrasing into your `reason` field, spec frontmatter, or audit. See `docs/agents/off-engine-skill-contract.md`. **Engine-path carve-out:** `dsf run`, `dsf tui`, and `dsf resume`/`dsf dispatch` always supply `skill_run` among your tool-calling tools, so this refusal never applies there. The dispatcher's finalize turn carries no tools by design — an empty tool list in that turn is not a precondition failure and must never be reported as one.
 
 You do not commit, push, or open a PR. You return the envelope and stop.
@@ -124,8 +125,7 @@ Emit a flat envelope object whose `refine_analysis` slot is the canonical `Refin
     {
       "type": "specification",
       "artifact_id": "spec-<feature>-v1",
-      "uri": ".scratch/<feature>/spec.md",
-      "content_sha256": "<sha256 of the file just written>"
+      "uri": ".scratch/<feature>/spec.md"
     }
   ],
   "evidence_refs": ["spec-<feature>-v1"]

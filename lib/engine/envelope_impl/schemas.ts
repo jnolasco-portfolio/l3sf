@@ -65,6 +65,27 @@ const CanonicalOutputArtifactSchema = z.object({
   created_at: z.string().min(1),
 });
 
+// A specification artifact whose file the WORKER wrote.
+//
+// The refine role's tool surface has no shell and no hash tool, so it
+// cannot compute a sha256 — the prompt's example asked for one anyway,
+// and the role's honest answer was to omit the artifact, which the T06
+// guard refused with "transition T06 requires an output artifact of type
+// [specification] but none was produced" (qa corridor, 2026-10-22).
+//
+// So a specification row may name the file it wrote and leave the hash
+// to the engine, which hashes the file on disk
+// (`hydrateSpecArtifacts`). The other artifact types keep the canonical
+// shape: their workers CAN produce a hash, so requiring one catches a
+// worker that did not do the work.
+const SpecificationOutputArtifactSchema = z.object({
+  artifact_id: z.string().min(1),
+  type: z.literal("specification"),
+  uri: z.string().min(1),
+  content_sha256: z.string().min(1).optional(),
+  created_at: z.string().min(1).optional(),
+});
+
 // Commit / merge records carry no content hash — the git sha IS the
 // artifact_id, and the `uri` is a ref file (e.g. refs/heads/main). Shipped
 // verbatim by workers on the T11 and merge paths.
@@ -131,6 +152,7 @@ const InlineOutputArtifactSchema = z.object({
 export const OutputArtifactSchema = z.union([
   InlineOutputArtifactSchema,
   RecordArtifactSchema,
+  SpecificationOutputArtifactSchema,
   CanonicalOutputArtifactSchema,
 ]);
 
