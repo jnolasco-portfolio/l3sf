@@ -42,6 +42,12 @@ import type { z } from "zod";
 
 import { withTransientRetry } from "./transient-retry.ts";
 import {
+  contextSizesOf,
+  formatContextSizes,
+  sumContextSizes,
+  type ContextSizes,
+} from "./context-accounting.ts";
+import {
   consecutiveToolErrorRun,
   CONSECUTIVE_TOOL_ERROR_LIMIT,
   guardRefusalFor,
@@ -354,6 +360,10 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   // clock is the budget that matters on a local model, so the trace has to
   // carry it.
   let cumulativeStepMs = 0;
+  // Ticket `corridor-2026-10-22/19`: the `in=` count shows the conversation
+  // growing, not what grows it. Keep each step's split so the loop-end line
+  // can name the parts a compaction policy would elide.
+  const stepSizes: ContextSizes[] = [];
   const agent = new ToolLoopAgent({
     model,
     tools,
@@ -392,7 +402,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
         return budget !== null && isWallClockBudgetExhausted(steps, budget);
       },
     ],
-    onStepEnd({ stepNumber, finishReason, content, text, performance, usage }) {
+    onStepEnd({ stepNumber, finishReason, content, text, performance, usage, toolCalls, toolResults }) {
       if (!traceToolLoop) return;
       const toolNames =
         toolCallsOf({ content }).map((c) => c.toolName).join(",") || "(none)";
@@ -414,10 +424,12 @@ export async function runTypedToolLoop<S extends z.ZodType>(
       );
       const inTokens = usage?.inputTokens ?? 0;
       const outTokens = usage?.outputTokens ?? 0;
+      const sizes = contextSizesOf({ text, toolCalls, toolResults });
+      stepSizes.push(sizes);
       process.stderr.write(
         `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames} ` +
           `t=${stepMs}ms cum=${cumulativeStepMs}ms model=${modelMs}ms tools=${toolMs}ms ` +
-          `in=${inTokens} out=${outTokens} text="${textPreview}"\n`,
+          `in=${inTokens} out=${outTokens} ${formatContextSizes(sizes)} text="${textPreview}"\n`,
       );
     },
   });
@@ -432,8 +444,10 @@ export async function runTypedToolLoop<S extends z.ZodType>(
       (loop as { steps?: ReadonlyArray<unknown> }).steps
         ?.flatMap((s) => toolCallsOf(s))
         .filter((c) => c.toolName === "create_commit").length ?? 0;
+    const totals = sumContextSizes(stepSizes);
     process.stderr.write(
-      `[typed-tool-loop] loop ended: steps=${loopStepCount} commit_calls=${loopCommitCalls}\n`,
+      `[typed-tool-loop] loop ended: steps=${loopStepCount} commit_calls=${loopCommitCalls} ` +
+        `${formatContextSizes(totals)}\n`,
     );
   }
 
