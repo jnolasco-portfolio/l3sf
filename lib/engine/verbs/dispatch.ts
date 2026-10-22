@@ -38,6 +38,7 @@ import { dirname, basename, relative, resolve } from "node:path";
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
 import { canonicalTicketId, type AuditEvent } from "../../audit-log.ts";
 import {
+  activeChecklistItems,
   appendAuditEventToTicketLocked,
   computeAcceptanceChecklistUpdate,
   computeResearchProvenanceUpdate,
@@ -393,6 +394,13 @@ async function readTicketFromDisk(filePath: string): Promise<ParsedTicket> {
 // The leading `NN` of a ticket filename (`<NN>-<slug>.md` in the tracker
 // layout `.scratch/<feature>/issues/`). `null` when the filename has no
 // numeric prefix, so callers can fall back to a stable literal.
+// A ticket that points at a durable spec — a slice. The to-tickets
+// template puts `**Source:**` in the metadata block ahead of the `Status:`
+// line, which the parser keeps as the ticket's preamble.
+function hasSourcePointer(ticket: ParsedTicket): boolean {
+  return /\*\*Source:\*\*/.test(ticket.preamble) || /\*\*Source:\*\*/.test(ticket.body);
+}
+
 function ticketNumberFromPath(ticketPath: string): string | null {
   const match = /^(\d+)/.exec(basename(ticketPath));
   return match ? (match[1] ?? null) : null;
@@ -614,6 +622,35 @@ export async function dispatchUnderLock(args: {
           `dispatch is not available for state '${ticket.status}'; ` +
           "this state has no dispatchable role (human gates run via " +
           "`dsf answer-gate`; needs-info and wontfix are resolved by other verbs)",
+      };
+    }
+
+    // A SLICE with no acceptance criterion has nothing to implement
+    // against and nothing to verify against. The 2026-10-20 sweep's
+    // ticket 05 (FR-3, static assets) shipped with an empty checklist —
+    // the spec had no criterion for that requirement — and the verify role
+    // invented one ("FR-3") to verify against. A slice with no criterion
+    // is not a slice.
+    //
+    // The check is scoped to a SLICE — a ticket carrying a `**Source:**`
+    // pointer at the durable spec. The to-tickets skill's contract is
+    // "AC Checklist: Render only from the parent spec", and a slice that
+    // renders none of them has broken that contract. A hand-written
+    // ticket with no source pointer is the operator's own scoping, and
+    // the human gates are there for it.
+    if (
+      role === "implement" &&
+      hasSourcePointer(ticket) &&
+      activeChecklistItems(ticket.body).length === 0
+    ) {
+      return {
+        kind: "refused",
+        exitCode: 1,
+        refusalCode: "TICKET_NO_ACCEPTANCE_CRITERIA",
+        message:
+          `ticket ${ticketNumberFromPath(ticket.filePath) ?? "?"} carries no acceptance criterion, ` +
+          "so there is nothing to implement against and nothing to verify against; " +
+          "the spec needs a criterion for this requirement, or this is not a slice",
       };
     }
 

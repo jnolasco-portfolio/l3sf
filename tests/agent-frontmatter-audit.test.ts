@@ -1347,3 +1347,34 @@ test("prompt body: the verify prompt names run_command for the environment", () 
     "the verify prompt must say why run_tests cannot answer the environment",
   );
 });
+
+test("prompt body: the refine prompt requires a criterion for every requirement", () => {
+  // The 2026-10-20 sweep's ticket 05 (FR-3, static assets) shipped with an
+  // empty checklist — the spec had no criterion for that requirement — and
+  // the verify role invented a criterion id to verify against. The spec's
+  // two sections are two views of one contract.
+  const refine = readRolePrompt("dsf-refine.md");
+  assert.match(
+    refine,
+    /Every functional requirement has at least one acceptance criterion/i,
+    "the refine prompt must require a criterion for every requirement",
+  );
+});
+
+test("prompt body: the verify prompt forbids inventing a criterion", () => {
+  // The 2026-10-20 sweep's ticket 05 (FR-3, static assets) had no
+  // criterion in the spec, and the verify role recorded a criterion id
+  // ("FR-3") that appears nowhere in the spec, so the verification record
+  // could not be joined back to the contract it verified.
+  const verify = readRolePrompt("dsf-verify.md");
+  assert.match(
+    verify,
+    /Never invent a criterion/i,
+    "the verify prompt must forbid inventing a criterion id",
+  );
+  assert.match(
+    verify,
+    /a gap in the SPEC, not a criterion for you to write/i,
+    "the verify prompt must say where a missing criterion belongs",
+  );
+});

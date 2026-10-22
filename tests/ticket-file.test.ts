@@ -34,6 +34,7 @@ import {
   writeTicketAtomically,
   writeTicketContentAtomically,
   type TicketDraft,
+  activeChecklistItems,
 } from "../lib/ticket-file.ts";
 import { serializeAuditEvent, type AuditEvent } from "../lib/audit-log.ts";
 
@@ -1328,4 +1329,54 @@ test("computeApplicableAdrsUpdate: no-op when no narrowing event", () => {
     assert.equal(result.newPreamble, ticket.preamble);
     assert.equal(result.changed, false);
   }
+});
+
+test("ticket-file: activeChecklistItems reads the body's active criteria", () => {
+  // A ticket with no criterion has nothing to implement against and
+  // nothing to verify against. The 2026-10-20 sweep's ticket 05 (FR-3,
+  // static assets) shipped with an empty checklist — the spec had no
+  // criterion for that requirement — and the verify role invented one
+  // ("FR-3") to verify against. The engine refuses such a ticket at the
+  // implement dispatch, and this is the reader it uses.
+  const withItems = `Status: ready-to-implement
+
+# 03: FR-1 — the CLI
+
+- [ ] AC-1: CLI add creates a todo.
+- [ ] AC-2: CLI list prints nothing.
+
+## Audit
+`;
+  assert.deepEqual(activeChecklistItems(withItems), [
+    "- [ ] AC-1: CLI add creates a todo.",
+    "- [ ] AC-2: CLI list prints nothing.",
+  ]);
+
+  const empty = `Status: ready-to-implement
+
+# 05: FR-3 — static assets
+
+**What to build:** Express serves static assets.
+
+## Audit
+`;
+  assert.deepEqual(activeChecklistItems(empty), []);
+});
+
+test("ticket-file: activeChecklistItems does not count dropped criteria", () => {
+  // A dropped criterion lives in the `### Dropped` subsection, after the
+  // heading. The active list is everything before it.
+  const body = `Status: ready-to-implement
+
+- [ ] AC-1: still active.
+
+### Dropped
+
+- [ ] AC-2: dropped. _(dropped)_
+
+## Audit
+`;
+  const active = activeChecklistItems(body);
+  assert.equal(active.length, 1);
+  assert.match(active[0]!, /AC-1/);
 });
