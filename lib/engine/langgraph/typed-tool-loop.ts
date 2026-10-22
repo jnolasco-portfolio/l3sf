@@ -229,23 +229,26 @@ function diagnosticSuffix(diagnostics: EnvelopeParseDiagnostics): string {
 // PLANNING STEPS in the current typed-tool-loop exceeds
 // `WRITE_TODO_LOOP_LIMIT`. A planning step is one whose tool calls are all
 // `write_todo`; a step carrying any other tool call (read, test run, write)
-// breaks the run. The bound is permissive (4) so the normal
-// refine flow — write_todo interleaved with read/glob/write — proceeds
-// untouched; only a sustained run of pure planning steps trips it. The
-// role prompt's stricter "≤ 2 in a row" hint is enforced at the model;
-// this ceiling is the last-line budget guard.
-//
-// Default 4 mirrors the ticket acceptance criterion ("default N (default
-// 4)") and matches the empirical observation in the bug report (≥ 5
-// consecutive planning steps exhaust the planning budget under
-// `DSF_OPENAI_MAX_OUTPUT_TOKENS=8192`).
+// breaks the run. The role prompt's stricter "≤ 2 in a row" hint is
+// enforced at the model; this ceiling is the last-line budget guard.
 //
 // Ticket `write-todo-loop-consecutive-counting/01`: the bound counts
 // consecutive planning STEPS, not the cumulative number of `write_todo`
 // calls. A cumulative count — and a call-level run count — killed implement
 // dispatches whose Library grounding legitimately plans one item per
 // external dependency, sometimes several in a single generation.
-export const WRITE_TODO_LOOP_LIMIT = 4;
+//
+// THE BOUND IS 8, SIZED BY THE SAME RULE AS THE WALL-CLOCK BUDGETS
+// (corridor-2026-10-22/11). The original 4 came from one observation in a
+// bug report, and the corridor run of 2026-10-22 measured the legitimate
+// ceiling: a review role recording one item per grounded library used FOUR
+// consecutive planning steps (corridor log `15-ticket01-t18.log`, steps
+// 5-8), one step short of the kill, and an implement dispatch on the same
+// ticket was killed at five with a nearly-complete envelope in hand. A
+// budget that a legitimate run reaches is a budget that will fire on real
+// work; every budget in this program is ≥ 2× the longest legitimate
+// observation for its role. 2 × 4 = 8.
+export const WRITE_TODO_LOOP_LIMIT = 8;
 
 // The anti-thrash thresholds live in `tool-loop-guards.ts`, beside the
 // predicates they bound. They are re-exported here because the tool loop
