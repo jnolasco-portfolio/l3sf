@@ -487,7 +487,8 @@ export function landedToolCallCount(
  *   - implement: 248 s / 18 steps (FR-1, landed), 360 s / 24 steps (FR-2,
  *     landed), 554 s / 40 steps (FR-2, progressing when the ceiling
  *     stopped it), 613 s / 40 steps (FR-1, progressing when the budget
- *     stopped it), 991-1,315 s for a run that thrashed;
+ *     stopped it), 854 s / 75 steps (FR-3, landed, a full implementation
+ *     from a fresh tree), 991-1,315 s for a run that thrashed;
  *   - review: 155 s / 10 steps (FR-1, landed), 357 s / 14 steps (FR-2,
  *     progressing when the budget stopped it);
  *   - verify: 186 s / 27 steps (FR-1, landed), 676 s / 40 steps (a 2026-10-20
@@ -510,7 +511,7 @@ export function landedToolCallCount(
  *
  * Every budget is TWICE the longest legitimate observation for its role:
  *
- *   - implement 1300 s (longest legitimate 613 s)
+ *   - implement 1800 s (longest legitimate 854 s)
  *   - refine 1200 s (longest legitimate 489 s)
  *   - research 1200 s (not measured separately; it is the whole-ticket
  *     survey)
@@ -523,7 +524,7 @@ export function landedToolCallCount(
  *
  * **The budget is a backstop, not the thrash bound.** A thrashing run is
  * inside the implement budget (the measured thrash range is 991-1,315 s and
- * the budget is 1,300 s), so the budget does not stop a thrash — the
+ * the budget is 1,800 s), so the budget does not stop a thrash — the
  * anti-thrash detectors do, at step 3 to step 8, with a diagnosis. The
  * budget's whole job is to be too generous to fire on legitimate work.
  *
@@ -531,11 +532,11 @@ export function landedToolCallCount(
  * (357 s) — at 300 s it stopped a review that was one step from its
  * verdict.
  *
- * **The margin is thin because the sample is two tickets.** The corridor
- * run of 2026-10-22 is the first that measured legitimate runs of a full
- * ticket, and it measured two of them. A third ticket with a bigger diff
- * would move these numbers again, and the rule — twice the longest
- * legitimate observation — is the thing that survives the move.
+ * **The margin is thin because the sample is three tickets.** The corridor
+ * runs of 2026-10-22 are the first that measured legitimate runs of a full
+ * ticket, and they measured four. A fourth ticket with a bigger diff would
+ * move these numbers again, and the rule — twice the longest legitimate
+ * observation — is the thing that survives the move.
  *
  * The budget is a backstop, not the limiter: the anti-thrash detectors stop
  * the storms, and this catches what they miss.
@@ -547,7 +548,7 @@ export const ROLE_TIME_BUDGET_MS: Readonly<Record<string, number>> = {
   triage: 300_000,
   research: 1_200_000,
   refine: 1_200_000,
-  implement: 1_300_000,
+  implement: 1_800_000,
   review: 900_000,
   verify: 1_400_000,
   ci: 300_000,

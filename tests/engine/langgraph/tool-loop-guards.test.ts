@@ -730,12 +730,14 @@ test("tool-loop-guards: guardRefusalFor counts consecutive error STEPS, not one 
 });
 
 test("tool-loop-guards: guardRefusalFor returns the wall-clock refusal", () => {
-  // A step long enough to exceed the implement budget (1,300 s).
-  const steps = [callStep("write_file", { path: "a.ts" }, 1_400_000)];
+  // A step long enough to exceed the implement budget, derived from the
+  // budget so this test does not rot when the budget is re-sized.
+  const overBudget = ROLE_TIME_BUDGET_MS["implement"]! + 100_000;
+  const steps = [callStep("write_file", { path: "a.ts" }, overBudget)];
   const refusal = guardRefusalFor(steps, "implement", 0);
   assert.notEqual(refusal, null);
   assert.equal(refusal!.trigger, "wall_clock");
-  assert.equal(refusal!.telemetry["elapsed_ms"], 1_400_000);
+  assert.equal(refusal!.telemetry["elapsed_ms"], overBudget);
   assert.equal(refusal!.telemetry["budget_ms"], ROLE_TIME_BUDGET_MS["implement"]);
   assert.equal(refusal!.telemetry["steps"], 1);
   assert.match(refusal!.message, /wall-clock budget/);
