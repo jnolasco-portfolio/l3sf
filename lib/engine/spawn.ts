@@ -22,6 +22,29 @@ import { execa, type Subprocess, type ExecaError } from "execa";
 
 export const DEFAULT_IDLE_TIMEOUT_MS = 1_800_000;
 
+/**
+ * Idle timeout for a ROLE'S TOOL COMMAND (`run_command`, `run_tests`,
+ * `run_typecheck`) — not for the agent spawn.
+ *
+ * The two have opposite shapes. The agent may be legitimately silent for
+ * minutes while the model thinks, so its idle timeout is generous. A tool
+ * command that has produced no output for two minutes is hung: a test file
+ * that leaves a server listening, a prompt waiting on stdin, a watcher.
+ *
+ * Sized below the smallest role budget (`ROLE_TIME_BUDGET_MS.triage`/`.ci`,
+ * 300 s) so a single hung command cannot consume a whole dispatch's budget.
+ * The corridor run of 2026-10-22 is the observation: `run_command` inherited
+ * the 1,800 s agent timeout, an implement dispatch called a command that
+ * left a server listening, the call returned after 1,803 s of silence, and
+ * the wall-clock budget fired at 2,271 s of 1,300 s. The budget's diagnosis
+ * was "the work needs a smaller scope or a faster route" — the work was
+ * fine; the command hung.
+ *
+ * `tests/engine/spawn-command-timeout.test.ts` pins both facts: the command
+ * timeout fires, and it is smaller than every role budget.
+ */
+export const TOOL_IDLE_TIMEOUT_MS = 120_000;
+
 export interface SpawnOptions {
   command: string;
   args?: readonly string[];

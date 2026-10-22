@@ -15,7 +15,11 @@ import { tmpdir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
 import { unlinkSync } from "node:fs";
 
-import { run as spawnRun, type SpawnOptions } from "../../spawn.ts";
+import {
+  run as spawnRun,
+  TOOL_IDLE_TIMEOUT_MS,
+  type SpawnOptions,
+} from "../../spawn.ts";
 import {
   allowAllGate,
   PolicyDeniedError,
@@ -235,12 +239,33 @@ export class LocalWorkspace implements Workspace {
   ): Promise<RunResult> {
     const signature = [command, ...args].slice(0, 3).join(" ");
     this.assertAllowed({ tool: "run", command: signature });
-    return await this.runner({
+    const result = await this.runner({
       command,
       args: [...args],
       env: env !== undefined ? { ...env } : undefined,
       cwd: this.path,
+      // A role's tool command is not an agent spawn: two minutes of silence
+      // means it is hung, not thinking. Without this it inherited the 1,800 s
+      // agent timeout and a single hung command outlived the role's whole
+      // wall-clock budget (corridor-2026-10-22/10).
+      idleTimeoutMs: TOOL_IDLE_TIMEOUT_MS,
     });
+    if (!result.killedByTimeout) {
+      return result;
+    }
+    // Say what happened. `killedByTimeout: true` with empty output reads as
+    // "no result" to the model; the command, the silence and the fact that a
+    // timeout — not an exit code — ended it are the usable part.
+    const note =
+      `[dsf] killed after ${Math.round(result.durationMs / 1000)}s with no output: ` +
+      `${command} ${args.join(" ")}`.trim() +
+      " — a command silent that long is hung (a server left listening, a prompt " +
+      "waiting on stdin). It was stopped so it cannot consume the dispatch's budget; " +
+      "run it differently or do not run it again.";
+    return {
+      ...result,
+      stderr: result.stderr.length > 0 ? `${result.stderr}\n${note}` : note,
+    };
   }
 
   async changedPaths(
