@@ -484,14 +484,17 @@ export function landedToolCallCount(
  *
  * Sized from the measured runs (2026-10-20 and 2026-10-21), not guessed:
  *
- *   - implement: 283-314 s for a legitimate 24-step run, 613 s for a
- *     legitimate 40-step run on a seven-criterion ticket, 991-1,315 s for
- *     a run that thrashed;
- *   - review: 184 s for ten steps;
- *   - verify: 145 s for eleven steps, 676 s for forty;
- *   - triage: 49 s for eight steps;
- *   - refine: not measured, set to the implement budget;
- *   - research: not measured, set to the implement budget.
+ *   - implement: 248 s / 18 steps (FR-1, landed), 360 s / 24 steps (FR-2,
+ *     landed), 554 s / 40 steps (FR-2, progressing when the ceiling
+ *     stopped it), 613 s / 40 steps (FR-1, progressing when the budget
+ *     stopped it), 991-1,315 s for a run that thrashed;
+ *   - review: 155 s / 10 steps (FR-1, landed), 357 s / 14 steps (FR-2,
+ *     progressing when the budget stopped it);
+ *   - verify: 186 s / 27 steps (FR-1, landed), 676 s / 40 steps (a 2026-10-20
+ *     run whose legitimacy is not established);
+ *   - triage: 16 s / 7 steps, 49 s / 8 steps;
+ *   - refine: 489 s / 8 steps (the whole-feature refine);
+ *   - research: not measured separately, set to the implement budget.
  *
  * The sizing rule is one rule: **a budget must never fire on a legitimate
  * run.** A false refusal on real work is far more expensive than a slow
@@ -505,15 +508,34 @@ export function landedToolCallCount(
  * 613 s across 40 steps while debugging a real bug in its own
  * implementation. A budget of 600 s stopped it.
  *
- * The implement budget is therefore 900 s: above a legitimate 40-step run
- * (613 s), below the measured thrash range (991 s). A forty-step run on
- * this route costs 5-30 s a step, and the sweep's worst single step cost
- * 158 s, so a legitimate run of the step ceiling's length has no headroom
- * at 600 s at all.
+ * Every budget is TWICE the longest legitimate observation for its role:
  *
- * The verify budget is 600 s rather than 450 s because a forty-step verify
- * was observed at 676 s and there is no measurement that says whether it
- * was legitimate.
+ *   - implement 1300 s (longest legitimate 613 s)
+ *   - refine 1200 s (longest legitimate 489 s)
+ *   - research 1200 s (not measured separately; it is the whole-ticket
+ *     survey)
+ *   - review 900 s (longest legitimate 357 s)
+ *   - verify 1400 s (longest legitimate 186 s; a 676 s 2026-10-20 run exists
+ *     and there is no measurement that says whether it was legitimate, so it
+ *     is counted at its full value)
+ *   - triage 300 s (longest legitimate 49 s)
+ *   - ci 300 s (2 s observed)
+ *
+ * **The budget is a backstop, not the thrash bound.** A thrashing run is
+ * inside the implement budget (the measured thrash range is 991-1,315 s and
+ * the budget is 1,300 s), so the budget does not stop a thrash — the
+ * anti-thrash detectors do, at step 3 to step 8, with a diagnosis. The
+ * budget's whole job is to be too generous to fire on legitimate work.
+ *
+ * The review budget is above a legitimate 14-step run on a five-file diff
+ * (357 s) — at 300 s it stopped a review that was one step from its
+ * verdict.
+ *
+ * **The margin is thin because the sample is two tickets.** The corridor
+ * run of 2026-10-22 is the first that measured legitimate runs of a full
+ * ticket, and it measured two of them. A third ticket with a bigger diff
+ * would move these numbers again, and the rule — twice the longest
+ * legitimate observation — is the thing that survives the move.
  *
  * The budget is a backstop, not the limiter: the anti-thrash detectors stop
  * the storms, and this catches what they miss.
@@ -522,12 +544,12 @@ export function landedToolCallCount(
  * budget could never fire.
  */
 export const ROLE_TIME_BUDGET_MS: Readonly<Record<string, number>> = {
-  triage: 180_000,
-  research: 900_000,
-  refine: 900_000,
-  implement: 900_000,
-  review: 300_000,
-  verify: 600_000,
+  triage: 300_000,
+  research: 1_200_000,
+  refine: 1_200_000,
+  implement: 1_300_000,
+  review: 900_000,
+  verify: 1_400_000,
   ci: 300_000,
 };
 
