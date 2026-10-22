@@ -127,3 +127,29 @@ export function parseRolePromptSections(content: string): RolePromptSections {
     else correctiveBuf += text;
   }
 }
+
+/**
+ * Appends a skill invocation to a role prompt as a second `## Phase-1 user
+ * prompt` turn.
+ *
+ * `renderPrompt` treats a supplied prompt as a *replacement* for the role
+ * prompt file (`dispatch.ts`), which is right for the planner (no bundled
+ * prompt) and wrong for a role reached through `skill_run(...)`: the skill
+ * bridge hands the invocation in as `input.prompt`, so the role file — its
+ * procedure, hard rules, output contract and corrective section — never
+ * reaches the loop. Research is that role (refine's step 4 is the only
+ * `skill_run` call site in the pipeline).
+ *
+ * The parser keeps the *last* user heading's body, so appending a second
+ * `## Phase-1 user prompt` heading leaves `system` and `corrective` exactly
+ * as they were and makes the invocation the user turn. The original phase-1
+ * body is carried into the new turn so the file's own guidance survives.
+ */
+export function withInvocationUserTurn(content: string, invocation: string): string {
+  const trimmed = invocation.trim();
+  if (trimmed.length === 0) return content;
+  const sections = parseRolePromptSections(content);
+  const phaseOne = (sections.user ?? "").replace(/^##[^\n]*\r?\n?/u, "").trim();
+  const userTurn = [phaseOne, trimmed].filter((part) => part.length > 0).join("\n\n");
+  return `${content}\n\n${USER_HEADING}\n\n${userTurn}`;
+}

@@ -80,6 +80,7 @@ import { buildVerifySubgraph } from "./langgraph/subgraphs/verify.ts";
 import { buildMergeSubgraph } from "./langgraph/subgraphs/merge.ts";
 import { buildCiSubgraph } from "./langgraph/subgraphs/ci.ts";
 import { buildResearchSubgraph } from "./langgraph/subgraphs/research.ts";
+import { withInvocationUserTurn } from "./langgraph/role-prompt-sections.ts";
 import { buildCheckpointer, type CheckpointerHandle } from "./langgraph/checkpointer.ts";
 import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
@@ -908,7 +909,20 @@ async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
 // not warranted at MVP).
 async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
   const surface = await resolveDispatchSurface(input);
-  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+  // `renderPrompt` treats a supplied prompt as a REPLACEMENT for the role
+  // prompt file, and the skill bridge (`adaptSkillToSubgraph`) always supplies
+  // one. Research is reachable only through that bridge, so the naive render
+  // ran the model on the invocation JSON alone — no procedure, no hard rules,
+  // no output contract, no corrective section. Two probe runs on 2026-10-22
+  // proved it: both reported "envelope parse failed with no corrective round"
+  // while the corrective section sat unused in dsf-research.md.
+  const rolePrompt = renderPrompt(
+    { ...input, prompt: undefined, promptArgs: undefined },
+    surface.workerCwd,
+    surface.dsfHome,
+  );
+  const invocation = (input.prompt ?? input.promptArgs ?? "").trim();
+  const prompt = withInvocationUserTurn(rolePrompt, invocation);
 
   let model: ResolvedRoleModel;
   try {
