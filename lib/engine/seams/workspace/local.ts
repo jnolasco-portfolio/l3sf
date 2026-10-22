@@ -105,6 +105,18 @@ export class LocalWorkspace implements Workspace {
   async readFile(relPath: string): Promise<string> {
     const abs = resolveInside(this.path, relPath);
     this.assertAllowed({ tool: "read_file", path: abs });
+    // A directory is a legitimate thing to probe, and a survey of a
+    // repository WILL probe one — "what is in here" is the first question
+    // a role asks. `readFile` on a directory throws EISDIR, which reads
+    // as the tool failing rather than as an answer about the path, and a
+    // role that cannot tell the two apart retries and then gives up.
+    const stats = await stat(abs);
+    if (stats.isDirectory()) {
+      return (
+        `\`${relPath}\` is a directory, not a file. ` +
+        `Use search_files to list the paths under it.`
+      );
+    }
     const content = await readFile(abs, "utf8");
     return this.maxReadBytes !== undefined && content.length > this.maxReadBytes
       ? content.slice(0, this.maxReadBytes)

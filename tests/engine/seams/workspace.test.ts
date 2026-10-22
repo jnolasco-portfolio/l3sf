@@ -350,3 +350,47 @@ test("Workspace.workingHeadSha: WorktreeWorkspace resolves the worktree's HEAD, 
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("LocalWorkspace: readFile on a directory answers what it is instead of throwing EISDIR", async () => {
+  // A survey of a repository WILL read a directory — "what is in here" is
+  // the first question a role asks. `readFile` on one used to throw
+  // `EISDIR: illegal operation on a directory, read`, which reads as the
+  // tool failing rather than as an answer about the path, and a role that
+  // cannot tell the two apart retries and then gives up.
+  const dir = makeTempGitRepo();
+  try {
+    mkdirSync(join(dir, "src", "deep"), { recursive: true });
+    writeFileSync(join(dir, "src", "deep", "a.ts"), "export const a = 1;\n", "utf8");
+    const ws = new LocalWorkspace({ cwd: dir });
+    const out = await ws.readFile("src/deep");
+    assert.match(
+      out,
+      /is a directory, not a file/,
+      "the answer must say what the path is",
+    );
+    assert.match(
+      out,
+      /search_files/,
+      "the answer must say how to list it",
+    );
+    // A file is still a file.
+    assert.equal(
+      await ws.readFile("src/deep/a.ts"),
+      "export const a = 1;\n",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("LocalWorkspace: readFile on a missing path still throws", async () => {
+  // A missing file is a different answer from a directory: the role asked
+  // for a file that is not there, and that is worth an error.
+  const dir = makeTempGitRepo();
+  try {
+    const ws = new LocalWorkspace({ cwd: dir });
+    await assert.rejects(() => ws.readFile("no-such-file.ts"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
