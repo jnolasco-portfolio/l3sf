@@ -6,8 +6,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
+import { runAgent } from "../../../lib/engine/dispatch.ts";
+import { buildCheckpointer } from "../../../lib/engine/langgraph/checkpointer.ts";
 import { buildResearchSubgraph } from "../../../lib/engine/langgraph/subgraphs/research.ts";
+import { withInvocationUserTurn } from "../../../lib/engine/langgraph/role-prompt-sections.ts";
 import { ROLES } from "../../../lib/engine/langgraph/roles.ts";
 import { bindRoleTools, ROLE_TOOLING } from "../../../lib/engine/langgraph/role-tools.ts";
 import { RoleTooling as ResearchRoleTooling } from "../../../skills/dsf-research/schemas.ts";
@@ -69,6 +73,7 @@ const RESEARCH_PROMPT = readFileSync(
 // there by design, so this counts parse calls without touching the tool phase.
 function makeCorrectiveStub(firstOutput: unknown, secondOutput: unknown) {
   const parseMessages: string[] = [];
+  const systems: string[] = [];
   let parseCalls = 0;
   const model: any = {
     specificationVersion: "v4",
@@ -87,6 +92,12 @@ function makeCorrectiveStub(firstOutput: unknown, secondOutput: unknown) {
             ? lastUser.content
             : JSON.stringify(lastUser?.content ?? ""),
         );
+        if (typeof options.system === "string") systems.push(options.system);
+        for (const message of prompt) {
+          if (message?.role === "system" && typeof message.content === "string") {
+            systems.push(message.content);
+          }
+        }
       }
       const payload = parseTurn && parseCalls === 1 ? firstOutput : secondOutput;
       return {
@@ -97,7 +108,7 @@ function makeCorrectiveStub(firstOutput: unknown, secondOutput: unknown) {
       };
     },
   };
-  return { model, parseCalls: () => parseCalls, parseMessages };
+  return { model, parseCalls: () => parseCalls, parseMessages, systems };
 }
 
 // A valid ResearchArtifact fixture.
@@ -316,12 +327,22 @@ test("research subgraph: a schema miss gets one corrective re-parse", async () =
         { adr_id: "none", status: "compliant", detail: "No ADRs in this greenfield repo" },
       ],
     };
-    const { model, parseCalls, parseMessages } = makeCorrectiveStub(invalid, VALID_ARTIFACT);
+    const { model, parseCalls, parseMessages, systems } = makeCorrectiveStub(
+      invalid,
+      VALID_ARTIFACT,
+    );
     const graph = buildResearchSubgraph({ model });
 
+    // The skill bridge passes the invocation as `input.prompt`, and research
+    // composes it with the role file (`withInvocationUserTurn`). Without the
+    // composition there is no corrective section to re-parse with, which is
+    // exactly what two probe runs reported on 2026-10-22.
     const result = await graph.invoke({
       role: "research",
-      prompt: RESEARCH_PROMPT,
+      prompt: withInvocationUserTurn(
+        RESEARCH_PROMPT,
+        "Skill invocation input (role 'research'):\n{ \"ticket_id\": \"01-static-assets\" }",
+      ),
       cwd: dir,
       operation_id: "op-research-corrective",
     });
@@ -342,7 +363,81 @@ test("research subgraph: a schema miss gets one corrective re-parse", async () =
       /adr_compliance: \[\]/,
       "the corrective section must name the empty-array answer for a repo with no ADRs",
     );
+    assert.ok(
+      systems.some((system) => /Never author acceptance criteria/.test(system)),
+      "the role file's hard rules must reach the model once the prompt is composed",
+    );
   } finally {
     cleanup(dir);
+  }
+});
+
+test("dispatch: a research skill invocation carries the role prompt into the model call", async () => {
+  // Ticket `corridor-2026-10-22/18`: `runResearchSubgraph` used
+  // `renderPrompt`, which treats a supplied prompt as a replacement for the
+  // role file. The skill bridge always supplies one, so research ran on the
+  // invocation JSON alone. This pins the composed prompt at the dispatch
+  // layer — the layer the bug lived in.
+  const runsDir = makeTempDir();
+  const cwd = makeTempDir();
+  try {
+    const systems: string[] = [];
+    const users: string[] = [];
+    const model: any = {
+      specificationVersion: "v4",
+      provider: "stub-research",
+      modelId: "stub/research",
+      supportedUrls: {},
+      generateId: () => "stub-id",
+      doGenerate: async (options: any) => {
+        const prompt = Array.isArray(options.prompt) ? options.prompt : [];
+        for (const message of prompt) {
+          // The SDK passes system content as a string and user content as an
+          // array of text parts; flatten both.
+          const content =
+            typeof message?.content === "string"
+              ? message.content
+              : Array.isArray(message?.content)
+                ? message.content.map((part: any) => part?.text ?? "").join("")
+                : "";
+          if (message.role === "system") systems.push(content);
+          if (message.role === "user") users.push(content);
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(VALID_ARTIFACT) }],
+          finishReason: { unified: "stop" },
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          warnings: [],
+        };
+      },
+    };
+
+    // The role prompt is resolved from DSF_HOME, so point it at the repo and
+    // keep the checkpointer in the temp dir — the dispatch must not write into
+    // the working tree.
+    const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
+    const envelope = (await runAgent({
+      role: "research",
+      prompt: "Skill invocation input (role 'research'):\n{ \"ticket_id\": \"01-static-assets\" }",
+      cwd,
+      model,
+      dsfHomeOverride: fileURLToPath(new URL("../../../", import.meta.url)),
+      checkpointer,
+    })) as { output_artifacts?: Array<{ content?: string }> };
+    checkpointer.close();
+
+    assert.ok(
+      systems.some((system) => /Never author acceptance criteria/.test(system)),
+      "the role file's hard rules must reach the model",
+    );
+    assert.ok(
+      users.some((user) => /Skill invocation input \(role 'research'\)/.test(user)),
+      "the skill invocation must reach the model as a user turn",
+    );
+    const artifact = JSON.parse(envelope.output_artifacts?.[0]?.content ?? "{}");
+    assert.equal(artifact.ticket_id, "ticket-01");
+  } finally {
+    cleanup(runsDir);
+    cleanup(cwd);
   }
 });

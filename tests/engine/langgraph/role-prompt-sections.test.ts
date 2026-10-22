@@ -9,7 +9,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseRolePromptSections } from "../../../lib/engine/langgraph/role-prompt-sections.ts";
+import {
+  parseRolePromptSections,
+  withInvocationUserTurn,
+} from "../../../lib/engine/langgraph/role-prompt-sections.ts";
 
 const USER_HEADING = "## Phase-1 user prompt";
 const CORRECTIVE_HEADING = "## Corrective prompt (phase-2 parse failure)";
@@ -128,4 +131,54 @@ test("parseRolePromptSections: another ## heading after user closes the user slo
   // falls back into `system` (no further named heading has opened).
   assert.ok(out.system.includes("Hard rules"));
   assert.ok(out.system.includes("never paraphrase."));
+});
+
+// `withInvocationUserTurn` (ticket `corridor-2026-10-22/18`): the skill bridge
+// hands a role's invocation in as `input.prompt`, and `renderPrompt` treats a
+// supplied prompt as a replacement for the role file. For research that meant
+// the model ran on the invocation JSON alone — no procedure, no hard rules, no
+// corrective section — so the file has to be composed with the invocation, not
+// swapped for it.
+
+const ROLE_FILE =
+  "# Role\n\nYou are the Sub-agent.\n\n## Hard rules\n\n- Never invent ids.\n\n" +
+  `${USER_HEADING}\n\nProduce the artifact.\n\n` +
+  `${CORRECTIVE_HEADING}\n\nRe-emit the envelope.\n\n` +
+  "## Preconditions\n\nCheck the tools.\n";
+
+test("withInvocationUserTurn: keeps system and corrective, appends the invocation", () => {
+  const before = parseRolePromptSections(ROLE_FILE);
+  const composed = withInvocationUserTurn(
+    ROLE_FILE,
+    "Skill invocation input (role 'research'):\n{ \"ticket_id\": \"01\" }",
+  );
+  const after = parseRolePromptSections(composed);
+
+  assert.equal(after.system, before.system, "system instructions must survive verbatim");
+  assert.equal(after.corrective, before.corrective, "the corrective section must survive verbatim");
+  assert.ok(
+    after.user?.includes("Produce the artifact."),
+    "the file's own phase-1 guidance must survive",
+  );
+  assert.match(
+    after.user ?? "",
+    /Skill invocation input \(role 'research'\)/,
+    "the invocation must be the tail of the user turn",
+  );
+  assert.ok(
+    (after.user ?? "").indexOf("Produce the artifact.") <
+      (after.user ?? "").indexOf("Skill invocation input"),
+    "guidance first, invocation last",
+  );
+});
+
+test("withInvocationUserTurn: an empty invocation leaves the prompt untouched", () => {
+  assert.equal(withInvocationUserTurn(ROLE_FILE, "   \n "), ROLE_FILE);
+});
+
+test("withInvocationUserTurn: a prompt with no phase-1 section still gets the invocation", () => {
+  const bare = "# Role\n\nYou are the Sub-agent.\n";
+  const out = parseRolePromptSections(withInvocationUserTurn(bare, "do the thing"));
+  assert.equal(out.system, "# Role\n\nYou are the Sub-agent.");
+  assert.equal(out.user, `${USER_HEADING}\n\ndo the thing`);
 });
