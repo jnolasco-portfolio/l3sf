@@ -1,7 +1,7 @@
 # DSF QA — the corridor run, 2026-10-22
 
 - **Target:** `/tmp/qa-todo-app` (rebuilt from scratch; the 2026-10-20 sweep's target was wiped by a host restart), feature `todo-app`, tickets `03` (FR-1 — the CLI) and `04` (FR-2 — the HTTP API)
-- **Engine:** `main`, starting at `7acdfe0` and ending at `f892803` — the anti-thrash guards, the commit-artifact prompt fix, the A/B harness, and the eight `corridor-2026-10-22/*` fixes that this run itself produced
+- **Engine:** `main`, starting at `7acdfe0` and ending at `f892803` — the anti-thrash guards, the commit-artifact prompt fix, the A/B harness, and the nine `corridor-2026-10-22/*` fixes that this run and its follow-up produced
 - **Model route:** `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` @ `http://lemonade:13305/v1`, reasoning on, `DSF_OPENAI_TIMEOUT_MS=1800000`
 - **Result:** **both tickets reached `done`.** Two commits, 22/22 tests green, a clean tree.
 
@@ -64,9 +64,10 @@ unverified via context7" as a non-blocking finding — the role said what it cou
 `python3 -c 'import platform; ...'` — which is the `corridor-2026-10-22/06` fix working. Before
 it, the verify role had no way to fill in a field its own envelope requires.
 
-## The eight defects this run found
+## The nine defects this run found
 
-Every one of them is a defect in DSF, and every one of them blocked the corridor.
+Every one of them is a defect in DSF. Eight blocked the corridor; the ninth, found while planning
+the third ticket, let the corridor pass a requirement with nothing to verify it against.
 
 ### 1. The error detector fired on a read — `corridor-2026-10-22/01`
 
@@ -181,11 +182,33 @@ for: a backstop that must not fire on legitimate work. The measured thrash range
 is deliberately *inside* the implement budget, because the anti-thrash detectors stop a thrash at
 step 3 to step 8 with a diagnosis, and the budget's only job is not to fire on real work.
 
+### 9. A slice with no acceptance criterion is not a slice — `corridor-2026-10-22/09`
+
+Found while planning the third ticket (FR-3, static assets), against the record of the 2026-10-20
+sweep. The spec's `## Testable Acceptance Criteria` lists AC-1..AC-13 and **none of them covers
+FR-3**, so a FR-3 slice ships with an empty checklist. That ticket went through T11, T13, T18 and
+T20 in the sweep: the implement role worked from the requirement text (fine), and the **verify role
+invented a criterion id (`FR-3`)** for the requirement — an id that appears nowhere in the spec, so
+the verification record could not be joined back to the contract it verified.
+
+The spec's `## Functional Requirements` and `## Testable Acceptance Criteria` are two views of one
+contract, and nothing checked that they agreed. The gap is not mechanically checkable as a
+spec-level rule — an AC does not name the FR it covers, so "every FR has an AC" has no
+machine-readable link — so the guard sits at the slice, where it is checkable:
+
+- An implement dispatch refuses a ticket that carries a `**Source:**` pointer to a durable spec and
+  no active acceptance criterion (`TICKET_NO_ACCEPTANCE_CRITERIA`). Scoped to slices: a hand-written
+  ticket with no source pointer is the operator's own scoping, and the human gates are there for it.
+- The refine prompt requires a criterion for every functional requirement and says an uncovered
+  requirement is a gap in the spec, not something the downstream roles work around.
+- The verify prompt says its criteria are the spec's, named by their own ids, and that a requirement
+  with no criterion is a gap in the SPEC — not a criterion for the role to write.
+
 ## What the run says
 
 - **The corridor works.** Every transition applied, the guards refused what they should and
   nothing they should not, and both tickets reached `done` with a green suite and a clean tree.
-- **The guards caught five of the eight defects as refusals with a diagnosis** — the budget
+- **The guards caught five of the nine defects as refusals with a diagnosis** — the budget
   overrun, the tool storm, the read sweep, the review overrun, the `run_command` failure loop —
   and each refusal named the cause. A refusal that says "budget exhausted" and nothing else
   would have cost the reader the whole dispatch's log.
@@ -196,11 +219,11 @@ step 3 to step 8 with a diagnosis, and the budget's only job is not to fire on r
 - **The one defect the workflow could not catch** was the spec's paraphrased surface, and the
   implement role caught it only by refusing to proceed. That is the expensive way to find a
   one-token slip in prose.
-- **The micro-suite found none of the eight.** It measures whether a harness can land a one-line
+- **The micro-suite found none of the nine.** It measures whether a harness can land a one-line
   change. It cannot see the research role, the review role, the verify role, the CI gate, or the
   spec. **The micro-suite is a configuration check; the corridor is the product test, and only
   one of the two is a product test.**
-- **A guard calibrated on a fixture is a guess with a test suite around it.** Two of the eight
+- **A guard calibrated on a fixture is a guess with a test suite around it.** Two of the nine
   defects were in the guards I had landed 90 minutes earlier, and neither was visible to the
   micro-suite. The budgets and the error detector were both sized from a micro-suite and a
   single ticket, and both were wrong against real work.
