@@ -149,9 +149,11 @@ what the cut saves over the whole dispatch. **The prompt is not the lever on a d
 count and context growth are.** Cutting the other seven prompts is 34% of 4,491 tokens each, not a
 fix for a 75-step run.
 
-**One thing to watch.** 854 s is now the longest legitimate implement observation. The standing
-sizing rule — a guard must sit at least twice the longest legitimate observation — puts the
-implement budget at ≥1,708 s; it is 1,300 s (1.5×). Not changed here: this ticket is the prompt.
+**One thing it changed.** 854 s is now the longest legitimate implement observation. The standing
+sizing rule — a guard must sit at least twice the longest legitimate observation — put the implement
+budget at ≥1,708 s, and it was 1,300 s (1.5×). Raised to 1,800 s as
+`corridor-2026-10-22/14`; the wall-clock test now derives its over-budget step from the constant so
+it cannot rot the next time the budget moves.
 
 ## The twelve defects these runs found
 
