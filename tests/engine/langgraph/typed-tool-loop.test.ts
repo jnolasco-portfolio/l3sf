@@ -21,6 +21,7 @@ import {
   NoToolCallError,
   parsePhasePromptAfterWriteTodoLoop,
   runTypedToolLoop,
+  STEP_CEILING,
   WRITE_TODO_LOOP_LIMIT,
   type TypedToolLoopOptions,
 } from "../../../lib/engine/langgraph/typed-tool-loop.ts";
@@ -713,9 +714,9 @@ test("typed-tool-loop: step-ceiling exhaustion with zero commits is a typed Disp
         budget.code === "TOOL_LOOP_BUDGET_EXHAUSTED" &&
         budget.role === "implement" &&
         cause?.trigger === "step_ceiling" &&
-        cause?.steps === 40 &&
+        cause?.steps === STEP_CEILING &&
         cause?.commit_calls === 0 &&
-        /budget exhausted.*steps=40 commit_calls=0/.test(budget.message) &&
+        /budget exhausted.*steps=\d+ commit_calls=0/.test(budget.message) &&
         // Ticket `envelope-parse-failure-diagnostics/01`: the budget paths
         // carry the same bounded raw-output diagnostics as the parse refusal.
         budget.message.includes("raw output excerpt:")
