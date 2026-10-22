@@ -137,3 +137,100 @@ test("spawn.run: zero-idleTimeoutMs kills the subprocess almost immediately", as
   });
   assert.equal(result.killedByTimeout, true);
 });
+
+// corridor-2026-10-22/10: a role's tool command inherited the 1,800 s AGENT
+// idle timeout, which is larger than the implement role's whole 1,300 s
+// budget. An implement dispatch called a command that left a server
+// listening, the call sat silent for 1,803 s, and the wall-clock budget fired
+// at 2,271 s of 1,300 s — with the diagnosis "the work needs a smaller scope
+// or a faster route". The work was fine; the command hung.
+import { TOOL_IDLE_TIMEOUT_MS } from "../../lib/engine/spawn.ts";
+import { ROLE_TIME_BUDGET_MS } from "../../lib/engine/langgraph/tool-loop-guards.ts";
+import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
+import { tmpdir } from "node:os";
+
+test("spawn.run: a command silent past the idle timeout is killed", async () => {
+  const result = await run({
+    command: process.execPath,
+    args: ["-e", "setTimeout(() => {}, 30_000);"],
+    idleTimeoutMs: 300,
+  });
+  assert.equal(
+    result.killedByTimeout,
+    true,
+    "a silent command must be killed by the idle timeout, not waited on",
+  );
+  assert.ok(
+    result.durationMs < 10_000,
+    `the kill must be prompt; took ${result.durationMs}ms`,
+  );
+});
+
+test("spawn: the tool command idle timeout is below every role budget", () => {
+  const smallest = Math.min(...Object.values(ROLE_TIME_BUDGET_MS));
+  assert.ok(
+    TOOL_IDLE_TIMEOUT_MS < smallest,
+    `TOOL_IDLE_TIMEOUT_MS (${TOOL_IDLE_TIMEOUT_MS}) must be below the smallest ` +
+      `role budget (${smallest}); otherwise one hung command outlives the dispatch`,
+  );
+  assert.ok(
+    TOOL_IDLE_TIMEOUT_MS * 2 <= smallest,
+    "a single hung command must not consume half a dispatch's budget",
+  );
+  assert.equal(
+    TOOL_IDLE_TIMEOUT_MS,
+    120_000,
+    "two minutes of silence is the hung-command line for a test run or a git call",
+  );
+});
+
+test("workspace.run: a role's command gets the tool timeout, not the agent's", async () => {
+  const seen: Array<{ idleTimeoutMs?: number }> = [];
+  const ws = new LocalWorkspace({
+    cwd: tmpdir(),
+    runner: async (options) => {
+      seen.push(options as { idleTimeoutMs?: number });
+      return {
+        stdout: "",
+        stderr: "",
+        exitCode: null,
+        durationMs: 120_000,
+        killedByTimeout: true,
+      };
+    },
+  });
+  const result = await ws.run("node", ["-e", "1"]);
+  assert.equal(
+    seen[0]?.idleTimeoutMs,
+    TOOL_IDLE_TIMEOUT_MS,
+    "the workspace must pass the tool idle timeout to the spawn helper",
+  );
+  assert.equal(result.killedByTimeout, true);
+  assert.match(
+    result.stderr,
+    /killed after 120s with no output: node -e 1/,
+    "the result must name the command and the silence",
+  );
+  assert.match(result.stderr, /hung/, "and say why it was stopped");
+});
+
+test("workspace.run: a command that finished is returned untouched", async () => {
+  const ws = new LocalWorkspace({
+    cwd: tmpdir(),
+    runner: async () => ({
+      stdout: "ok",
+      stderr: "warn",
+      exitCode: 0,
+      durationMs: 5,
+      killedByTimeout: false,
+    }),
+  });
+  const result = await ws.run("node", ["-e", "1"]);
+  assert.deepEqual(result, {
+    stdout: "ok",
+    stderr: "warn",
+    exitCode: 0,
+    durationMs: 5,
+    killedByTimeout: false,
+  });
+});
