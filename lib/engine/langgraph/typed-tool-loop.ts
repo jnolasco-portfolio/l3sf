@@ -256,11 +256,31 @@ export {
   TOOL_STORM_LIMIT,
 } from "./tool-loop-guards.ts";
 
-// Hard ceiling on tool-phase steps (the `stepCountIs` stopWhen arm). The
+// Backstop on tool-phase steps (the `stepCountIs` stopWhen arm). The
 // catch-block budget classifier reads the same constant — float the two
 // sites together or classification silently degrades (the ceiling was
 // already bumped 20 → 40 once for this reason).
-export const STEP_CEILING = 40;
+//
+// The ceiling is a BACKSTOP, not the limiter. The per-role wall-clock
+// budget is the limiter, and the anti-thrash detectors are what
+// discriminate a thrashing run from a working one.
+//
+// At 40 the ceiling bound on LEGITIMATE work. The corridor run of
+// 2026-10-22 measured two legitimate implement runs that the ceiling
+// stopped while they were making progress: 613 s across 40 steps (FR-1, a
+// red-green cycle on a real bug in the role's own implementation) and
+// 554 s across 40 steps (FR-2, a diagnosis of its own failing suite). The
+// first would have been stopped by the 600 s budget; the second was at
+// 554 s of a 900 s budget, so the budget was not the constraint and the
+// ceiling was.
+//
+// 200 steps is the backstop the plan names. On the observed route a
+// legitimate step costs 5-30 s, so 200 steps is 15-100 minutes — and the
+// per-role budget (900 s for implement) binds long before it. A thrashing
+// run that the detectors miss is stopped by the budget, with the
+// diagnosis in the refusal, rather than by a step count that says nothing
+// about why.
+export const STEP_CEILING = 200;
 
 const DIRECTIVE_PROMPT_AFTER_WRITE_TODO_LOOP = [
   "Your planning budget for this refine run is exhausted (consecutive",
