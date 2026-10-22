@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseRolePromptSections } from "../lib/engine/langgraph/role-prompt-sections.ts";
 import { TOOL_CATALOG } from "../lib/engine/seams/tools.ts";
+import { parseResolvedDependencies } from "../lib/resolved-dependencies.ts";
 
 function stripFrontmatter(content: string): string {
   return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/u, "");
@@ -1376,5 +1377,39 @@ test("prompt body: the verify prompt forbids inventing a criterion", () => {
     verify,
     /a gap in the SPEC, not a criterion for you to write/i,
     "the verify prompt must say where a missing criterion belongs",
+  );
+});
+
+test("prompt body: the refine prompt's dependency example parses as the reader reads it", () => {
+  // Ticket `corridor-2026-10-22/15`: the refine prompt prescribed
+  // `- <name>@<version> (<context7_id>) — <surface>` and called it "the exact
+  // shape the Orchestrator's resolved-library reader parses". Run 4's fresh
+  // spec carried five such rows and `parseResolvedDependencies` returned 0,
+  // so the durable dependency artifact (ADR-0017) was never exercised
+  // on-engine: no `**Resolved Libraries:**` preamble, and an implement
+  // dispatch that read `node_modules` instead of the pinned surface.
+  //
+  // The prompt's example is displayed inside numbered item 4, so every line
+  // carries that list indent. The spec writes the bullet at column 0, so the
+  // test strips the indent before parsing — and the prompt says column 0.
+  const refine = readRolePrompt("dsf-refine.md");
+  const example =
+    /^[ \t]*```\n([ \t]*-[^\n]*\n(?:[ \t]*(?:surface|source):[^\n]*\n)+)[ \t]*```$/mu.exec(
+      refine,
+    );
+  assert.ok(example !== null, "the refine prompt must carry a literal dependency example");
+  const dedented = example[1]!
+    .split("\n")
+    .map((line) => line.replace(/^ {0,3}/u, ""))
+    .join("\n");
+  const parsed = parseResolvedDependencies(dedented);
+  assert.equal(parsed.length, 1, "the prompt's example must parse as exactly one dependency");
+  assert.equal(parsed[0]!.name, "express");
+  assert.ok(parsed[0]!.surface !== null, "the example must carry the surface on a sub-line");
+  assert.ok(parsed[0]!.source_url !== null, "the example must carry the source URL");
+  assert.doesNotMatch(
+    refine,
+    /\(<context7_id>\) — <surface>/,
+    "the prompt must not prescribe the inline surface the reader cannot parse",
   );
 });
