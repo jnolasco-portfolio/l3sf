@@ -859,3 +859,60 @@ test("dispatch: a refine refusal (needs-info) is not blocked by the spec-claim c
     cleanup();
   }
 });
+
+// A ticket with no acceptance criterion has nothing to implement against
+// and nothing to verify against. The 2026-10-20 sweep's ticket 05 (FR-3,
+// static assets) shipped with an empty checklist — the spec had no
+// criterion for that requirement — and the verify role invented a
+// criterion id ("FR-3") to verify against. The refusal happens BEFORE the
+// agent runs, so the replay driver is not needed here: the dispatch never
+// reaches the model.
+test("dispatch: an implement dispatch refuses a ticket with no acceptance criterion", async () => {
+  const dir = makeTempDir();
+  try {
+    const issuesDir = join(dir, ".scratch", FEATURE, "issues");
+    mkdirSync(issuesDir, { recursive: true });
+    const ticketPath = join(issuesDir, "01-trailing-braces.md");
+    writeFileSync(
+      ticketPath,
+      `Status: ready-to-implement
+
+# 05: FR-3 — static assets
+
+**What to build:** Express serves static assets at \`/\` and \`/static/app.js\`.
+**Source:** .scratch/dsf-hydrate/spec.md
+
+## Audit
+`,
+      "utf8",
+    );
+
+    const result = runDsf(
+      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: "/nonexistent" },
+      "dispatch",
+      "01",
+      `--feature=${FEATURE}`,
+      `--cwd=${dir}`,
+    );
+
+    assert.equal(result.status, 1, `expected a refusal; stdout: ${result.stdout}`);
+    const refusal = JSON.parse(result.stderr.trim()) as {
+      refusalCode?: string;
+      message?: string;
+    };
+    assert.equal(
+      refusal.refusalCode,
+      "TICKET_NO_ACCEPTANCE_CRITERIA",
+      `refusalCode must name the reason; got: ${result.stderr}`,
+    );
+    assert.match(
+      refusal.message ?? "",
+      /nothing to implement against and nothing to verify against/,
+    );
+    // The ticket is unchanged: a refused dispatch writes no state.
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.match(onDisk, /Status: ready-to-implement/);
+  } finally {
+    cleanup();
+  }
+});

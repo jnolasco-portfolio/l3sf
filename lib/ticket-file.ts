@@ -1229,6 +1229,22 @@ export function parseAcceptanceCriteriaFromSpec(
   return { active, dropped, specVersion, acceptanceCriteriaVersion };
 }
 
+/**
+ * The ticket body's ACTIVE acceptance criteria — the `- [ ]` items before
+ * any `### Dropped` heading.
+ *
+ * A ticket with none of them has nothing to implement against and nothing
+ * to verify against. The 2026-10-20 sweep's ticket 05 (FR-3, static
+ * assets) shipped with an empty checklist — the spec had no criterion for
+ * that requirement — and the verify role invented one ("FR-3") to verify
+ * against. The engine refuses such a ticket at the implement dispatch
+ * instead (see `TICKET_NO_ACCEPTANCE_CRITERIA` in
+ * `lib/engine/verbs/dispatch.ts`).
+ */
+export function activeChecklistItems(body: string): readonly string[] {
+  return splitBodyChecklist(body).activeLines.map((line) => line.trim());
+}
+
 export type ChecklistRenderMode = "replace" | "append";
 
 export interface RenderedChecklist {

@@ -57,7 +57,7 @@ Status: needs-triage
 
 - **Ticket Shape**: `Status: needs-triage`.
 - **Source Field**: Required pointer to the durable `spec.md`. Refine uses this for `source-pointer-lift`.
-- **AC Checklist**: Render only from the parent spec. Do not author new criteria here.
+- **AC Checklist**: Render only from the parent spec. Do not author new criteria here. **A slice with no criterion in the parent spec is not a slice** — the spec needs a criterion for that requirement first. The 2026-10-20 sweep's ticket 05 (FR-3, static assets) shipped with an empty checklist and the verify role invented a criterion id to verify against; the engine now refuses an implement dispatch for a ticket with no criterion.
 - **No Inline Spec**: Tickets rely on the Source pointer.
 - **One File Per Ticket**: Never combine tickets.
 - **Explicit Blockers**: Every dependency must be declared.
