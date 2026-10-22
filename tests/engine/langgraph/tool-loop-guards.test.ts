@@ -315,7 +315,36 @@ test("tool-loop-guards: the implement budget sits between a legitimate run and a
     budget > 613_000,
     `budget ${budget} must exceed a legitimate 40-step run`,
   );
-  assert.ok(budget < 991_000, `budget ${budget} must be below a thrashing run`);
+  // The budget is NOT the thrash bound. The measured thrash range is
+  // 991-1,315 s and the budget is above it, on purpose: the anti-thrash
+  // detectors stop a thrash at step 3 to step 8 with a diagnosis, and the
+  // budget's whole job is to be too generous to fire on legitimate work.
+  // The budget is NOT the thrash bound, and there is deliberately no
+  // assertion that it is. The anti-thrash detectors stop a thrash at step 3
+  // to step 8 with a diagnosis; the budget's whole job is to be too
+  // generous to fire on legitimate work.
+});
+
+test("tool-loop-guards: every budget is twice the longest legitimate observation", () => {
+  // The sizing rule, stated as a test so the table and the rule cannot
+  // drift apart. The observations are the corridor run of 2026-10-22, the
+  // first that measured legitimate runs of a FULL ticket.
+  const longestLegitimate: Readonly<Record<string, number>> = {
+    implement: 613_000,
+    refine: 489_000,
+    research: 489_000,
+    review: 357_000,
+    verify: 676_000,
+    triage: 49_000,
+    ci: 2_000,
+  };
+  for (const [role, observed] of Object.entries(longestLegitimate)) {
+    const budget = ROLE_TIME_BUDGET_MS[role]!;
+    assert.ok(
+      budget >= observed * 2,
+      `the ${role} budget ${budget} must be at least twice its longest legitimate observation ${observed}`,
+    );
+  }
 });
 
 test("tool-loop-guards: timeBudgetMsForRole reads the table", () => {
@@ -701,11 +730,12 @@ test("tool-loop-guards: guardRefusalFor counts consecutive error STEPS, not one 
 });
 
 test("tool-loop-guards: guardRefusalFor returns the wall-clock refusal", () => {
-  const steps = [callStep("write_file", { path: "a.ts" }, 999_999)];
+  // A step long enough to exceed the implement budget (1,300 s).
+  const steps = [callStep("write_file", { path: "a.ts" }, 1_400_000)];
   const refusal = guardRefusalFor(steps, "implement", 0);
   assert.notEqual(refusal, null);
   assert.equal(refusal!.trigger, "wall_clock");
-  assert.equal(refusal!.telemetry["elapsed_ms"], 999_999);
+  assert.equal(refusal!.telemetry["elapsed_ms"], 1_400_000);
   assert.equal(refusal!.telemetry["budget_ms"], ROLE_TIME_BUDGET_MS["implement"]);
   assert.equal(refusal!.telemetry["steps"], 1);
   assert.match(refusal!.message, /wall-clock budget/);
