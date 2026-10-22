@@ -1301,3 +1301,31 @@ test("prompt body: the commit artifact row is stated in ONE place, not three", (
     `the commit row's shape is stated ${occurrences.length} times; it should be stated twice (the envelope rules and step 6) and nowhere else`,
   );
 });
+
+test("prompt body: the refine prompt carries the researched surface verbatim", () => {
+  // The corridor run of 2026-10-22: the spec's `## External Dependencies`
+  // paraphrased the researched surface and renamed a symbol in the
+  // paraphrase (`z.$ZodError` for `z.core.$ZodError`), and the implement
+  // role stopped at T12 with a library surface contradiction.
+  //
+  // The two role prompts must say the same thing: the refine prompt
+  // produces the excerpt, and the implement prompt grounds against it.
+  const refine = readRolePrompt("dsf-refine.md");
+  assert.match(
+    refine,
+    /`surface` field VERBATIM/,
+    "the refine prompt must say the surface is carried verbatim",
+  );
+  assert.match(
+    refine,
+    /do not re-name a symbol in it/i,
+    "the refine prompt must say a renamed symbol is the failure mode",
+  );
+
+  const implement = readRolePrompt("dsf-implement.md");
+  assert.match(
+    implement,
+    /canonical documentation excerpt the research phase fetched VERBATIM/,
+    "the implement prompt must say the excerpt it grounds against is verbatim",
+  );
+});
