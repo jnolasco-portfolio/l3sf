@@ -666,14 +666,14 @@ test("tool-loop-guards: guardRefusalFor returns the storm refusal", () => {
 
 test("tool-loop-guards: guardRefusalFor returns the consecutive-error refusal", () => {
   const steps = [
-    errorStep("read_file", { path: "a.ts" }),
-    errorStep("read_file", { path: "b.ts" }),
-    errorStep("read_file", { path: "c.ts" }),
+    errorStep("write_file", { path: "a.ts" }),
+    errorStep("write_file", { path: "b.ts" }),
+    errorStep("write_file", { path: "c.ts" }),
   ];
   const refusal = guardRefusalFor(steps, "implement", 0);
   assert.notEqual(refusal, null);
   assert.equal(refusal!.trigger, "consecutive_tool_errors");
-  assert.equal(refusal!.telemetry["tool"], "read_file");
+  assert.equal(refusal!.telemetry["tool"], "write_file");
   assert.equal(refusal!.telemetry["count"], 3);
 });
 
@@ -681,9 +681,9 @@ test("tool-loop-guards: guardRefusalFor counts consecutive error STEPS, not one 
   // A role alternating two failing tools is as stuck as one hammering a
   // single tool, and keying the run on the tool name would let it through.
   const steps = [
-    errorStep("read_file", { path: "a.ts" }),
+    errorStep("write_file", { path: "a.ts" }),
     errorStep("run_command", { argv: ["npm", "test"] }),
-    errorStep("read_file", { path: "b.ts" }),
+    errorStep("write_file", { path: "b.ts" }),
   ];
   const refusal = guardRefusalFor(steps, "implement", 0);
   assert.notEqual(refusal, null);
@@ -1311,4 +1311,56 @@ test("tool-loop-guards: NoToolCallError is a typed DispatchError", () => {
 
   const named = new NoToolCallError("no tool calls", "triage");
   assert.equal(named.role, "triage");
+});
+
+test("tool-loop-guards: a failed READ does not count toward the error run", () => {
+  // The research role's repo sweep probes paths, and some of them are
+  // directories or missing files. Three consecutive unreadable paths in a
+  // row is a survey doing its job — and a read that fails is not
+  // something the role can fix by trying harder.
+  //
+  // The corridor run of 2026-10-22 found this the hard way: the research
+  // dispatch was refused with "a `read_file` tool failing in 3 consecutive
+  // steps", and the spec that came out had no research grounding in it at
+  // all.
+  const steps = [
+    errorStep("read_file", { path: "node_modules" }),
+    errorStep("read_file", { path: "src" }),
+    errorStep("read_file", { path: "no-such-file.ts" }),
+  ];
+  assert.equal(consecutiveToolErrorRun(steps, 3), null);
+  assert.equal(guardRefusalFor(steps, "research", 0), null);
+});
+
+test("tool-loop-guards: a failed WRITE still counts toward the error run", () => {
+  const steps = [
+    errorStep("write_file", { path: "a.ts", content: "1" }),
+    errorStep("write_file", { path: "a.ts", content: "2" }),
+    errorStep("write_file", { path: "a.ts", content: "3" }),
+  ];
+  const run = consecutiveToolErrorRun(steps, 3);
+  assert.notEqual(run, null);
+  assert.equal(run!.toolName, "write_file");
+  assert.equal(run!.count, 3);
+});
+
+test("tool-loop-guards: a failed COMMAND still counts toward the error run", () => {
+  const steps = [
+    errorStep("run_command", { argv: ["git", "status"] }),
+    errorStep("run_command", { argv: ["git", "status"] }),
+    errorStep("run_command", { argv: ["git", "status"] }),
+  ];
+  const run = consecutiveToolErrorRun(steps, 3);
+  assert.notEqual(run, null);
+  assert.equal(run!.toolName, "run_command");
+});
+
+test("tool-loop-guards: a read error between two write errors breaks the run", () => {
+  const steps = [
+    errorStep("write_file", { path: "a.ts" }),
+    errorStep("write_file", { path: "a.ts" }),
+    errorStep("read_file", { path: "b.ts" }),
+    errorStep("write_file", { path: "a.ts" }),
+  ];
+  assert.equal(consecutiveToolErrorRun(steps, 3), null);
 });

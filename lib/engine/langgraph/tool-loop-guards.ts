@@ -95,15 +95,20 @@ const REPEATABLE_CHECK_TOOLS = new Set<string>([
 ]);
 
 /**
- * The tools the STORM detector applies to.
+ * The tools that change something or run something.
  *
- * The storm detector counts one tool called over and over, so it must not
- * fire on the tools a role legitimately calls many times in a row. A repo
- * scan is eight `read_file` calls and is not a thrash; eight `write_file`
- * calls is. So the detector applies to the tools that change something or
- * run something, and to nothing else.
+ * The storm detector counts one tool called over and over, and the error
+ * detector counts consecutive tool failures. Neither may fire on the tools
+ * a role legitimately calls many times, or fails on, in a row.
+ *
+ * A repo scan is eight `read_file` calls and is not a thrash; eight
+ * `write_file` calls is. A sweep that probes paths finds directories and
+ * missing files, and three consecutive unreadable paths is normal survey
+ * work, not a role stuck on a tool it cannot use.
+ *
+ * So both detectors apply to the ACTION tools and to nothing else.
  */
-const STORM_TOOLS = new Set<string>([
+const ACTION_TOOLS = new Set<string>([
   "write_file",
   "edit_file",
   "apply_patch",
@@ -326,7 +331,7 @@ export interface ToolStorm {
  * one that emits eight steps of `write_file`.
  *
  * The detector applies only to the tools that change or run something (see
- * `STORM_TOOLS`). A repo scan is eight `read_file` calls and is not a
+ * `ACTION_TOOLS`). A repo scan is eight `read_file` calls and is not a
  * thrash; eight `write_file` calls is.
  */
 export function toolStormRun(
@@ -347,7 +352,7 @@ export function toolStormRun(
       continue;
     }
     const toolName = calls[0]!.toolName;
-    if (GUARDED_ELSEWHERE.has(toolName) || !STORM_TOOLS.has(toolName)) {
+    if (GUARDED_ELSEWHERE.has(toolName) || !ACTION_TOOLS.has(toolName)) {
       current = null;
       continue;
     }
@@ -370,12 +375,20 @@ export interface ToolErrorRun {
 }
 
 /**
- * `limit` consecutive steps in which a tool failed.
+ * `limit` consecutive steps in which an ACTION tool failed.
  *
  * The run counts consecutive ERROR STEPS. The tool name is carried for the
  * refusal's message, not for the run's identity: a role alternating two
  * failing tools is just as stuck as one hammering a single tool, and
  * keying the run on the tool name would let it through.
+ *
+ * A failed READ does not count. A role that probes paths finds
+ * directories and missing files, and a survey that hits three unreadable
+ * paths in a row is doing its job. A read that fails is also not
+ * something the role can fix by trying harder — the path either is or is
+ * not readable — so a refusal would name a cause the role cannot act on. A
+ * failed WRITE or COMMAND is: the role is calling a tool that cannot work
+ * for it, and that is worth stopping for.
  */
 export function consecutiveToolErrorRun(
   steps: ReadonlyArray<unknown>,
@@ -389,7 +402,9 @@ export function consecutiveToolErrorRun(
       current = null;
       continue;
     }
-    const failed = results.find((r) => r.isError);
+    const failed = results.find(
+      (r) => r.isError && ACTION_TOOLS.has(r.toolName),
+    );
     if (failed === undefined) {
       current = null;
       continue;
