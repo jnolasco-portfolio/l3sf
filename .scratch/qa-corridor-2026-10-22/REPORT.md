@@ -155,6 +155,110 @@ budget at ≥1,708 s, and it was 1,300 s (1.5×). Raised to 1,800 s as
 `corridor-2026-10-22/14`; the wall-clock test now derives its over-budget step from the constant so
 it cannot rot the next time the budget moves.
 
+## Run 5 — the dependency artifact, end to end (2026-10-22, tickets `15`–`18`)
+
+Runs 3 and 4 produced specs whose `## External Dependencies` looked right and parsed to **zero
+resolved dependencies**: no `**Resolved Libraries:**` preamble, and an implement dispatch that
+grounded express from the installed package instead of the spec. Four defects sat behind that, all
+landed here, and this run is the end-to-end check that the artifact now works.
+
+| Step | Transition | Status | Steps | Wall |
+|---|---|---|---|---|
+| 1 | T02 triage | ✅ → ready-to-spec | 10 | 30 s |
+| 2 | T06 refine | ✅ → spec-awaiting-human | 12 | 150 s |
+| — | research, inside refine's `skill_run` | ✅ 3 `context7_query` + 1 `web_search` | 7 | 42 s |
+| 3 | T08 spec gate | ✅ → ready-to-implement | — | — |
+| 4 | T11 implement | ✅ → ready-for-ci | 32 | 430 s |
+| 5 | T13 CI, in the pinned checkout | ✅ → ready-for-review | 2 CI steps | — |
+| 6 | T18 review | ✅ → ready-for-verify | 15 | 145 s |
+| 7 | T20 verify | ⚠️ refused (anti-thrash), then ✅ on retry | 23 → 27 | 287 s |
+| 8 | T26 human gate: `ship` | ✅ → ready-to-merge | — | — |
+| 9 | T28 merge | ✅ → **done** | — | — |
+
+**The artifact, measured.** The fresh spec's `## External Dependencies` parses to **3 resolved
+entries**, one per installed library, each with the installed version, the context7 id, a surface
+excerpt and its source URL:
+
+| entry | version | context7 id | surface | source |
+|---|---|---|---|---|
+| express | 5.3.0 | `/expressjs/express` | 458 chars | github.com/expressjs/express/…/express.static.js |
+| zod | 4.6.7 | `/colinhacks/zod` | 341 chars | github.com/colinhacks/zod/…/api.mdx |
+| typescript | 5.9.0 | `/microsoft/typescript` | 285 chars | github.com/microsoft/typescript/…/tsconfig.schema.json |
+
+It propagates: the ticket preamble reads `**Resolved Libraries:** express@5.3.0 (/expressjs/express),
+zod@4.6.7 (/colinhacks/zod), typescript@5.9.0 (/microsoft/typescript)`, and the orchestrator's audit
+row says `resolved libraries re-rendered from spec.md External Dependencies (libraries=3)`.
+
+It reaches the implementer: the dispatch made **0 `context7_query` calls** and grounded express from
+the pinned surface — its own trace says "express surface confirmed", then "serve-static falls
+through (`next()`) on errors with `statusCode < 400`", which is the surface text, not something it
+could read out of the installed package without reading `node_modules`. Compare run 4: three
+`node_modules` reads and no pinned surface. The commit is `3d5782a` — `src/server.ts`,
+`tests/server.test.ts`, the spec, the ticket, `tsconfig.json` (+1 line); 368 insertions, 6/6 tests
+green, `tsc --noEmit` clean, review 0 blocking of 2, verify 14/14.
+
+**The probe that found three of the four defects.** Research was exercised standalone: the same
+`runAgent({ role: "research", prompt: renderSkillPrompt(...) })` shape refine's `skill_run` sends,
+against the corridor target.
+
+| | runs | passed | what the failures were |
+|---|---|---|---|
+| before `15`–`18` | 4 | 1 | `adr_compliance.0.adr_id: Invalid string` (×2), `recommendations.*.source_url: Invalid URL` (×2) |
+| after `18` | 3 | **3** | — |
+
+The one pre-fix artifact that parsed carried `name: "express@5.3.0"` with `version: "5.1.0"` against
+an installed 5.3.0. All three post-fix artifacts carry `name: "express"`, `version: "5.3.0"`,
+`adr_compliance: []` and a real surface (218–474 chars). Each pre-fix death ended the whole refine
+dispatch, because refine's `skill_run` has no retry of its own.
+
+**One observation, not a claim of a defect.** Verify's first attempt in this run was refused by the
+anti-thrash guard after nine consecutive `run_command` calls (the guard message: "That is not a
+procedure. Re-run the dispatch"), and the retry passed 14/14 in 287 s. The guard did what it is for
+— it refused instead of burning the budget — but a legitimate verify that needs several environment
+probes can trip it, and one retry is the current cost. Two data points would not justify a change;
+this is one.
+
+**Wall-clock caveat.** Run 5's implement (32 steps, 430 s) is not comparable to run 4's (75 steps,
+854 s): different dispatch, and run 4's ticket carried two failed dispatches' audit rows. The step
+counts differ by 2.3× for the same ticket, which is the same variance run 4 already measured.
+
+## Four more defects these probes found
+
+### 13. The refine prompt wrote a dependency shape the reader could not parse — `corridor-2026-10-22/15`
+
+The prompt told refine to write `- <name>@<version> (<context7_id>) — <surface>` and
+called it "the exact shape the Orchestrator's resolved-library reader parses". `RESOLVED_ENTRY_PATTERN`
+accepts a trailing `: <why>` clause and reads the surface only from an indented `surface:` sub-line,
+so run 4's five rows parsed to **0 entries**. The prompt now prescribes the renderer's three-line
+shape, states both unresolved forms, and says why the inline surface parses as nothing; a test
+round-trips the prompt's own example through `parseResolvedDependencies`, so the two cannot drift
+again.
+
+### 14. The research prompt claimed every ticket has an ADR — `corridor-2026-10-22/16`
+
+The hard rules said "Every ticket has at least one applicable ADR". On the greenfield target that is
+false, the model answered `"adr_id": "none"`, the schema requires `/^ADR-\d{4}$/`, and one made-up id
+ended the research phase. The rule now says a ticket with no applicable ADR emits `adr_compliance:
+[]`, and step 5 names the no-`## Applicable ADRs` case.
+
+### 15. Research had no corrective round — `corridor-2026-10-22/17`
+
+Every other role passes `correctivePrompt: sections.corrective` and re-parses once on a schema miss;
+research passed nothing. Three of four probe runs died on a single malformed field. Research now gets
+the same one retry, and the prompt states the four rules whose violation is what fails: empty
+`adr_compliance` when no ADR applies, absolute-or-null `source_url`, bare `name` with the installed
+`version`, non-empty required strings.
+
+### 16. Research never saw its role prompt — `corridor-2026-10-22/18`
+
+`renderPrompt` treats a supplied prompt as a *replacement* for the role prompt file, and the skill
+bridge always supplies one. Research is reachable only through that bridge, so it ran on the
+invocation JSON alone — no procedure, no hard rules, no output contract, and no corrective section
+even after `17` added one. Two probe runs proved it: both said "envelope parse failed with no
+corrective round" while the section sat unused in the file. `withInvocationUserTurn` appends the
+invocation as a second `## Phase-1 user prompt` turn, keeping the file's system and corrective slots
+verbatim.
+
 ## The twelve defects these runs found
 
 Every one of them is a defect in DSF. Eleven blocked a corridor step; the ninth, found while
@@ -357,8 +461,9 @@ prompt asserting a spec shape that does not exist, the same class as `/05`.
 
 The target is rebuilt by `rebuild-target.sh` in this directory — greenfield Node 24 + Express 5 +
 zod, the feature request, the `dsf.sh` driver carrying the route, and opencode skill registration.
-It is driven step by step; the per-step logs are in `logs/` (tickets 03 and 04) and `run3/` (ticket
-01), with that run's spec, implementation, tests and the target's `git log` beside them. The engine's
+It is driven step by step; the per-step logs are in `logs/` (tickets 03 and 04), `run3/` (ticket
+01) and `run5/` (this run's refine, implement, and both verify attempts), with that run's spec,
+implementation, tests and the target's `git log` beside them. The engine's
 own trace (`DSF_TRACE_TOOL_LOOP=1`) carries each step's duration, model/tool split and token counts,
 so the wall-clock columns above are recoverable from the logs. The first dispatch of run 3 ran
 without the trace, which is why its two rows read "not traced".

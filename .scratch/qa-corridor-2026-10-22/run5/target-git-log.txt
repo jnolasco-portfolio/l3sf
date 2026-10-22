@@ -1,0 +1,31 @@
+3d5782a feat(server): add Express 5 static server with health, 404, and traversal containment
+ .scratch/todo-app/issues/01-static-assets.md |  25 ++-
+ .scratch/todo-app/spec.md                    | 232 +++++++++++++++++++++++++++
+ src/server.ts                                |  40 +++++
+ tests/server.test.ts                         |  73 +++++++++
+ tsconfig.json                                |   1 +
+ 5 files changed, 368 insertions(+), 3 deletions(-)
+96fa91a chore: scaffold the todo app
+ .gitignore                                         |   5 +
+ .scratch/todo-app/issues/01-static-assets.md       |  19 +
+ .../todo-app/issues/02-slice-with-no-criterion.md  |  13 +
+ README.md                                          |   7 +
+ dsf.sh                                             |   6 +
+ package-lock.json                                  | 992 +++++++++++++++++++++
+ package.json                                       |  19 +
+ public/app.js                                      |  10 +
+ public/index.html                                  |  12 +
+ tsconfig.json                                      |  12 +
+ 10 files changed, 1095 insertions(+)
+diff --git a/tsconfig.json b/tsconfig.json
+index 37cca3c..17c2b1a 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -5,6 +5,7 @@
+     "moduleResolution": "NodeNext",
+     "strict": true,
+     "noEmit": true,
++    "allowImportingTsExtensions": true,
+     "skipLibCheck": true,
+     "types": ["node"]
+   },
