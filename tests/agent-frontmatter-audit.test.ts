@@ -1234,3 +1234,70 @@ test("prompt body: the implement directive says run_command is not a shell", () 
     "the directive must say to run separate commands in separate calls",
   );
 });
+
+test("prompt body: the implement envelope rules carry the commit artifact row", () => {
+  // Ticket `implement-commit-artifact-declaration/01`. One run in six
+  // landed a green commit and was refused: "transition T11 requires an
+  // output artifact of type [commit] but none was produced". The prompt
+  // mentioned `output_artifacts.type: "commit"` in a parenthetical and
+  // never showed the row's shape, so the model sometimes produced a row
+  // the engine could not join to the SHA.
+  const body = readRolePrompt("dsf-implement.md");
+  const rulesMatch = /## Envelope rules([\s\S]*?)(?=\n## )/.exec(body);
+  assert.ok(rulesMatch !== null, "the implement prompt must have an Envelope rules section");
+  const rules = rulesMatch![1]!;
+
+  assert.match(
+    rules,
+    /`output_artifacts\[\]` carries the commit/i,
+    "the envelope rules must require the commit row",
+  );
+  assert.match(
+    rules,
+    /\{\s*"type"\s*:\s*"commit"\s*,\s*"sha"\s*:\s*"<the sha create_commit returned>"\s*\}/,
+    "the envelope rules must show the literal row the engine accepts",
+  );
+  assert.match(
+    rules,
+    /requires an output artifact of type \[commit\]/,
+    "the envelope rules must say what the refusal looks like",
+  );
+});
+
+test("prompt body: the implement step 6 names the commit artifact row", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  const step6 = /^6\. \*\*Emit the envelope\.\*\*.*$/m.exec(body);
+  assert.ok(step6 !== null, "the implement prompt must have a step 6");
+  const text = step6![0]!;
+  assert.match(
+    text,
+    /`output_artifacts\[\]` must carry the commit/i,
+    "step 6 must state the requirement as an instruction",
+  );
+  assert.match(
+    text,
+    /\{\s*"type"\s*:\s*"commit"\s*,\s*"sha"\s*:/,
+    "step 6 must show the literal row",
+  );
+});
+
+test("prompt body: the implement hard rules forbid leaving the commit out", () => {
+  const body = readRolePrompt("dsf-implement.md");
+  assert.match(
+    body,
+    /Never leave the commit out of `output_artifacts\[\]`/i,
+    "the hard rules must forbid an undeclared commit",
+  );
+});
+
+test("prompt body: the commit artifact row is stated in ONE place, not three", () => {
+  // The ticket says the row's shape is stated once. Three statements of
+  // the same rule in three registers is how they drift apart.
+  const body = readRolePrompt("dsf-implement.md");
+  const occurrences = body.match(/\{"type"\s*:\s*"commit"\s*,\s*"sha"/g) ?? [];
+  assert.equal(
+    occurrences.length,
+    2,
+    `the commit row's shape is stated ${occurrences.length} times; it should be stated twice (the envelope rules and step 6) and nowhere else`,
+  );
+});
