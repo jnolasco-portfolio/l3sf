@@ -1,0 +1,2 @@
+37ecda0 feat(todo-app): serve static UI with health endpoint (01-static-assets)
+f4f6eb3 chore: scaffold the todo app

@@ -101,6 +101,58 @@ implement dispatch one step after the longest legitimate planning run the same r
 role's command inherited the *agent's* idle timeout (`11`). Both are now fixed, sized by the
 program's standing rule: at least twice the longest legitimate observation for the role.
 
+## Run 4 — the trimmed implement prompt (2026-10-22, ticket `13`)
+
+Ticket `13` cut the implement prompt from 28,634 to 18,663 bytes. The target was rebuilt again, so
+this is the first run whose implement did the whole implementation from a fresh tree: run 3's
+successful attempt (c) finished a tree that attempt (b) had already written.
+
+| Step | Transition | Status | Steps | Wall |
+|---|---|---|---|---|
+| 1 | T02 triage | ✅ → ready-to-spec | — | — |
+| 2 | T06 refine | ✅ → spec-awaiting-human | — | — |
+| 3 | T08 spec gate | ✅ → ready-to-implement | — | — |
+| 4 | T11 implement | ✅ → ready-for-ci | 75 | 854 s |
+| 5 | T13 CI, in the pinned checkout | ✅ → ready-for-review | 2 CI steps | 1.3 s |
+| 6 | T18 review | ✅ → ready-for-verify | — | 445 s |
+| 7 | T20 verify | ✅ → awaiting-human-decision | — | 160 s |
+| 8 | T26 human gate: `ship` | ✅ → ready-to-merge | — | — |
+| 9 | T28 merge | ✅ → **done** | — | — |
+
+No refusals, no human iterations, no new defect. **The commit.** `37ecda0` — `src/server.ts`,
+`tests/server.test.ts`, the spec, the ticket, `tsconfig.json` (+1 line:
+`allowImportingTsExtensions`, the same reason as run 3). 445 insertions, 7/7 tests green,
+`tsc --noEmit` clean. Review returned **0 blocking findings of 1** (an unused `pathToFileURL`
+import). Verify passed on its **first** attempt with all eight criteria at the exact-commit pin and
+the environment captured with `run_command`.
+
+**The prompt, measured on the route.** Both revisions posted to `/v1/chat/completions` as the only
+message, `max_tokens: 1`, reading `usage.prompt_tokens` from the same model the engine uses:
+
+| | bytes | prompt tokens |
+|---|---|---|
+| before (`13`) | 28,634 | 6,753 |
+| after (`13`) | 18,663 | 4,491 |
+| delta | −9,971 (−34.8%) | **−2,262 per step (−33.5%)** |
+
+**What the dispatch numbers do not say.** Step-0 input was 11,121 tokens here against 16,917 in run
+3's attempt (c), and wall was 854 s against 400 s. Neither difference is the prompt: attempt (c)
+carried two failed dispatches' audit rows in its ticket, and it had 27 steps of work left rather
+than 75 because the tree was already written. One run per side, with 2.8× step-count variance
+between runs of the same ticket, cannot attribute wall time — the honest statement is that no
+comparable before-run exists on this route.
+
+**What the run does say about where the cost is.** Total input tokens: **2,554,150 across 75 steps**
+(mean 34,055) here, against 764,681 across 27 (mean 28,322) in run 3. The prompt's 4,491 tokens are
+40% of step 0 and 13% of the mean step; the 48 extra steps cost ~1.79M tokens, roughly ten times
+what the cut saves over the whole dispatch. **The prompt is not the lever on a dispatch's cost. Step
+count and context growth are.** Cutting the other seven prompts is 34% of 4,491 tokens each, not a
+fix for a 75-step run.
+
+**One thing to watch.** 854 s is now the longest legitimate implement observation. The standing
+sizing rule — a guard must sit at least twice the longest legitimate observation — puts the
+implement budget at ≥1,708 s; it is 1,300 s (1.5×). Not changed here: this ticket is the prompt.
+
 ## The twelve defects these runs found
 
 Every one of them is a defect in DSF. Eleven blocked a corridor step; the ninth, found while
