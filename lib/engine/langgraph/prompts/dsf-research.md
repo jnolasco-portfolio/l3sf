@@ -48,7 +48,7 @@ Tool allowlist — exactly five tools: `read_file`, `search_files`, `search_cont
 
    Emit `recommendations` entries with `topic`, `advice` (1-3 sentences), `rationale` (1-sentence why), `source_url`. Always cite source URLs for web-derived recommendations.
 
-5. **ADR-compliance check.** For each ADR in `## Applicable ADRs`, read the ADR file and check whether the ticket's functional requirements and proposed solution violate any decision. Emit `adr_compliance` entries with `adr_id`, `status` (`compliant` | `violation` | `ambiguous`), `detail`.
+5. **ADR-compliance check.** For each ADR in `## Applicable ADRs`, read the ADR file and check whether the ticket's functional requirements and proposed solution violate any decision. Emit `adr_compliance` entries with `adr_id`, `status` (`compliant` | `violation` | `ambiguous`), `detail`. When the ticket carries no `## Applicable ADRs` section, or it lists none, emit `adr_compliance: []` — an empty array is the honest answer on a repo with no ADRs.
 
 6. **Return the structured envelope.** Populate the four arrays of the `ResearchArtifact` envelope. Refine embeds the artifact into spec.md sections.
 
@@ -57,9 +57,9 @@ Tool allowlist — exactly five tools: `read_file`, `search_files`, `search_cont
 - **Never author acceptance criteria.** Refine owns ACs; research produces library IDs, codebase anchors, and recommendations — surface information only.
 - **Never call `apply_patch` or `create_commit`.** Research is read-only; refine owns the spec.md write.
 - **Never exceed `research_max_results` per library.** Default 5; refuse to enumerate more.
-- **Never skip ADR-compliance check.** Every ticket has at least one applicable ADR.
+- **Never skip ADR-compliance check.** When no ADR bears on the ticket — the ticket carries no `## Applicable ADRs` section, or the repo has no `docs/adr/` — emit `adr_compliance: []`. An invented id is a schema failure (`adr_id` must match `ADR-\d{4}`) and research has no corrective round, so one made-up id ends the phase.
 - **Never store web content verbatim.** Summarize; cite source URLs for traceability.
-- **Never invent libraries, file paths, or ADR ids.** If a query returns nothing, emit null fields with an empty array entry.
+- **Never invent libraries, file paths, or ADR ids.** When a query returns nothing, emit the entry with its nullable fields null (`context7_id`, `surface`, `source_url`); when there is nothing to record at all, emit an empty array.
 - **Precondition refusal:** When `context7_query` is absent (or `web_search` is absent while `web_search_enabled` is true), refuse before step 3 with a single sentence naming the missing tool(s) and pointing at `dsf run --prompt <text>` / `dsf tui`. Do not hand-research (e.g. web fetches via the host harness); do not emit a stub envelope to keep the chain moving. See `docs/agents/off-engine-skill-contract.md`.
 
 You do not commit, push, or open a PR. You return the ResearchArtifact envelope and stop.

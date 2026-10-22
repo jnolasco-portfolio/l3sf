@@ -1413,3 +1413,28 @@ test("prompt body: the refine prompt's dependency example parses as the reader r
     "the prompt must not prescribe the inline surface the reader cannot parse",
   );
 });
+
+test("prompt body: the research prompt lets a repo with no ADRs answer honestly", () => {
+  // Ticket `corridor-2026-10-22/16`: the prompt claimed "Every ticket has at
+  // least one applicable ADR". On the greenfield corridor target that is
+  // false, the model wrote `"adr_id": "none"`, `AdrComplianceSchema` requires
+  // /^ADR-\d{4}$/, and research has no corrective round — one made-up id
+  // killed the whole refine dispatch. The schema already accepts an empty
+  // array; the prompt has to say so.
+  const research = readRolePrompt("dsf-research.md");
+  assert.doesNotMatch(
+    research,
+    /Every ticket has at least one applicable ADR/,
+    "the research prompt must not claim every ticket has an applicable ADR",
+  );
+  assert.match(
+    research,
+    /emit `adr_compliance: \[\]`/,
+    "the research prompt must name the empty array for a repo with no ADRs",
+  );
+  assert.match(
+    research,
+    /must match `ADR-\\d\{4\}`/,
+    "the research prompt must say why an invented id is rejected",
+  );
+});
