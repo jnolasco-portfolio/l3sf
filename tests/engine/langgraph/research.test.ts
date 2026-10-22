@@ -3,7 +3,7 @@
 // emitted to state.research_artifact.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -55,6 +55,49 @@ function makeStubModel(output: unknown): { model: any } {
       }),
     },
   };
+}
+
+// The role's own prompt file, so the corrective test exercises the section
+// the engine actually passes — not a fixture that could drift from it.
+const RESEARCH_PROMPT = readFileSync(
+  new URL("../../../lib/engine/langgraph/prompts/dsf-research.md", import.meta.url),
+  "utf8",
+);
+
+// A stub that fails the first parse-phase call and succeeds on the next. The
+// parse phase is the only turn carrying a `responseFormat`: tools are absent
+// there by design, so this counts parse calls without touching the tool phase.
+function makeCorrectiveStub(firstOutput: unknown, secondOutput: unknown) {
+  const parseMessages: string[] = [];
+  let parseCalls = 0;
+  const model: any = {
+    specificationVersion: "v4",
+    provider: "stub-research",
+    modelId: "stub/research",
+    supportedUrls: {},
+    generateId: () => "stub-id",
+    doGenerate: async (options: any) => {
+      const parseTurn = options?.responseFormat !== undefined;
+      if (parseTurn) {
+        parseCalls += 1;
+        const prompt = Array.isArray(options.prompt) ? options.prompt : [];
+        const lastUser = [...prompt].reverse().find((m: any) => m?.role === "user");
+        parseMessages.push(
+          typeof lastUser?.content === "string"
+            ? lastUser.content
+            : JSON.stringify(lastUser?.content ?? ""),
+        );
+      }
+      const payload = parseTurn && parseCalls === 1 ? firstOutput : secondOutput;
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        finishReason: { unified: "stop" },
+        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+        warnings: [],
+      };
+    },
+  };
+  return { model, parseCalls: () => parseCalls, parseMessages };
 }
 
 // A valid ResearchArtifact fixture.
@@ -256,5 +299,50 @@ test("research subgraph: the read-only invariant still strips write-capable tool
   const bound = bindRoleTools("research", makeDeps(makeTempDir()));
   for (const name of Object.keys(bound)) {
     assert.ok(!name.endsWith("_patch"), `the research binding must not carry '${name}'`);
+  }
+});
+
+test("research subgraph: a schema miss gets one corrective re-parse", async () => {
+  // Ticket `corridor-2026-10-22/17`: research was the only role with no
+  // corrective round, and three of four standalone runs on 2026-10-22 died on
+  // a single malformed field (`adr_id: "none"`, a non-URL `source_url`) —
+  // each death ended the whole refine dispatch, since refine's
+  // `skill_run('dsf-research', …)` has no retry of its own.
+  const dir = makeTempDir();
+  try {
+    const invalid = {
+      ...VALID_ARTIFACT,
+      adr_compliance: [
+        { adr_id: "none", status: "compliant", detail: "No ADRs in this greenfield repo" },
+      ],
+    };
+    const { model, parseCalls, parseMessages } = makeCorrectiveStub(invalid, VALID_ARTIFACT);
+    const graph = buildResearchSubgraph({ model });
+
+    const result = await graph.invoke({
+      role: "research",
+      prompt: RESEARCH_PROMPT,
+      cwd: dir,
+      operation_id: "op-research-corrective",
+    });
+
+    assert.equal(parseCalls(), 2, "initial parse + one corrective round must both have run");
+    assert.deepEqual(
+      (result as any).research_artifact.adr_compliance,
+      VALID_ARTIFACT.adr_compliance,
+      "the corrected artifact must be the one the subgraph emits",
+    );
+    assert.match(
+      parseMessages[1]!,
+      /CRITICAL CORRECTION/,
+      "the second parse call must carry the prompt's corrective section",
+    );
+    assert.match(
+      parseMessages[1]!,
+      /adr_compliance: \[\]/,
+      "the corrective section must name the empty-array answer for a repo with no ADRs",
+    );
+  } finally {
+    cleanup(dir);
   }
 });
