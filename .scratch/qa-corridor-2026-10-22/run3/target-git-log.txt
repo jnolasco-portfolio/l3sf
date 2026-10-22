@@ -1,0 +1,22 @@
+d6282f7 feat(server): add Express 5 static-asset server (FR-1/FR-2/FR-3)
+ .scratch/todo-app/issues/01-static-assets.md |  19 ++-
+ .scratch/todo-app/spec.md                    | 185 +++++++++++++++++++++++++++
+ src/server.ts                                |  36 ++++++
+ tests/server.test.ts                         | 139 ++++++++++++++++++++
+ tsconfig.json                                |   1 +
+ 5 files changed, 378 insertions(+), 2 deletions(-)
+92d2bf0 chore: run the suite with bare `node --test`
+ package.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+212b5cf chore: scaffold the todo app
+ .gitignore                                         |   5 +
+ .scratch/todo-app/issues/01-static-assets.md       |  19 +
+ .../todo-app/issues/02-slice-with-no-criterion.md  |  13 +
+ README.md                                          |   7 +
+ dsf.sh                                             |   6 +
+ package-lock.json                                  | 992 +++++++++++++++++++++
+ package.json                                       |  19 +
+ public/app.js                                      |  10 +
+ public/index.html                                  |  12 +
+ tsconfig.json                                      |  12 +
+ 10 files changed, 1095 insertions(+)

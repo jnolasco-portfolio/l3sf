@@ -1,9 +1,10 @@
 # DSF QA — the corridor run, 2026-10-22
 
-- **Target:** `/tmp/qa-todo-app` (rebuilt from scratch; the 2026-10-20 sweep's target was wiped by a host restart), feature `todo-app`, tickets `03` (FR-1 — the CLI) and `04` (FR-2 — the HTTP API)
-- **Engine:** `main`, starting at `7acdfe0` and ending at `f892803` — the anti-thrash guards, the commit-artifact prompt fix, the A/B harness, and the nine `corridor-2026-10-22/*` fixes that this run and its follow-up produced
+- **Target:** `/tmp/qa-todo-app`, rebuilt from scratch twice (the 2026-10-20 sweep's target and the first two tickets of this run were each wiped by a host restart), feature `todo-app`
+- **Runs:** tickets `03` (FR-1 — the CLI) and `04` (FR-2 — the HTTP API), then a rebuild and ticket `01` (static assets) with all nine fixes in place — see § Run 3
+- **Engine:** `main`, from `7acdfe0` to `1feccb7` — the anti-thrash guards, the commit-artifact prompt fix, the A/B harness, and the twelve `corridor-2026-10-22/*` fixes these runs produced
 - **Model route:** `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` @ `http://lemonade:13305/v1`, reasoning on, `DSF_OPENAI_TIMEOUT_MS=1800000`
-- **Result:** **both tickets reached `done`.** Two commits, 22/22 tests green, a clean tree.
+- **Result:** **all three tickets reached `done`.** Three commits, 22 + 7 tests green, a clean tree.
 
 **Why this run exists.** The harness A/B measures one line on one file. The corridor measures the
 workflow: the implement role, the CI gate in the pinned checkout, the review role, the verify
@@ -64,10 +65,47 @@ unverified via context7" as a non-blocking finding — the role said what it cou
 `python3 -c 'import platform; ...'` — which is the `corridor-2026-10-22/06` fix working. Before
 it, the verify role had no way to fill in a field its own envelope requires.
 
-## The nine defects this run found
+## Run 3 — rebuilt, and re-run with all nine fixes in place
 
-Every one of them is a defect in DSF. Eight blocked the corridor; the ninth, found while planning
-the third ticket, let the corridor pass a requirement with nothing to verify it against.
+The target was wiped by a host restart after tickets 03 and 04, so this run rebuilt it from the
+feature request with `rebuild-target.sh` (in this directory, not in `/tmp` — the last rebuild
+script was wiped with the target twice). Ticket `01` (static assets) drove the whole corridor:
+
+| Step | Transition | Status | Steps | Wall |
+|---|---|---|---|---|
+| 1 | T02 triage | ✅ → ready-to-spec | not traced | — |
+| 2 | T06 refine | ✅ → spec-awaiting-human | not traced | — |
+| 3 | T08 spec gate | ✅ → ready-to-implement | — | — |
+| 4 | T11 implement (a) | ❌ **refused — `write_todo` bound, 5 consecutive planning steps** | 16 | — |
+| 5 | T11 implement (b) | ❌ **refused — wall-clock budget, 2,271 s of 1,300 s** | 21 | 2,271 s |
+| 6 | T11 implement (c) | ✅ → ready-for-ci | 27 | 400 s |
+| 7 | T13 CI, in the pinned checkout | ✅ → ready-for-review | 2 CI steps | — |
+| 8 | T18 review | ✅ → ready-for-verify | 16 | 153 s |
+| 9 | T20 verify | ✅ → awaiting-human-decision | 15 | 93 s |
+| 10 | T26 human gate: `ship` | ✅ → ready-to-merge | — | — |
+| 11 | T28 merge | ✅ → **done** | — | — |
+
+**The commit.** `d6282f7` — `src/server.ts`, `tests/server.test.ts`, the spec, the ticket,
+`tsconfig.json` (+1 line: `allowImportingTsExtensions`, required because the tests import `.ts`
+under `NodeNext`). 378 insertions, 7/7 tests green, `tsc --noEmit` clean.
+
+**What the nine fixes look like in this run.** The spec's eight criteria cover all three
+functional requirements, so the `09` rule held on a fresh spec produced by the role, not on a
+hand-edited one. Verify passed on its **first** attempt with all eight criteria (`AC-1..AC-8`),
+against the exact-commit pin, and captured the environment with `run_command` — the `06` fix
+working. Review returned 0 blocking findings of 5.
+
+**Two refusals, both new defects, both in the guards again.** The `write_todo` bound killed an
+implement dispatch one step after the longest legitimate planning run the same run produced
+(`10`), and a single tool call sat silent for 1,803 s — 138% of the implement budget — because the
+role's command inherited the *agent's* idle timeout (`11`). Both are now fixed, sized by the
+program's standing rule: at least twice the longest legitimate observation for the role.
+
+## The twelve defects these runs found
+
+Every one of them is a defect in DSF. Eleven blocked a corridor step; the ninth, found while
+planning the third ticket, let the corridor pass a requirement with nothing to verify it against,
+and the twelfth was a prompt describing a spec shape that does not exist.
 
 ### 1. The error detector fired on a read — `corridor-2026-10-22/01`
 
@@ -204,11 +242,44 @@ machine-readable link — so the guard sits at the slice, where it is checkable:
 - The verify prompt says its criteria are the spec's, named by their own ids, and that a requirement
   with no criterion is a gap in the SPEC — not a criterion for the role to write.
 
+### 10. A role's tool command outlived the dispatch budget — `corridor-2026-10-22/10`
+
+`step 20 finish=tool-calls tools=run_command t=1803404ms` — one call, silent, 1,803 s. The
+implement budget is 1,300 s, so the call consumed 138% of it and the dispatch was over before the
+watchdog fired. The refusal said *"the work needs a smaller scope or a faster route"*: the work was
+fine, the command hung (a test left an Express server listening, so `node --test` never exited).
+
+The workspace seam ran every command through `spawn.run` with no explicit idle timeout, so it
+inherited `DEFAULT_IDLE_TIMEOUT_MS = 1_800_000` — the **agent** timeout, sized for a model that may
+legitimately think for minutes. A tool command has the opposite shape: two minutes of silence means
+hung. `TOOL_IDLE_TIMEOUT_MS` is 120 s, passed by the seam, sized below the smallest role budget and
+at most half of it, and a killed command's result now names the command, the silence and the fact
+that a timeout ended it. The agent spawn keeps its 1,800 s.
+
+### 11. The planning bound sat on the legitimate ceiling — `corridor-2026-10-22/11`
+
+`WRITE_TODO_LOOP_LIMIT` was 4. The same run measured the legitimate ceiling: a review role grounding
+one item per library used **four** consecutive planning steps (log `15-ticket01-t18.log`, steps
+5-8) — one step short of the kill — and an implement dispatch was killed at five with a nearly
+complete envelope in hand.
+
+The bound came from one observation in a bug report, not from a measurement of legitimate work. It
+is 8 now: the program's standing rule, twice the longest legitimate observation. The third time this
+exact failure has been fixed for a wall-clock budget (`/04`, `/07`, `/08`) and the first time for a
+counting guard — the rule is the same either way.
+
+### 12. The verify prompt named ids the spec does not have — `corridor-2026-10-22/12`
+
+The anti-fabrication rule from `/09` told the role its criteria were "named by their own ids
+(`AC-1`, `AC-2`, …)". The spec template's criteria are plain `- [ ] <text>` lines with no ids. The
+role handled it correctly — it numbered the eight by position and all eight passed — so this is a
+prompt asserting a spec shape that does not exist, the same class as `/05`.
+
 ## What the run says
 
 - **The corridor works.** Every transition applied, the guards refused what they should and
   nothing they should not, and both tickets reached `done` with a green suite and a clean tree.
-- **The guards caught five of the nine defects as refusals with a diagnosis** — the budget
+- **The guards caught six of the twelve defects as refusals with a diagnosis** — the budget
   overrun, the tool storm, the read sweep, the review overrun, the `run_command` failure loop —
   and each refusal named the cause. A refusal that says "budget exhausted" and nothing else
   would have cost the reader the whole dispatch's log.
@@ -219,20 +290,34 @@ machine-readable link — so the guard sits at the slice, where it is checkable:
 - **The one defect the workflow could not catch** was the spec's paraphrased surface, and the
   implement role caught it only by refusing to proceed. That is the expensive way to find a
   one-token slip in prose.
-- **The micro-suite found none of the nine.** It measures whether a harness can land a one-line
+- **The micro-suite found none of the twelve.** It measures whether a harness can land a one-line
   change. It cannot see the research role, the review role, the verify role, the CI gate, or the
   spec. **The micro-suite is a configuration check; the corridor is the product test, and only
   one of the two is a product test.**
-- **A guard calibrated on a fixture is a guess with a test suite around it.** Two of the nine
+- **A guard calibrated on a fixture is a guess with a test suite around it.** Five of the twelve
   defects were in the guards I had landed 90 minutes earlier, and neither was visible to the
   micro-suite. The budgets and the error detector were both sized from a micro-suite and a
   single ticket, and both were wrong against real work.
 
 ## Reproducing it
 
-The target is rebuilt by `/tmp/qa-rebuild.sh` and driven step by step; the per-step logs are in
-`logs/`. The engine's own trace (`DSF_TRACE_TOOL_LOOP=1`) carries each step's duration,
-model/tool split and token counts, so the wall-clock column above is recoverable from the logs.
+The target is rebuilt by `rebuild-target.sh` in this directory — greenfield Node 24 + Express 5 +
+zod, the feature request, the `dsf.sh` driver carrying the route, and opencode skill registration.
+It is driven step by step; the per-step logs are in `logs/` (tickets 03 and 04) and `run3/` (ticket
+01), with that run's spec, implementation, tests and the target's `git log` beside them. The engine's
+own trace (`DSF_TRACE_TOOL_LOOP=1`) carries each step's duration, model/tool split and token counts,
+so the wall-clock columns above are recoverable from the logs. The first dispatch of run 3 ran
+without the trace, which is why its two rows read "not traced".
+
+**The rebuild script lives in this directory, not in `/tmp`.** The first two targets were wiped by
+host restarts, and each time the script that built them was wiped with the target, so the run could
+not be reproduced without rewriting it from memory. The measurement's inputs are part of the
+measurement.
+
+**One scaffold defect was ours, not DSF's.** The rebuilt `package.json` ran the suite as
+`node --test tests/`, which on Node 24 treats the directory as a module path and fails before
+running anything; the second implement dispatch spent ten steps discovering that and working around
+it. It is `node --test` now, in the script and in the target.
 
 **The route is part of the result.** The 2026-10-20 sweep ran against `localhost:13305`, which
 serves the same model id with **reasoning off**. This run used `lemonade:13305`, the route the
