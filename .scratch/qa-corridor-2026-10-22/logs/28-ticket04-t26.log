@@ -1,0 +1,1 @@
+{"kind":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","reason":"All five HTTP API acceptance criteria passed at the pin d67624fb, the suite is 22/22 green, and the review found 0 blocking findings. Ship it."}

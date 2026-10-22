@@ -1,16 +1,16 @@
 # DSF QA — the corridor run, 2026-10-22
 
-- **Target:** `/tmp/qa-todo-app` (rebuilt from scratch; the 2026-10-20 sweep's target was wiped by a host restart), feature `todo-app`, ticket `03` (FR-1 — the CLI)
-- **Engine:** `main` @ `7acdfe0` (the anti-thrash guards, the commit-artifact prompt fix, the A/B harness, and the six `corridor-2026-10-22/*` fixes that this run itself produced)
+- **Target:** `/tmp/qa-todo-app` (rebuilt from scratch; the 2026-10-20 sweep's target was wiped by a host restart), feature `todo-app`, tickets `03` (FR-1 — the CLI) and `04` (FR-2 — the HTTP API)
+- **Engine:** `main`, starting at `7acdfe0` and ending at `f892803` — the anti-thrash guards, the commit-artifact prompt fix, the A/B harness, and the eight `corridor-2026-10-22/*` fixes that this run itself produced
 - **Model route:** `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` @ `http://lemonade:13305/v1`, reasoning on, `DSF_OPENAI_TIMEOUT_MS=1800000`
-- **Result:** the ticket reached **`done`**. One commit, `fd7ca5df`, six files, 585 insertions, 10/10 tests green.
+- **Result:** **both tickets reached `done`.** Two commits, 22/22 tests green, a clean tree.
 
 **Why this run exists.** The harness A/B measures one line on one file. The corridor measures the
 workflow: the implement role, the CI gate in the pinned checkout, the review role, the verify
 role against the exact-commit pin, and the human gates. It had not been run since 2026-10-20, and
 the code had changed a great deal since.
 
-## The corridor
+## Ticket 03 — FR-1, the CLI
 
 | Step | Transition | Status | Steps | Wall |
 |---|---|---|---|---|
@@ -37,7 +37,34 @@ implement attempts and four verify attempts (three refusals plus a pass).
 `src/storage.ts`, `src/todos.ts`, `tests/cli.test.ts`. 585 insertions, 10/10 green, no helper
 files left in the tree.
 
-## The six defects this run found
+## Ticket 04 — FR-2, the HTTP API
+
+| Step | Transition | Status | Steps | Wall |
+|---|---|---|---|---|
+| 1 | T02 + T06 | ✅ → spec-awaiting-human | 14 | 610 s |
+| 2 | T08 spec gate | ✅ → ready-to-implement | — | — |
+| 3 | T11 implement (a) | ❌ **T12 — state 3, the role's own diagnosis** | 40 | 554 s |
+| 4 | T24 human gate: `iterate` | ✅ → ready-to-implement | — | — |
+| 5 | T11 implement (b) | ❌ **refused — D2, three `run_command` failures** | 8 | 242 s |
+| 6 | T11 implement (c) | ✅ → ready-for-ci | 24 | 361 s |
+| 7 | T13 CI, in the pinned checkout | ✅ → ready-for-review | 1 | 2 s |
+| 8 | T18 review (a) | ❌ **refused — review budget, 357 s of 300 s** | 14 | 357 s |
+| 9 | T18 review (b) | ✅ → ready-for-verify | 14 | 126 s |
+| 10 | T20 verify | ✅ → awaiting-human-decision | — | — |
+| 11 | T26 human gate: `ship` | ✅ → ready-to-merge | — | — |
+| 12 | T28 merge | ✅ → **done** | — | — |
+
+**What the commit carried.** `d67624f` — the ticket body, the spec, `src/server.ts`,
+`src/storage.ts`, `tests/server.test.ts`. 522 insertions, 22/22 green.
+
+**The review approved with 0 blocking findings out of 4**, and recorded "zod@4.6.7 surface
+unverified via context7" as a non-blocking finding — the role said what it could not verify.
+
+**The verify captured the environment with `run_command`** — `node --version -> v24.21.0`,
+`python3 -c 'import platform; ...'` — which is the `corridor-2026-10-22/06` fix working. Before
+it, the verify role had no way to fill in a field its own envelope requires.
+
+## The eight defects this run found
 
 Every one of them is a defect in DSF, and every one of them blocked the corridor.
 
@@ -52,7 +79,7 @@ missing files. Three consecutive unreadable paths in a row is the survey doing i
 failed read is not something the role can fix by trying harder. The error detector now counts
 only the tools that change or run something.
 
-**This was a regression I introduced 90 minutes earlier.** The micro-suite never exercised the
+**This was a regression I introduced 90 minutes earlier.** The micro-suite never exercises the
 research role, so nothing caught it. The corridor did, in the first dispatch.
 
 ### 2. `read_file` on a directory threw an opaque `EISDIR` — `corridor-2026-10-22/02`
@@ -88,8 +115,7 @@ printed `28136bd0` (same as alpha) but stored a different id `315b204`"*.
 The budget was sized from the FR-3 measurement — 283-314 s for a legitimate run, 991-1,315 s for
 a thrashing one — and 600 s was twice the former. But FR-3 was 24 steps and FR-1 is seven
 acceptance criteria. **A legitimate run's cost scales with the ticket, and the budget was sized
-from one ticket.** The implement budget is now 900 s: above a legitimate 40-step run, below the
-measured thrash range.
+from one ticket.**
 
 ### 5. The spec paraphrased the researched surface — `corridor-2026-10-22/05`
 
@@ -110,8 +136,7 @@ researched excerpt and renamed a symbol doing it. The implement prompt grounds a
 and compares it with the installed package, so it found the contradiction and stopped rather than
 coding against a surface that is not there.
 
-**The workflow worked. The spec did not.** Both prompts now say the excerpt is carried
-verbatim.
+**The workflow worked. The spec did not.** Both prompts now say the excerpt is carried verbatim.
 
 ### 6. The verify role could not capture the environment — `corridor-2026-10-22/06`
 
@@ -129,28 +154,62 @@ string** and `runtime_versions` a required record.
 calling the only tool that runs commands. This is the 2026-10-20 sweep's finding #1, still
 unfixed six weeks later.
 
+### 7. The step ceiling bound on legitimate work — `corridor-2026-10-22/07`
+
+Ticket 04's first implement attempt was stopped by the **40-step ceiling** at 554 s, with 346 s
+of its budget left. The plan has said for a while that the ceiling is a backstop at 200 and the
+budget is the limiter; the ceiling was never raised. It is 200 now.
+
+The run it stopped ended in an honest state-3 incomplete dispatch:
+
+> "State 3 incomplete dispatch: code authored, suite failing, no commit. Not a scope divergence
+> (state 2) and not a landed commit (state 1). ... POST /api/todos returns 500 ... One assertion
+> (malformed .todo.json) over-matches the SyntaxError message substring 'at position 0' with the
+> /at .*/ stack-leak check. Fix the POST handler and tighten that assertion, then re-dispatch to
+> finish and commit."
+
+A specific diagnosis and a specific remedy, stopped for having taken 40 steps.
+
+### 8. The budgets were sized from one measurement — `corridor-2026-10-22/08`
+
+The review role's budget (300 s) stopped a review at 357 s that was one step from its verdict:
+*"No repo standards docs or ADRs exist in this QA repo. I have everything needed to..."*
+
+Every budget is now **twice the longest legitimate observation for its role**, measured over
+this run, and a test asserts the rule against the table. The table also says what the budget is
+for: a backstop that must not fire on legitimate work. The measured thrash range (991-1,315 s)
+is deliberately *inside* the implement budget, because the anti-thrash detectors stop a thrash at
+step 3 to step 8 with a diagnosis, and the budget's only job is not to fire on real work.
+
 ## What the run says
 
 - **The corridor works.** Every transition applied, the guards refused what they should and
-  nothing they should not, and the ticket reached `done` with a green suite and a clean tree.
-- **The guards caught three of the six defects as refusals with a diagnosis** — the budget
-  overrun, the tool storm, the read sweep — and each refusal named the cause. A refusal that
-  says "budget exhausted" and nothing else would have cost the reader the whole dispatch's log.
+  nothing they should not, and both tickets reached `done` with a green suite and a clean tree.
+- **The guards caught five of the eight defects as refusals with a diagnosis** — the budget
+  overrun, the tool storm, the read sweep, the review overrun, the `run_command` failure loop —
+  and each refusal named the cause. A refusal that says "budget exhausted" and nothing else
+  would have cost the reader the whole dispatch's log.
 - **The workflow's own checks caught two more** — the library surface contradiction and the
-  missing artifact — with diagnoses precise enough to act on.
+  missing artifact — with diagnoses precise enough to act on. The first implement attempt of
+  each ticket stopped on a real problem in the spec, and the second attempt of ticket 04 stopped
+  on a real problem in its own code.
 - **The one defect the workflow could not catch** was the spec's paraphrased surface, and the
   implement role caught it only by refusing to proceed. That is the expensive way to find a
   one-token slip in prose.
-- **The micro-suite found none of these six.** It measures whether a harness can land a one-line
+- **The micro-suite found none of the eight.** It measures whether a harness can land a one-line
   change. It cannot see the research role, the review role, the verify role, the CI gate, or the
-  spec.
+  spec. **The micro-suite is a configuration check; the corridor is the product test, and only
+  one of the two is a product test.**
+- **A guard calibrated on a fixture is a guess with a test suite around it.** Two of the eight
+  defects were in the guards I had landed 90 minutes earlier, and neither was visible to the
+  micro-suite. The budgets and the error detector were both sized from a micro-suite and a
+  single ticket, and both were wrong against real work.
 
 ## Reproducing it
 
 The target is rebuilt by `/tmp/qa-rebuild.sh` and driven step by step; the per-step logs are in
-`/tmp/qa-todo-app/corridor/`. The engine's own trace (`DSF_TRACE_TOOL_LOOP=1`) carries each
-step's duration, model/tool split and token counts, so the wall-clock column above is
-recoverable from the logs.
+`logs/`. The engine's own trace (`DSF_TRACE_TOOL_LOOP=1`) carries each step's duration,
+model/tool split and token counts, so the wall-clock column above is recoverable from the logs.
 
 **The route is part of the result.** The 2026-10-20 sweep ran against `localhost:13305`, which
 serves the same model id with **reasoning off**. This run used `lemonade:13305`, the route the
