@@ -302,10 +302,19 @@ test("tool-loop-guards: isWallClockBudgetExhausted is disabled by a zero budget"
 });
 
 test("tool-loop-guards: the implement budget sits between a legitimate run and a thrashing one", () => {
-  // The measured legitimate implement run was 283-314 s; a thrashing one was
-  // 991-1,315 s. The budget must let the first through and stop the second.
+  // The measured legitimate implement runs were 283-314 s (24 steps, FR-3)
+  // and 613 s (40 steps, FR-1 — seven acceptance criteria, and the role was
+  // debugging a real bug in its own implementation). A thrashing one was
+  // 991-1,315 s.
+  //
+  // The budget is sized against a legitimate run of a FULL ticket, not one
+  // measurement of one ticket. A 600 s budget stopped the FR-1 run at
+  // 613 s while it was making progress.
   const budget = ROLE_TIME_BUDGET_MS["implement"]!;
-  assert.ok(budget > 314_000, `budget ${budget} must exceed a legitimate run`);
+  assert.ok(
+    budget > 613_000,
+    `budget ${budget} must exceed a legitimate 40-step run`,
+  );
   assert.ok(budget < 991_000, `budget ${budget} must be below a thrashing run`);
 });
 

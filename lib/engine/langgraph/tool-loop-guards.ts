@@ -484,8 +484,9 @@ export function landedToolCallCount(
  *
  * Sized from the measured runs (2026-10-20 and 2026-10-21), not guessed:
  *
- *   - implement: 283-314 s for a legitimate run, 991-1,315 s for a run
- *     that thrashed;
+ *   - implement: 283-314 s for a legitimate 24-step run, 613 s for a
+ *     legitimate 40-step run on a seven-criterion ticket, 991-1,315 s for
+ *     a run that thrashed;
  *   - review: 184 s for ten steps;
  *   - verify: 145 s for eleven steps, 676 s for forty;
  *   - triage: 49 s for eight steps;
@@ -497,10 +498,22 @@ export function landedToolCallCount(
  * failure, so every budget sits at roughly twice the longest legitimate
  * observation for its role.
  *
- * The implement budget sits at roughly twice a legitimate run and well below
- * a thrashing one. The verify budget is 600 s rather than 450 s because a
- * forty-step verify was observed at 676 s and there is no measurement that
- * says whether it was legitimate.
+ * The rule is sized against a legitimate run of a FULL ticket, not one
+ * measurement of one ticket. A legitimate run's cost scales with the
+ * ticket: the FR-3 measurement (283-314 s, 24 steps) was a smaller ticket
+ * than FR-1 (seven acceptance criteria), and FR-1's legitimate run reached
+ * 613 s across 40 steps while debugging a real bug in its own
+ * implementation. A budget of 600 s stopped it.
+ *
+ * The implement budget is therefore 900 s: above a legitimate 40-step run
+ * (613 s), below the measured thrash range (991 s). A forty-step run on
+ * this route costs 5-30 s a step, and the sweep's worst single step cost
+ * 158 s, so a legitimate run of the step ceiling's length has no headroom
+ * at 600 s at all.
+ *
+ * The verify budget is 600 s rather than 450 s because a forty-step verify
+ * was observed at 676 s and there is no measurement that says whether it
+ * was legitimate.
  *
  * The budget is a backstop, not the limiter: the anti-thrash detectors stop
  * the storms, and this catches what they miss.
@@ -510,9 +523,9 @@ export function landedToolCallCount(
  */
 export const ROLE_TIME_BUDGET_MS: Readonly<Record<string, number>> = {
   triage: 180_000,
-  research: 600_000,
-  refine: 600_000,
-  implement: 600_000,
+  research: 900_000,
+  refine: 900_000,
+  implement: 900_000,
   review: 300_000,
   verify: 600_000,
   ci: 300_000,
