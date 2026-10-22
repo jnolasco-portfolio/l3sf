@@ -1,0 +1,1 @@
+{"kind":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","reason":"The spec covers all 18 elements, the external dependencies carry resolved versions and surfaces, and the acceptance criteria are the 13 from the intent. Approved for slicing. [refine_approval: approve_refinement; spec v1; acceptance criteria v1]"}

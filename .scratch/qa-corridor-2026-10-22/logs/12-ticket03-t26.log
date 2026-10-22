@@ -1,0 +1,1 @@
+{"kind":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","reason":"All 9 acceptance criteria passed at the pin fd7ca5df, the suite is 10/10 green, and each criterion was checked by an independent CLI run. Ship it."}
