@@ -52,8 +52,25 @@ test("verify contract: RoleTooling lists only canonical tool names", () => {
     "search_content",
     "run_tests",
     "run_typecheck",
+    // The environment block: `uname -s` and `node --version` are named by
+    // the prompt and required by the envelope. `run_tests` is restricted to
+    // test runners and cannot answer either.
+    "run_command",
     "read_artifact",
     "write_todo",
   ]);
   assert.ok(RoleTooling.tools.every((name) => TOOL_NAMES.includes(name)));
+});
+test("dsf-verify: the role's tool surface can capture the environment", () => {
+  // The corridor run of 2026-10-22: the verify role's envelope requires a
+  // non-empty `operating_system` and a `runtime_versions` map, and its
+  // prompt names `uname -s` and `node --version` — but the surface had no
+  // tool that runs a command. `run_tests` is restricted to test runners,
+  // so the role called it eight times in a row chasing output it could
+  // not get, and the anti-thrash storm detector stopped the dispatch.
+  const tools = RoleTooling.tools;
+  assert.ok(
+    tools.includes("run_command"),
+    "the verify role must be able to run the commands its own prompt names",
+  );
 });

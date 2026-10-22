@@ -37,6 +37,18 @@ export const RoleTooling: { tools: readonly ToolName[] } = {
     "search_content",
     "run_tests",
     "run_typecheck",
+    // The environment block. `verification_analysis.environment` requires a
+    // non-empty `operating_system` and a `runtime_versions` map, and the
+    // prompt names the commands that fill them (`uname -s`,
+    // `node --version`). Without a tool that runs a command, the role
+    // cannot produce a field its own envelope requires, and it burns its
+    // step budget trying: the corridor run of 2026-10-22 saw the verify
+    // role call `run_tests` eight times in a row chasing output it could
+    // not get, and the anti-thrash storm detector stopped it.
+    //
+    // `run_tests` is restricted to test runners, so it cannot answer
+    // either question.
+    "run_command",
     "read_artifact",
     "write_todo",
   ],
