@@ -551,6 +551,46 @@ async function probeScript(
 // `blocked` because the tool had no body. Two implementations of the same
 // allowlist rules would drift, so there is one.
 
+/**
+ * `edit_file`: replace an exact excerpt. A miss answers with what to do next
+ * rather than a bare failure — the model reads the file and retries.
+ */
+export async function editFileTool(
+  ws: Workspace,
+  input: unknown,
+): Promise<unknown> {
+  const { path, old_text, new_text } = input as {
+    path: string;
+    old_text: string;
+    new_text: string;
+  };
+  const replaced = await ws.editFile(path, old_text, new_text);
+  if (replaced) return { ok: true, replaced: true };
+  const content = await ws.readFile(path);
+  const occurrences = content.split(old_text).length - 1;
+  return {
+    ok: false,
+    replaced: false,
+    reason:
+      occurrences === 0
+        ? "the text to replace is not in the file; read the file and use its exact text"
+        : `the text to replace appears ${occurrences} times in the file; use a longer, unique excerpt`,
+    occurrences,
+  };
+}
+
+/** `create_commit`: stage the given paths (or everything) and commit. */
+export async function createCommitTool(
+  ws: Workspace,
+  input: unknown,
+): Promise<unknown> {
+  const { message, paths } = input as {
+    message: string;
+    paths?: readonly string[];
+  };
+  return await ws.commit(message, paths);
+}
+
 /** `run_command`: one binary name, every flag in `args`, binary allowlisted. */
 export async function runCommandTool(
   ws: Workspace,
@@ -699,26 +739,7 @@ export function wiredToolCatalog(
     },
     edit_file: {
       ...TOOL_CATALOG.edit_file,
-      execute: async (input) => {
-        const { path, old_text, new_text } = input as {
-          path: string;
-          old_text: string;
-          new_text: string;
-        };
-        const replaced = await ws.editFile(path, old_text, new_text);
-        if (replaced) return { ok: true, replaced: true };
-        const content = await ws.readFile(path);
-        const occurrences = content.split(old_text).length - 1;
-        return {
-          ok: false,
-          replaced: false,
-          reason:
-            occurrences === 0
-              ? "the text to replace is not in the file; read the file and use its exact text"
-              : `the text to replace appears ${occurrences} times in the file; use a longer, unique excerpt`,
-          occurrences,
-        };
-      },
+      execute: (input) => editFileTool(ws, input),
     },
     run_command: {
       ...TOOL_CATALOG.run_command,
@@ -760,13 +781,7 @@ export function wiredToolCatalog(
     },
     create_commit: {
       ...TOOL_CATALOG.create_commit,
-      execute: (input) => {
-        const { message, paths } = input as {
-          message: string;
-          paths?: readonly string[];
-        };
-        return ws.commit(message, paths);
-      },
+      execute: (input) => createCommitTool(ws, input),
     },
     list_artifacts: {
       ...TOOL_CATALOG.list_artifacts,

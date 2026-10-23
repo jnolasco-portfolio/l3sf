@@ -928,6 +928,24 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
+  // ADR-0030: implement can run on the opencode carrier. It is the last role
+  // with a model loop, and the one that writes the tree and commits.
+  if (opencodeCarrierEnabled()) {
+    return await withDispatchSurface(input, async (surface) => {
+      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+      const result = await runOpencodeDispatch({
+        role: "implement",
+        prompt,
+        workspaceRoot: surface.workerCwd,
+        dsfHome: surface.dsfHome,
+        threadId: input.threadId ?? "implement-default",
+        ticketPath: input.ticketPath ?? null,
+        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
+      });
+      return result.envelope;
+    });
+  }
+
   const surface = await resolveDispatchSurface(input);
   const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 

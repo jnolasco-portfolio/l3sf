@@ -43,6 +43,11 @@ export const OPENCODE_STEP_CEILING: Readonly<Record<string, number>> = {
   // Research runs nested inside refine. The corridor measured a research run
   // inside a refine at 8 steps of its own; 30 is nearly 4x that.
   research: 30,
+  // The longest legitimate native implement run was 75 steps (854 s, a full
+  // implementation from a fresh tree); the rule is 2x that. A smaller ceiling
+  // would stop real work, which the corridor has already seen happen at 40
+  // steps twice.
+  implement: 150,
 };
 
 // Builtin tools the carrier denies so the role cannot touch the tree except
@@ -188,6 +193,18 @@ interface JsonSchemaNode {
   readonly required?: readonly string[];
   readonly enum?: readonly (string | number | boolean)[];
   readonly properties?: Readonly<Record<string, JsonSchemaNode>>;
+}
+
+/**
+ * The role prompt files carry a YAML frontmatter block for the native path.
+ * The carrier writes its own frontmatter in the agent file, so the role's
+ * block is redundant in the body — and a body that starts with `---` is a
+ * body the opencode CLI can read as a flag.
+ */
+export function stripPromptFrontmatter(text: string): string {
+  const match = /^---\r?\n[\s\S]*?\r?\n---[^\S\r\n]*(\r?\n|$)/.exec(text);
+  if (match === null) return text;
+  return text.slice(match[0].length).replace(/^\s+/, "");
 }
 
 export function carrierToolGuidance(role: Role): string {
@@ -416,7 +433,9 @@ export async function runOpencodeDispatch(
   input: OpencodeDispatchInput,
 ): Promise<OpencodeDispatchResult> {
   const sections = parseRolePromptSections(input.prompt);
-  const baseSystem = sections.system.trim().length > 0 ? sections.system : input.prompt;
+  const baseSystem = stripPromptFrontmatter(
+    sections.system.trim().length > 0 ? sections.system : input.prompt,
+  );
   // The carrier's tool names differ from the ones the role prompts use: the
   // bridge prefixes every tool with the MCP server name (`dsf_read_file`), and
   // the envelope is a tool call rather than JSON in the final message. A local
@@ -484,6 +503,11 @@ export async function runOpencodeDispatch(
       // session per dispatch is the correct behaviour until that is
       // understood; continuity is not worth a dispatch that cannot start.
       ...(model.length > 0 ? ["--model", model] : []),
+      // `--` ends the option list. The prompt is the role's own text, and a
+      // body that begins with a dash would otherwise be parsed as a flag:
+      // the implement prompt's YAML frontmatter began with `---`, and
+      // opencode answered "Unrecognized flag: ---" before the model ran.
+      "--",
       userPrompt,
     ];
 

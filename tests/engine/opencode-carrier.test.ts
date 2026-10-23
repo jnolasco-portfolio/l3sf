@@ -16,6 +16,7 @@ import {
   opencodeCarrierEnabled,
   opencodeSessionId,
   runOpencodeDispatch,
+  stripPromptFrontmatter,
   tallyStream,
 } from "../../lib/engine/opencode-carrier.ts";
 import { DispatchError } from "../../lib/engine/dispatch-error.ts";
@@ -300,6 +301,25 @@ test("carrier: verify is sized and its command-running tools are mapped", () => 
 test("carrier: a role without run_command gets no command guidance", () => {
   const guidance = carrierToolGuidance("triage");
   assert.doesNotMatch(guidance, /run_command/);
+});
+
+test("carrier: the role prompt's frontmatter is stripped from the agent body", () => {
+  // The carrier writes its own frontmatter in the agent file. A body that
+  // starts with `---` also reached the opencode CLI as a flag.
+  const prompt = [
+    "---",
+    "description: Implement Sub-agent for the Dark Software Factory",
+    "---",
+    "",
+    "# DSF Implement Sub-agent",
+    "",
+    "Body.",
+  ].join("\n");
+  const stripped = stripPromptFrontmatter(prompt);
+  assert.ok(!stripped.startsWith("---"));
+  assert.match(stripped, /^# DSF Implement Sub-agent/);
+  // A prompt with no frontmatter is untouched.
+  assert.equal(stripPromptFrontmatter("# DSF Triage Sub-agent\n"), "# DSF Triage Sub-agent\n");
 });
 
 test("carrier: only DSF_HARNESS=opencode selects the carrier", () => {
