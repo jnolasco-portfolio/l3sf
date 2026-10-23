@@ -22,6 +22,9 @@
 // (`bin/dsf-mcp.ts`) wires `createMcpServer()` to the stdio transport.
 // Tests construct a server with explicit seam overrides and drive it through
 // `handleLine` / `handleRequest` to avoid spawning a subprocess.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
 import { z } from "zod";
 
 import {
@@ -50,6 +53,10 @@ import {
   LocalArtifactStore,
 } from "../engine/seams/artifact-store/local.ts";
 import { TOOL_CATALOG, type ToolName } from "../engine/seams/tools.ts";
+import { RoleEnvelopeSchema } from "../engine/envelope_impl/schemas.ts";
+import { ROLE_TOOLING, isRole } from "../engine/role-tooling.ts";
+import type { Role } from "../engine/langgraph/roles.ts";
+import { TodoStore } from "../engine/seams/todo-store.ts";
 import {
   runRefine,
   MissingSectionsError,
@@ -116,6 +123,25 @@ export const SPEC_WORKFLOW_TOOL_NAMES = [
   "dsf_to_tickets",
 ] as const;
 export type SpecWorkflowToolName = (typeof SPEC_WORKFLOW_TOOL_NAMES)[number];
+
+// The envelope sink (ADR-0030). A role dispatch on the opencode carrier
+// submits its envelope as a tool call: the schema is the role's own envelope
+// schema, validation happens at the call boundary, and the validated JSON is
+// written to `DSF_ENVELOPE_OUT` for the engine to read after the run. This
+// replaces parsing the model's final message and re-prompting on a parse
+// failure.
+export const SUBMIT_ENVELOPE_TOOL_NAME = "submit_envelope";
+
+// A role-scoped bridge (ADR-0030). When `DSF_DISPATCH_ROLE` is set the server
+// serves one role dispatch: it advertises that role's declared tools plus the
+// envelope sink, and refuses everything else. Without it the bridge keeps its
+// off-engine shape (the three tool sets below).
+export interface DispatchScope {
+  readonly role: Role;
+  readonly tools: readonly ToolName[];
+  /** Absolute path the validated envelope is written to; null when unset. */
+  readonly envelopeOut: string | null;
+}
 
 // All three sets are disjoint and partition the engine's `TOOL_NAMES`. The
 // test suite asserts the union equals `TOOL_NAMES`; if a new tool lands in
@@ -221,6 +247,17 @@ export interface McpServerOptions {
   // stdio transport reserves stderr for human-readable diagnostics, and
   // opencode captures it for failure surfacing.
   readonly log?: (level: "debug" | "info" | "warn" | "error", message: string, data?: unknown) => void;
+  // The role this bridge serves (ADR-0030). Defaults to
+  // `process.env.DSF_DISPATCH_ROLE`. When set, the server advertises only that
+  // role's declared tools; when unset, the off-engine tool sets apply.
+  readonly dispatchRole?: string;
+  // Where `submit_envelope` writes the validated envelope. Defaults to
+  // `process.env.DSF_ENVELOPE_OUT`. Without it the tool is not advertised.
+  readonly envelopeOut?: string;
+  // The task list backing `write_todo` (ADR-0019). Defaults to a fresh store
+  // per server process — the list lives for one dispatch and mutates no
+  // workspace file.
+  readonly todoStore?: TodoStore;
 }
 
 export interface McpServer {
@@ -241,7 +278,8 @@ export interface McpServer {
 // Build the MCP `tools/list` projection from the engine catalog. The
 // projection drops `execute` (MCP clients do not see engine internals) and
 // converts the Zod schema to the JSON Schema the protocol expects.
-function buildAdvertisedTools(): McpToolDefinition[] {
+function buildAdvertisedTools(scope: DispatchScope | null): McpToolDefinition[] {
+  if (scope !== null) return buildRoleAdvertisedTools(scope);
   const advertised: McpToolDefinition[] = [];
   for (const name of READ_ONLY_TOOL_NAMES) {
     const definition = TOOL_CATALOG[name];
@@ -291,6 +329,61 @@ function buildAdvertisedTools(): McpToolDefinition[] {
   return advertised;
 }
 
+// The envelope schema for a role. `research` is reached through `skill_run`
+// from refine and carries refine's envelope; roles outside the envelope
+// vocabulary get no `submit_envelope`.
+function envelopeSchemaFor(role: Role): z.ZodTypeAny | undefined {
+  const schemas = RoleEnvelopeSchema as Record<string, z.ZodTypeAny>;
+  return schemas[role];
+}
+
+// A role dispatch sees exactly the tools its schemas.ts declares, plus the
+// envelope sink. Anything else is neither advertised nor callable.
+function buildRoleAdvertisedTools(scope: DispatchScope): McpToolDefinition[] {
+  const advertised: McpToolDefinition[] = [];
+  for (const name of scope.tools) {
+    const definition = TOOL_CATALOG[name];
+    if (definition === undefined) {
+      throw new BridgeScopeError(
+        "UnknownTool",
+        `role '${scope.role}' declares tool '${name}', which is not in the engine catalog`,
+        { role: scope.role, tool: name },
+      );
+    }
+    advertised.push({
+      name: definition.name,
+      description: definition.description,
+      inputSchema: z.toJSONSchema(definition.inputSchema, { target: "draft-7" }),
+    });
+  }
+  if (scope.envelopeOut !== null) {
+    const schema = envelopeSchemaFor(scope.role);
+    if (schema !== undefined) {
+      advertised.push({
+        name: SUBMIT_ENVELOPE_TOOL_NAME,
+        description:
+          `Submit the ${scope.role} envelope. This is how the dispatch receives ` +
+          `your result: call it once, with the complete envelope as its arguments. ` +
+          `An invalid envelope is rejected with the failing field path, and you ` +
+          `correct it and call again.`,
+        inputSchema: envelopeJsonSchema(schema),
+      });
+    }
+  }
+  return advertised;
+}
+
+// Project the role's envelope schema for the tool listing. A schema Zod
+// cannot express as JSON Schema is still validated server-side; the listing
+// then carries a permissive object schema rather than failing the dispatch.
+function envelopeJsonSchema(schema: z.ZodTypeAny): unknown {
+  try {
+    return z.toJSONSchema(schema, { target: "draft-7" });
+  } catch {
+    return { type: "object", additionalProperties: true };
+  }
+}
+
 function ok(id: string | number, result: unknown): JsonRpcResponse {
   return { jsonrpc: "2.0", id, result };
 }
@@ -333,6 +426,12 @@ function encodeCallResult(
 // model to learn "no such tool" vs "tool exists but failed" vs
 // "permission denied" rather than see a stack trace.
 function callErrorToResult(err: unknown): ToolsCallResult {
+  if (err instanceof BridgeScopeError) {
+    return encodeCallResult(
+      { error: err.code, message: err.message, ...err.detail },
+      true,
+    );
+  }
   if (err instanceof ToolNotAvailableError) {
     return encodeCallResult(
       {
@@ -446,6 +545,22 @@ function callErrorToResult(err: unknown): ToolsCallResult {
   return encodeCallResult({ error: "InternalError", message }, true);
 }
 
+// A refusal that belongs to the role scope (ADR-0030): an unknown role, a
+// tool outside the role's declared set, a missing envelope sink, or an
+// envelope that fails its own schema. Carries a stable `code` and structured
+// detail so the model can tell "you called a tool you do not have" from "your
+// envelope field is wrong" and correct itself.
+export class BridgeScopeError extends Error {
+  readonly code: string;
+  readonly detail: Record<string, unknown>;
+  constructor(code: string, message: string, detail: Record<string, unknown> = {}) {
+    super(message);
+    this.name = "BridgeScopeError";
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
 // Thrown by the call dispatcher when a client names a tool that is not in
 // the advertised subset. Distinct from the engine's `ToolNotWiredError`:
 // the tool exists, we just don't expose it to MCP. Surfaced as a typed
@@ -504,15 +619,39 @@ export class SpecWorkflowToolNotYetImplementedError extends Error {
 
 export function createMcpServer(options: McpServerOptions = {}): McpServer {
   const log = options.log ?? (() => {});
-  const workspaceRoot = options.workspaceRoot ?? process.cwd();
+  const workspaceRoot =
+    options.workspaceRoot ?? process.env.DSF_WORKSPACE ?? process.cwd();
   const artifactRoot = options.artifactRoot ?? `${workspaceRoot}/.artifacts`;
   const workspace = new LocalWorkspace({ cwd: workspaceRoot, policyGate: options.policyGate ?? allowAllGate });
   const artifactStore = new LocalArtifactStore({ root: artifactRoot });
   const context7 = options.context7Client ?? createContext7Client();
   const braveSearch = options.braveSearchClient ?? createBraveSearchClient();
   const gate = options.policyGate ?? loadPolicyGateFromEnv();
+  const todoStore = options.todoStore ?? new TodoStore();
 
-  const advertisedTools = buildAdvertisedTools();
+  // The role scope (ADR-0030). A dispatch names the role it serves; an
+  // unknown name is refused at construction rather than served as an empty
+  // tool list.
+  const dispatchRole = (options.dispatchRole ?? process.env.DSF_DISPATCH_ROLE ?? "").trim();
+  const envelopeOut = (options.envelopeOut ?? process.env.DSF_ENVELOPE_OUT ?? "").trim();
+  let scope: DispatchScope | null = null;
+  if (dispatchRole.length > 0) {
+    if (!isRole(dispatchRole)) {
+      throw new BridgeScopeError(
+        "UnknownRole",
+        `'${dispatchRole}' is not a role this bridge serves; known roles: ` +
+          `${Object.keys(ROLE_TOOLING).join(", ")}`,
+        { role: dispatchRole },
+      );
+    }
+    scope = {
+      role: dispatchRole,
+      tools: ROLE_TOOLING[dispatchRole].tools,
+      envelopeOut: envelopeOut.length > 0 ? envelopeOut : null,
+    };
+  }
+
+  const advertisedTools = buildAdvertisedTools(scope);
 
   // Per-call tool dispatcher. The closures close over the workspace /
   // artifact store / seam clients; each call routes through the policy
@@ -521,6 +660,30 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   // identical so a model trained on the engine catalog behaves the same
   // way here.
   async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+    if (scope !== null) {
+      if (name === SUBMIT_ENVELOPE_TOOL_NAME) {
+        return submitEnvelope(scope, args);
+      }
+      if (!scope.tools.includes(name as ToolName)) {
+        throw new BridgeScopeError(
+          "ToolOutsideRoleScope",
+          `tool '${name}' is not in the ${scope.role} role's tool set; this dispatch ` +
+            `serves only ${[...scope.tools, SUBMIT_ENVELOPE_TOOL_NAME].join(", ")}`,
+          { role: scope.role, tool: name },
+        );
+      }
+      if (name === "write_todo") {
+        return applyTodo(todoStore, args);
+      }
+      if (!isReadOnlyTool(name)) {
+        throw new BridgeScopeError(
+          "RoleToolNotWired",
+          `tool '${name}' is declared for the ${scope.role} role but this build of the ` +
+            `bridge has no body for it yet; the carrier cutover for this role is incomplete`,
+          { role: scope.role, tool: name },
+        );
+      }
+    }
     if (isReadOnlyTool(name)) {
       switch (name) {
         case "read_file": {
@@ -655,6 +818,67 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       }
     }
     throw new ToolNotAvailableError(name);
+  }
+
+  // Validate the envelope against the role's own schema and write it where the
+  // engine reads it. A validation failure names the failing field paths so the
+  // model corrects inside its own loop instead of the engine re-prompting.
+  function submitEnvelope(
+    scoped: DispatchScope,
+    args: Record<string, unknown>,
+  ): unknown {
+    if (scoped.envelopeOut === null) {
+      throw new BridgeScopeError(
+        "EnvelopeSinkMissing",
+        `this dispatch has no envelope sink; DSF_ENVELOPE_OUT must be set for ` +
+          `'${scoped.role}' to submit an envelope`,
+        { role: scoped.role },
+      );
+    }
+    const schema = envelopeSchemaFor(scoped.role);
+    if (schema === undefined) {
+      throw new BridgeScopeError(
+        "EnvelopeSchemaMissing",
+        `role '${scoped.role}' has no envelope schema in RoleEnvelopeSchema`,
+        { role: scoped.role },
+      );
+    }
+    const parsed = schema.safeParse(args);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((issue) => ({
+        path: issue.path.join(".") || "(root)",
+        message: issue.message,
+      }));
+      throw new BridgeScopeError(
+        "InvalidEnvelope",
+        `the ${scoped.role} envelope failed validation at ` +
+          `${issues.map((i) => i.path).join(", ")}; fix those fields and call ` +
+          `submit_envelope again`,
+        { role: scoped.role, issues },
+      );
+    }
+    mkdirSync(dirname(scoped.envelopeOut), { recursive: true });
+    writeFileSync(scoped.envelopeOut, `${JSON.stringify(parsed.data, null, 2)}\n`, "utf8");
+    return { ok: true, path: scoped.envelopeOut };
+  }
+
+  // `write_todo` mutates session-local state only (ADR-0019): the store lives
+  // in this process, so a role cannot leave a file behind with it.
+  function applyTodo(store: TodoStore, args: Record<string, unknown>): string {
+    const action = stringArg(args, "action");
+    if (action !== "add" && action !== "start" && action !== "complete" && action !== "list") {
+      throw new InvalidParamsError(
+        `write_todo action must be one of add, start, complete, list; got '${action}'`,
+        "action",
+      );
+    }
+    const id = optionalStringArg(args, "id");
+    const description = optionalStringArg(args, "description");
+    return store.apply({
+      action,
+      ...(id !== undefined ? { id } : {}),
+      ...(description !== undefined ? { description } : {}),
+    });
   }
 
   async function handleToolsList(id: string | number): Promise<JsonRpcResponse> {
