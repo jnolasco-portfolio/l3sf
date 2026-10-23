@@ -544,6 +544,73 @@ async function probeScript(
   return undefined;
 }
 
+// The command-running tools, extracted so the MCP bridge and the in-process
+// catalog share one implementation. The bridge reached the verify role first
+// (corridor-2026-10-22/29) and found `run_tests`, `run_typecheck` and
+// `run_command` advertised but unwired: every acceptance criterion came back
+// `blocked` because the tool had no body. Two implementations of the same
+// allowlist rules would drift, so there is one.
+
+/** `run_command`: one binary name, every flag in `args`, binary allowlisted. */
+export async function runCommandTool(
+  ws: Workspace,
+  input: unknown,
+): Promise<unknown> {
+  const { command, args } = input as { command: string; args?: string[] };
+  const argv = args ?? [];
+  if (!(COMMAND_ALLOWLIST as readonly string[]).includes(command)) {
+    throw new ToolBinaryRefusedError("run_command", command, COMMAND_ALLOWLIST);
+  }
+  return await ws.run(command, argv);
+}
+
+/**
+ * `run_tests`: a caller-supplied command must name a test runner; with no
+ * command the repository's own `scripts.test` is probed, then `npm test`.
+ */
+export async function runTestsTool(
+  ws: Workspace,
+  input: unknown,
+): Promise<unknown> {
+  const { command } = input as { command?: string };
+  let resolved = command;
+  if (resolved === undefined || resolved.length === 0) {
+    resolved = await probeScript(ws, "test");
+  }
+  const argv = splitCommand(resolved ?? "npm test");
+  if (command !== undefined && command.length > 0) {
+    const firstToken = argv[0] ?? "";
+    if (!(TEST_RUNNER_ALLOWLIST as readonly string[]).includes(firstToken)) {
+      throw new ToolCommandRefusedError(
+        "run_tests",
+        firstToken,
+        TEST_RUNNER_ALLOWLIST,
+      );
+    }
+  }
+  return await ws.run(argv[0] ?? "npm", argv.slice(1));
+}
+
+/**
+ * `run_typecheck`: probe `scripts.typecheck` first, so a repository without
+ * one gets a typed skip instead of a "Missing script" exit it would retry.
+ */
+export async function runTypecheckTool(ws: Workspace): Promise<unknown> {
+  const skipResult = {
+    stdout:
+      "skipped: package.json has no scripts.typecheck — typecheck step is a no-op for this repo",
+    stderr: "",
+    exitCode: 0,
+    durationMs: 0,
+    killedByTimeout: false,
+  };
+  const typecheck = await probeScript(ws, "typecheck");
+  if (typecheck === undefined) {
+    return skipResult;
+  }
+  return await ws.run("npm", ["run", "typecheck"]);
+}
+
 export function wiredToolCatalog(
   deps: ToolDeps,
 ): Readonly<Record<ToolName, ToolDefinition>> {
@@ -594,31 +661,7 @@ export function wiredToolCatalog(
       ...TOOL_CATALOG.run_tests,
       // Signature changed from sync to async in commit 2420b36 to support
       // package.json probing; callers must await the returned promise.
-      execute: async (input) => {
-        const { command } = input as { command?: string };
-        // Caller-supplied command wins. Otherwise probe
-        // `package.json` `scripts.test` so the model doesn't have to
-        // read the file itself; fall back to `npm test` if absent.
-        let resolved = command;
-        if (resolved === undefined || resolved.length === 0) {
-          resolved = await probeScript(ws, "test");
-        }
-        const argv = splitCommand(resolved ?? "npm test");
-        // Rerun ticket 08: a caller-supplied command must name a test
-        // runner. The probed `scripts.test` path (command absent) is the
-        // repository's own declaration and stays trusted.
-        if (command !== undefined && command.length > 0) {
-          const firstToken = argv[0] ?? "";
-          if (!(TEST_RUNNER_ALLOWLIST as readonly string[]).includes(firstToken)) {
-            throw new ToolCommandRefusedError(
-              "run_tests",
-              firstToken,
-              TEST_RUNNER_ALLOWLIST,
-            );
-          }
-        }
-        return ws.run(argv[0] ?? "npm", argv.slice(1));
-      },
+      execute: (input) => runTestsTool(ws, input),
     },
     append_audit: {
       ...TOOL_CATALOG.append_audit,
@@ -679,42 +722,11 @@ export function wiredToolCatalog(
     },
     run_command: {
       ...TOOL_CATALOG.run_command,
-      execute: async (input) => {
-        const { command, args } = input as { command: string; args?: string[] };
-        const argv = args ?? [];
-        if (!(COMMAND_ALLOWLIST as readonly string[]).includes(command)) {
-          throw new ToolBinaryRefusedError(
-            "run_command",
-            command,
-            COMMAND_ALLOWLIST,
-          );
-        }
-        return await ws.run(command, argv);
-      },
+      execute: (input) => runCommandTool(ws, input),
     },
     run_typecheck: {
       ...TOOL_CATALOG.run_typecheck,
-      execute: async () => {
-        // Probe for `package.json` `scripts.typecheck` first; some repos
-        // (notably small CLI scaffolds) do not declare one. Running `npm
-        // run typecheck` against an absent script exits non-zero with
-        // "Missing script" — a real exit that the model wastes steps
-        // re-attempting. Return a typed skipped result so the model can
-        // move on and record the absence in `known_limitations`.
-        const skipResult = {
-          stdout:
-            "skipped: package.json has no scripts.typecheck — typecheck step is a no-op for this repo",
-          stderr: "",
-          exitCode: 0,
-          durationMs: 0,
-          killedByTimeout: false,
-        };
-        const typecheck = await probeScript(ws, "typecheck");
-        if (typecheck === undefined) {
-          return skipResult;
-        }
-        return ws.run("npm", ["run", "typecheck"]);
-      },
+      execute: () => runTypecheckTool(ws),
     },
     inspect_git_diff: {
       ...TOOL_CATALOG.inspect_git_diff,

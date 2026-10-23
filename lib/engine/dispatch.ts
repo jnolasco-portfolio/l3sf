@@ -694,6 +694,24 @@ async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
+  // ADR-0030: verify can run on the opencode carrier. The native subgraph stays
+  // the default until every role has cut over.
+  if (opencodeCarrierEnabled()) {
+    return await withDispatchSurface(input, async (surface) => {
+      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+      const result = await runOpencodeDispatch({
+        role: "verify",
+        prompt,
+        workspaceRoot: surface.workerCwd,
+        dsfHome: surface.dsfHome,
+        threadId: input.threadId ?? "verify-default",
+        ticketPath: input.ticketPath ?? null,
+        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
+      });
+      return result.envelope;
+    });
+  }
+
   return await withDispatchSurface(input, async (surface) => {
   const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 

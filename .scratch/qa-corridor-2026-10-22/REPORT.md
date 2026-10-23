@@ -765,6 +765,73 @@ What this run says:
 - **The carrier dropped fewer tool errors**, because code mode gives the model one tool result per
   call and the corrected `write_todo` message lands as a single turn.
 
+### 23. The bridge advertised `run_tests` but had no body for it
+
+The verify role's toolset names `run_tests`, `run_typecheck` and `run_command`, and the role-scoped
+bridge advertised all three. The bridge had no implementation for any of them, so every call
+answered `RoleToolNotWired`:
+
+    run_tests { command: "node --test" } -> RoleToolNotWired (no body for this tool in this bridge build)
+
+The verify role did the only correct thing with that: it recorded every acceptance criterion as
+`blocked` with the reason, `result: "blocked"`, and proposed the human-decision transition. The
+verdict was right and the answer was wrong — the tools existed and worked, in the in-process
+catalog, the whole time. The three bodies now live in `lib/engine/seams/tools.ts` as
+`runCommandTool`, `runTestsTool` and `runTypecheckTool`, and both the in-process catalog and the
+bridge call them, so the allowlist rules cannot drift between the two paths.
+
+### 24. The carrier's guidance did not say how to call `run_command`
+
+The verify prompt does: one binary name in `command`, every flag in `args`. The carrier's guidance
+block did not, and the corridor had already recorded three calls that passed a whole command line
+as the binary (`{"command":"uname -s"}`). The block now carries the shape and the failure beside it
+for every role whose toolset includes `run_command`.
+
+### Run 10: verify on both carriers — `corridor-2026-10-22/29`
+
+Verify needs a ticket at `ready-for-verify` with a real implementation, an approved spec and the
+audit trail behind them, so this seed was produced by the pipeline itself rather than by a rewind.
+The native path built it, and the build is part of the result:
+
+| Step | Transition | Outcome |
+|---|---|---|
+| refine | T06 | spec v1, AC v1, `spec-awaiting-human` |
+| human gate | T08 | `approve_refinement` (spec v1, AC v1) |
+| implement | T11 | `7821978` — Express server, static serving, traversal containment |
+| CI | T13 | green |
+| review | **T19** | blocked: the implement role deferred the spec's error-handling requirement |
+| human gate | T24 | `iterate` |
+| implement | T11 | `431afbf` — the JSON 500 handler, no stack-trace leak |
+| CI | T13 | green |
+| review | T18 | approved → `ready-for-verify` |
+
+The first implement attempt hit the wall-clock budget: 1840 s of its 1800 s across 62 steps, one
+step short of finishing. The operator override `DSF_TOOL_LOOP_BUDGET_MS_IMPLEMENT=3600000` (the
+documented escape hatch for exactly this) let the second attempt land. That the implement role needs
+a 62-step, 30-minute budget to write one file is a fact about the implement role, not about the
+carrier, and it is why implement cuts over last.
+
+The first carrier verify run on this seed is the run that found defect 23: all seven criteria came
+back `blocked` because the bridge had no body for the command tools. After the fix, both carriers on
+the identical seed:
+
+| | Native | opencode carrier |
+|---|---|---|
+| Verdict | T20 `passed`, commit `431afbf2` | T20 `passed`, commit `431afbf2` |
+| Criteria | AC-1..AC-7 all passed | AC-1..AC-7 all passed |
+| Environment | node v24.21.0, npm 11.19.0, lock hash | node v24.21.0, npm 11.19.0, lock hash |
+| Steps | 18 | 26 |
+| Fresh input tokens | 245,299 | 34,241 |
+| Cache-read tokens | 0 | 610,669 |
+| Total prompt tokens | 245,299 | 644,910 |
+| Output tokens | 12,311 | 12,545 |
+| Wall clock | 193.3 s | 216.0 s |
+
+Both read the same environment, ran the same commands, judged the same seven criteria the same way
+and proposed the same transition. The carrier's wall clock is 1.12× the native one, in line with
+review's 1.10×, and its step count is higher (26 against 18) because each code-mode call carries
+its result back into the context on the next step.
+
 ### 22. `write_todo` told the model what failed and not what to do
 
 `TodoNotFoundError` said `No todo with id lib-ground-express.` The model had invented the id, the
