@@ -57,6 +57,8 @@ export interface OpencodeDispatchInput {
   /** `<DSF_HOME>`, where `bin/dsf-mcp.ts` lives. */
   readonly dsfHome: string;
   readonly threadId: string;
+  /** The ticket this dispatch is about; the bridge checks `body_quote` against it. */
+  readonly ticketPath?: string | null;
   readonly trace?: boolean;
   /** Test seam: replaces the subprocess spawn. Defaults to the real spawn. */
   readonly spawn?: (options: SpawnOptions) => Promise<SpawnResult>;
@@ -157,6 +159,7 @@ export function buildOpencodeConfig(args: {
   workspaceRoot: string;
   dsfHome: string;
   envelopeOut: string;
+  ticketPath?: string | null;
 }): Record<string, unknown> {
   return {
     $schema: "https://opencode.ai/config.json",
@@ -169,6 +172,9 @@ export function buildOpencodeConfig(args: {
           DSF_DISPATCH_ROLE: args.role,
           DSF_ENVELOPE_OUT: args.envelopeOut,
           DSF_WORKSPACE: args.workspaceRoot,
+          ...(args.ticketPath !== undefined && args.ticketPath !== null
+            ? { DSF_TICKET_PATH: args.ticketPath }
+            : {}),
         },
       },
     },
@@ -303,6 +309,7 @@ export async function runOpencodeDispatch(
           workspaceRoot: input.workspaceRoot,
           dsfHome: input.dsfHome,
           envelopeOut,
+          ticketPath: input.ticketPath ?? null,
         }),
         null,
         2,

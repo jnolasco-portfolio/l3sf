@@ -22,8 +22,8 @@
 // (`bin/dsf-mcp.ts`) wires `createMcpServer()` to the stdio transport.
 // Tests construct a server with explicit seam overrides and drive it through
 // `handleLine` / `handleRequest` to avoid spawning a subprocess.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, resolve as resolvePath } from "node:path";
 
 import { z } from "zod";
 
@@ -57,6 +57,8 @@ import { RoleEnvelopeSchema } from "../engine/envelope_impl/schemas.ts";
 import { ROLE_TOOLING, isRole } from "../engine/role-tooling.ts";
 import type { Role } from "../engine/langgraph/roles.ts";
 import { TodoStore } from "../engine/seams/todo-store.ts";
+import { parseTicketContent } from "../ticket-file.ts";
+import { isVerbatimQuote, ticketNarrativeText } from "../triage-quote.ts";
 import {
   runRefine,
   MissingSectionsError,
@@ -141,6 +143,13 @@ export interface DispatchScope {
   readonly tools: readonly ToolName[];
   /** Absolute path the validated envelope is written to; null when unset. */
   readonly envelopeOut: string | null;
+  /**
+   * The ticket this dispatch is about; null when unset. Triage's envelope
+   * carries a `body_quote` that must be verbatim ticket text, and the bridge
+   * checks it here so the model corrects inside its own loop instead of the
+   * engine re-dispatching it.
+   */
+  readonly ticketPath: string | null;
 }
 
 // All three sets are disjoint and partition the engine's `TOOL_NAMES`. The
@@ -254,6 +263,10 @@ export interface McpServerOptions {
   // Where `submit_envelope` writes the validated envelope. Defaults to
   // `process.env.DSF_ENVELOPE_OUT`. Without it the tool is not advertised.
   readonly envelopeOut?: string;
+  // The ticket the dispatch is about. Defaults to `process.env.DSF_TICKET_PATH`.
+  // When set for the triage role, `submit_envelope` checks `body_quote`
+  // against the ticket before accepting the envelope.
+  readonly ticketPath?: string;
   // The task list backing `write_todo` (ADR-0019). Defaults to a fresh store
   // per server process — the list lives for one dispatch and mutates no
   // workspace file.
@@ -634,6 +647,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   // tool list.
   const dispatchRole = (options.dispatchRole ?? process.env.DSF_DISPATCH_ROLE ?? "").trim();
   const envelopeOut = (options.envelopeOut ?? process.env.DSF_ENVELOPE_OUT ?? "").trim();
+  const ticketPathRaw = (options.ticketPath ?? process.env.DSF_TICKET_PATH ?? "").trim();
   let scope: DispatchScope | null = null;
   if (dispatchRole.length > 0) {
     if (!isRole(dispatchRole)) {
@@ -648,6 +662,12 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       role: dispatchRole,
       tools: ROLE_TOOLING[dispatchRole].tools,
       envelopeOut: envelopeOut.length > 0 ? envelopeOut : null,
+      ticketPath:
+        ticketPathRaw.length > 0
+          ? isAbsolute(ticketPathRaw)
+            ? ticketPathRaw
+            : resolvePath(workspaceRoot, ticketPathRaw)
+          : null,
     };
   }
 
@@ -857,9 +877,60 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
         { role: scoped.role, issues },
       );
     }
+    // Triage's `body_quote` is a content check the schema cannot express: the
+    // text must appear in the ticket. The engine enforces it after the dispatch
+    // and pays a corrective re-dispatch when it misses; here the miss is a tool
+    // result the model corrects from. A ticket the bridge cannot read leaves the
+    // engine as the authority rather than blocking the dispatch.
+    if (scoped.role === "triage" && scoped.ticketPath !== null) {
+      const quote = (parsed.data as { triage_analysis?: { body_quote?: unknown } })
+        .triage_analysis?.body_quote;
+      if (typeof quote === "string") {
+        const verdict = checkBodyQuote(quote, scoped.ticketPath);
+        if (verdict !== null && !verdict.ok) {
+          throw new BridgeScopeError(
+            "BodyQuoteNotVerbatim",
+            `triage_analysis.body_quote (${verdict.quoteLength} chars) is not ` +
+              `present in the ticket at ${scoped.ticketPath}. Copy one full ` +
+              `sentence from the ticket character-for-character and do not wrap ` +
+              `it in quotation marks; then call submit_envelope again.`,
+            {
+              role: scoped.role,
+              path: "triage_analysis.body_quote",
+              quote_length: verdict.quoteLength,
+              ticket_path: scoped.ticketPath,
+            },
+          );
+        }
+      }
+    }
     mkdirSync(dirname(scoped.envelopeOut), { recursive: true });
     writeFileSync(scoped.envelopeOut, `${JSON.stringify(parsed.data, null, 2)}\n`, "utf8");
     return { ok: true, path: scoped.envelopeOut };
+  }
+
+  // Triage's `body_quote` check, against the ticket the dispatch names. Returns
+  // null when the ticket cannot be read or parsed, so the engine's own check
+  // stays the authority instead of the bridge blocking a dispatch.
+  function checkBodyQuote(
+    quote: string,
+    ticketPath: string,
+  ): { ok: true } | { ok: false; quoteLength: number } | null {
+    let content: string;
+    try {
+      content = readFileSync(ticketPath, "utf8");
+    } catch {
+      return null;
+    }
+    let narrative: string;
+    try {
+      narrative = ticketNarrativeText(parseTicketContent(ticketPath, content));
+    } catch {
+      return null;
+    }
+    return isVerbatimQuote(quote, narrative)
+      ? { ok: true }
+      : { ok: false, quoteLength: quote.replace(/\s+/g, " ").trim().length };
   }
 
   // `write_todo` mutates session-local state only (ADR-0019): the store lives

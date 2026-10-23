@@ -22,6 +22,7 @@ import {
   type TransitionId,
 } from "./state-machine.ts";
 import { missingSpecElements } from "./refine-analysis.ts";
+import { isVerbatimQuote, normalizeQuoteText, ticketNarrativeText } from "./triage-quote.ts";
 import { canAutoFire, type AutoFireContext } from "./policy-guard.ts";
 import type { TicketPolicy } from "./ticket-frontmatter.ts";
 import { isGitSha } from "./implement-analysis.ts";
@@ -132,26 +133,6 @@ export interface DecideInputs {
   // event written before this change still parses, and a dispatch that ran
   // against a cassette records no model at all.
   model?: string | null;
-}
-
-/**
- * The region the `body_quote` guard validates against, and the region the
- * corrective prompt inlines: the ticket's narrative content (preamble plus
- * body), excluding the `Status:` line and the `## Audit` section (both
- * parsed out of these two fields).
- *
- * The canonical ticket layout (`/dsf-to-tickets` and the ADR-0028 bridge)
- * puts the payload — the H1 title, `**What to build:**`, `**Source:**` —
- * in `preamble`, ABOVE `Status:`. Reading `ticket.body` alone made the
- * guard unsatisfiable for any canonical ticket with no post-`Status:`
- * content, because that body is then empty (r1 Bug 03 same class; the fix
- * at `c1cd672` corrected the provenance readers but not this guard).
- */
-function ticketNarrativeText(ticket: ParsedTicket): string {
-  const parts = [ticket.preamble, ticket.body].filter(
-    (part) => part.trim().length > 0,
-  );
-  return parts.join("\n\n");
 }
 
 // The body_quote corrective prompt (ADR-0026 O3c) is the static prose
@@ -907,11 +888,9 @@ export function decideTransition(inputs: DecideInputs): Decision {
         auditEvent: buildRejectionEvent(ctx, reason),
       };
     }
-    const normalizedBody = ticketNarrativeText(ctx.ticket)
-      .replace(/\s+/g, " ")
-      .trim();
-    const normalizedQuote = quote.replace(/\s+/g, " ").trim();
-    if (!normalizedBody.includes(normalizedQuote)) {
+    const narrative = ticketNarrativeText(ctx.ticket);
+    const normalizedQuote = normalizeQuoteText(quote);
+    if (!isVerbatimQuote(quote, narrative)) {
       // Recoverable: the body_quote is well-formed but does not match the
       // body the model actually read. Re-dispatch with a corrective prompt
       // that names the ticket_path, inlines the actual body content (so
@@ -927,7 +906,6 @@ export function decideTransition(inputs: DecideInputs): Decision {
       // to give the model a verbatim source it can quote from. Bodies are
       // short at this layer (a few sentences to a few paragraphs); the
       // 4 KiB cap below guards against pathological inputs.
-      const narrative = ticketNarrativeText(ctx.ticket);
       const bodyInline = narrative.length <= 4096
         ? narrative
         : `${narrative.slice(0, 4096)}\n\n[body truncated at 4096 chars; the full body lives at ${ctx.ticket.filePath}]`;
