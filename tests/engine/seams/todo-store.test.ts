@@ -79,6 +79,21 @@ test("todo-store: complete throws TodoNotFoundError for an unknown id", () => {
   assert.throws(() => store.complete("nope"), TodoNotFoundError);
 });
 
+test("todo-store: the not-found error tells the model to add the item first", () => {
+  // Measured 2026-10-23: with a bare "No todo with id X", a review run retried
+  // the same invented id for a dozen steps. The message is the model's only
+  // signal, so it has to carry the remedy.
+  const store = new TodoStore();
+  assert.throws(
+    () => store.start("nope"),
+    (err: unknown) =>
+      err instanceof TodoNotFoundError &&
+      /No todo with id nope/.test(err.message) &&
+      /action "add"/.test(err.message) &&
+      /use the id it returns/.test(err.message),
+  );
+});
+
 test("todo-store: apply routes add/start/complete/list and returns text", () => {
   // Empty store first — list returns the empty placeholder.
   assert.equal(new TodoStore().apply({ action: "list" }), "No todos.");

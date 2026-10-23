@@ -287,6 +287,26 @@ test("role scope: without a ticket path the quote check is skipped", async () =>
   }
 });
 
+test("role scope: review advertises its read-only toolset plus the envelope sink", () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "review",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const names = server.advertisedTools.map((t) => t.name).sort();
+    const expected = [...ROLE_TOOLING.review.tools, SUBMIT_ENVELOPE_TOOL_NAME].sort();
+    assert.deepEqual(names, expected);
+    // Review must never reach a tool that writes to the tree or runs a command.
+    for (const forbidden of ["shell", "run_command", "create_commit", "edit_file", "append_audit"]) {
+      assert.ok(!names.includes(forbidden), `review must not be offered ${forbidden}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("role scope: without a role the off-engine tool sets are unchanged", () => {
   const server = createMcpServer({ workspaceRoot: process.cwd() });
   const names = new Set(server.advertisedTools.map((t) => t.name));
