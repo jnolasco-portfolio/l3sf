@@ -1,0 +1,1 @@
+{"kind":"awaiting_human_decision","state":"ready-to-merge","gate":"running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)","next_command":"dsf answer-gate 01 --decision=<decision> --feature=todo-app"}

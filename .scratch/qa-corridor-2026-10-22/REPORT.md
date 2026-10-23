@@ -265,17 +265,25 @@ is the guard doing its job. One compacted sample failed this way and one landed;
 (runs 5 and 6) landed. Two samples do not separate a compaction effect from the local model's
 variance, so this is recorded as an observation, not attributed.
 
-**Run C landed and passed review, then verify refused twice.** The commit is `1e5bb51`, review took
-T13 → T18, and verify was refused first after eight consecutive `run_command` calls and again after
-three consecutive failing `run_command` calls. Both refusals name the tool; neither names the
-arguments or the error, so the operator cannot tell a bad call from a broken tool without a re-run
-(defect 18). The run stopped at `ready-for-verify` with the implementation reviewed and unverified.
+**Run C landed, passed review, and closed.** The commit is `1e5bb51`, review took T13 → T18, and
+verify was refused twice: first after eight consecutive `run_command` calls, then after three
+consecutive failing `run_command` calls. Both refusals named the tool and neither named the
+arguments or the error (defect 18). With the failed-call trace from `21` in place, a third dispatch
+passed T20 in **16 steps / 95 s** and the six failures became readable in one look:
+
+- three `run_command` calls passing a whole command line as the binary — `uname -s`, `node
+  --version`, `npm --version` (defect 19);
+- two `read_file` calls on absolute paths in the target repo while verify's workspace is the pinned
+  checkout `/tmp/dsf-pinned-1e5bb518abac-…` (defect 20);
+- one `write_todo` completing an id that did not exist.
+
+The human gate shipped it and T28 closed the ticket: run C is `done` end to end with compaction on.
 
 **Wall clock does not follow input tokens.** Baseline 555 s / 53 steps (10.5 s/step), B 664 s / 54
 (12.3 s/step), C 234 s / 33 (7.1 s/step). Compaction lowers what each step costs to send; it does
 not shorten the step. The wall clock stays a function of step count.
 
-## Six more defects these probes found
+## Eight more defects these probes found
 
 ### 13. The refine prompt wrote a dependency shape the reader could not parse — `corridor-2026-10-22/15`
 
@@ -321,15 +329,37 @@ arguments and tool results (JSON payload characters, per tool name); the trace p
 step and the run's totals plus the top three contributors at loop end. The split is what picked
 tool results — 73.6% of the growth, `read_file` 79% of those — as the thing to elide.
 
-### 18. The trace cannot say what a thrash refusal was about — open
+### 18. The trace cannot say what a thrash refusal was about — `corridor-2026-10-22/21`
 
 Run C's verify was refused twice, both times over `run_command`: eight calls in a row, then three
-consecutive failures. The trace shows the tool name, the size of its arguments and `tool_results:0`
+consecutive failures. The trace showed the tool name, the size of its arguments and `tool_results:0`
 with 0 ms of tool time — the tool threw before running — but not the arguments and not the error
-text. The guard's message names the tool only. An operator reading the log can see that
-`run_command` failed three times and cannot see which command or why, so the next move is a re-run
-rather than a fix. The trace should carry, for a failed call only, the tool name, a bounded
-argument summary and the error message.
+text, and the guard's message names the tool only. The next move was a re-run rather than a fix.
+
+`toolFailuresOf` now prints one line per failed call: tool name, JSON arguments truncated at 200
+characters, error message truncated at 400, both saying how much was dropped, and the loop-end line
+carries the run's failure count. On run C's third verify dispatch it named all six failures at once
+and produced defects 19 and 20 below. A diagnosability fix that pays for itself in one run is worth
+landing before the thing it diagnoses.
+
+### 19. `run_command`'s `command` field reads as a command line — open
+
+Three calls in one verify step passed the whole command line as the binary: `{"command":"uname -s"}`,
+`{"command":"node --version"}`, `{"command":"npm --version"}`. The tool refused each with a message
+listing the allowlisted binaries, and the model repeated the same shape with a different binary.
+The schema is `{ command: string, args?: string[] }` and the description says "Run an allowlisted
+command with a real argument list" — a model reads `command` as the command line and `args` as
+optional extra. Nothing in the refusal says "put the flags in `args`", and nothing in the
+description says `command` is one binary name. Either the field needs to say what it is, or the
+refusal needs to name the fix.
+
+### 20. Verify is handed the target's absolute paths but runs in the pinned checkout — open
+
+Verify's workspace is `/tmp/dsf-pinned-<sha>`, the exact-commit checkout. Its prompt carries the
+ticket and spec as absolute paths under the target repo, and both `read_file` calls on those paths
+were refused: "workspace escape denied … resolves outside workspace root". The role recovered by
+searching the checkout, which costs steps and teaches nothing. A path the prompt supplies should
+either be relative to the workspace the role actually runs in, or be accepted by it.
 
 ## The twelve defects these runs found
 
