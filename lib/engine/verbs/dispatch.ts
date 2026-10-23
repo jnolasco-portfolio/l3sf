@@ -406,10 +406,41 @@ function ticketNumberFromPath(ticketPath: string): string | null {
   return match ? (match[1] ?? null) : null;
 }
 
+/** The feature-scoped spec path, always relative to the repository root. */
+export function specRelativePath(feature: string): string {
+  return `.scratch/${feature}/spec.md`;
+}
+
+/**
+ * A path as the role's workspace sees it: relative when it lives inside the
+ * root, absolute when it does not (a root the caller did not scope).
+ */
+export function renderWorkspacePath(root: string, absolutePath: string): string {
+  const rel = relative(root, absolutePath);
+  if (rel === "" || rel.startsWith("..")) return absolutePath;
+  return rel.split("\\").join("/");
+}
+
 export function renderPromptArgs(args: {
   ticket: ParsedTicket;
   feature: string;
+  /**
+   * The workspace root the role runs in. When given, the paths are rendered
+   * relative to it, because that is the tree `read_file` resolves against.
+   *
+   * The role prompts document `ticket_path` as
+   * `.scratch/<feature>/issues/<NN>-<slug>.md` — a relative path — and the
+   * renderer used to emit an absolute path under the target repository. On a
+   * pinned dispatch the role's workspace is the exact-commit checkout, not the
+   * target, so those absolute paths were refused as a workspace escape: run C's
+   * verify lost two `read_file` calls to it (corridor-2026-10-22/23).
+   */
+  root?: string;
 }): string {
+  const ticketPath =
+    args.root === undefined
+      ? args.ticket.filePath
+      : renderWorkspacePath(args.root, args.ticket.filePath);
   const lines: string[] = [
     // H3 (not H2) so role-prompt sections don't get misclassified when
     // the parser walks the file looking for `## Phase-1 user prompt` /
@@ -417,9 +448,11 @@ export function renderPromptArgs(args: {
     // ticket 03.
     "### Context (rendered by dsf dispatch)",
     "",
-    `- ticket_path: ${args.ticket.filePath}`,
+    `- ticket_path: ${ticketPath}`,
+    `- spec_path: ${specRelativePath(args.feature)}`,
     `- feature_slug: ${args.feature}`,
     `- current_state: ${args.ticket.status}`,
+    "- paths_are: relative to the workspace root; pass them to `read_file` as given",
     "",
     "### Audit tail (most recent first)",
     "",
@@ -654,7 +687,11 @@ export async function dispatchUnderLock(args: {
       };
     }
 
-    const promptArgs = renderPromptArgs({ ticket, feature: args.feature });
+    const promptArgs = renderPromptArgs({
+      ticket,
+      feature: args.feature,
+      root: args.cwd,
+    });
     // The ticket's `<NN>` from its filename (`<NN>-<slug>.md`), shared by the
     // LangGraph threadId (ticket 11) and the per-ticket worktree scope
     // (ticket 12).
