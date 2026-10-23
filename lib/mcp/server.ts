@@ -22,6 +22,7 @@
 // (`bin/dsf-mcp.ts`) wires `createMcpServer()` to the stdio transport.
 // Tests construct a server with explicit seam overrides and drive it through
 // `handleLine` / `handleRequest` to avoid spawning a subprocess.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, resolve as resolvePath } from "node:path";
 
@@ -60,6 +61,11 @@ import {
   type ToolName,
 } from "../engine/seams/tools.ts";
 import { RoleEnvelopeSchema } from "../engine/envelope_impl/schemas.ts";
+import { ResearchArtifactSchema } from "../../skills/dsf-research/schemas.ts";
+import { researchArtifactEnvelope, researchArtifactOf } from "../engine/research-artifact.ts";
+import { readRolePrompt } from "../engine/role-prompt-file.ts";
+import { withInvocationUserTurn } from "../engine/langgraph/role-prompt-sections.ts";
+import { resolveDsfHome } from "../engine/dsf-home.ts";
 import { ROLE_TOOLING, isRole } from "../engine/role-tooling.ts";
 import type { Role } from "../engine/langgraph/roles.ts";
 import { TodoStore } from "../engine/seams/todo-store.ts";
@@ -139,6 +145,14 @@ export type SpecWorkflowToolName = (typeof SPEC_WORKFLOW_TOOL_NAMES)[number];
 // replaces parsing the model's final message and re-prompting on a parse
 // failure.
 export const SUBMIT_ENVELOPE_TOOL_NAME = "submit_envelope";
+
+/**
+ * The research role's sink. Research produces a `ResearchArtifact`, not a
+ * dispatch envelope, so it has its own tool and its own schema. The artifact
+ * is wrapped in the same synthetic envelope the native path produces, so
+ * both carriers unwrap it the same way.
+ */
+export const SUBMIT_RESEARCH_ARTIFACT_TOOL_NAME = "submit_research_artifact";
 
 // A role-scoped bridge (ADR-0030). When `DSF_DISPATCH_ROLE` is set the server
 // serves one role dispatch: it advertises that role's declared tools plus the
@@ -376,17 +390,29 @@ function buildRoleAdvertisedTools(scope: DispatchScope): McpToolDefinition[] {
     });
   }
   if (scope.envelopeOut !== null) {
-    const schema = envelopeSchemaFor(scope.role);
-    if (schema !== undefined) {
+    if (scope.role === "research") {
       advertised.push({
-        name: SUBMIT_ENVELOPE_TOOL_NAME,
+        name: SUBMIT_RESEARCH_ARTIFACT_TOOL_NAME,
         description:
-          `Submit the ${scope.role} envelope. This is how the dispatch receives ` +
-          `your result: call it once, with the complete envelope as its arguments. ` +
-          `An invalid envelope is rejected with the failing field path, and you ` +
-          `correct it and call again.`,
-        inputSchema: envelopeJsonSchema(schema),
+          "Submit the research artifact. This is how the dispatch receives your " +
+          "result: call it once, with the artifact's fields as its arguments. An " +
+          "invalid artifact is rejected with the failing field path, and you " +
+          "correct it and call again.",
+        inputSchema: envelopeJsonSchema(ResearchArtifactSchema),
       });
+    } else {
+      const schema = envelopeSchemaFor(scope.role);
+      if (schema !== undefined) {
+        advertised.push({
+          name: SUBMIT_ENVELOPE_TOOL_NAME,
+          description:
+            `Submit the ${scope.role} envelope. This is how the dispatch receives ` +
+            `your result: call it once, with the complete envelope as its arguments. ` +
+            `An invalid envelope is rejected with the failing field path, and you ` +
+            `correct it and call again.`,
+          inputSchema: envelopeJsonSchema(schema),
+        });
+      }
     }
   }
   return advertised;
@@ -690,6 +716,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       if (name === SUBMIT_ENVELOPE_TOOL_NAME) {
         return submitEnvelope(scope, args);
       }
+      if (name === SUBMIT_RESEARCH_ARTIFACT_TOOL_NAME) {
+        return submitResearchArtifact(scope, args);
+      }
       if (!scope.tools.includes(name as ToolName)) {
         throw new BridgeScopeError(
           "ToolOutsideRoleScope",
@@ -707,6 +736,29 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       // typecheck and the environment probes. Their bodies are the same
       // functions the in-process catalog uses, so the allowlist rules
       // cannot drift between the two paths.
+      if (isWorkspaceWritingTool(name)) {
+        // The writing tools. The workspace seam confines every path to the
+        // role's workspace and consults the policy gate, exactly as the
+        // in-process path does; the body is the same function the catalog
+        // uses, so the two cannot drift.
+        switch (name) {
+          case "write_file": {
+            const path = stringArg(args, "path");
+            const content = stringArg(args, "content");
+            await workspace.writeFile(path, content);
+            return { ok: true, path };
+          }
+          case "apply_patch": {
+            const path = stringArg(args, "path");
+            const patch = stringArg(args, "patch");
+            await workspace.applyPatch({ from: path, to: path, diff: patch });
+            return { ok: true, path };
+          }
+        }
+      }
+      if (name === "skill_run") {
+        return await runSkill(scope, args);
+      }
       if (isCommandTool(name)) {
         switch (name) {
           case "run_command":
@@ -865,6 +917,99 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   // Validate the envelope against the role's own schema and write it where the
   // engine reads it. A validation failure names the failing field paths so the
   // model corrects inside its own loop instead of the engine re-prompting.
+  // `skill_run`: the only skill in scope is `dsf-research`, and it runs as a
+  // nested carrier dispatch in the same workspace. The research role has no
+  // other entry point, so this is where research cuts over with refine.
+  //
+  // The carrier is imported lazily: it imports this module for the MCP
+  // server's name, and a static import would be a cycle. At call time the
+  // registry already holds this module, so the dynamic import resolves.
+  async function runSkill(
+    scoped: DispatchScope,
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
+    const name = stringArg(args, "name");
+    if (name !== "dsf-research") {
+      throw new BridgeScopeError(
+        "SkillNotSupported",
+        `this bridge runs one skill, 'dsf-research'; '${name}' is not one of them`,
+        { role: scoped.role, skill: name },
+      );
+    }
+    const input = (args["input"] ?? {}) as Record<string, unknown>;
+    const dsfHome = resolveDsfHome().resolved;
+    const rolePrompt = readRolePrompt("research", workspaceRoot, dsfHome);
+    if (rolePrompt === null) {
+      throw new BridgeScopeError(
+        "RolePromptMissing",
+        `the research role prompt file could not be found under '${dsfHome}'`,
+        { role: scoped.role, skill: name },
+      );
+    }
+    const invocation = renderSkillInvocation("research", input, scoped);
+    const prompt = withInvocationUserTurn(rolePrompt, invocation);
+    const { runOpencodeDispatch } = await import("../engine/opencode-carrier.ts");
+    const result = await runOpencodeDispatch({
+      role: "research",
+      prompt,
+      workspaceRoot,
+      dsfHome,
+      threadId: `research-${scoped.role}-${randomUUID()}`,
+      ticketPath: scoped.ticketPath,
+      trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
+    });
+    const artifact = researchArtifactOf(result.envelope as unknown as Record<string, unknown>);
+    if (artifact === undefined) {
+      return {
+        warnings: [
+          "skill 'dsf-research' produced no research artifact to return",
+        ],
+        envelope: result.envelope,
+      };
+    }
+    return artifact;
+  }
+
+  // The research role's sink. The artifact is validated here, inside the
+  // research agent's own loop, so a malformed artifact is a tool result the
+  // agent corrects from rather than a failed refine dispatch. The artifact is
+  // then wrapped in the synthetic envelope the native path produces, so both
+  // carriers unwrap it the same way.
+  function submitResearchArtifact(
+    scoped: DispatchScope,
+    args: Record<string, unknown>,
+  ): unknown {
+    if (scoped.envelopeOut === null) {
+      throw new BridgeScopeError(
+        "EnvelopeSinkMissing",
+        `this dispatch has no envelope sink; DSF_ENVELOPE_OUT must be set for ` +
+          `'${scoped.role}' to submit an artifact`,
+        { role: scoped.role },
+      );
+    }
+    const parsed = ResearchArtifactSchema.safeParse(args);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((issue) => ({
+        path: issue.path.join(".") || "(root)",
+        message: issue.message,
+      }));
+      throw new BridgeScopeError(
+        "InvalidEnvelope",
+        `the research artifact failed validation at ` +
+          `${issues.map((i) => i.path).join(", ")}; fix those fields and call ` +
+          `${SUBMIT_RESEARCH_ARTIFACT_TOOL_NAME} again`,
+        { role: scoped.role, issues },
+      );
+    }
+    mkdirSync(dirname(scoped.envelopeOut), { recursive: true });
+    writeFileSync(
+      scoped.envelopeOut,
+      `${JSON.stringify(researchArtifactEnvelope(parsed.data), null, 2)}\n`,
+      "utf8",
+    );
+    return { ok: true, path: scoped.envelopeOut };
+  }
+
   function submitEnvelope(
     scoped: DispatchScope,
     args: Record<string, unknown>,
@@ -1108,6 +1253,17 @@ function isCommandTool(name: string): name is CommandToolName {
   return (COMMAND_TOOL_NAMES as readonly string[]).includes(name);
 }
 
+// The tools that write into the role's workspace. The workspace seam confines
+// the path and consults the policy gate; the bridge adds no wider power than
+// the in-process path has.
+const WORKSPACE_WRITING_TOOL_NAMES = ["write_file", "apply_patch"] as const;
+
+type WorkspaceWritingToolName = (typeof WORKSPACE_WRITING_TOOL_NAMES)[number];
+
+function isWorkspaceWritingTool(name: string): name is WorkspaceWritingToolName {
+  return (WORKSPACE_WRITING_TOOL_NAMES as readonly string[]).includes(name);
+}
+
 function isSpecWorkflowTool(name: string): name is SpecWorkflowToolName {
   return (SPEC_WORKFLOW_TOOL_NAMES as readonly string[]).includes(name);
 }
@@ -1160,6 +1316,41 @@ function optionalNumberArg(args: Record<string, unknown>, key: string): number |
     );
   }
   return value;
+}
+
+// The invocation a skill receives, in the native path's shape: the ticket it
+// is about, the state it runs in, and its typed input. The native path builds
+// this in `lib/engine/langgraph/skill-executors.ts`; the bridge builds the
+// same text so the role sees the same prompt on both carriers.
+function renderSkillInvocation(
+  role: string,
+  input: Record<string, unknown>,
+  scoped: DispatchScope,
+): string {
+  const ticketId = String(input["ticket_id"] ?? "unknown");
+  const ticketPath =
+    scoped.ticketPath ??
+    (typeof input["ticket_path"] === "string"
+      ? input["ticket_path"]
+      : `ticket://${ticketId}`);
+  const currentState = ticketStateOf(scoped.ticketPath) ?? "unknown";
+  const payload = JSON.stringify(input, null, 2);
+  return (
+    `- ticket_path: ${ticketPath}\n` +
+    `- current_state: ${currentState}\n\n` +
+    `Skill invocation input (role '${role}'):\n${payload}`
+  );
+}
+
+// The ticket's canonical state, read from the ticket file. `null` when the
+// ticket cannot be read or parsed.
+function ticketStateOf(ticketPath: string | null): string | null {
+  if (ticketPath === null) return null;
+  try {
+    return parseTicketContent(ticketPath, readFileSync(ticketPath, "utf8")).status;
+  } catch {
+    return null;
+  }
 }
 
 // Load a policy gate from `process.env.DSF_POLICY` (a JSON-encoded

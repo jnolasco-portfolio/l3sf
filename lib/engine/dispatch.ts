@@ -82,6 +82,7 @@ import { buildMergeSubgraph } from "./langgraph/subgraphs/merge.ts";
 import { buildCiSubgraph } from "./langgraph/subgraphs/ci.ts";
 import { buildResearchSubgraph } from "./langgraph/subgraphs/research.ts";
 import { withInvocationUserTurn } from "./langgraph/role-prompt-sections.ts";
+import { researchArtifactEnvelope } from "./research-artifact.ts";
 import { buildCheckpointer, type CheckpointerHandle } from "./langgraph/checkpointer.ts";
 import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
@@ -584,6 +585,25 @@ async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
+  // ADR-0030: refine can run on the opencode carrier. It brings the research
+  // phase with it: refine's `skill_run('dsf-research', …)` is served by the
+  // bridge, which runs the research role as a nested carrier dispatch.
+  if (opencodeCarrierEnabled()) {
+    return await withDispatchSurface(input, async (surface) => {
+      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+      const result = await runOpencodeDispatch({
+        role: "refine",
+        prompt,
+        workspaceRoot: surface.workerCwd,
+        dsfHome: surface.dsfHome,
+        threadId: input.threadId ?? "refine-default",
+        ticketPath: input.ticketPath ?? null,
+        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
+      });
+      return result.envelope;
+    });
+  }
+
   const surface = await resolveDispatchSurface(input);
   const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
@@ -1020,26 +1040,6 @@ async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
         "research subgraph completed without producing a ResearchArtifact",
       );
     }
-    return {
-      kind: "refine" as const,
-      operation_id: null,
-      ticket_id: null,
-      agent: "dsf-research",
-      status: "succeeded" as const,
-      proposed_state: null,
-      current_state_observed: null,
-      reason: "research artifact produced",
-      refine_analysis: null,
-      output_artifacts: [
-        {
-          artifact_id: `research-${randomUUID()}`,
-          type: "specification",
-          content: JSON.stringify(researchArtifact),
-        },
-      ],
-      evidence_refs: [],
-      audit_events: [],
-      created_at: new Date().toISOString(),
-    } as unknown as Envelope;
+    return researchArtifactEnvelope(researchArtifact);
   });
 }

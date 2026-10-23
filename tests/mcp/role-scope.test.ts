@@ -364,6 +364,116 @@ test("role scope: the bridge refuses a binary outside the allowlist", async () =
   }
 });
 
+test("role scope: the bridge writes a file the role's toolset allows", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "refine",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const response = await call(server, "write_file", {
+      path: ".scratch/todo-app/spec.md",
+      content: "# spec\n",
+    });
+    assert.equal(isError(response), false);
+    assert.equal(readFileSync(join(dir, ".scratch/todo-app/spec.md"), "utf8"), "# spec\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: the bridge refuses a write outside the workspace", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "refine",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const response = await call(server, "write_file", {
+      path: "../escaped.md",
+      content: "no\n",
+    });
+    assert.equal(isError(response), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: the bridge refuses a skill it does not run", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "refine",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const response = await call(server, "skill_run", { name: "dsf-not-a-skill" });
+    assert.equal(isError(response), true);
+    const payload = JSON.parse(textOf(response)) as { error: string };
+    assert.equal(payload.error, "SkillNotSupported");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: the research role's sink takes the artifact, not an envelope", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "research",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const names = server.advertisedTools.map((t) => t.name);
+    assert.ok(names.includes("submit_research_artifact"));
+    assert.ok(!names.includes("submit_envelope"));
+
+    const response = await call(server, "submit_research_artifact", {
+      ticket_id: "01",
+      feature: "todo-app",
+      external_dependencies: [],
+      codebase_anchors: [],
+      recommendations: [],
+      adr_compliance: [],
+    });
+    assert.equal(isError(response), false);
+    // The artifact is wrapped in the synthetic envelope the native path
+    // produces, so both carriers unwrap it the same way.
+    const written = JSON.parse(readFileSync(join(dir, "envelope.json"), "utf8")) as {
+      kind: string;
+      output_artifacts: Array<{ content: string }>;
+    };
+    assert.equal(written.kind, "refine");
+    const artifact = JSON.parse(written.output_artifacts[0]?.content ?? "{}") as { ticket_id: string };
+    assert.equal(artifact.ticket_id, "01");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: a malformed research artifact is rejected in the agent's loop", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "research",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const response = await call(server, "submit_research_artifact", {
+      ticket_id: "01",
+      feature: "todo-app",
+      external_dependencies: "not an array",
+    });
+    assert.equal(isError(response), true);
+    const payload = JSON.parse(textOf(response)) as { error: string };
+    assert.equal(payload.error, "InvalidEnvelope");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("role scope: without a role the off-engine tool sets are unchanged", () => {
   const server = createMcpServer({ workspaceRoot: process.cwd() });
   const names = new Set(server.advertisedTools.map((t) => t.name));
