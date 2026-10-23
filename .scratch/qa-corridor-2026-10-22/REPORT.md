@@ -765,6 +765,64 @@ What this run says:
 - **The carrier dropped fewer tool errors**, because code mode gives the model one tool result per
   call and the corrected `write_todo` message lands as a single turn.
 
+### 26. The carrier passed the role prompt's frontmatter to the CLI as a flag
+
+The implement role's prompt file starts with a YAML frontmatter block, and it is the one role
+prompt with no `## Phase-1 user prompt` section — so the carrier fell back to the whole prompt
+text as the user turn, frontmatter included. The carrier passes that turn as a positional CLI
+argument, and opencode's parser read the leading `---` as an option:
+
+    Unrecognized flag: ---
+    description: Implement Sub-agent for the Dark Software Factory — walks the simplest-first …
+
+The dispatch died before the model ran, with zero steps and zero tool calls. Two fixes: the carrier
+strips the role prompt's frontmatter from the agent body (the agent file carries its own
+frontmatter, so the role's block was redundant), and the carrier passes `--` before the message so
+a body that begins with a dash can never be read as an option.
+
+### Run 12: implement on the carrier — `corridor-2026-10-22/31`
+
+Implement is the heaviest role and the one that writes the tree and commits. The bridge grew the
+three tools it could not serve: `edit_file` and `create_commit` through the same workspace seam the
+in-process path uses, and `append_audit` through the engine's own ticket writer.
+
+Seed: the corridor target driven to `ready-to-implement` (triage → refine → spec gate), then
+copied, with the driver's own path change committed in each copy so both started from a clean tree.
+Both carriers ran implement on identical copies, same route, same seed.
+
+| | Native | opencode carrier |
+|---|---|---|
+| Verdict | T11 `ready-for-ci`, one commit | T11 `ready-for-ci`, one commit |
+| Files | `src/server.ts` 40 lines, `tests/server.test.ts` 93 lines | `src/server.ts` 35 lines, `tests/server.test.ts` 127 lines |
+| Steps | 66 | 52 |
+| Fresh input tokens | 1,555,856 | 49,459 |
+| Cache-read tokens | 0 | 2,940,330 |
+| Total prompt tokens | 1,555,856 | 2,989,789 |
+| Output tokens | 41,312 | 46,479 |
+| Wall clock | 974.9 s | 846.2 s |
+
+**The carrier is faster on the heaviest role, and it is not close to a tie.** 13% less wall clock
+and 21% fewer steps, with the same verdict and an equivalent implementation. This inverts the
+pattern of every earlier role, where the carrier cost 1.10× to 1.42× the native wall clock.
+
+The reason is in the token columns. The native loop re-sends the whole conversation on every step:
+1.56M fresh input tokens across 66 steps is about 23.6k tokens per step, and the implement role's
+context is large (the spec, the ticket, the source it is writing). The carrier's prompt cache
+absorbs that — 2.94M cache reads against 49k fresh input, a 60× difference in what the provider
+actually had to process. The wall clock follows the model's work, not the bytes on the wire, so
+the carrier's steps are cheaper as the context grows.
+
+**The cost grows with the role's context, and the native path's cost grows faster.** Triage, whose
+native loop was already short, cost the carrier 1.4×; review, 1.10×; verify, 1.12×; refine, 1.42×
+with a nested dispatch; implement, 0.87×. The roles that do the most reading and writing are the
+ones the carrier wins on.
+
+Two native attempts were refused by the T11 guard before the third landed: one left the driver's
+own file out of the commit, and one committed only the ticket file when a previous attempt's
+implementation commit was still in the tree. Both refusals were correct — the commit is the
+ticket's exact-commit pin, and a commit that does not carry the implementation makes the
+verification describe a tree the commit cannot reproduce.
+
 ### 22. `write_todo` told the model what failed and not what to do
 
 `TodoNotFoundError` said `No todo with id lib-ground-express.` The model had invented the id, the

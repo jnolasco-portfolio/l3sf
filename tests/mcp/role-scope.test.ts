@@ -7,6 +7,7 @@
 // schema, and `write_todo` — so the envelope is a checked tool call instead of
 // parsed text.
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -469,6 +470,55 @@ test("role scope: a malformed research artifact is rejected in the agent's loop"
     assert.equal(isError(response), true);
     const payload = JSON.parse(textOf(response)) as { error: string };
     assert.equal(payload.error, "InvalidEnvelope");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: the bridge commits what the role wrote", async () => {
+  const dir = makeWorkspace();
+  try {
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+    execFileSync("git", ["config", "user.name", "DSF Test"], { cwd: dir });
+    execFileSync("git", ["config", "user.email", "test@dsf.invalid"], { cwd: dir });
+    // A first commit, so the second one has a parent: `git diff-tree` reports
+    // no files for a root commit, which would make the assertion vacuous.
+    writeFileSync(join(dir, "README.md"), "# repo\n", "utf8");
+    execFileSync("git", ["add", "-A"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "chore: scaffold"], { cwd: dir });
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "implement",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    await call(server, "write_file", { path: "src/server.ts", content: "export const x = 1;\n" });
+    const response = await call(server, "create_commit", {
+      message: "feat: add the server",
+      paths: ["src/server.ts"],
+    });
+    assert.equal(isError(response), false);
+    const result = JSON.parse(textOf(response)) as { sha: string; files: string[] };
+    assert.match(result.sha, /^[0-9a-f]{40}$/);
+    assert.deepEqual(result.files, ["src/server.ts"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: append_audit writes the role's note into the ticket", async () => {
+  const dir = makeWorkspace();
+  try {
+    const ticketPath = writeTicket(dir);
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "implement",
+      envelopeOut: join(dir, "envelope.json"),
+      ticketPath,
+    });
+    const response = await call(server, "append_audit", { reason: "wrote the server" });
+    assert.equal(isError(response), false);
+    const ticket = readFileSync(ticketPath, "utf8");
+    assert.match(ticket, /wrote the server/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

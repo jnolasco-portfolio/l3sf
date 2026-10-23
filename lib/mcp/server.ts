@@ -55,6 +55,8 @@ import {
 } from "../engine/seams/artifact-store/local.ts";
 import {
   TOOL_CATALOG,
+  createCommitTool,
+  editFileTool,
   runCommandTool,
   runTestsTool,
   runTypecheckTool,
@@ -69,7 +71,8 @@ import { resolveDsfHome } from "../engine/dsf-home.ts";
 import { ROLE_TOOLING, isRole } from "../engine/role-tooling.ts";
 import type { Role } from "../engine/langgraph/roles.ts";
 import { TodoStore } from "../engine/seams/todo-store.ts";
-import { parseTicketContent } from "../ticket-file.ts";
+import { appendAuditEventToTicketLocked, parseTicketContent } from "../ticket-file.ts";
+import { canonicalTicketId, type AuditEvent } from "../audit-log.ts";
 import { isVerbatimQuote, ticketNarrativeText } from "../triage-quote.ts";
 import {
   runRefine,
@@ -754,7 +757,16 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
             await workspace.applyPatch({ from: path, to: path, diff: patch });
             return { ok: true, path };
           }
+          case "edit_file": {
+            return await editFileTool(workspace, args);
+          }
+          case "create_commit": {
+            return await createCommitTool(workspace, args);
+          }
         }
+      }
+      if (name === "append_audit") {
+        return await appendAuditNote(scope, args);
       }
       if (name === "skill_run") {
         return await runSkill(scope, args);
@@ -917,6 +929,39 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   // Validate the envelope against the role's own schema and write it where the
   // engine reads it. A validation failure names the failing field paths so the
   // model corrects inside its own loop instead of the engine re-prompting.
+  // `append_audit`: the role's note into the ticket's `## Audit` trail,
+  // through the engine's own writer. The bridge knows the ticket path (the
+  // dispatch names it) and the role (the actor).
+  async function appendAuditNote(
+    scoped: DispatchScope,
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
+    const reason = stringArg(args, "reason");
+    if (scoped.ticketPath === null) {
+      return {
+        ok: false,
+        error: "NO_TICKET",
+        message: "this dispatch is not about a ticket, so there is no audit trail to append to",
+      };
+    }
+    const event: AuditEvent = {
+      event_id: `evt-role-${randomUUID().slice(0, 8)}`,
+      ticket_id: canonicalTicketId(scoped.ticketPath),
+      event_type: "note",
+      transition_id: "",
+      from_state: "",
+      to_state: "",
+      actor_type: "agent",
+      actor_id: scoped.role,
+      operation_id: "append_audit",
+      reason,
+      evidence_refs: [],
+      timestamp: new Date().toISOString(),
+    };
+    await appendAuditEventToTicketLocked(scoped.ticketPath, event);
+    return { ok: true, event_id: event.event_id };
+  }
+
   // `skill_run`: the only skill in scope is `dsf-research`, and it runs as a
   // nested carrier dispatch in the same workspace. The research role has no
   // other entry point, so this is where research cuts over with refine.
@@ -1256,7 +1301,12 @@ function isCommandTool(name: string): name is CommandToolName {
 // The tools that write into the role's workspace. The workspace seam confines
 // the path and consults the policy gate; the bridge adds no wider power than
 // the in-process path has.
-const WORKSPACE_WRITING_TOOL_NAMES = ["write_file", "apply_patch"] as const;
+const WORKSPACE_WRITING_TOOL_NAMES = [
+  "write_file",
+  "apply_patch",
+  "edit_file",
+  "create_commit",
+] as const;
 
 type WorkspaceWritingToolName = (typeof WORKSPACE_WRITING_TOOL_NAMES)[number];
 
