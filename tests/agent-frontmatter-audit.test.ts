@@ -1349,6 +1349,39 @@ test("prompt body: the verify prompt names run_command for the environment", () 
   );
 });
 
+// Ticket `corridor-2026-10-22/22`: the prompt prescribed `uname -s`,
+// `sha256sum` and `node --version` as commands, none of which `run_command`
+// accepts, and omitted `run_command` from its own allowlist line. Verify
+// passed the whole command line as the binary and was refused three times.
+test("prompt body: the verify prompt's environment commands are allowlisted binaries", () => {
+  const verify = readRolePrompt("dsf-verify.md");
+  assert.match(
+    verify,
+    /`read_file`, `search_files`, `search_content`, `run_tests`, `run_typecheck`, `run_command`/,
+    "the verify prompt's tool allowlist must list run_command",
+  );
+  assert.match(
+    verify,
+    /one binary name/i,
+    "the verify prompt must say `command` is one binary name",
+  );
+  assert.match(
+    verify,
+    /"command":"node","args":\["--version"\]/,
+    "the verify prompt must show the command + args shape",
+  );
+  assert.doesNotMatch(
+    verify,
+    /`uname -s`|`sha256sum` of the project lockfile/,
+    "the verify prompt must not prescribe binaries the allowlist refuses",
+  );
+  assert.doesNotMatch(
+    verify,
+    /no hashing tool is wired/i,
+    "the verify prompt must not claim a hashing tool is unavailable — python3 is wired",
+  );
+});
+
 test("prompt body: the refine prompt requires a criterion for every requirement", () => {
   // The 2026-10-20 sweep's ticket 05 (FR-3, static assets) shipped with an
   // empty checklist — the spec had no criterion for that requirement — and
