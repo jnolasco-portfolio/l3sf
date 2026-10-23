@@ -342,7 +342,7 @@ carries the run's failure count. On run C's third verify dispatch it named all s
 and produced defects 19 and 20 below. A diagnosability fix that pays for itself in one run is worth
 landing before the thing it diagnoses.
 
-### 19. `run_command`'s `command` field reads as a command line — open
+### 19. `run_command`'s `command` field reads as a command line — `corridor-2026-10-22/22`
 
 Three calls in one verify step passed the whole command line as the binary: `{"command":"uname -s"}`,
 `{"command":"node --version"}`, `{"command":"npm --version"}`. The tool refused each with a message
@@ -353,13 +353,22 @@ optional extra. Nothing in the refusal says "put the flags in `args`", and nothi
 description says `command` is one binary name. Either the field needs to say what it is, or the
 refusal needs to name the fix.
 
-### 20. Verify is handed the target's absolute paths but runs in the pinned checkout — open
+`22` does both, and fixes the deeper half: the verify prompt itself prescribed `uname -s`,
+`sha256sum` and `node --version`, none of which the allowlist carries, and claimed no hashing tool
+was wired while `python3` was. Step 4 now gives one call per environment field in the tool's own
+shape, and the description and refusal message state that `command` is one binary name.
+
+### 20. Verify is handed the target's absolute paths but runs in the pinned checkout — `corridor-2026-10-22/23`
 
 Verify's workspace is `/tmp/dsf-pinned-<sha>`, the exact-commit checkout. Its prompt carries the
 ticket and spec as absolute paths under the target repo, and both `read_file` calls on those paths
 were refused: "workspace escape denied … resolves outside workspace root". The role recovered by
 searching the checkout, which costs steps and teaches nothing. A path the prompt supplies should
 either be relative to the workspace the role actually runs in, or be accepted by it.
+
+`23` renders both contract paths relative to the role's workspace and emits the `spec_path` line the
+prompts promise. The pinned checkout already overlays `.scratch/`, so the relative path reaches the
+live ticket and spec.
 
 ## The twelve defects these runs found
 
