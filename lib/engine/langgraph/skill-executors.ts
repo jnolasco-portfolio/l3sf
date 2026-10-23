@@ -22,6 +22,7 @@
 // cycle (dispatch imports this module to install the executors).
 import type { Skill, SkillContext } from "../seams/skill.ts";
 import { bindSkillExecutors, registeredSkillNames, type SkillExecutor } from "../seams/skill-registry.ts";
+import { researchArtifactOf as unwrapResearchArtifact } from "../research-artifact.ts";
 
 // skill name → role subgraph. Same names by design: each runtime skill is the
 // typed contract for exactly one role (tickets 04-10). `research` is the one
@@ -125,15 +126,7 @@ async function adaptSkillToSubgraph(
 function researchArtifactOf(
   envelope: Record<string, unknown>,
 ): unknown | undefined {
-  const artifacts = envelope["output_artifacts"];
-  if (!Array.isArray(artifacts) || artifacts.length === 0) return undefined;
-  const first = artifacts[0] as { content?: unknown } | undefined;
-  if (first === undefined || typeof first.content !== "string") return undefined;
-  try {
-    return JSON.parse(first.content) as unknown;
-  } catch {
-    return undefined;
-  }
+  return unwrapResearchArtifact(envelope);
 }
 
 function executorFor(name: string): SkillExecutor | undefined {

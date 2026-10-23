@@ -17,6 +17,7 @@ import { z } from "zod";
 
 import { DispatchError } from "./dispatch-error.ts";
 import { RoleEnvelopeSchema, type DispatchEnvelope } from "./envelope.ts";
+import { ResearchArtifactSchema } from "../../skills/dsf-research/schemas.ts";
 import { parseRolePromptSections } from "./langgraph/role-prompt-sections.ts";
 import type { Role } from "./langgraph/roles.ts";
 import { MCP_SERVER_NAME } from "../mcp/server.ts";
@@ -35,6 +36,13 @@ export const OPENCODE_STEP_CEILING: Readonly<Record<string, number>> = {
   // The 2026-10-22 corridor's native verify run took 27 steps; 60 is 2.2x that
   // and matches the sizing rule.
   verify: 60,
+  // The 2026-10-22 corridor's native refine run took 8 steps for the whole
+  // feature's spec; 40 is 5x that, and the refine role also carries a nested
+  // research dispatch, which has its own ceiling.
+  refine: 40,
+  // Research runs nested inside refine. The corridor measured a research run
+  // inside a refine at 8 steps of its own; 30 is nearly 4x that.
+  research: 30,
 };
 
 // Builtin tools the carrier denies so the role cannot touch the tree except
@@ -110,7 +118,7 @@ export function opencodeCarrierEnabled(): boolean {
  * the schema itself, removes that guessing and cannot drift from the validator.
  */
 function envelopeFieldGuide(role: Role): string[] {
-  const schema = (RoleEnvelopeSchema as Readonly<Record<string, unknown>>)[role];
+  const schema = sinkSchemaFor(role);
   if (schema === undefined || schema === null) return [];
   let root: JsonSchemaNode;
   try {
@@ -149,11 +157,31 @@ function envelopeFieldGuide(role: Role): string[] {
   };
   collectEnums(root, "", 0);
   return [
-    "The envelope is validated against its schema before the bridge sees it:",
+    `${sinkLabel(role)} is validated against its schema before the bridge sees it:`,
     "",
     ...lines,
     ...(enums.length > 0 ? ["", "Allowed values:", ...enums] : []),
   ];
+}
+
+// The sink is the tool a role calls to hand its result back. Every role but
+// research submits a dispatch envelope; research submits a ResearchArtifact,
+// which is not an envelope and has no kind of its own.
+export const SUBMIT_RESEARCH_ARTIFACT_TOOL_NAME = "submit_research_artifact";
+
+function sinkToolName(role: Role): string {
+  return role === "research" ? SUBMIT_RESEARCH_ARTIFACT_TOOL_NAME : "submit_envelope";
+}
+
+function sinkLabel(role: Role): string {
+  return role === "research" ? "The research artifact" : "The envelope";
+}
+
+/** The schema the role's sink is validated against. */
+function sinkSchemaFor(role: Role): z.ZodTypeAny | undefined {
+  if (role === "research") return ResearchArtifactSchema;
+  const schemas = RoleEnvelopeSchema as Readonly<Record<string, unknown>>;
+  return schemas[role] as z.ZodTypeAny | undefined;
 }
 
 interface JsonSchemaNode {
@@ -169,7 +197,7 @@ export function carrierToolGuidance(role: Role): string {
   return [
     "## Tools on this runtime",
     "",
-    `The tool list shows these names: ${wireNames.join(", ")}, plus \`dsf_submit_envelope\`.`,
+    `The tool list shows these names: ${wireNames.join(", ")}, plus \`dsf_${sinkToolName(role)}\`.`,
     "Every call goes through `execute`, the code-mode tool. Inside it the server key is `dsf`",
     "and the tool name drops the `dsf_` prefix:",
     "",
@@ -184,18 +212,26 @@ export function carrierToolGuidance(role: Role): string {
     "return result;",
     "```",
     "",
-    "Pass the arguments at the top level. That holds for the envelope too:",
+    "Pass the arguments at the top level. That holds for the result too:",
     "",
     "```js",
-    "const r = await tools.dsf.submit_envelope({",
-    '  operation_id: "...",',
-    '  ticket_id: "...",',
-    "  // the envelope's remaining fields, at the top level",
+    `const r = await tools.dsf.${sinkToolName(role)}({`,
+    ...(role === "research"
+      ? [
+          '  ticket_id: "...",',
+          '  feature: "...",',
+          "  // the artifact's remaining fields, at the top level",
+        ]
+      : [
+          '  operation_id: "...",',
+          '  ticket_id: "...",',
+          "  // the envelope's remaining fields, at the top level",
+        ]),
     "});",
     "return r;",
     "```",
     "",
-    "Do not wrap the envelope: `{ envelope: { ... } }` is rejected and every required field reads",
+    `Do not wrap the result: \`{ envelope: { ... } }\` is rejected and every required field reads`,
     "as missing. Do not use the prefixed name inside `execute`: `tools.dsf.dsf_read_file` does not",
     "exist. Do not write a tool call as text: no `<tool_call>` blocks, no `<function=...>` XML, no",
     "JSON tool call in your reply. A tool call that is not a native call does nothing and ends your",
@@ -216,9 +252,9 @@ export function carrierToolGuidance(role: Role): string {
         ]
       : []),
     "",
-    "Submit the envelope by calling `submit_envelope`, not by writing it in your reply, and do not",
-    "stop before calling it. If it rejects the envelope, the error names the field to fix — correct",
-    "it and call again.",
+    `Submit the result by calling \`${sinkToolName(role)}\`, not by writing it in your reply, and`,
+    "do not stop before calling it. If it rejects the result, the error names the field to fix —",
+    "correct it and call again.",
   ].join("\n");
 }
 
@@ -498,11 +534,26 @@ export async function runOpencodeDispatch(
 
     const parsed = RoleEnvelopeSchema[input.role as keyof typeof RoleEnvelopeSchema];
     if (parsed === undefined) {
-      throw new DispatchError(
-        "ENVELOPE_PARSE_FAILED",
-        input.role,
-        `role '${input.role}' has no envelope schema`,
-      );
+      // A role with no envelope kind. Research is one: it produces a
+      // `ResearchArtifact`, not a dispatch envelope, and the bridge wrapped it
+      // in the synthetic envelope the native path produces. The bridge
+      // validated the artifact before writing this file, so there is nothing
+      // left to validate here.
+      if (input.role !== "research") {
+        throw new DispatchError(
+          "ENVELOPE_PARSE_FAILED",
+          input.role,
+          `role '${input.role}' has no envelope schema`,
+        );
+      }
+      return {
+        envelope: JSON.parse(readFileSync(envelopeOut, "utf8")) as DispatchEnvelope,
+        steps: tally.steps,
+        inputTokens: tally.inputTokens,
+        outputTokens: tally.outputTokens,
+        cacheReadTokens: tally.cacheReadTokens,
+        durationMs: result.durationMs,
+      };
     }
     const envelope = parsed.safeParse(JSON.parse(readFileSync(envelopeOut, "utf8")));
     if (!envelope.success) {
