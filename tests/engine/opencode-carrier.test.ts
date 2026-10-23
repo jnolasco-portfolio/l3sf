@@ -12,6 +12,7 @@ import {
   OPENCODE_STEP_CEILING,
   buildAgentMarkdown,
   buildOpencodeConfig,
+  carrierToolGuidance,
   opencodeCarrierEnabled,
   opencodeSessionId,
   runOpencodeDispatch,
@@ -208,6 +209,50 @@ test("carrier: a DSF thread id becomes a valid dispatch-directory key", () => {
   assert.equal(opencodeSessionId("triage-01"), "ses_triage_01");
   assert.equal(opencodeSessionId("ses_existing"), "ses_existing");
   assert.equal(opencodeSessionId("a/b c"), "ses_a_b_c");
+});
+
+test("carrier: the tally reports cache tokens alongside input and output", () => {
+  const lines: string[] = [];
+  const tally = tallyStream(
+    JSON.stringify({
+      type: "step_finish",
+      part: { reason: "tool-calls", tokens: { input: 10, output: 2, cache: { read: 900, write: 7 } } },
+    }),
+    true,
+    (line) => lines.push(line),
+  );
+  assert.equal(tally.cacheReadTokens, 900);
+  assert.equal(tally.cacheWriteTokens, 7);
+  assert.match(lines[0] ?? "", /in=10 out=2 cache_read=900 cache_write=7/);
+});
+
+test("carrier: the guidance names the exact code-mode call for every tool", () => {
+  const guidance = carrierToolGuidance("triage");
+  for (const tool of ["read_file", "search_files", "search_content", "write_todo"]) {
+    assert.match(guidance, new RegExp(`tools\\.dsf\\.${tool}\\(`));
+  }
+  // The prefixed name is what the tool list shows; the code-mode call drops it,
+  // and the block says so rather than leaving the model to try it.
+  assert.match(guidance, /`dsf_read_file`/);
+  assert.match(guidance, /`tools\.dsf\.dsf_read_file` does not\s+exist/);
+});
+
+test("carrier: the guidance shows the envelope called with its fields at the top level", () => {
+  const guidance = carrierToolGuidance("triage");
+  assert.match(guidance, /tools\.dsf\.submit_envelope\(\{/);
+  assert.match(guidance, /at the top level/);
+  assert.match(guidance, /`\{ envelope: \{ \.\.\. \} \}` is rejected/);
+});
+
+test("carrier: the guidance lists the envelope's required fields from its schema", () => {
+  const guidance = carrierToolGuidance("triage");
+  assert.match(guidance, /The envelope requires: .*created_at/);
+  assert.match(guidance, /`triage_analysis` requires: .*body_quote/);
+  assert.match(guidance, /`triage_analysis\.duplicate_analysis` requires: .*recommended_action/);
+  assert.match(
+    guidance,
+    /`triage_analysis\.duplicate_analysis\.recommended_action` is one of: link \| close_as_duplicate \| continue_investigation/,
+  );
 });
 
 test("carrier: only DSF_HARNESS=opencode selects the carrier", () => {

@@ -679,3 +679,44 @@ ranged 8–18 steps and 62–236 s for the same ticket and the same verdict, wit
 two slow runs. The quote check removed one whole class of re-dispatch; it did not make the carrier
 as cheap as the native loop (run 7: 6 steps, 28 s).
 
+### Run 8: the carrier was teaching the model the call shape — `corridor-2026-10-22/27`
+
+The trace, not the model, named the waste. Every `execute` call records its code, so the wrong
+shapes are visible:
+
+    step 1  tools["dsf"]["dsf_read_file"]({...})       -> Unknown tool 'dsf.dsf_read_file'
+    step 6  tools["dsf"]["submit_envelope"]({ envelope }) -> 14 missing keys
+    step 8  tools["dsf"]["submit_envelope"]({ envelope }) -> 14 missing keys again
+    step 7  search({ query: "submit_envelope" })        -> the model goes looking for the schema
+
+Three causes, all in text DSF writes:
+
+1. The guidance listed the tools by their wire names (`dsf_read_file`) and then said "run
+   `tools["dsf"].<tool>({...})`". The model read `<tool>` as the wire name and doubled the prefix.
+2. It never said the envelope's fields go at the top level, so the model nested them.
+3. It never listed the envelope's required fields or their enum values, so the model discovered
+   them one rejection at a time — 3–4 of every 9–22 steps went to schema rejections naming a
+   single missing key (`created_at`, `similarity_reason`, `recommended_action`).
+
+Each was fixed in the guidance block, and the third reads the fields and enums out of the same Zod
+schema the bridge validates with, so it cannot drift from the validator. Three carrier runs after
+each fix, same ticket and route:
+
+| Guidance | Steps | Wall | Schema rejections | Wrong call shape |
+|---|---|---|---|---|
+| before | 8 / 18 / 11 | 61.7 / 235.6 / 120.2 s | 3–4 per run | prefix doubled, envelope nested |
+| call shape only | 17 / 9 / 22 | 122.9 / 65.9 / 262.1 s | 4 per run | none |
+| call shape + schema fields and enums | **5 / 5 / 7** | **39.8 / 39.8 / 51.5 s** | **0** | none |
+
+Native, same ticket: 6 steps, 27,380 prompt tokens, 28.1 s.
+
+The carrier is now at or below the native step count for triage. What remains is a per-step cost,
+not wasted steps: median prompt volume 47,804 tokens against native 27,380 (1.75×, from opencode's
+base prompt plus the guidance and schema blocks) and median wall 39.8 s against 28.1 s (1.42×,
+from a longer prompt and a slower step). Both are stable across three runs and independent of the
+model's choices, which is what the two earlier runs could not say.
+
+The exit rule written before this round — three runs at ≤12 steps and ≤60 s — was met: 5, 5 and 7
+steps, 39.8, 39.8 and 51.5 s. The cutover continues in the planned order.
+
+
