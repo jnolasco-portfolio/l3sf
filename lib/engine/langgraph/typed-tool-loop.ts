@@ -48,6 +48,10 @@ import {
   type ContextSizes,
 } from "./context-accounting.ts";
 import {
+  compactToolResults,
+  compactionOptionsFromEnv,
+} from "./context-compaction.ts";
+import {
   consecutiveToolErrorRun,
   CONSECUTIVE_TOOL_ERROR_LIMIT,
   guardRefusalFor,
@@ -364,6 +368,14 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   // growing, not what grows it. Keep each step's split so the loop-end line
   // can name the parts a compaction policy would elide.
   const stepSizes: ContextSizes[] = [];
+  // Ticket `corridor-2026-10-22/20`: every step re-sends the whole
+  // conversation, so a tool result is paid for again on every later step
+  // even after the model has acted on it. Compaction keeps the working set
+  // verbatim and replaces older results with a marker that says how to get
+  // them back. `DSF_CONTEXT_BUDGET_CHARS=0` disables it (the A/B switch).
+  const compactionOptions = compactionOptionsFromEnv();
+  // How much the current step's prompt had elided, for the trace line.
+  let elidedCharsThisStep = 0;
   const agent = new ToolLoopAgent({
     model,
     tools,
@@ -402,6 +414,13 @@ export async function runTypedToolLoop<S extends z.ZodType>(
         return budget !== null && isWallClockBudgetExhausted(steps, budget);
       },
     ],
+    prepareStep({ messages }) {
+      if (compactionOptions === null) return {};
+      const compacted = compactToolResults(messages, compactionOptions);
+      elidedCharsThisStep = compacted.elidedChars;
+      if (compacted.elidedResults === 0) return {};
+      return { messages: compacted.messages };
+    },
     onStepEnd({ stepNumber, finishReason, content, text, performance, usage, toolCalls, toolResults }) {
       if (!traceToolLoop) return;
       const toolNames =
@@ -429,7 +448,8 @@ export async function runTypedToolLoop<S extends z.ZodType>(
       process.stderr.write(
         `[typed-tool-loop] step ${stepNumber} finish=${finishReason ?? "?"} tools=${toolNames} ` +
           `t=${stepMs}ms cum=${cumulativeStepMs}ms model=${modelMs}ms tools=${toolMs}ms ` +
-          `in=${inTokens} out=${outTokens} ${formatContextSizes(sizes)} text="${textPreview}"\n`,
+          `in=${inTokens} out=${outTokens} ${formatContextSizes(sizes)} ` +
+          `ctx_elided=${elidedCharsThisStep} text="${textPreview}"\n`,
       );
     },
   });
