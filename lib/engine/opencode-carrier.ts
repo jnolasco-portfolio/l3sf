@@ -28,6 +28,10 @@ import { run as spawnRun, type SpawnOptions, type SpawnResult } from "./spawn.ts
 // is 10 steps (run C), so 40 leaves room without letting a loop spin.
 export const OPENCODE_STEP_CEILING: Readonly<Record<string, number>> = {
   triage: 40,
+  // The 2026-10-22 corridor's native review run took 16 steps; 40 is 2.5x that
+  // and matches triage's headroom. The rule (ADR-0030) is >=2x the longest
+  // legitimate observation for the role, measured, not guessed.
+  review: 40,
 };
 
 // Builtin tools the carrier denies so the role cannot touch the tree except

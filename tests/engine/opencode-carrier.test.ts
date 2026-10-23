@@ -255,6 +255,24 @@ test("carrier: the guidance lists the envelope's required fields from its schema
   );
 });
 
+test("carrier: review is sized and its read-only toolset is mapped", () => {
+  assert.equal(OPENCODE_STEP_CEILING.review, 40);
+  const markdown = buildAgentMarkdown({ role: "review", systemPrompt: "You are review." });
+  assert.match(markdown, /steps: 40/);
+  const guidance = carrierToolGuidance("review");
+  for (const tool of [
+    "read_file",
+    "search_files",
+    "search_content",
+    "inspect_git_diff",
+    "write_todo",
+    "context7_query",
+  ]) {
+    assert.match(guidance, new RegExp(`tools\\.dsf\\.${tool}\\(`));
+  }
+  assert.doesNotMatch(guidance, /tools\.dsf\.(shell|run_command|edit_file)\(/);
+});
+
 test("carrier: only DSF_HARNESS=opencode selects the carrier", () => {
   const previous = process.env.DSF_HARNESS;
   try {
