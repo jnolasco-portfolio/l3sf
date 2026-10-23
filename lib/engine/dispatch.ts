@@ -532,6 +532,7 @@ async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
         workspaceRoot: surface.workerCwd,
         dsfHome: surface.dsfHome,
         threadId: input.threadId ?? "triage-default",
+        ticketPath: input.ticketPath ?? null,
         trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
       });
       return result.envelope;

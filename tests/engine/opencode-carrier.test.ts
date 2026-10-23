@@ -100,6 +100,7 @@ test("carrier: the config scopes the bridge to one role", () => {
     workspaceRoot: "/tmp/ws",
     dsfHome: "/opt/dsf",
     envelopeOut: "/tmp/env.json",
+    ticketPath: "/tmp/ws/.scratch/todo-app/issues/01-static-assets.md",
   }) as {
     mcp: Record<string, { cwd: string; command: string[]; environment: Record<string, string> }>;
   };
@@ -109,6 +110,10 @@ test("carrier: the config scopes the bridge to one role", () => {
   assert.equal(server.environment.DSF_DISPATCH_ROLE, "triage");
   assert.equal(server.environment.DSF_ENVELOPE_OUT, "/tmp/env.json");
   assert.equal(server.environment.DSF_WORKSPACE, "/tmp/ws");
+  assert.equal(
+    server.environment.DSF_TICKET_PATH,
+    "/tmp/ws/.scratch/todo-app/issues/01-static-assets.md",
+  );
 });
 
 test("carrier: the agent file carries the system prompt and the builtin denials", () => {

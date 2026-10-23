@@ -650,3 +650,32 @@ What the numbers say:
 Both carriers also failed this same ticket on other attempts, both on `body_quote`. The defect is
 model-side and carrier-independent; it is the largest single stability gap in triage today.
 
+### Run 7b: the quote check moved into `submit_envelope` — `corridor-2026-10-22/26`
+
+`lib/triage-quote.ts` now owns the region and the normalization, and `submit_envelope` runs the
+check against the ticket before accepting a triage envelope. A miss is a tool result inside the
+model's own loop, not a second dispatch. Three carrier runs on fresh rebuilds, same ticket and
+route:
+
+| Run | `BodyQuoteNotVerbatim` | Steps | Fresh input | Cache reads | Output | Wall | Dispatches |
+|---|---|---|---|---|---|---|---|
+| 1 | 0 | 8 | 5,416 | 81,106 | 4,087 | 61.7 s | 1 |
+| 2 | 0 | 18 | 9,453 | 280,011 | 15,276 | 235.6 s | 1 |
+| 3 | 1 | 11 | 11,670 | 115,944 | 8,007 | 120.2 s | 1 |
+
+Run 3 is the one that exercised the fix. At step 9 the bridge answered:
+
+    {"error": "BodyQuoteNotVerbatim", "message": "triage_analysis.body_quote (63 chars) is not
+     present in the ticket at .../01-static-assets.md. Copy one full sentence from the ticket
+     character-for-character and do not wrap it in quotation marks; then call submit_envelope
+     again.", "path": "triage_analysis.body_quote", "quote_length": 63, ...}
+
+The model re-quoted the same sentence without the wrapping `"` and the next call was accepted. T02
+landed on `evt-dispatch-0001` — one dispatch, where run 7's equivalent took two (16 steps + 8
+steps, 180 s). The correction cost one tool result instead of a dispatch.
+
+What this run does not fix: **the carrier's step count is still the cost.** Across the three runs it
+ranged 8–18 steps and 62–236 s for the same ticket and the same verdict, with no rejection in the
+two slow runs. The quote check removed one whole class of re-dispatch; it did not make the carrier
+as cheap as the native loop (run 7: 6 steps, 28 s).
+

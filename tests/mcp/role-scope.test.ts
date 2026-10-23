@@ -199,6 +199,94 @@ test("role scope: write_todo mutates no workspace file", async () => {
   }
 });
 
+// The ticket the bridge checks `body_quote` against (corridor-2026-10-22/26).
+function writeTicket(dir: string): string {
+  const path = join(dir, "01-static-assets.md");
+  writeFileSync(
+    path,
+    [
+      "# 01: Static assets",
+      "",
+      "**What to build:** serve the todo app's static UI from `public/`.",
+      "",
+      "Status: needs-triage",
+      "",
+      "## Body",
+      "",
+      "The server serves `public/` at the site root.",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  return path;
+}
+
+test("role scope: a verbatim body_quote is accepted", async () => {
+  const dir = makeWorkspace();
+  try {
+    const ticketPath = writeTicket(dir);
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: join(dir, "envelope.json"),
+      ticketPath,
+    });
+    const envelope = triageEnvelope();
+    (envelope.triage_analysis as { body_quote: string }).body_quote =
+      "The server serves `public/` at the site root.";
+    const response = await call(server, SUBMIT_ENVELOPE_TOOL_NAME, envelope);
+    assert.equal(isError(response), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: a wrapped body_quote is rejected inside the model's loop", async () => {
+  const dir = makeWorkspace();
+  try {
+    const ticketPath = writeTicket(dir);
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: join(dir, "envelope.json"),
+      ticketPath,
+    });
+    const envelope = triageEnvelope();
+    (envelope.triage_analysis as { body_quote: string }).body_quote =
+      '"The server serves `public/` at the site root."';
+    const response = await call(server, SUBMIT_ENVELOPE_TOOL_NAME, envelope);
+    assert.equal(isError(response), true);
+    const payload = JSON.parse(textOf(response)) as {
+      error: string;
+      path: string;
+      ticket_path: string;
+    };
+    assert.equal(payload.error, "BodyQuoteNotVerbatim");
+    assert.equal(payload.path, "triage_analysis.body_quote");
+    assert.equal(payload.ticket_path, ticketPath);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: without a ticket path the quote check is skipped", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const envelope = triageEnvelope();
+    (envelope.triage_analysis as { body_quote: string }).body_quote =
+      '"not in any ticket at all, but long enough"';
+    const response = await call(server, SUBMIT_ENVELOPE_TOOL_NAME, envelope);
+    assert.equal(isError(response), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("role scope: without a role the off-engine tool sets are unchanged", () => {
   const server = createMcpServer({ workspaceRoot: process.cwd() });
   const names = new Set(server.advertisedTools.map((t) => t.name));
