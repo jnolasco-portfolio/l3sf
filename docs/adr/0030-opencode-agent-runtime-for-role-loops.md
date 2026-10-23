@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Role loops run on the opencode agent runtime; DSF keeps the state machine
@@ -24,10 +24,23 @@ What that produced, measured:
 Each role becomes an agent definition generated from its existing prompt file: the prompt's system section is the agent body, the dispatch context block is the user turn, and the role's model comes from the route in `.env`. The engine spawns:
 
 ```
-opencode run --agent dsf-<role> --model <provider/model> --session <thread-id> --format json "<context>"
+opencode run --standalone --agent dsf-<role> --model <provider/model> --format json "<user turn>"
 ```
 
 `--format json` emits an ndjson event stream: `step_start`, `tool_use` (tool name, input, output, status), `step_finish` (`reason`, per-step `tokens {input, output, reasoning, cache}`, `cost`) and `text`. That stream is the trace, the cost accounting and the failure record, produced by the harness rather than maintained by DSF.
+
+### 1a. What the installed runtime actually requires (measured, not assumed)
+
+Each of these was found by a run that failed, on `opencode v2.1.3`:
+
+- **Agents are files, not config.** An `agents` map in `opencode.json` is accepted by the schema and ignored by the runtime; `--agent` then fails with `Agent not found`. The agent must be `.opencode/agents/<name>.md` inside a git project.
+- **The dispatch runs in its own project directory.** The carrier creates `/tmp/dsf-opencode-<role>-<thread>`, `git init`s it, writes the agent file and the config there, and spawns with that directory as `cwd`. The role's workspace reaches the tools through the bridge (`cwd` and `DSF_WORKSPACE` on the MCP server), so neither the pinned checkout nor the target repo gains a file.
+- **`PWD` must match `cwd`.** opencode resolves the project, and therefore the agent registry, from `PWD`. An inherited `PWD` points at the parent's project and `--agent` fails with `Agent not found` — with the agent file sitting on disk.
+- **`--standalone` is required.** The shared background server caches a project's agent registry; a dispatch directory reused across runs can fail with `Agent not found` for an agent file that exists.
+- **`execute` must stay allowed.** It is the code-mode entry point that exposes the MCP tools. With `execute` denied, `Ornith-1.5-35B-A3B` and `Qwen3.6-35B-A3B` both emit `<tool_call><function=dsf_read_file>` as prose and nothing executes; with it allowed both call the tools natively. The bridge, not the permission list, is the tool boundary.
+- **`--session` is dropped.** A reused DSF thread id can resolve to a session that belongs to an earlier, deleted dispatch project; the run then fails with `Agent not found` before the model is called. A fresh session per dispatch is the correct behaviour until that is understood.
+- **Tool names are prefixed.** MCP tools arrive as `<server>_<tool>` (`dsf_read_file`). Role prompts name unprefixed tools, so the carrier appends a "Tools on this runtime" block naming the tools the harness exposes and forbidding text tool calls. Without it the model writes the call as XML.
+
 
 ### 2. Tools come from the MCP bridge, scoped per dispatch
 
@@ -57,6 +70,10 @@ Unchanged: the ticket state machine (`lib/state-machine.ts`), the audit trail an
 2. **Structured output is only as strict as the tool schema.** The envelope becomes a tool input, which is stricter than text parsing, but the model can still refuse to call it. A run that ends without `submit_envelope` must be a typed refusal, not a null.
 3. **Two harnesses during the migration.** The switch is per dispatch and the corridor must run both, so the comparison is measured rather than asserted.
 4. **opencode's compaction is not DSF's.** `/20` tuned a policy against this route. The cutover ticket measures the harness's own compaction on the same corridor before the DSF policy is deleted.
+5. **The carrier is more expensive on this route, measured.** Triage on the same ticket: native 6 steps / 27,380 prompt tokens / 28.1 s; carrier 24 steps (two dispatches) / 299,694 prompt tokens (282k of them cache reads) / 180.4 s. Same verdict, same transition. Code mode adds a large fixed system prompt and echoes each call's code plus result back into context, and the corrective re-dispatch for defect 21 doubled the carrier's cost in that run. A role cuts over on verdict parity *and* an accepted cost delta, not on verdict parity alone.
+
+**Cutover order and criterion.** A role cuts over when the corridor gives the same verdict and proposed transition on both carriers, and the measured wall-clock and prompt-volume delta is accepted and written down. Triage is first (carrier landed in `corridor-2026-10-22/25`), then review, verify, refine, implement, research, ci, merge.
+
 
 ## Evidence
 
@@ -69,4 +86,6 @@ tool_use    {tool:"read", state:{status:"completed", input:{path:"…/a.txt"}, o
 step_finish {reason:"tool-calls", tokens:{input:23, output:52, reasoning:0, cache:{read:11447,write:0}}, cost:0}
 ```
 
-`opencode run --help` confirms `--agent`, `--session`, `--model`, `--format json`, `--auto`. Agent frontmatter accepts `model`, `permissions`, `steps`, `mode`, `hidden`. `opencode mcp list` shows the existing `dsf` bridge connected.
+`opencode run --help` confirms `--agent`, `--session`, `--model`, `--format json`, `--auto`, `--standalone`. Agent frontmatter accepts `model`, `permissions`, `steps`, `mode`, `hidden`. `opencode mcp list` shows the existing `dsf` bridge connected.
+
+The triage carrier ran end to end on the corridor (`corridor-2026-10-22/25`, run 7): `DSF_HARNESS=opencode` took ticket 01 from `needs-triage` to `ready-to-spec` through `submit_envelope`, with the bridge rejecting nothing and the engine validating the envelope it wrote. The measured comparison against the native subgraph on the same ticket is in `.scratch/qa-corridor-2026-10-22/REPORT.md` § "Run 7".

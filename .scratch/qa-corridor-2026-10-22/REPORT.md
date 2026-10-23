@@ -370,6 +370,25 @@ either be relative to the workspace the role actually runs in, or be accepted by
 prompts promise. The pinned checkout already overlays `.scratch/`, so the relative path reaches the
 live ticket and spec.
 
+### 21. `body_quote` is checked after the dispatch, so a quoting slip costs a whole retry
+
+Triage must return `body_quote`: a verbatim substring of the ticket body. The envelope schema only
+checks `min(16)`; the substring check runs in the engine *after* the role returns, and a miss
+triggers one corrective re-dispatch carrying the ticket body inline. Across four corridor runs on
+the same ticket the model failed that check twice, both times by wrapping a real sentence in quote
+characters that the ticket does not contain:
+
+    "GET /health` returns `200` with the JSON body `{"status":"ok"}`."
+
+Every character is present in the ticket except the two outer `"`, so the check rejects a quote the
+model believes is verbatim, and the recovery costs a full second dispatch (7–16 steps, 60–120 s on
+the carrier; 8 steps, 39 s native).
+
+The check is right — a hallucinated quote must not pass. The placement is wrong: on the opencode
+carrier the envelope is a tool call, so `submit_envelope` can run the substring check against the
+ticket and reject the envelope *inside* the model's own loop, where the model corrects for the cost
+of one tool result instead of one dispatch. That is the next slice, not this one.
+
 ## The twelve defects these runs found
 
 Every one of them is a defect in DSF. Eleven blocked a corridor step; the ninth, found while
@@ -593,3 +612,41 @@ it. It is `node --test` now, in the script and in the target.
 serves the same model id with **reasoning off**. This run used `lemonade:13305`, the route the
 repository's own `.env` configures, with reasoning on. A run against a different serving
 configuration is not a comparable run.
+
+## Run 7: the opencode carrier against the native loop
+
+Ticket `corridor-2026-10-22/25` adds a second carrier: `DSF_HARNESS=opencode` runs triage through
+`opencode run --agent dsf-triage` against a per-dispatch project directory, with the role's tools
+served by the role-scoped MCP bridge and the envelope submitted by `submit_envelope`. Both carriers
+ran the same ticket (`01-static-assets`, `needs-triage`) on fresh rebuilds, same route
+(`Lemonade (hserver)/Ornith-1.5-35B-A3B-GGUF-Q4_K_M`), same prompt, same tools.
+
+| | Native (subgraph) | opencode carrier |
+|---|---|---|
+| Verdict | T02 `needs-triage` → `ready-to-spec` | T02 `needs-triage` → `ready-to-spec` |
+| Dispatches | 1 | 2 (corrective after `body_quote`, defect 21) |
+| Steps | 6 | 24 (16 + 8) |
+| Fresh input tokens | 27,380 | 17,730 |
+| Cache-read tokens | 0 | 281,964 |
+| Total prompt tokens | 27,380 | 299,694 |
+| Output tokens | 2,014 | 11,995 |
+| Wall clock | 28.1 s | 180.4 s |
+
+What the numbers say:
+
+- **The carrier reaches the same verdict with the same tools and the same prompt.** That is the
+  slice's acceptance criterion, and it holds.
+- **It costs 11× the prompt volume and 6.4× the wall clock on this route.** The gap is not the
+  envelope path: one successful carrier dispatch is 16 steps and ~209k prompt tokens against the
+  native 6 steps and 27k. Code mode adds a large fixed system prompt, and each `execute` call
+  carries the code plus the result back into context.
+- **Half of the carrier's cost in this run was the corrective re-dispatch** (defect 21), which the
+  native path paid on other runs too. Moving the `body_quote` check into `submit_envelope` removes
+  that cost from the carrier, not the native path.
+- **Prompt caching absorbs most of the re-sent volume** (282k of 300k tokens are cache reads), so
+  the token bill is not 11× in money. The wall clock is the number that does not lie about the
+  operator's time.
+
+Both carriers also failed this same ticket on other attempts, both on `body_quote`. The defect is
+model-side and carrier-independent; it is the largest single stability gap in triage today.
+

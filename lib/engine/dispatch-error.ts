@@ -18,6 +18,10 @@ export type DispatchErrorCode =
   // the refusal/audit line alone.
   | "TOOL_LOOP_BUDGET_EXHAUSTED"
   | "ENVELOPE_PARSE_FAILED"
+  // ADR-0030: on the opencode carrier the envelope is a tool call. A run that
+  // ends without `submit_envelope` produced no envelope at all — distinct from
+  // an envelope that was produced and failed its schema.
+  | "ENVELOPE_NOT_SUBMITTED"
   // The tool phase produced no tool call at all (D3, the tool-call
   // precondition). A role whose step 1 is a tool call and which produced
   // none planned and stopped. It is a different failure from a budget
