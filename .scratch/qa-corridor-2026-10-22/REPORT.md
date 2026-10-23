@@ -222,7 +222,60 @@ this is one.
 854 s): different dispatch, and run 4's ticket carried two failed dispatches' audit rows. The step
 counts differ by 2.3× for the same ticket, which is the same variance run 4 already measured.
 
-## Four more defects these probes found
+## Run 6 — where the context goes, and what compaction buys (2026-10-22, tickets `19`–`20`)
+
+Run 5's implement cost 801,133 input tokens over 32 steps; run 4's cost 2,554,150 over 75. Every
+step re-sends the whole conversation, so the growth is visible in the trace's `in=` column but not
+its source. Compaction could not be chosen from a total, so the total was split first.
+
+**Attribution (`19`).** The trace now prints what each step added by part, and the run's totals.
+Run 6's baseline implement dispatch: 53 steps, **1,554,712 input tokens**, mean 29,334, 11,121 →
+40,294 (+560/step). Of the 87,609 characters it added:
+
+| part | chars | share |
+|---|---|---|
+| tool results | 64,464 | 73.6% |
+| tool-call arguments | 18,091 | 20.7% |
+| assistant text | 5,054 | 5.8% |
+
+`read_file` alone was 50,851 characters — 79% of all tool results. The prompt ended 3.6× larger than
+it started, and the extra was mostly results the model had already acted on.
+
+**Compaction (`20`).** `compactToolResults` keeps the newest four tool-result messages verbatim and
+retains older results only while the total stays under 24,000 characters (twice the longest
+legitimate observation for these roles). Older results become a text marker naming the tool, the
+size, and how to re-run it. Tool-call arguments stay verbatim. `DSF_CONTEXT_BUDGET_CHARS` overrides
+the budget and `0` disables it.
+
+| dispatch | compaction | steps | input tokens | mean/step | final prompt | growth | commit |
+|---|---|---|---|---|---|---|---|
+| 6 baseline | off | 53 | 1,554,712 | 29,334 | 40,294 | 29,173 | yes (step 52) |
+| B | on | 54 | 1,047,246 | **19,393** | 24,795 | 13,674 | **no** |
+| C | on | 33 | 637,181 | **19,309** | 23,280 | 12,159 | yes (step 32) |
+
+The step-independent number is the mean input tokens per step: **29,334 → 19,393 (−33.9%)** and
+**19,309 (−34.2%)**. Totals differ by more (B −33%, C −59%) because step counts differ, and run B
+did *more* probing than the baseline — 104,809 characters of tool results against 64,464 — while
+still sending 33% fewer input tokens.
+
+**Run B did not commit.** At step 53 the model ended the conversation — "Understood — I'll wait for
+your response before proceeding" — with the files written and nothing committed. Its envelope then
+claimed a commit with a placeholder SHA and the schema refused it (`ENVELOPE_PARSE_FAILED`), which
+is the guard doing its job. One compacted sample failed this way and one landed; both baselines
+(runs 5 and 6) landed. Two samples do not separate a compaction effect from the local model's
+variance, so this is recorded as an observation, not attributed.
+
+**Run C landed and passed review, then verify refused twice.** The commit is `1e5bb51`, review took
+T13 → T18, and verify was refused first after eight consecutive `run_command` calls and again after
+three consecutive failing `run_command` calls. Both refusals name the tool; neither names the
+arguments or the error, so the operator cannot tell a bad call from a broken tool without a re-run
+(defect 18). The run stopped at `ready-for-verify` with the implementation reviewed and unverified.
+
+**Wall clock does not follow input tokens.** Baseline 555 s / 53 steps (10.5 s/step), B 664 s / 54
+(12.3 s/step), C 234 s / 33 (7.1 s/step). Compaction lowers what each step costs to send; it does
+not shorten the step. The wall clock stays a function of step count.
+
+## Six more defects these probes found
 
 ### 13. The refine prompt wrote a dependency shape the reader could not parse — `corridor-2026-10-22/15`
 
@@ -258,6 +311,25 @@ even after `17` added one. Two probe runs proved it: both said "envelope parse f
 corrective round" while the section sat unused in the file. `withInvocationUserTurn` appends the
 invocation as a second `## Phase-1 user prompt` turn, keeping the file's system and corrective slots
 verbatim.
+
+### 17. The trace reported tokens but not where they came from — `corridor-2026-10-22/19`
+
+`in=` per step showed the conversation growing and nothing about what grew it. A 40-character
+sentence, a 4 KB `write_file` body and a 9 KB tool result are the same token delta, and choosing
+what to compact from that delta is a guess. `contextSizesOf` measures each step's text, tool-call
+arguments and tool results (JSON payload characters, per tool name); the trace prints the split per
+step and the run's totals plus the top three contributors at loop end. The split is what picked
+tool results — 73.6% of the growth, `read_file` 79% of those — as the thing to elide.
+
+### 18. The trace cannot say what a thrash refusal was about — open
+
+Run C's verify was refused twice, both times over `run_command`: eight calls in a row, then three
+consecutive failures. The trace shows the tool name, the size of its arguments and `tool_results:0`
+with 0 ms of tool time — the tool threw before running — but not the arguments and not the error
+text. The guard's message names the tool only. An operator reading the log can see that
+`run_command` failed three times and cannot see which command or why, so the next move is a re-run
+rather than a fix. The trace should carry, for a failed call only, the tool name, a bounded
+argument summary and the error message.
 
 ## The twelve defects these runs found
 
