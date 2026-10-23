@@ -21,6 +21,7 @@ import {
   TOOL_NAMES,
   ToolNotWiredError,
   ToolCommandRefusedError,
+  ToolBinaryRefusedError,
   type ToolDeps,
   type ToolName,
 } from "../../../lib/engine/seams/tools.ts";
@@ -78,6 +79,23 @@ test("tools: every catalog entry carries the spec's tool triple", () => {
     assert.equal(typeof def.execute, "function");
     assert.ok(def.inputSchema !== undefined, `${name} must carry an input schema`);
   }
+});
+
+// Ticket `corridor-2026-10-22/22`: verify passed `{"command":"node --version"}`
+// and was refused, then repeated the shape with `npm --version`. The field is
+// one binary name; the description and the refusal both have to say so.
+test("tools: run_command says `command` is one binary and flags go in `args`", () => {
+  const description = TOOL_CATALOG.run_command.description;
+  assert.match(description, /one allowlisted binary/i);
+  assert.match(description, /every flag and argument goes in\s+`args`/i);
+  assert.match(description, /not a\s+binary and is refused/i);
+
+  const message = new ToolBinaryRefusedError("run_command", "node --version", [
+    "node",
+    "npm",
+  ]).message;
+  assert.match(message, /Put the binary in `command` and each flag in `args`/);
+  assert.match(message, /"command":"node","args":\["--version"\]/);
 });
 
 test("tools: bindTools wraps a declared subset as Vercel AI SDK function tools", () => {

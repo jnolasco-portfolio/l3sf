@@ -286,6 +286,8 @@ export class ToolBinaryRefusedError extends Error {
       `tool '${toolName}' refused command: '${firstToken}' is not an allowed binary. ` +
         `This tool runs an allowlisted binary directly, with no shell. ` +
         `Allowed binaries: ${allowed.join(", ")}. ` +
+        `Put the binary in \`command\` and each flag in \`args\` — ` +
+        `{"command":"node","args":["--version"]}, not {"command":"node --version"}. ` +
         `Use one of those, or record the limitation instead.`,
     );
     this.name = "ToolBinaryRefusedError";
@@ -394,7 +396,11 @@ export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   run_command: {
     name: "run_command",
     description:
-      "Run an allowlisted command with a real argument list. Use it when a " +
+      "Run one allowlisted binary with a real argument list. `command` is a " +
+      "single binary name from the allowlist (`node`, `npm`, `npx`, `pnpm`, " +
+      "`yarn`, `vitest`, `tsc`, `python3`); every flag and argument goes in " +
+      "`args`. A whole command line such as \"node --version\" is not a " +
+      "binary and is refused. Use it when a " +
       "command needs an argument with a space, a quote, or a semicolon — " +
       "`run_tests` splits its command on whitespace, so a quoted argument " +
       "reaches the process with the quotes still on it, and the only way " +
