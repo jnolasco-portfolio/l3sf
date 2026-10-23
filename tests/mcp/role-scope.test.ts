@@ -1,0 +1,209 @@
+// Role-scoped MCP bridge (ADR-0030, ticket `corridor-2026-10-22/24`).
+//
+// The bridge was built for off-engine skill invocation: it advertises the
+// read-only subset plus two spec-workflow tools and refuses everything else.
+// A role dispatch on the opencode carrier needs the opposite — exactly the
+// role's declared tools, an envelope sink that validates the role's own
+// schema, and `write_todo` — so the envelope is a checked tool call instead of
+// parsed text.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  BridgeScopeError,
+  SUBMIT_ENVELOPE_TOOL_NAME,
+  createMcpServer,
+  type JsonRpcResponse,
+} from "../../lib/mcp/server.ts";
+import { ROLE_TOOLING } from "../../lib/engine/role-tooling.ts";
+
+function makeWorkspace(): string {
+  return mkdtempSync(join(tmpdir(), "dsf-role-scope-"));
+}
+
+function triageEnvelope(): Record<string, unknown> {
+  return {
+    operation_id: "op-1",
+    ticket_id: "01",
+    agent: "triage",
+    status: "succeeded",
+    proposed_state: "ready-to-refine",
+    current_state_observed: "needs-triage",
+    reason: "the ticket is a well-scoped feature",
+    output_artifacts: [],
+    evidence_refs: [],
+    warnings: [],
+    errors: [],
+    created_at: "2026-10-22T00:00:00.000Z",
+    kind: "triage",
+    triage_analysis: {
+      classification: {
+        work_type: "feature",
+        urgency: "medium",
+        impact: "medium",
+        dependencies: [],
+        risks: [],
+      },
+      duplicate_analysis: {
+        is_duplicate: false,
+        candidate_ticket_ids: [],
+        similarity_reason: "no candidate ticket covers static assets",
+        recommended_action: "continue_investigation",
+      },
+      body_quote: "the app should serve static assets",
+    },
+  };
+}
+
+async function call(
+  server: ReturnType<typeof createMcpServer>,
+  name: string,
+  args: Record<string, unknown> = {},
+): Promise<JsonRpcResponse> {
+  const response = await server.handleMessage({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name, arguments: args },
+  });
+  assert.ok(response !== null);
+  return response;
+}
+
+function textOf(response: JsonRpcResponse): string {
+  const result = response.result as { content: Array<{ type: string; text: string }>; isError?: boolean };
+  return result.content.map((c) => c.text).join("\n");
+}
+
+function isError(response: JsonRpcResponse): boolean {
+  const result = response.result as { isError?: boolean };
+  return result.isError === true;
+}
+
+test("role scope: triage advertises its declared tools plus the envelope sink", () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const names = server.advertisedTools.map((t) => t.name).sort();
+    const expected = [...ROLE_TOOLING.triage.tools, SUBMIT_ENVELOPE_TOOL_NAME].sort();
+    assert.deepEqual(names, expected);
+    assert.ok(!names.includes("create_commit"));
+    assert.ok(!names.includes("run_tests"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: a tool outside the role's set is refused, not silently executed", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const response = await call(server, "create_commit", { message: "x" });
+    assert.equal(isError(response), true);
+    const payload = JSON.parse(textOf(response)) as { error: string; tool: string };
+    assert.equal(payload.error, "ToolOutsideRoleScope");
+    assert.equal(payload.tool, "create_commit");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: a valid envelope is validated and written to the sink", async () => {
+  const dir = makeWorkspace();
+  try {
+    const envelopePath = join(dir, "nested", "envelope.json");
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: envelopePath,
+    });
+    const response = await call(server, SUBMIT_ENVELOPE_TOOL_NAME, triageEnvelope());
+    assert.equal(isError(response), false);
+    const written = JSON.parse(readFileSync(envelopePath, "utf8")) as Record<string, unknown>;
+    assert.equal(written.kind, "triage");
+    assert.equal(written.ticket_id, "01");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: an invalid envelope names the failing field path", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const broken = triageEnvelope();
+    delete broken.reason;
+    const response = await call(server, SUBMIT_ENVELOPE_TOOL_NAME, broken);
+    assert.equal(isError(response), true);
+    const payload = JSON.parse(textOf(response)) as {
+      error: string;
+      issues: Array<{ path: string }>;
+    };
+    assert.equal(payload.error, "InvalidEnvelope");
+    assert.ok(payload.issues.some((issue) => issue.path === "reason"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: no envelope sink means no submit_envelope tool", () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({ workspaceRoot: dir, dispatchRole: "triage" });
+    const names = server.advertisedTools.map((t) => t.name);
+    assert.ok(!names.includes(SUBMIT_ENVELOPE_TOOL_NAME));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: an unknown role is refused at construction", () => {
+  assert.throws(
+    () => createMcpServer({ dispatchRole: "not-a-role" }),
+    (err: unknown) => err instanceof BridgeScopeError && err.code === "UnknownRole",
+  );
+});
+
+test("role scope: write_todo mutates no workspace file", async () => {
+  const dir = makeWorkspace();
+  try {
+    writeFileSync(join(dir, "keep.txt"), "unchanged\n", "utf8");
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "triage",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const added = await call(server, "write_todo", { action: "add", description: "read the body" });
+    assert.equal(isError(added), false);
+    assert.match(textOf(added), /Added:/);
+    const listed = await call(server, "write_todo", { action: "list" });
+    assert.match(textOf(listed), /read the body/);
+    assert.equal(readFileSync(join(dir, "keep.txt"), "utf8"), "unchanged\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: without a role the off-engine tool sets are unchanged", () => {
+  const server = createMcpServer({ workspaceRoot: process.cwd() });
+  const names = new Set(server.advertisedTools.map((t) => t.name));
+  assert.ok(names.has("context7_query"));
+  assert.ok(names.has("dsf_refine"));
+  assert.ok(!names.has("write_todo"));
+  assert.ok(!names.has(SUBMIT_ENVELOPE_TOOL_NAME));
+});
