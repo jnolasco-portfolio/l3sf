@@ -29,9 +29,12 @@ import { run as spawnRun, type SpawnOptions, type SpawnResult } from "./spawn.ts
 export const OPENCODE_STEP_CEILING: Readonly<Record<string, number>> = {
   triage: 40,
   // The 2026-10-22 corridor's native review run took 16 steps; 40 is 2.5x that
-  // and matches triage's headroom. The rule (ADR-0030) is >=2x the longest
-  // legitimate observation for the role, measured, not guessed.
+  // and still above this round's 25-step run. The rule (ADR-0030) is >=2x the
+  // longest legitimate observation for the role, measured, not guessed.
   review: 40,
+  // The 2026-10-22 corridor's native verify run took 27 steps; 60 is 2.2x that
+  // and matches the sizing rule.
+  verify: 60,
 };
 
 // Builtin tools the carrier denies so the role cannot touch the tree except
@@ -197,6 +200,21 @@ export function carrierToolGuidance(role: Role): string {
     "exist. Do not write a tool call as text: no `<tool_call>` blocks, no `<function=...>` XML, no",
     "JSON tool call in your reply. A tool call that is not a native call does nothing and ends your",
     "turn.",
+    ...(ROLE_TOOLING[role].tools.includes("run_command")
+      ? [
+          "",
+          "`run_command` takes ONE binary name in `command` and every flag in `args`. A whole",
+          "command line in `command` is refused:",
+          "",
+          "```js",
+          'const v = await tools.dsf.run_command({ command: "node", args: ["--version"] });',
+          "return v;",
+          "```",
+          "",
+          "not `{ command: \"node --version\" }`. The binary must be on the allowlist; a refused",
+          "binary is the tool's answer, not a bug to retry.",
+        ]
+      : []),
     "",
     "Submit the envelope by calling `submit_envelope`, not by writing it in your reply, and do not",
     "stop before calling it. If it rejects the envelope, the error names the field to fix — correct",

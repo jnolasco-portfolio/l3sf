@@ -273,6 +273,35 @@ test("carrier: review is sized and its read-only toolset is mapped", () => {
   assert.doesNotMatch(guidance, /tools\.dsf\.(shell|run_command|edit_file)\(/);
 });
 
+test("carrier: verify is sized and its command-running tools are mapped", () => {
+  assert.equal(OPENCODE_STEP_CEILING.verify, 60);
+  const markdown = buildAgentMarkdown({ role: "verify", systemPrompt: "You are verify." });
+  assert.match(markdown, /steps: 60/);
+  const guidance = carrierToolGuidance("verify");
+  for (const tool of [
+    "read_file",
+    "search_files",
+    "search_content",
+    "run_tests",
+    "run_typecheck",
+    "run_command",
+    "read_artifact",
+    "write_todo",
+  ]) {
+    assert.match(guidance, new RegExp(`tools\\.dsf\\.${tool}\\(`));
+  }
+  // run_command must be explicit because the model failed three times in the
+  // corridor by passing the whole command line as the binary name.
+  assert.match(guidance, /run_command/);
+  assert.match(guidance, /command: "node", args: \["--version"\]/);
+  assert.match(guidance, /not `\{ command: "node --version" \}`/);
+});
+
+test("carrier: a role without run_command gets no command guidance", () => {
+  const guidance = carrierToolGuidance("triage");
+  assert.doesNotMatch(guidance, /run_command/);
+});
+
 test("carrier: only DSF_HARNESS=opencode selects the carrier", () => {
   const previous = process.env.DSF_HARNESS;
   try {

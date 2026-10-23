@@ -307,6 +307,63 @@ test("role scope: review advertises its read-only toolset plus the envelope sink
   }
 });
 
+test("role scope: verify advertises its toolset plus the envelope sink", () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "verify",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const names = server.advertisedTools.map((t) => t.name).sort();
+    const expected = [...ROLE_TOOLING.verify.tools, SUBMIT_ENVELOPE_TOOL_NAME].sort();
+    assert.deepEqual(names, expected);
+    for (const forbidden of ["shell", "edit_file", "append_audit"]) {
+      assert.ok(!names.includes(forbidden), `verify must not be offered ${forbidden}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: the bridge runs a command the role's toolset allows", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "verify",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const response = await call(server, "run_command", {
+      command: "node",
+      args: ["-e", "console.log(process.version)"],
+    });
+    assert.equal(isError(response), false);
+    const result = response.result as { content: Array<{ type: string; text: string }> };
+    const text = result.content.map((c) => c.text).join("\n");
+    assert.match(text, /v\d+\./);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("role scope: the bridge refuses a binary outside the allowlist", async () => {
+  const dir = makeWorkspace();
+  try {
+    const server = createMcpServer({
+      workspaceRoot: dir,
+      dispatchRole: "verify",
+      envelopeOut: join(dir, "envelope.json"),
+    });
+    const response = await call(server, "run_command", { command: "uname", args: ["-s"] });
+    assert.equal(isError(response), true);
+    const text = textOf(response);
+    assert.match(text, /uname/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("role scope: without a role the off-engine tool sets are unchanged", () => {
   const server = createMcpServer({ workspaceRoot: process.cwd() });
   const names = new Set(server.advertisedTools.map((t) => t.name));

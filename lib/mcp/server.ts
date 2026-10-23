@@ -52,7 +52,13 @@ import {
   ArtifactNotFoundError,
   LocalArtifactStore,
 } from "../engine/seams/artifact-store/local.ts";
-import { TOOL_CATALOG, type ToolName } from "../engine/seams/tools.ts";
+import {
+  TOOL_CATALOG,
+  runCommandTool,
+  runTestsTool,
+  runTypecheckTool,
+  type ToolName,
+} from "../engine/seams/tools.ts";
 import { RoleEnvelopeSchema } from "../engine/envelope_impl/schemas.ts";
 import { ROLE_TOOLING, isRole } from "../engine/role-tooling.ts";
 import type { Role } from "../engine/langgraph/roles.ts";
@@ -695,6 +701,22 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       if (name === "write_todo") {
         return applyTodo(todoStore, args);
       }
+      // The command-running tools. They execute a binary in the role's
+      // workspace, so they are not read-only, but they do not change the
+      // tree either: the verify role needs them to run the suite, the
+      // typecheck and the environment probes. Their bodies are the same
+      // functions the in-process catalog uses, so the allowlist rules
+      // cannot drift between the two paths.
+      if (isCommandTool(name)) {
+        switch (name) {
+          case "run_command":
+            return await runCommandTool(workspace, args);
+          case "run_tests":
+            return await runTestsTool(workspace, args);
+          case "run_typecheck":
+            return await runTypecheckTool(workspace);
+        }
+      }
       if (!isReadOnlyTool(name)) {
         throw new BridgeScopeError(
           "RoleToolNotWired",
@@ -1074,6 +1096,16 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
 
 function isReadOnlyTool(name: string): name is ReadOnlyToolName {
   return (READ_ONLY_TOOL_NAMES as readonly string[]).includes(name);
+}
+
+// The tools that run a binary in the role's workspace. Not read-only (a
+// process runs), but they leave the tree alone.
+const COMMAND_TOOL_NAMES = ["run_command", "run_tests", "run_typecheck"] as const;
+
+type CommandToolName = (typeof COMMAND_TOOL_NAMES)[number];
+
+function isCommandTool(name: string): name is CommandToolName {
+  return (COMMAND_TOOL_NAMES as readonly string[]).includes(name);
 }
 
 function isSpecWorkflowTool(name: string): name is SpecWorkflowToolName {
