@@ -13,6 +13,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { DispatchError } from "./dispatch-error.ts";
 import { RoleEnvelopeSchema, type DispatchEnvelope } from "./envelope.ts";
 import { parseRolePromptSections } from "./langgraph/role-prompt-sections.ts";
@@ -93,19 +95,108 @@ export function opencodeCarrierEnabled(): boolean {
  * Exported for the tests: the names are the contract between the bridge, the
  * agent and the envelope sink.
  */
+/**
+ * The envelope's required fields, read from the same schema the bridge
+ * advertises. The model otherwise builds the envelope by trial and error: the
+ * measured triage runs spent 3–4 of every 9–22 steps on schema rejections that
+ * named one missing key at a time. Rendering the required keys up front, from
+ * the schema itself, removes that guessing and cannot drift from the validator.
+ */
+function envelopeFieldGuide(role: Role): string[] {
+  const schema = (RoleEnvelopeSchema as Readonly<Record<string, unknown>>)[role];
+  if (schema === undefined || schema === null) return [];
+  let root: JsonSchemaNode;
+  try {
+    root = z.toJSONSchema(schema as z.ZodTypeAny, { target: "draft-7" }) as JsonSchemaNode;
+  } catch {
+    return [];
+  }
+  const lines: string[] = [];
+  const walk = (node: JsonSchemaNode, path: string, depth: number): void => {
+    if (lines.length >= 8) return;
+    const required = node.required ?? [];
+    if (required.length > 0) {
+      const label = path.length === 0 ? "The envelope" : `\`${path}\``;
+      lines.push(`${label} requires: ${required.join(", ")}.`);
+    }
+    if (depth >= 2) return;
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      if (child === null || typeof child !== "object") continue;
+      if (child.properties === undefined && child.required === undefined) continue;
+      walk(child, path.length === 0 ? key : `${path}.${key}`, depth + 1);
+    }
+  };
+  walk(root, "", 0);
+  if (lines.length === 0) return [];
+  const enums: string[] = [];
+  const collectEnums = (node: JsonSchemaNode, path: string, depth: number): void => {
+    if (depth > 2 || enums.length >= 8) return;
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      if (child === null || typeof child !== "object") continue;
+      const childPath = path.length === 0 ? key : `${path}.${key}`;
+      if (Array.isArray(child.enum)) {
+        enums.push(`- \`${childPath}\` is one of: ${child.enum.join(" | ")}`);
+      }
+      if (child.properties !== undefined) collectEnums(child, childPath, depth + 1);
+    }
+  };
+  collectEnums(root, "", 0);
+  return [
+    "The envelope is validated against its schema before the bridge sees it:",
+    "",
+    ...lines,
+    ...(enums.length > 0 ? ["", "Allowed values:", ...enums] : []),
+  ];
+}
+
+interface JsonSchemaNode {
+  readonly required?: readonly string[];
+  readonly enum?: readonly (string | number | boolean)[];
+  readonly properties?: Readonly<Record<string, JsonSchemaNode>>;
+}
+
 export function carrierToolGuidance(role: Role): string {
-  const tools = ROLE_TOOLING[role].tools.map((name) => `\`dsf_${name}\``);
+  const toolNames = ROLE_TOOLING[role].tools;
+  const wireNames = toolNames.map((name) => `\`dsf_${name}\``);
+  const mappings = toolNames.map((name) => `- \`dsf_${name}\` → \`tools.dsf.${name}({ ... })\``);
   return [
     "## Tools on this runtime",
     "",
-    `The tools are named ${tools.join(", ")}. They are reached through \`execute\`, the`,
-    "code-mode tool: run `tools[\"dsf\"].<tool>({...})` and return its result.",
-    "Never write a tool call as text: no `<tool_call>` blocks, no `<function=...>` XML, no JSON",
-    "tool call in your reply. A tool call that is not a native call does nothing and ends your turn.",
+    `The tool list shows these names: ${wireNames.join(", ")}, plus \`dsf_submit_envelope\`.`,
+    "Every call goes through `execute`, the code-mode tool. Inside it the server key is `dsf`",
+    "and the tool name drops the `dsf_` prefix:",
     "",
-    "Your envelope is submitted by calling `submit_envelope` with the complete envelope as its",
-    "arguments. Do not write the envelope as JSON in your reply, and do not stop before calling it.",
-    "If `submit_envelope` rejects it, the error names the field to fix — correct it and call again.",
+    ...mappings,
+    "",
+    ...envelopeFieldGuide(role),
+    "",
+    "Return the tool's result from the `execute` call, for example:",
+    "",
+    "```js",
+    "const result = await tools.dsf.read_file({ path: \"...\" });",
+    "return result;",
+    "```",
+    "",
+    "Pass the arguments at the top level. That holds for the envelope too:",
+    "",
+    "```js",
+    "const r = await tools.dsf.submit_envelope({",
+    '  operation_id: "...",',
+    '  ticket_id: "...",',
+    "  // the envelope's remaining fields, at the top level",
+    "});",
+    "return r;",
+    "```",
+    "",
+    "Do not wrap the envelope: `{ envelope: { ... } }` is rejected and every required field reads",
+    "as missing. Do not use the prefixed name inside `execute`: `tools.dsf.dsf_read_file` does not",
+    "exist. Do not write a tool call as text: no `<tool_call>` blocks, no `<function=...>` XML, no",
+    "JSON tool call in your reply. A tool call that is not a native call does nothing and ends your",
+    "turn.",
+    "",
+    "Submit the envelope by calling `submit_envelope`, not by writing it in your reply, and do not",
+    "stop before calling it. If it rejects the envelope, the error names the field to fix — correct",
+    "it and call again.",
   ].join("\n");
 }
 
