@@ -52,6 +52,10 @@ import {
   compactionOptionsFromEnv,
 } from "./context-compaction.ts";
 import {
+  formatToolFailure,
+  toolFailuresOf,
+} from "./tool-failures.ts";
+import {
   consecutiveToolErrorRun,
   CONSECUTIVE_TOOL_ERROR_LIMIT,
   guardRefusalFor,
@@ -376,6 +380,9 @@ export async function runTypedToolLoop<S extends z.ZodType>(
   const compactionOptions = compactionOptionsFromEnv();
   // How much the current step's prompt had elided, for the trace line.
   let elidedCharsThisStep = 0;
+  // Ticket `corridor-2026-10-22/21`: a refused loop names the tool, and the
+  // operator needs the call and the error to fix it.
+  let toolFailureCount = 0;
   const agent = new ToolLoopAgent({
     model,
     tools,
@@ -451,6 +458,11 @@ export async function runTypedToolLoop<S extends z.ZodType>(
           `in=${inTokens} out=${outTokens} ${formatContextSizes(sizes)} ` +
           `ctx_elided=${elidedCharsThisStep} text="${textPreview}"\n`,
       );
+      const failures = toolFailuresOf(content);
+      toolFailureCount += failures.length;
+      for (const failure of failures) {
+        process.stderr.write(`${formatToolFailure(failure)}\n`);
+      }
     },
   });
   const loop = await withTransientRetry(
@@ -467,6 +479,7 @@ export async function runTypedToolLoop<S extends z.ZodType>(
     const totals = sumContextSizes(stepSizes);
     process.stderr.write(
       `[typed-tool-loop] loop ended: steps=${loopStepCount} commit_calls=${loopCommitCalls} ` +
+        `tool_errors=${toolFailureCount} ` +
         `${formatContextSizes(totals)}\n`,
     );
   }
