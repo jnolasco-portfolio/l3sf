@@ -1,0 +1,221 @@
+// The opencode carrier (ADR-0030, ticket `corridor-2026-10-22/25`).
+//
+// The carrier writes a per-dispatch config outside the workspace, spawns
+// `opencode run --agent dsf-<role>` against it, and reads the envelope the MCP
+// bridge validated. These tests pin the config contract, the stream tally and
+// the two refusal paths, with the spawn injected so no model runs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+
+import {
+  OPENCODE_STEP_CEILING,
+  buildAgentMarkdown,
+  buildOpencodeConfig,
+  opencodeCarrierEnabled,
+  opencodeSessionId,
+  runOpencodeDispatch,
+  tallyStream,
+} from "../../lib/engine/opencode-carrier.ts";
+import { DispatchError } from "../../lib/engine/dispatch-error.ts";
+import type { SpawnOptions, SpawnResult } from "../../lib/engine/spawn.ts";
+
+function triageEnvelope(): Record<string, unknown> {
+  return {
+    operation_id: "op-1",
+    ticket_id: "01",
+    agent: "triage",
+    status: "succeeded",
+    proposed_state: "ready-to-refine",
+    current_state_observed: "needs-triage",
+    reason: "well-scoped feature",
+    output_artifacts: [],
+    evidence_refs: [],
+    warnings: [],
+    errors: [],
+    created_at: "2026-10-22T00:00:00.000Z",
+    kind: "triage",
+    triage_analysis: {
+      classification: {
+        work_type: "feature",
+        urgency: "medium",
+        impact: "medium",
+        dependencies: [],
+        risks: [],
+      },
+      duplicate_analysis: {
+        is_duplicate: false,
+        candidate_ticket_ids: [],
+        similarity_reason: "no candidate covers static assets",
+        recommended_action: "continue_investigation",
+      },
+      body_quote: "the app should serve static assets",
+    },
+  };
+}
+
+const PROMPT = `# Role
+
+You are triage.
+
+## Phase-1 user prompt
+
+Triage the ticket.
+
+### Context (rendered by dsf dispatch)
+
+- ticket_path: .scratch/todo-app/issues/01-static-assets.md
+`;
+
+function spawnResult(stdout: string): SpawnResult {
+  return { stdout, stderr: "", exitCode: 0, durationMs: 1234, killedByTimeout: false };
+}
+
+// Reads the per-dispatch config from the spawn env and writes whatever the
+// fake harness "submitted".
+function fakeSpawn(
+  write: (envelopeOut: string) => void,
+): (options: SpawnOptions) => Promise<SpawnResult> {
+  return async (options: SpawnOptions) => {
+    const configPath = options.env?.OPENCODE_CONFIG;
+    assert.ok(configPath, "the carrier must pass OPENCODE_CONFIG");
+    const config = JSON.parse(readFileSync(configPath, "utf8")) as {
+      mcp: Record<string, { environment: { DSF_ENVELOPE_OUT: string } }>;
+    };
+    const envelopeOut = Object.values(config.mcp)[0]!.environment.DSF_ENVELOPE_OUT;
+    write(envelopeOut);
+    return spawnResult(
+      [
+        JSON.stringify({ type: "step_finish", part: { reason: "tool-calls", tokens: { input: 100, output: 10 } } }),
+        JSON.stringify({ type: "tool_use", part: { tool: "dsf_read_file", state: { status: "completed" } } }),
+        JSON.stringify({ type: "step_finish", part: { reason: "stop", tokens: { input: 200, output: 20 } } }),
+      ].join("\n"),
+    );
+  };
+}
+
+test("carrier: the config scopes the bridge to one role", () => {
+  const config = buildOpencodeConfig({
+    role: "triage",
+    workspaceRoot: "/tmp/ws",
+    dsfHome: "/opt/dsf",
+    envelopeOut: "/tmp/env.json",
+  }) as {
+    mcp: Record<string, { cwd: string; command: string[]; environment: Record<string, string> }>;
+  };
+  const server = Object.values(config.mcp)[0]!;
+  assert.equal(server.cwd, "/tmp/ws");
+  assert.equal(server.command[server.command.length - 1], "/opt/dsf/bin/dsf-mcp.ts");
+  assert.equal(server.environment.DSF_DISPATCH_ROLE, "triage");
+  assert.equal(server.environment.DSF_ENVELOPE_OUT, "/tmp/env.json");
+  assert.equal(server.environment.DSF_WORKSPACE, "/tmp/ws");
+});
+
+test("carrier: the agent file carries the system prompt and the builtin denials", () => {
+  const markdown = buildAgentMarkdown({ role: "triage", systemPrompt: "You are triage." });
+  assert.match(markdown, /^---\n/);
+  assert.match(markdown, /mode: primary/);
+  assert.match(markdown, new RegExp(`steps: ${OPENCODE_STEP_CEILING.triage}`));
+  for (const builtin of ["read", "shell", "edit", "webfetch"]) {
+    assert.match(markdown, new RegExp(`action: ${builtin}\\n    resource: "\\*"\\n    effect: deny`));
+  }
+  // `execute` must stay allowed: it is how the bridge's tools are reached.
+  assert.doesNotMatch(markdown, /action: execute/);
+  assert.match(markdown, /\n\nYou are triage\.\n$/);
+});
+
+test("carrier: the stream tally matches the native instrument", () => {
+  const lines: string[] = [];
+  const tally = tallyStream(
+    [
+      JSON.stringify({ type: "step_finish", part: { reason: "tool-calls", tokens: { input: 100, output: 10 } } }),
+      JSON.stringify({ type: "tool_use", part: { tool: "dsf_read_file", state: { status: "completed" } } }),
+      JSON.stringify({ type: "tool_use", part: { tool: "dsf_search_files", state: { status: "error" } } }),
+      JSON.stringify({ type: "step_finish", part: { reason: "stop", tokens: { input: 200, output: 20 } } }),
+      JSON.stringify({ type: "error", error: { message: "boom" } }),
+      "not json",
+    ].join("\n"),
+    true,
+    (line) => lines.push(line),
+  );
+  assert.equal(tally.steps, 2);
+  assert.equal(tally.toolCalls, 2);
+  assert.equal(tally.inputTokens, 300);
+  assert.equal(tally.outputTokens, 30);
+  assert.deepEqual(tally.errors, ["boom"]);
+  assert.ok(lines.some((l) => l.startsWith("step 1 in=100 out=10")));
+  assert.ok(lines.some((l) => l.includes("tool dsf_search_files status=error")));
+});
+
+test("carrier: a submitted envelope is returned with its measurements", async () => {
+  const result = await runOpencodeDispatch({
+    role: "triage",
+    prompt: PROMPT,
+    workspaceRoot: process.cwd(),
+    dsfHome: "/opt/dsf",
+    threadId: "thread-1",
+    spawn: fakeSpawn((out) => writeFileSync(out, JSON.stringify(triageEnvelope()), "utf8")),
+  });
+  assert.equal(result.envelope.kind, "triage");
+  assert.equal(result.steps, 2);
+  assert.equal(result.inputTokens, 300);
+  assert.equal(result.outputTokens, 30);
+});
+
+test("carrier: a run without submit_envelope is a typed refusal", async () => {
+  await assert.rejects(
+    () =>
+      runOpencodeDispatch({
+        role: "triage",
+        prompt: PROMPT,
+        workspaceRoot: process.cwd(),
+        dsfHome: "/opt/dsf",
+        threadId: "thread-2",
+        spawn: fakeSpawn(() => {}),
+      }),
+    (err: unknown) =>
+      err instanceof DispatchError &&
+      err.code === "ENVELOPE_NOT_SUBMITTED" &&
+      err.message.includes("submit_envelope"),
+  );
+});
+
+test("carrier: an envelope that fails its schema carries the issues", async () => {
+  await assert.rejects(
+    () =>
+      runOpencodeDispatch({
+        role: "triage",
+        prompt: PROMPT,
+        workspaceRoot: process.cwd(),
+        dsfHome: "/opt/dsf",
+        threadId: "thread-3",
+        spawn: fakeSpawn((out) => {
+          const broken = triageEnvelope();
+          delete broken.reason;
+          writeFileSync(out, JSON.stringify(broken), "utf8");
+        }),
+      }),
+    (err: unknown) => err instanceof DispatchError && err.code === "ENVELOPE_PARSE_FAILED",
+  );
+});
+
+test("carrier: a DSF thread id becomes a valid dispatch-directory key", () => {
+  assert.equal(opencodeSessionId("triage-01"), "ses_triage_01");
+  assert.equal(opencodeSessionId("ses_existing"), "ses_existing");
+  assert.equal(opencodeSessionId("a/b c"), "ses_a_b_c");
+});
+
+test("carrier: only DSF_HARNESS=opencode selects the carrier", () => {
+  const previous = process.env.DSF_HARNESS;
+  try {
+    delete process.env.DSF_HARNESS;
+    assert.equal(opencodeCarrierEnabled(), false);
+    process.env.DSF_HARNESS = "native";
+    assert.equal(opencodeCarrierEnabled(), false);
+    process.env.DSF_HARNESS = "opencode";
+    assert.equal(opencodeCarrierEnabled(), true);
+  } finally {
+    if (previous === undefined) delete process.env.DSF_HARNESS;
+    else process.env.DSF_HARNESS = previous;
+  }
+});

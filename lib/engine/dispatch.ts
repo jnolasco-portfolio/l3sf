@@ -73,6 +73,7 @@ import { GitRepository } from "./seams/repository/local.ts";
 import type { MergeStrategy } from "../merge-analysis.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
 import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
+import { opencodeCarrierEnabled, runOpencodeDispatch } from "./opencode-carrier.ts";
 import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
 import { buildImplementSubgraph } from "./langgraph/subgraphs/implement.ts";
 import { buildReviewSubgraph } from "./langgraph/subgraphs/review.ts";
@@ -520,6 +521,23 @@ async function resolveDispatchWorkerCwd(input: RunAgentInput): Promise<string> {
 // DSF_REPLAY_ENVELOPE) feed the subgraph's model slot instead of a mock
 // worker binary.
 async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
+  // ADR-0030: the triage role can run on the opencode carrier. The native
+  // subgraph stays the default until every role has cut over.
+  if (opencodeCarrierEnabled()) {
+    return await withDispatchSurface(input, async (surface) => {
+      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+      const result = await runOpencodeDispatch({
+        role: "triage",
+        prompt,
+        workspaceRoot: surface.workerCwd,
+        dsfHome: surface.dsfHome,
+        threadId: input.threadId ?? "triage-default",
+        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
+      });
+      return result.envelope;
+    });
+  }
+
   const surface = await resolveDispatchSurface(input);
   const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
