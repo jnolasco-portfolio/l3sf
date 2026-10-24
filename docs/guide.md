@@ -24,7 +24,7 @@ machine, every verb, every gate decision, and troubleshooting.
 ## 1. Concepts
 
 **The Harness.** A single-install bundle: the `dsf` CLI, six bundled
-role prompts, LangGraph subgraphs, seam services, and DSF-runtime skills
+role prompts, the opencode carrier, seam services, and DSF-runtime skills
 (`skills/<role>/`). Cloned once into a `DSF_HOME` directory; resolved at
 runtime from `bin/dsf.ts`.
 
@@ -34,11 +34,14 @@ ticket file (`Status:` + body) on disk. It does not run LLM calls —
 that's the workers' job.
 
 **A Worker.** One of Triage, Refine, Implement, Review, Verify,
-Merge, CI. Each runs **in-process as a LangGraph subgraph** under the
-Engine. `dsf dispatch <NN>` routes the ticket's current state to the
-matching subgraph; the subgraph drives the LLM, does its piece of
-work, and returns a typed Dispatch Envelope proposing a transition.
-The Engine decides whether to accept the proposal, records the audit
+Merge, CI. Each runs on the opencode carrier: the engine spawns
+`opencode run --agent dsf-<role>` in an isolated dispatch directory,
+serves the role's tools over the MCP bridge, and reads the envelope
+from a `submit_envelope` tool call instead of parsing text.
+`dsf dispatch <NN>` routes the ticket's current state to the matching
+carrier dispatch; the carrier drives the LLM, does its piece of work,
+and returns a typed Dispatch Envelope proposing a transition. The
+Engine decides whether to accept the proposal, records the audit
 event, and rewrites the ticket.
 
 **Two human gates.** `spec-awaiting-human` (after Refine) and
@@ -51,7 +54,7 @@ agents/skills. Opencode is **not** part of the Harness — the binary must
 be installed separately, or `OPENCODE_BIN` must point at it. The workflow
 verbs work without it.
 
-See ADR-0011 for the in-process dispatch decision.
+See ADR-0030 for the carrier architecture decision.
 
 ---
 
@@ -187,7 +190,7 @@ repos.
 
 ### Provider / model credentials
 
-DSF subgraphs call an LLM provider. `dsf setup` drops a `.env.example`
+DSF roles run on the opencode carrier. `dsf setup` drops a `.env.example`
 template at the target so the workflow is: copy, fill in, source — no
 committed secrets.
 
@@ -571,10 +574,10 @@ Should not happen on current-scope transitions. If it does, file a bug —
 the audit log is the canonical record and every accepted transition
 must produce one.
 
-**`SPAWN_FAILED — <role> subgraph could not resolve a model (input.model / replay cassette / getModel)`**
+**`SPAWN_FAILED — <role> could not resolve a model`**
 
-`lib/ai/provider.ts:getModel` failed to construct the model. The error
-originates in one of the two resolution layers (§3.4):
+`lib/engine/opencode-carrier.ts:resolveModelId` failed to construct the
+model. The error originates in one of the two resolution layers (§3.4):
 
 - **Layer 1 (model id):** `resolveModelId` could not resolve a model
   id from `DSF_MODEL`, `dsf.config.json`, or the built-in default.
@@ -707,6 +710,6 @@ dsf run --prompt="..." --feature=hello-world --repo=$PWD   # intake a raw reques
 
 The Target now carries only the per-target docs surface
 (`AGENTS.md`, `docs/agents/*.md`). The Engine ships the skills,
-the bundled role prompts, the LangGraph subgraphs, and the seam
+the bundled role prompts, the opencode carrier, and the seam
 services; the Target carries nothing DSF-specific beyond the
 Scaffold.

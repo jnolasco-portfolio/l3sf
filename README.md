@@ -10,8 +10,8 @@ transitions; the `dsf` CLI Engine records them in an append-only
 - `docs/spec.md` — authoritative specification (v0.5; states, transitions T01–T32, audit contract)
 - `docs/guide.md` — adopter guide (install, setup, every verb, every gate, troubleshooting)
 - `docs/adr/0009-single-install-harness.md` — the single-install distribution decision
-- `docs/adr/0011-vercel-langgraph-dispatch.md` — in-process dispatch (workers run as LangGraph subgraphs)
-- `docs/adr/0012-envelope-output-object.md` — typed envelopes via Output.object (no extraction)
+- `docs/adr/0012-envelope-output-object.md` — typed envelopes via `submit_envelope` tool call (no text parsing)
+- `docs/adr/0030-opencode-agent-runtime-for-role-loops.md` — all roles run on the opencode agent runtime via the carrier
 
 This README is the **2-minute quickstart**. The full reference is in
 `docs/guide.md`.
@@ -20,12 +20,12 @@ This README is the **2-minute quickstart**. The full reference is in
 
 ## Recent changes
 
-- **2026-10-14 QA E2E sweep — T11 + T20 verify fix.** The implement agent now lands T11 (`ready-to-implement` → `ready-for-ci`) reliably with Ornith-1.5-35B (14 steps avg). Ticket 06 drove the full lifecycle T02→T06→T08→T11→T13→T18→T20→T26→T28 (done). The verify subgraph now consistently emits envelopes where `result: "passed"` matches all criterion statuses — enforced by `validateVerificationAnalysis` in `lib/verify-analysis.ts` (lines 360-368). All tests pass: transition matrix 26/26, LangGraph+workspace 165/165, MCP 17/17, frontmatter 10/10.
-- **v0.6 envelope typed-parse (2026-09-28).** `docs/spec.md` updated to reflect ADR-0012: subgraphs now use `Output.object` for in-process typed envelopes; the text-extraction and repair-loop layers are deleted. Prompts no longer carry `<agent_result>` wrapping instructions.
+- **2026-10-24 Corridor complete — carrier-only path.** All six LLM roles (triage, refine, research, implement, review, verify) now run on the opencode carrier. The native LangGraph loop, guard stack, corrective re-parse, and context-compaction policy were deleted. A fresh corridor target was driven end-to-end: T02→T06→T08→T11→T13→T18→T20→T26→T28 in 115 steps across five dispatches, zero `Unknown tool` lines, commit `16a7174`, all 8 acceptance criteria passed. All 33 corridor tickets are closed with `Status: done`. `npm test` 1880/1880, `tsc --noEmit` clean.
+- **2026-10-24 Bridge readiness gate.** The first tool call of every dispatch failed with `Unknown tool 'dsf.<name>'` because the MCP bridge had not finished connecting when the prompt was sent. The carrier now starts a private `opencode serve --port 0`, polls `GET /api/mcp` until the bridge reports `connected`, then sends the prompt with `run --server`. Ticket `/33`.
+- **2026-10-14 QA E2E sweep — T11 + T20 verify fix.** The implement agent now lands T11 (`ready-to-implement` → `ready-for-ci`) reliably with Ornith-1.5-35B (14 steps avg). Ticket 06 drove the full lifecycle T02→T06→T08→T11→T13→T18→T20→T26→T28 (done). The verify dispatch now consistently emits envelopes where `result: "passed"` matches all criterion statuses — enforced by `validateVerificationAnalysis` in `lib/verify-analysis.ts` (lines 360-368). All tests pass: 1880/1880.
+- **v0.6 envelope as tool input (2026-09-28).** `docs/spec.md` updated to reflect ADR-0012: the envelope is now a tool input (`submit_envelope`) validated against the role's schema at call time, not parsed from text at the end of a turn. Malformed envelopes are rejected in the tool result so the model corrects in its own loop. Prompts no longer carry `<agent_result>` wrapping instructions.
 - **Off-engine spec-workflow bridge (ADR-0028).** A third MCP tool set (`SPEC_WORKFLOW_TOOL_NAMES`) ships alongside the read-only and state-mutating sets. `dsf_refine` and `dsf_to_tickets` write `.scratch/<feature>/spec.md` and per-ticket files off-engine; the bridge does not transition state and does not relax the precondition guard.
-- **v0.5 spec reconciliation (2026-09-26).** `docs/spec.md` corrected T20 vs T23 routing (from-to lookup returns T20 first; engine resolves from `verification_analysis.result`) and added the `agent_result.status` constraint table for T12, T14, T16, T17, and T29.
 - **Skill directory cleanup.** The stale `.opencode/skills/` source tree has been removed; runtime skills live at `skills/<role>/` and are the only location imported from `lib/`, `tests/`, and `bin/`.
-- **README rewritten for first-time adopters.** Long content moved to `docs/guide.md`; the install prerequisite that mentioned `opencode CLI` has been removed (opencode is optional — see "About opencode" below).
 
 ---
 
@@ -37,8 +37,7 @@ cd dark-factory
 npm install
 ```
 
-The Engine ships the CLI, the six bundled role prompts, the LangGraph
-subgraphs, the seam services, and the DSF-runtime skills (`skills/<role>/`).
+The Engine ships the CLI, the six bundled role prompts, the carrier, the seam services, and the DSF-runtime skills (`skills/<role>/`).
 The clone directory is `DSF_HOME`; the Engine resolves it from `bin/dsf.ts`'s
 `import.meta.url` at startup.
 
@@ -112,7 +111,7 @@ Engine verbs accept the target.
 
 ## 3. Configure provider / model
 
-DSF subgraphs call an LLM. After `dsf setup`, copy the dropped
+DSF roles run on the opencode carrier. After `dsf setup`, copy the dropped
 `.env.example` to `.env`, fill in keys for one provider, and source
 the file:
 
@@ -148,8 +147,8 @@ is no precedence chain — set the ones that match your provider id:
 | `openai/<id>` | `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`) and `DSF_OPENAI_API_KEY` (or `OPENAI_API_KEY`) |
 
 If `DSF_MODEL` names an unknown provider, or any required env var is
-missing, dispatch refuses with `SPAWN_FAILED — <role> subgraph could
-not resolve a model`. Triage steps in `docs/guide.md` §10.
+missing, dispatch refuses with `SPAWN_FAILED — <role> could not resolve
+a model`. Triage steps in `docs/guide.md` §10.
 
 A `.env` file is the credential store. `dsf.config.json` holds
 non-secret model pinning. Putting `apiKey` in `dsf.config.json` would
