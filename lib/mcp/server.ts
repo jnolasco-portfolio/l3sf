@@ -28,7 +28,14 @@ import { dirname, isAbsolute, resolve as resolvePath } from "node:path";
 
 import { z } from "zod";
 
-import { Context7NotFoundError, Context7UnauthenticatedError, Context7UnparseableError, Context7UnavailableError, createContext7Client, type Context7Client, } from "../engine/seams/context7.ts";
+import {
+  Context7NotFoundError,
+  Context7UnauthenticatedError,
+  Context7UnparseableError,
+  Context7UnavailableError,
+  createContext7Client,
+  type Context7Client,
+} from "../engine/seams/context7.ts";
 import {
   BraveSearchUnavailableError,
   createBraveSearchClient,
