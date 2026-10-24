@@ -31,3 +31,11 @@ The ticket went through T11, T13, T18, T20 and T28 with an empty checklist. The 
 - **The check is a proxy.** A `**Source:**` pointer is how a slice is marked, and the pointer does not prove the ticket came from to-tickets. A slice written by hand without the pointer is not checked.
 - **The engine does not check the SPEC's own coverage.** A spec whose FRs and ACs disagree is still approved at the spec gate; the slice-level refusal is where the gap surfaces. A T06 guard that reads the spec's two sections and requires every FR to be covered would catch it at the gate, but the two sections have no machine-readable link between them — an AC does not name the FR it covers — so it cannot be checked without a format change.
 - **The verify role's criterion ids are not checked against the spec's.** The prompt now forbids inventing one, and the slice-level refusal means a slice always arrives with criteria, but an envelope whose `criterion_id` appears nowhere in the spec is still accepted.
+
+## Outcome
+
+AC 1–7 landed. The refusal is `TICKET_NO_ACCEPTANCE_CRITERIA` in `lib/engine/verbs/dispatch.ts`, gated on `role === "implement"` plus a `**Source:**` pointer plus an empty checklist, and it is pinned by `dispatch: an implement dispatch refuses a ticket with no acceptance criterion` in `tests/engine/verbs/dispatch.test.ts` (13/13 green, 2026-10-24).
+
+The corridor carried a probe ticket for this (`/tmp/qa-todo-app-2`, `02-slice-with-no-criterion`) and it cannot reach the guard in that target. Triage closed it at T03 `wontfix` as subsumed by the completed ticket 01: its only actionable content ("Serve the static UI") is the work ticket 01 had already shipped. Triage runs before the guard exists, so no triage verdict could have reached it either way. And spec v1 covers every requirement it states (FR-1 → AC-1/AC-6/AC-7, FR-2 → AC-2/AC-3, FR-3 → AC-4/AC-5), so refine can render a checklist for any slice of it: the target no longer contains a requirement without a criterion.
+
+End-to-end proof would need a manufactured uncovered requirement in the QA seed's spec. That proves routing, not the guard, and the guard is a pure precondition on ticket text. The unit-test pin stands as the evidence; the probe is closed unproven and the target keeps ticket 02 at `wontfix` as the record.
