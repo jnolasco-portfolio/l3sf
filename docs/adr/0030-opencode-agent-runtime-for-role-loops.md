@@ -4,7 +4,7 @@ status: accepted
 
 # Role loops run on the opencode agent runtime; DSF keeps the state machine
 
-A role dispatch stops hosting its own tool loop. The engine spawns `opencode run --agent dsf-<role>` in the role's workspace, with DSF's tools served over the existing MCP bridge, and reads the role's envelope from a `submit_envelope` tool call instead of parsing the model's final text. `lib/engine/langgraph/typed-tool-loop.ts`, `tool-loop-guards.ts`, `context-compaction.ts` and the corrective re-parse retire once every role has cut over.
+A role dispatch stops hosting its own tool loop. The engine spawns `opencode run --agent dsf-<role>` in the role's workspace, with DSF's tools served over the existing MCP bridge, and reads the role's envelope from a `submit_envelope` tool call instead of parsing the model's final text. `lib/engine/langgraph/typed-tool-loop.ts`, `tool-loop-guards.ts`, `context-compaction.ts`, `context-accounting.ts`, `tool-failures.ts`, `transient-retry.ts`, the six LLM subgraphs, the six agent wrappers, the corrective re-parse, and the trace flags `DSF_TRACE_TOOL_LOOP` / `DSF_CONTEXT_BUDGET_CHARS` were retired once every role cut over.
 
 ## Context
 
@@ -24,7 +24,7 @@ What that produced, measured:
 Each role becomes an agent definition generated from its existing prompt file: the prompt's system section is the agent body, the dispatch context block is the user turn, and the role's model comes from the route in `.env`. The engine spawns:
 
 ```
-opencode run --standalone --agent dsf-<role> --model <provider/model> --format json "<user turn>"
+opencode run --agent dsf-<role> --model <provider/model> --format json "<user turn>"
 ```
 
 `--format json` emits an ndjson event stream: `step_start`, `tool_use` (tool name, input, output, status), `step_finish` (`reason`, per-step `tokens {input, output, reasoning, cache}`, `cost`) and `text`. That stream is the trace, the cost accounting and the failure record, produced by the harness rather than maintained by DSF.
@@ -68,7 +68,6 @@ Unchanged: the ticket state machine (`lib/state-machine.ts`), the audit trail an
 
 1. **A permission model replaces the guard stack.** opencode's `permissions` and `steps` are declarative, but DSF's guards also encode *semantics* ("a tool failed three steps in a row"). The MCP server sees every call and can keep those checks; the decision to keep or drop each one belongs to the role's cutover ticket, with the corridor as evidence.
 2. **Structured output is only as strict as the tool schema.** The envelope becomes a tool input, which is stricter than text parsing, but the model can still refuse to call it. A run that ends without `submit_envelope` must be a typed refusal, not a null.
-3. **Two harnesses during the migration.** The switch is per dispatch and the corridor must run both, so the comparison is measured rather than asserted.
 4. **opencode's compaction is not DSF's.** `/20` tuned a policy against this route. The cutover ticket measures the harness's own compaction on the same corridor before the DSF policy is deleted.
 5. **The carrier's cost was carrier-side waste, measured and then removed.** Triage on the same ticket: native 6 steps / 27,380 prompt tokens / 28.1 s. The first carrier run took 24 steps across two dispatches / 299,694 prompt tokens / 180.4 s. Three measured fixes followed: the `body_quote` check moved into `submit_envelope` (`/26`), and the guidance block given the exact code-mode call path, the top-level envelope shape, and the envelope's required fields and enums read from the validator's own schema (`/27`). The carrier then ran 5 / 5 / 7 steps and 39.8 / 39.8 / 51.5 s with zero schema rejections — at the native step count, at 1.75× the prompt volume and 1.42× the wall. A role cuts over on verdict parity *and* an accepted cost delta; triage's delta is accepted and the cutover continues in order.
 6. **What the carrier cannot fix is per-step cost.** opencode's base prompt plus the guidance and schema blocks are sent on every step, and a carrier step is slower than a subgraph step. That cost is stable across runs, so it must be judged per role rather than re-litigated: a role whose native loop spends its steps on real work pays a smaller multiplier than one that spends them on envelope authoring.
@@ -91,4 +90,4 @@ step_finish {reason:"tool-calls", tokens:{input:23, output:52, reasoning:0, cach
 
 `opencode run --help` confirms `--agent`, `--session`, `--model`, `--format json`, `--auto`, `--standalone`. Agent frontmatter accepts `model`, `permissions`, `steps`, `mode`, `hidden`. `opencode mcp list` shows the existing `dsf` bridge connected.
 
-The triage carrier ran end to end on the corridor (`corridor-2026-10-22/25`, run 7): `DSF_HARNESS=opencode` took ticket 01 from `needs-triage` to `ready-to-spec` through `submit_envelope`, with the bridge rejecting nothing and the engine validating the envelope it wrote. The measured comparison against the native subgraph on the same ticket is in `.scratch/qa-corridor-2026-10-22/REPORT.md` § "Run 7".
+The triage carrier ran end to end on the corridor (`corridor-2026-10-22/25`, run 7): the carrier took ticket 01 from `needs-triage` to `ready-to-spec` through `submit_envelope`, with the bridge rejecting nothing and the engine validating the envelope it wrote. The measured comparison against the native subgraph on the same ticket is in `.scratch/qa-corridor-2026-10-22/REPORT.md` § "Run 7".
