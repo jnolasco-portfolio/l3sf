@@ -1,6 +1,11 @@
 # The spec must carry the researched surface verbatim
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/15` — the refine prompt now requires verbatim dependency surfaces from research, not paraphrased summaries.
+
 
 **Source:** the qa corridor run of 2026-10-22 (`/tmp/qa-todo-app`, feature `todo-app`, ticket 03 / FR-1 CLI)
 

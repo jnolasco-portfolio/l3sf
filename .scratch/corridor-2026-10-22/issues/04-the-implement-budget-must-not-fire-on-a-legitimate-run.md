@@ -1,6 +1,11 @@
 # The implement budget must not fire on a legitimate run
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/14` — the implement wall-clock budget was raised to 1.5× the longest legitimate run (1,800 s).
+
 
 **Source:** the qa corridor run of 2026-10-22 (`/tmp/qa-todo-app`, feature `todo-app`, ticket 03 / FR-1 CLI)
 

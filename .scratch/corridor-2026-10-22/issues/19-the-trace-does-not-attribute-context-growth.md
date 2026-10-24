@@ -1,6 +1,11 @@
 # The trace reports tokens but not where the context goes
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/19` — the trace now attributes per-step context growth to its source (system, user, tool result).
+
 
 **Source:** run 5's implement dispatch (`.scratch/qa-corridor-2026-10-22/run5/02-implement.log`)
 

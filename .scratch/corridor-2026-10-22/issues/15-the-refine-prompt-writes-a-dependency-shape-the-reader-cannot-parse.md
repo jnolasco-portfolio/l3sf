@@ -1,6 +1,11 @@
 # The refine prompt writes a dependency shape the reader cannot parse
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/15` — the refine prompt now emits the dependency shape the reader expects (bare name + installed version), not the doc URL shape.
+
 
 **Source:** the corridor run of 2026-10-22, run 4 — the fresh spec's `## External Dependencies` section, read back through `lib/resolved-dependencies.ts`
 

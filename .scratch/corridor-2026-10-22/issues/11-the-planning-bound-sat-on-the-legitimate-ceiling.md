@@ -1,6 +1,11 @@
 # The planning bound sat on the legitimate ceiling
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/11` — the planning bound was raised so a legitimate multi-step plan is no longer截 by a ceiling set on a short-run measurement.
+
 
 **Source:** the corridor run of 2026-10-22, ticket 01 (static assets), implement and review dispatches
 

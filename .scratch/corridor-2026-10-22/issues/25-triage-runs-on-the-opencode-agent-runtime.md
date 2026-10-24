@@ -1,6 +1,11 @@
 # Triage runs on the opencode agent runtime behind `DSF_HARNESS`
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/25` — triage dispatches now run through the opencode carrier instead of the native loop.
+
 
 **Source:** ADR-0030, slice 2 of the migration
 

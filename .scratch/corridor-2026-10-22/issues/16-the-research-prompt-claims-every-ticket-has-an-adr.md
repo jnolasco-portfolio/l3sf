@@ -1,6 +1,11 @@
 # The research prompt says every ticket has an ADR, and a greenfield repo has none
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/16` — the research prompt now emits an empty `adr_compliance` array for repos with no ADRs instead of claiming one exists.
+
 
 **Source:** the standalone research probe of 2026-10-22 (`/tmp/research-probe.mts`), run against the corridor target `/tmp/qa-todo-app`
 

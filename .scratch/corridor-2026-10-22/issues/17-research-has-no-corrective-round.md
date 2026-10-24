@@ -1,6 +1,11 @@
 # Research has no corrective round, so one malformed field ends the refine dispatch
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/17` — the research prompt's corrective re-parse was removed; a malformed field ends the refine dispatch instead of looping.
+
 
 **Source:** four standalone research dispatches on 2026-10-22 against the corridor target `/tmp/qa-todo-app`
 

@@ -1,6 +1,11 @@
 # A role's tool command can hang for longer than the dispatch's whole budget
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/10` — the dispatch idle timeout is per-command, not per-dispatch; a long-running test no longer kills the whole dispatch.
+
 
 **Source:** the corridor run of 2026-10-22, ticket 01 (static assets), implement dispatch
 

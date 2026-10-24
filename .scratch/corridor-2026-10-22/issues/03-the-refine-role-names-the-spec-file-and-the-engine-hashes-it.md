@@ -1,6 +1,11 @@
 # The refine role names the spec file, and the engine hashes it
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/22` — the refine prompt names `{{SPEC_PATH}}` and the engine hashes the written spec for verification.
+
 
 **Source:** the qa corridor run of 2026-10-22 (`/tmp/qa-todo-app`, feature `todo-app`, ticket 01)
 

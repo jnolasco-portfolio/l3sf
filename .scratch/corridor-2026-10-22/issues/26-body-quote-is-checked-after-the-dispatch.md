@@ -1,6 +1,6 @@
 # `body_quote` is checked after the dispatch, so a quoting slip costs a whole retry
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/qa-corridor-2026-10-22/REPORT.md` defect 21; ADR-0030 §3
 

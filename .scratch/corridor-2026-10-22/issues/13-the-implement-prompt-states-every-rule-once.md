@@ -1,6 +1,6 @@
 # The implement prompt states every rule once
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (Phase 5), found while reading the prompt after run 3
 

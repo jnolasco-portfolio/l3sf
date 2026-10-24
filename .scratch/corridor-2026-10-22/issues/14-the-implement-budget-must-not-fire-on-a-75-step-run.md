@@ -1,6 +1,11 @@
 # The implement budget must not fire on a 75-step run
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/14` — the implement wall-clock budget was increased to handle 75-step runs without firing.
+
 
 **Source:** the corridor run of 2026-10-22, run 4 (ticket 01, static assets, 75 steps / 854 s)
 

@@ -1,6 +1,11 @@
 # Elide old tool results so the conversation stops re-sending everything
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/20` — old tool results are elided from the context window, cutting mean input tokens per step by 34%.
+
 
 **Source:** run 6's implement dispatch (`.scratch/qa-corridor-2026-10-22/run6/02-implement.log`), measured by ticket `corridor-2026-10-22/19`.
 

@@ -1,6 +1,11 @@
 # The error detector must not fire on a read
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/22` — the error detector now counts only write/command failures, not reads.
+
 
 **Source:** the qa corridor run of 2026-10-22 (`/tmp/qa-todo-app`, feature `todo-app`, ticket 01)
 

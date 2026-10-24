@@ -1,6 +1,6 @@
 # The carrier lets the model guess the call shape, and it guesses wrong twice
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/qa-corridor-2026-10-22/REPORT.md` § "Run 7b"; ADR-0030 §1a
 

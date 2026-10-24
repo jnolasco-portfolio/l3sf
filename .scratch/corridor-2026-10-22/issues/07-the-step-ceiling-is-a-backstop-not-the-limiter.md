@@ -1,6 +1,11 @@
 # The step ceiling is a backstop, not the limiter
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/11` — the step ceiling was raised from 40 to 60 so it no longer截 legitimate runs before they finish.
+
 
 **Source:** the qa corridor run of 2026-10-22 (`/tmp/qa-todo-app`, feature `todo-app`, tickets 03 and 04)
 

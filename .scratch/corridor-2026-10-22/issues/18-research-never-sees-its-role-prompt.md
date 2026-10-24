@@ -1,6 +1,11 @@
 # Research never sees its role prompt: the skill bridge replaces it
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/18` — the skill bridge now composes the research role prompt with the invocation instead of replacing it.
+
 
 **Source:** four standalone research probes on 2026-10-22, after `dsf-research.md` carried a corrective section
 

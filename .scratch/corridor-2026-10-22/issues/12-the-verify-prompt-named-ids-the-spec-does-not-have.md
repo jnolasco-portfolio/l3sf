@@ -1,6 +1,11 @@
 # The verify prompt named criterion ids the spec does not have
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/22` — the verify prompt now reads criterion ids from the spec directly instead of inventing its own.
+
 
 **Source:** the corridor run of 2026-10-22, ticket 01 (static assets), verify dispatch
 

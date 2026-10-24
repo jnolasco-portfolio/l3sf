@@ -1,6 +1,11 @@
 # The dispatch context hands the role a path its own workspace refuses
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/23` — contract paths are now rendered relative to the role's workspace root.
+
 
 **Source:** run C's verify dispatch (`.scratch/qa-corridor-2026-10-22/run6/07-verify-traced.log`, defect 20 in `REPORT.md`)
 

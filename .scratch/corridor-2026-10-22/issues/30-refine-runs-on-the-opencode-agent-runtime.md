@@ -1,6 +1,6 @@
 # Refine runs on the opencode agent runtime, and it brings the research phase with it
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** ADR-0030 (cutover order: triage, review, verify, then refine); `.scratch/qa-corridor-2026-10-22/REPORT.md` § "Run 10"
 

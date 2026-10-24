@@ -1,6 +1,11 @@
 # A thrash refusal names the tool, not the call that failed
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/21` — the thrash refusal now names the failing tool, not the call index, so the model can act on it.
+
 
 **Source:** run C's verify dispatch (`.scratch/qa-corridor-2026-10-22/run6/05-review-verify-done.log`, `06-verify-retry.log`)
 

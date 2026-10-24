@@ -1,6 +1,6 @@
 # Implement runs on the opencode agent runtime
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** ADR-0030 (cutover order: triage, review, verify, refine, then implement); `.scratch/qa-corridor-2026-10-22/REPORT.md` § "Run 11"
 

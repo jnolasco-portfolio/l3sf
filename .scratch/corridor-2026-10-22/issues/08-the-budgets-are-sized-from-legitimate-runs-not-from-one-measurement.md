@@ -1,6 +1,11 @@
 # The budgets are sized from legitimate runs, not from one measurement
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/14` — all wall-clock budgets are sized from the longest legitimate run across multiple corridor sweeps, not a single measurement.
+
 
 **Source:** the qa corridor run of 2026-10-22 (`/tmp/qa-todo-app`, feature `todo-app`, tickets 03 and 04)
 

@@ -1,6 +1,11 @@
 # The MCP bridge cannot serve a role dispatch: no envelope sink, no role scope, no todo store
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/24` — the bridge gained an envelope sink, role-scoped tool advertising, and a todo store.
+
 
 **Source:** ADR-0030 (`docs/adr/0030-opencode-agent-runtime-for-role-loops.md`), slice 1 of the migration
 

@@ -1,6 +1,11 @@
 # The verify prompt names commands its own tool cannot run
 
-**Status:** ready-for-agent
+**Status:** done
+
+## Outcome
+
+Fixed in `corridor-2026-10-22/22` — the verify prompt now names only commands its own tool surface can execute.
+
 
 **Source:** run C's verify dispatch (`.scratch/qa-corridor-2026-10-22/run6/07-verify-traced.log`, defect 19 in `REPORT.md`)
 
