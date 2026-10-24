@@ -28,14 +28,7 @@ import { dirname, isAbsolute, resolve as resolvePath } from "node:path";
 
 import { z } from "zod";
 
-import {
-  Context7NotFoundError,
-  Context7UnauthenticatedError,
-  Context7UnparseableError,
-  Context7UnavailableError,
-  createContext7Client,
-  type Context7Client,
-} from "../engine/seams/context7.ts";
+import { Context7NotFoundError, Context7UnauthenticatedError, Context7UnparseableError, Context7UnavailableError, createContext7Client, type Context7Client, } from "../engine/seams/context7.ts";
 import {
   BraveSearchUnavailableError,
   createBraveSearchClient,
@@ -85,6 +78,7 @@ import {
   SpecNotFoundError,
   type ToTicketsResult,
 } from "../spec-workflow/to-tickets.ts";
+import { ErrorRegistry } from "./error-registry.ts";
 
 // The MCP server's name. Used as the `mcp.<name>` key in opencode.json so
 // multiple DSF installs on the same machine don't collide on a hardcoded
@@ -472,125 +466,20 @@ function encodeCallResult(
 // Convert any thrown error into a tools/call result with a typed message
 // the model can read. The mapping is intentionally narrow — we want the
 // model to learn "no such tool" vs "tool exists but failed" vs
-// "permission denied" rather than see a stack trace.
+// "permission denied" rather than see a stack trace. The registry owns all
+// mappings; callErrorToResult is a thin wrapper that delegates to it.
 function callErrorToResult(err: unknown): ToolsCallResult {
-  if (err instanceof BridgeScopeError) {
-    return encodeCallResult(
-      { error: err.code, message: err.message, ...err.detail },
-      true,
-    );
+  if (!(err instanceof Error)) {
+    return encodeCallResult({ error: "InternalError", message: String(err) }, true);
   }
-  if (err instanceof ToolNotAvailableError) {
-    return encodeCallResult(
-      {
-        error: "ToolNotAvailable",
-        message: err.message,
-        tool: err.toolName,
-      },
-      true,
-    );
+  const mapper = mcpErrorRegistry.lookup(err);
+  if (mapper === null) {
+    // Unknown error — keep the message but drop the stack. The protocol
+    // forbids embedding arbitrary text in `error.data`; a text content block
+    // with the message is the right channel.
+    return encodeCallResult({ error: "InternalError", message: err.message }, true);
   }
-  if (err instanceof BraveSearchUnavailableError) {
-    return encodeCallResult(
-      { error: "BraveSearchUnavailable", message: err.message },
-      true,
-    );
-  }
-  // The context7 seam's failure modes are distinguishable (ADR-0017). Each
-  // maps to its own error name so an off-engine caller can tell a missing
-  // credential from a library that matched nothing from a transport problem
-  // from a body the seam could not parse. The generic fallback below would
-  // collapse all four into one opaque error.
-  if (err instanceof Context7UnauthenticatedError) {
-    return encodeCallResult(
-      { error: "Context7Unauthenticated", message: err.message },
-      true,
-    );
-  }
-  if (err instanceof Context7NotFoundError) {
-    return encodeCallResult(
-      { error: "Context7NotFound", message: err.message, library: err.library },
-      true,
-    );
-  }
-  if (err instanceof Context7UnparseableError) {
-    return encodeCallResult(
-      { error: "Context7Unparseable", message: err.message, excerpt: err.excerpt },
-      true,
-    );
-  }
-  if (err instanceof Context7UnavailableError) {
-    return encodeCallResult(
-      { error: "Context7Unavailable", message: err.message },
-      true,
-    );
-  }
-  if (err instanceof MissingSectionsError) {
-    return encodeCallResult(
-      {
-        error: "MissingSections",
-        message: err.message,
-        missing: err.missing,
-      },
-      true,
-    );
-  }
-  if (err instanceof MissingIntentError) {
-    return encodeCallResult(
-      { error: "MissingIntent", message: err.message, path: err.intentPath },
-      true,
-    );
-  }
-  if (err instanceof SpecNotFoundError) {
-    return encodeCallResult(
-      { error: "SpecNotFound", message: err.message, path: err.specPath },
-      true,
-    );
-  }
-  if (err instanceof SpecWorkflowToolNotYetImplementedError) {
-    return encodeCallResult(
-      { error: "NotYetImplemented", message: err.message, tool: err.toolName },
-      true,
-    );
-  }
-  if (err instanceof PolicyDeniedError) {
-    return encodeCallResult(
-      { error: "PolicyDenied", message: err.message, kind: err.kind },
-      true,
-    );
-  }
-  if (err instanceof WorkspaceEscapeError) {
-    return encodeCallResult(
-      { error: "WorkspaceEscape", message: err.message, path: err.path },
-      true,
-    );
-  }
-  if (err instanceof ArtifactNotFoundError) {
-    return encodeCallResult(
-      { error: "ArtifactNotFound", message: err.message, artifact_id: err.artifactId },
-      true,
-    );
-  }
-  if (err instanceof InvalidParamsError) {
-    // Argument-validation failure. Mirror the JSON-RPC `INVALID_PARAMS`
-    // (-32602) code in the payload so off-engine callers can match the
-    // same code that the top-level protocol layer uses for malformed
-    // params (see `handleToolsCall` → `fail(id, INVALID_PARAMS, ...)`).
-    return encodeCallResult(
-      {
-        error: "InvalidParams",
-        message: err.message,
-        code: err.code,
-        param: err.paramName,
-      },
-      true,
-    );
-  }
-  // Unknown error — keep the message but drop the stack. The protocol
-  // forbids embedding arbitrary text in `error.data`; a text content block
-  // with the message is the right channel.
-  const message = err instanceof Error ? err.message : String(err);
-  return encodeCallResult({ error: "InternalError", message }, true);
+  return encodeCallResult(mapper(err), true);
 }
 
 // A refusal that belongs to the role scope (ADR-0030): an unknown role, a
@@ -664,6 +553,107 @@ export class SpecWorkflowToolNotYetImplementedError extends Error {
     this.toolName = toolName;
   }
 }
+
+// ─── Error registry population ────────────────────────────────────────────
+//
+// Each mapper converts a thrown error into a typed result payload. The
+// registry is populated once at module load; lookups are O(n) where n is
+// the small fixed set of mapped error types (~11).
+
+function scopeMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as BridgeScopeError;
+  return { error: e.code, message: e.message, ...e.detail };
+}
+
+function notAvailableMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as ToolNotAvailableError;
+  return { error: "ToolNotAvailable", message: e.message, tool: e.toolName };
+}
+
+function notFoundMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as ArtifactNotFoundError;
+  return { error: "ArtifactNotFound", message: e.message, artifact_id: e.artifactId };
+}
+
+function escapeMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as WorkspaceEscapeError;
+  return { error: "WorkspaceEscape", message: e.message, path: e.path };
+}
+
+function policyMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as PolicyDeniedError;
+  return { error: "PolicyDenied", message: e.message, kind: e.kind };
+}
+
+function searchUnavailableMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as BraveSearchUnavailableError;
+  return { error: "BraveSearchUnavailable", message: e.message };
+}
+
+function ctxAuthMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as Context7UnauthenticatedError;
+  return { error: "Context7Unauthenticated", message: e.message };
+}
+
+function ctxNotFoundMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as Context7NotFoundError;
+  return { error: "Context7NotFound", message: e.message, library: e.library };
+}
+
+function ctxUnparseableMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as Context7UnparseableError;
+  return { error: "Context7Unparseable", message: e.message, excerpt: e.excerpt };
+}
+
+function ctxUnavailableMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as Context7UnavailableError;
+  return { error: "Context7Unavailable", message: e.message };
+}
+
+function missingSectionsMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as MissingSectionsError;
+  return { error: "MissingSections", message: e.message, missing: e.missing };
+}
+
+function missingIntentMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as MissingIntentError;
+  return { error: "MissingIntent", message: e.message, path: e.intentPath };
+}
+
+function specNotFoundMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as SpecNotFoundError;
+  return { error: "SpecNotFound", message: e.message, path: e.specPath };
+}
+
+function notYetImplementedMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  const e = err as SpecWorkflowToolNotYetImplementedError;
+  return { error: "NotYetImplemented", message: e.message, tool: e.toolName };
+}
+
+function invalidParamsMapper(err: unknown): import("./error-registry.ts").CallResultPayload {
+  // Mirror the JSON-RPC INVALID_PARAMS (-32602) code so off-engine callers
+  // can match the same code the top-level protocol layer uses for malformed
+  // params.
+  const e = err as InvalidParamsError;
+  return { error: "InvalidParams", message: e.message, code: e.code, param: e.paramName };
+}
+
+export const mcpErrorRegistry = new ErrorRegistry();
+mcpErrorRegistry.register(BridgeScopeError, scopeMapper);
+mcpErrorRegistry.register(ToolNotAvailableError, notAvailableMapper);
+mcpErrorRegistry.register(InvalidParamsError, invalidParamsMapper);
+mcpErrorRegistry.register(SpecWorkflowToolNotYetImplementedError, notYetImplementedMapper);
+mcpErrorRegistry.register(BraveSearchUnavailableError, searchUnavailableMapper);
+mcpErrorRegistry.register(Context7UnauthenticatedError, ctxAuthMapper);
+mcpErrorRegistry.register(Context7NotFoundError, ctxNotFoundMapper);
+mcpErrorRegistry.register(Context7UnparseableError, ctxUnparseableMapper);
+mcpErrorRegistry.register(Context7UnavailableError, ctxUnavailableMapper);
+mcpErrorRegistry.register(PolicyDeniedError, policyMapper);
+mcpErrorRegistry.register(MissingSectionsError, missingSectionsMapper);
+mcpErrorRegistry.register(MissingIntentError, missingIntentMapper);
+mcpErrorRegistry.register(SpecNotFoundError, specNotFoundMapper);
+mcpErrorRegistry.register(WorkspaceEscapeError, escapeMapper);
+mcpErrorRegistry.register(ArtifactNotFoundError, notFoundMapper);
 
 export function createMcpServer(options: McpServerOptions = {}): McpServer {
   const log = options.log ?? (() => {});
