@@ -1,8 +1,8 @@
 // ADR-0011 reference audit (ticket 13). Pins the *retired surface* — every
 // opencode-era runtime artifact this ticket deleted must stay gone, and every
 // re-homed artifact must exist in its canonical post-0011 location. The
-// runtime is now fully in-process (LangGraph subgraphs); opencode survives
-// only as the CLI the human runs `dsf tui` through.
+// runtime is now fully on the opencode carrier; opencode survives only as
+// the CLI the human runs `dsf tui` through.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -51,7 +51,7 @@ test("ADR-0011: agents/dsf-<role>.md are active documentation-only definitions",
     const def = `agents/dsf-${role}.md`;
     assert.ok(exists(def), `${def} must exist`);
     // Each definition is a real role spec, not a single-line pointer back to
-    // the bundle: it names the subgraph and references the bundled prompt.
+    // the bundle: it names the carrier and references the bundled prompt.
     assert.ok(
       read(def).trim().length > 100,
       `${def} must be a full definition, not a pointer`,
@@ -138,9 +138,10 @@ test("ADR-0011: package.json has no dsf.opencodeBin config", () => {
 // 9. US2 boundary: only lib/engine/langgraph/ may import the Vercel AI SDK
 //    or LangGraph. One documented exception — the tool surface's `tool()`
 //    wrapper (lib/engine/seams/tools.ts) adapts the framework-free catalog
-//    into the SDK objects the subgraphs' ToolLoopAgent consumes. The dispatch
-//    primitive and the replay seam reference the model slot through the ai
-//    layer instead (`ReturnType<typeof getModel>`), never a package import.
+//    into the SDK objects the carrier's code-mode runtime consumes. The
+//    dispatch primitive and the replay seam reference the model slot through
+//    the ai layer instead (`ReturnType<typeof getModel>`), never a package
+//    import.
 test("ADR-0011/US2: engine outside langgraph/ carries no Vercel AI SDK or LangGraph imports", () => {
   const banned = ['from "ai"', 'from "@ai-sdk', 'from "@langchain'];
   const offenders: string[] = [];

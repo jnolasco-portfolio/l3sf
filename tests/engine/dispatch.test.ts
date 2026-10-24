@@ -117,8 +117,8 @@ test("dispatch.runAgent: resolves the bundled role prompt and returns the envelo
 
 test("dispatch.runAgent: a stale replay cassette surface does not resurrect the carrier", async () => {
   // The legacy OPENCODE_BIN / mock-binary seam fed the retired carrier. The
-  // subgraph path ignores it entirely: a workflow role still returns its
-  // subgraph envelope (via cassette), never a spawn result.
+  // carrier path ignores it entirely: a workflow role still returns its
+  // carrier envelope (via cassette), never a spawn result.
   const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-cassette-"));
   const envelopePath = join(dir, "canned-envelope.json");
   writeFileSync(envelopePath, TRIAGE_ENVELOPE_JSON);
