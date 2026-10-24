@@ -4,11 +4,17 @@
 // may carry one or two named top-level H2 sections in addition to the
 // role's main prose:
 //
-//   ## Phase-1 user prompt                → maps to the `prompt` slot
-//                                           of `runTypedToolLoop`.
+//   ## Phase-1 user prompt                → maps to the `user` slot: the
+//                                           role's own task turn.
 //   ## Corrective prompt (phase-2 parse
-//   failure)                              → maps to the `correctivePrompt`
-//                                           slot of the same helper.
+//   failure)                              → maps to the `corrective` slot.
+//                                           No role file declares that
+//                                           heading and nothing reads the
+//                                           slot since the native loop was
+//                                           deleted (corridor-2026-10-22/32);
+//                                           the parser still recognises it so
+//                                           a stale file cannot silently fold
+//                                           the block into the system slot.
 //
 // Everything above the first named heading is the `system` slot — it is
 // re-attached in both the tool phase and the parse phase as system instructions

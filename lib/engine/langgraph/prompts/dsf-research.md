@@ -70,16 +70,6 @@ Produce the ResearchArtifact envelope per the Procedure and Output contract.
 
 For each library named in the ticket, call `context7_query` and emit a matching `external_dependencies` entry (cap `research_max_results`, default 5). When context7 returns nothing, emit `context7_id: null`, `surface: null` and proceed — refine carries the ticket; the implementer does API discovery. Use `web_search` only when `web_search_enabled` or the ticket references web-verifiable behavior.
 
-## Corrective prompt (phase-2 parse failure)
-
-CRITICAL CORRECTION: Your previous output failed schema validation. Re-emit a single flat `ResearchArtifact` object with all four arrays. This is the only retry — research has no second corrective round.
-
-- `adr_compliance: []` when no ADR applies (no `docs/adr/` entry bears on the ticket). `adr_id` must match `ADR-\d{4}`; a placeholder such as `"none"` is a schema failure.
-- Every `source_url` is an absolute `http://` or `https://` URL, or `null` — never a bare path, a relative link, or an empty string.
-- `external_dependencies[].name` is the bare package name (`express`), never `express@5.3.0`; `version` is the version installed in the repo (lockfile or `package.json`), never the version of the documentation you read.
-- `why`, `role`, `detail`, `topic`, `advice` and `rationale` are non-empty strings.
-- Each array holds at most 5 entries.
-
 ## Preconditions
 
 Before step 3 (library research via context7), verify the current harness exposes the research tool surface this skill depends on:

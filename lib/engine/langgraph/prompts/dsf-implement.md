@@ -117,7 +117,3 @@ Execute the TDD cycle as a sequence of tool calls. Do not spend turns planning �
 7. `create_commit` — exactly one. PREFER `create_commit` over `run("git", ["commit", "-m", msg])`; the dedicated tool handles multi-line / quoted messages cleanly and avoids the shell-quoting trap. Pass `paths: [...]` to scope staging to the files the commit must carry — `spec.md` and the ticket body are part of it, not noise — and exclude the noise this dispatch did not write (`.env`, `.scratch/**` lock/tmp files, scaffold the agent did not touch). The commit carries every file the implementation needs, tests included. Capture the SHA from the returned `sha` field — do not run `git rev-parse` after the commit. On a re-dispatch that finds the implementation committed, amend it instead (Hard rules).
 
 The failing test, the implementation and one commit all land in this single tool loop run. Skip `run_tests` re-runs once the suite is green.
-
-## Corrective prompt (phase-2 parse failure)
-
-Your previous response could not be parsed into `RoleEnvelopeSchema["implement"]` — most often because it hit `maxOutputTokens` before the JSON closed. Re-emit the same envelope as one well-formed JSON object: no markdown fences, no trailing commentary, no `agent_result` nesting, one sentence per `known_limitations[]` row, and the analysis in the state it was already in (Envelope rules). This is the only corrective retry.

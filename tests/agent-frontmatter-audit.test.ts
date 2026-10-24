@@ -1167,7 +1167,9 @@ test("prompt body: the implement directive names only tools the role has", () =>
   assert.ok(allowed.has("read_file"), "the allowlist must name read_file");
 
   // The per-call directive: the tools it tells the model to call.
-  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## )/.exec(body);
+  // `## Per-call directive` is the last section in the file now that the
+  // orphaned corrective block is gone, so the lookahead has to accept EOF.
+  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## |$)/.exec(body);
   assert.ok(directiveMatch !== null, "the per-call directive must be present");
   const directive = directiveMatch![1]!;
 
@@ -1195,7 +1197,9 @@ test("prompt body: the implement directive names only tools the role has", () =>
 
 test("prompt body: the implement directive tells the role to use run_command", () => {
   const body = readRolePrompt("dsf-implement.md");
-  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## )/.exec(body);
+  // `## Per-call directive` is the last section in the file now that the
+  // orphaned corrective block is gone, so the lookahead has to accept EOF.
+  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## |$)/.exec(body);
   assert.ok(directiveMatch !== null);
   const directive = directiveMatch![1]!;
   assert.match(
@@ -1216,7 +1220,9 @@ test("prompt body: the implement directive says run_command is not a shell", () 
   // argv-based runner passes through as an ordinary argument. The model
   // stopped after three steps and reported the work as done.
   const body = readRolePrompt("dsf-implement.md");
-  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## )/.exec(body);
+  // `## Per-call directive` is the last section in the file now that the
+  // orphaned corrective block is gone, so the lookahead has to accept EOF.
+  const directiveMatch = /## Per-call directive([\s\S]*?)(?=\n## |$)/.exec(body);
   assert.ok(directiveMatch !== null);
   const directive = directiveMatch![1]!;
   assert.match(

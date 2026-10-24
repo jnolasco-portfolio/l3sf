@@ -109,10 +109,6 @@ Emit a flat envelope object whose `verification_analysis` slot is the canonical 
 
 `verification_analysis.result` MUST match the per-criterion statuses exactly: `"passed"` requires every `acceptance_criteria_results[].status === "passed"`; `"failed"` requires at least one `"failed"`; `"blocked"` requires no `"failed"` and at least one `"not_run"` or `"blocked"`. `commit_sha` MUST be the exact SHA in the ticket's `## Audit` (the last T11 event) — never re-derived. A `failed` criterion is a product failure; a `blocked`/`not_run` criterion is an environment failure; product failures win.
 
-## Corrective prompt (phase-2 parse failure)
-
-Your previous parse-phase response could not be parsed into the `RoleEnvelopeSchema["verify"]` arm. The most common cause is the response hitting `maxOutputTokens` before the JSON closed; the model kept writing prose inside the JSON object. Re-emit the same verify envelope in a single well-formed JSON object with no trailing commentary, no markdown fences, and no `agent_result` nesting — the envelope is flat. Keep `acceptance_criteria_results[]` terse (one `status` per criterion, one short `notes`); zero entries with `status === "failed"` is `passed`, any `failed` is `failed`, any `not_run`/`blocked` with no `failed` is `blocked`. `commit_sha` MUST be the exact SHA in the ticket's `## Audit` (the last T11 event) — never re-derived. This is the only corrective retry.
-
 ## Reference
 
 - `lib/verify-analysis.ts` — `VerificationAnalysisSchema` envelope shape; `AcceptanceCriterionResult` schema; `implementationCommitFromAudit` extracts the exact-commit pin from the last T11 audit event; `sameCommit` does case-insensitive / prefix match.

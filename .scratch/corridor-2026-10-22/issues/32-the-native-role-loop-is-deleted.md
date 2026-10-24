@@ -64,6 +64,14 @@ dispatch-level teardown test; `append_audit`'s write → the bridge's role-scope
 → called directly). `checkpointer.test.ts` now hosts its graphs in-test; `ci`'s `explain` node is
 gone (it read a model the dispatch never passed it).
 
+**Residue the deletion left in the prompts.** Five role files still carried a `## Corrective prompt
+(phase-2 parse failure)` section — the retry text `runTypedToolLoop` re-emitted when the parse phase
+failed. Nothing read `sections.corrective` after the deletion, and no role could reach that phase
+again. The five sections are deleted; the parser still recognises the heading so a stale file cannot
+fold the block into the system slot. `tests/agent-frontmatter-audit.test.ts` needed its
+`## Per-call directive` extractor to accept EOF, since that section is now the last one in
+`dsf-implement.md`.
+
 Gates: `npx tsc --noEmit` clean; `npm test` green.
 
 **Corridor re-run, carrier only, no `DSF_HARNESS`** (`Ornith-1.5-35B-A3B-GGUF-Q4_K_M` via

@@ -80,10 +80,6 @@ You do not commit, push, or open a PR. You return the envelope and stop.
 
 Read the feature spec (from the prompt context / ticket), refine it, write the spec sidecar file at `{{SPEC_PATH}}`, and return your final typed envelope. Follow the Procedure for the lift path and research phase; the 18 spec sections (canonical headings) live under "The 18-element spec template" — every section must be present, non-empty, and honest.
 
-## Corrective prompt (phase-2 parse failure)
-
-CRITICAL CORRECTION: Your previous output failed schema validation. The correct envelope kind for this worker is "refine". Re-emit a single flat JSON object that satisfies the Refine envelope schema, with kind: "refine" and a complete refine_analysis.
-
 ## Preconditions
 
 Before step 4 (research phase), verify the current harness exposes the engine tool surface this skill depends on:
