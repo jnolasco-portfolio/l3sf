@@ -1,7 +1,7 @@
 // Unit tests for `parseRolePromptSections` (ticket 02). The parser splits
-// a role-prompt file's body into three named slots so workflow-role
-// subgraphs can read the system instructions, the phase-1 user prompt,
-// and the optional corrective prompt from a single markdown file.
+// a role-prompt file's body into two named slots so workflow-role subgraphs
+// can read the system instructions and the phase-1 user prompt from a
+// single markdown file.
 //
 // Heading detection is `^## ` only (top-of-line, no leading whitespace),
 // so body prose that mentions `## ` mid-line never splits the document.
@@ -15,13 +15,11 @@ import {
 } from "../../../lib/engine/langgraph/role-prompt-sections.ts";
 
 const USER_HEADING = "## Phase-1 user prompt";
-const CORRECTIVE_HEADING = "## Corrective prompt (phase-2 parse failure)";
 
 test("parseRolePromptSections: empty input returns empty system only", () => {
   const out = parseRolePromptSections("");
   assert.equal(out.system, "");
   assert.equal(out.user, undefined);
-  assert.equal(out.corrective, undefined);
 });
 
 test("parseRolePromptSections: frontmatter-only input is all system", () => {
@@ -33,7 +31,6 @@ test("parseRolePromptSections: frontmatter-only input is all system", () => {
   assert.ok(out.system.includes("Tool allowlist"));
   assert.ok(out.system.includes("read-only."));
   assert.equal(out.user, undefined);
-  assert.equal(out.corrective, undefined);
 });
 
 test("parseRolePromptSections: ## Phase-1 user prompt splits system from user", () => {
@@ -47,31 +44,20 @@ test("parseRolePromptSections: ## Phase-1 user prompt splits system from user", 
   assert.ok(out.user !== undefined);
   assert.ok(out.user.includes("Step 1: read_file"));
   assert.ok(out.user.includes("Step 2: classify"));
-  assert.equal(out.corrective, undefined);
 });
 
-test("parseRolePromptSections: ## Corrective prompt (phase-2 parse failure) splits corrective", () => {
+test("parseRolePromptSections: both named sections in one file return two slots", () => {
   const content =
     "# DSF Triage Sub-agent\n\nYou triage.\n\n" +
-    CORRECTIVE_HEADING + "\n\nRe-emit your envelope as a single JSON object.\n";
-  const out = parseRolePromptSections(content);
-  assert.ok(out.system.includes("You triage."));
-  assert.equal(out.user, undefined);
-  assert.ok(out.corrective !== undefined);
-  assert.ok(out.corrective.includes("Re-emit your envelope"));
-});
-
-test("parseRolePromptSections: both named sections in one file return three slots", () => {
-  const content =
-    "# DSF Triage Sub-agent\n\nYou triage.\n\n" +
-    USER_HEADING + "\n\nStep 1: read_file.\n\n" +
-    CORRECTIVE_HEADING + "\n\nRe-emit JSON.\n";
+    USER_HEADING + "\n\nStep 1: read_file.\n\n## Hard rules\n\n- Never repeat." +
+    "\n\n" +
+    "End.";
   const out = parseRolePromptSections(content);
   assert.ok(out.system.includes("DSF Triage Sub-agent"));
+  assert.ok(out.system.includes("Hard rules"));
+  assert.ok(out.system.includes("Never repeat."));
   assert.ok(out.user !== undefined);
   assert.ok(out.user.includes("Step 1: read_file"));
-  assert.ok(out.corrective !== undefined);
-  assert.ok(out.corrective.includes("Re-emit JSON"));
 });
 
 test("parseRolePromptSections: unrecognized ## heading stops the named slot; body returns to system", () => {
@@ -136,17 +122,15 @@ test("parseRolePromptSections: another ## heading after user closes the user slo
 // `withInvocationUserTurn` (ticket `corridor-2026-10-22/18`): the skill bridge
 // hands a role's invocation in as `input.prompt`, and `renderPrompt` treats a
 // supplied prompt as a replacement for the role file. For research that meant
-// the model ran on the invocation JSON alone — no procedure, no hard rules, no
-// corrective section — so the file has to be composed with the invocation, not
-// swapped for it.
+// the model ran on the invocation JSON alone — no procedure, no hard rules —
+// so the file has to be composed with the invocation, not swapped for it.
 
 const ROLE_FILE =
   "# Role\n\nYou are the Sub-agent.\n\n## Hard rules\n\n- Never invent ids.\n\n" +
   `${USER_HEADING}\n\nProduce the artifact.\n\n` +
-  `${CORRECTIVE_HEADING}\n\nRe-emit the envelope.\n\n` +
   "## Preconditions\n\nCheck the tools.\n";
 
-test("withInvocationUserTurn: keeps system and corrective, appends the invocation", () => {
+test("withInvocationUserTurn: keeps system, appends the invocation", () => {
   const before = parseRolePromptSections(ROLE_FILE);
   const composed = withInvocationUserTurn(
     ROLE_FILE,
@@ -155,7 +139,6 @@ test("withInvocationUserTurn: keeps system and corrective, appends the invocatio
   const after = parseRolePromptSections(composed);
 
   assert.equal(after.system, before.system, "system instructions must survive verbatim");
-  assert.equal(after.corrective, before.corrective, "the corrective section must survive verbatim");
   assert.ok(
     after.user?.includes("Produce the artifact."),
     "the file's own phase-1 guidance must survive",
@@ -177,8 +160,8 @@ test("withInvocationUserTurn: an empty invocation leaves the prompt untouched", 
 });
 
 test("withInvocationUserTurn: a prompt with no phase-1 section still gets the invocation", () => {
-  const bare = "# Role\n\nYou are the Sub-agent.\n";
-  const out = parseRolePromptSections(withInvocationUserTurn(bare, "do the thing"));
-  assert.equal(out.system, "# Role\n\nYou are the Sub-agent.");
-  assert.equal(out.user, `${USER_HEADING}\n\ndo the thing`);
+  const bare = "## Phase-1 user prompt\n\ndo the thing";
+  const out = parseRolePromptSections(withInvocationUserTurn(bare, ""));
+  assert.equal(out.system, "");
+  assert.equal(out.user, bare);
 });

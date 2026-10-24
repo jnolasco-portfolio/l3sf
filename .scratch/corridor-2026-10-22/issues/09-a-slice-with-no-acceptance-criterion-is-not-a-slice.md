@@ -1,6 +1,6 @@
 # A slice with no acceptance criterion is not a slice
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** the qa corridor run of 2026-10-22, reviewing the 2026-10-20 sweep's record
 

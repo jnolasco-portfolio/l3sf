@@ -1,6 +1,6 @@
 # The first tool call of every dispatch is rejected
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** the post-`/32` corridor run on ticket `01-static-assets` (`needs-triage` → `done`); dispatch streams kept with `DSF_OPENCODE_KEEP_DIR=1`
 

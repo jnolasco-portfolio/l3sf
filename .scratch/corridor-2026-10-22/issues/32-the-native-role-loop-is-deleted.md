@@ -1,6 +1,6 @@
 # The native role loop is deleted and the carrier becomes the only path
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** ADR-0030 (`docs/adr/0030-opencode-agent-runtime-for-role-loops.md`), the Retires list; `.scratch/corridor-2026-10-22/REPORT.md` runs 7–12
 
