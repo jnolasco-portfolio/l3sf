@@ -51,20 +51,17 @@ import {
   type Envelope,
   type FlattenedEnvelope,
 } from "./envelope.ts";
+import {
+  buildToolDeps,
+  assembleSurface,
+  resolveWorkspace,
+} from "./dispatch-surface.ts";
 import { resolveDsfHome } from "./dsf-home.ts";
-import { buildDispatchWorkspace } from "./seams/workspace/factory.ts";
-import { PinnedCheckoutWorkspace } from "./seams/workspace/pinned.ts";
-import { defaultPolicyGate, type PolicyGate } from "./seams/policy-gate.ts";
-import { LocalArtifactStore } from "./seams/artifact-store/local.ts";
-import { loadSkill } from "./seams/skill-registry.ts";
 import { ensureRuntimeSkillExecutorsWired } from "./langgraph/skill-executors.ts";
-import { readDsfConfig } from "./dsf-config.ts";
 import type { ArtifactStore } from "./seams/artifact-store.ts";
 import type { ToolDeps } from "./seams/tools.ts";
 import type { Workspace } from "./seams/workspace.ts";
-import { TodoStore } from "./seams/todo-store.ts";
-import { createContext7Client } from "./seams/context7.ts";
-import { createBraveSearchClient } from "./seams/web-search.ts";
+import { defaultPolicyGate, type PolicyGate } from "./seams/policy-gate.ts";
 import { GitRepository } from "./seams/repository/local.ts";
 import type { MergeStrategy } from "../merge-analysis.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
@@ -407,7 +404,9 @@ async function withDispatchSurface<T>(
   input: RunAgentInput,
   run: (surface: DispatchSurface) => Promise<T>,
 ): Promise<T> {
-  const surface = await resolveDispatchSurface(input);
+  const workspaceResult = await resolveWorkspace(input);
+  const deps = buildToolDeps(workspaceResult.workspace, input);
+  const surface = assembleSurface(workspaceResult, deps, input);
   try {
     return await run(surface);
   } finally {
@@ -415,88 +414,6 @@ async function withDispatchSurface<T>(
       await surface.cleanup();
     }
   }
-}
-
-async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSurface> {
-  const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const config = readDsfConfig(cwd);
-  const policyGate = defaultPolicyGate(config?.policy);
-  // A pinned commit means the dispatch's commands must describe that
-  // commit's tree, not the working tree's. The checkout carries exactly
-  // the commit's files, so a file the working tree carries and the commit
-  // does not is invisible here.
-  const pinnedSha = input.pinnedCommitSha ?? null;
-  let workspace: Workspace;
-  let cleanup: (() => Promise<void>) | null = null;
-  if (pinnedSha !== null && pinnedSha.trim().length > 0) {
-    const pinned = await PinnedCheckoutWorkspace.create({
-      repoDir: cwd,
-      sha: pinnedSha,
-      dsfHome,
-      policyGate,
-      config: config?.workspace,
-    });
-    if (pinned !== null) {
-      workspace = pinned;
-      cleanup = async () => {
-        await pinned.remove();
-      };
-    } else {
-      // Not a git repository: there is no pinned commit to enforce, so the
-      // dispatch proceeds against the working tree.
-      workspace = await buildDispatchWorkspace({
-        cwd,
-        dsfHome,
-        workspaceConfig: config?.workspace,
-        policyGate,
-        ticketScope: input.ticketScope,
-      });
-    }
-  } else {
-    workspace = await buildDispatchWorkspace({
-      cwd,
-      dsfHome,
-      workspaceConfig: config?.workspace,
-      policyGate,
-      ticketScope: input.ticketScope,
-    });
-  }
-  const artifactStore = new LocalArtifactStore({ root: join(dsfHome, ".artifacts") });
-  // Fresh per-dispatch todo list (ADR-0019): the `write_todo` tool backs
-  // onto an in-memory store that lives only for the duration of one
-  // subgraph run. Deliberately not shared across roles or rerun attempts —
-  // a long-lived list becomes a junk drawer of stale `in_progress` items.
-  const todoStore = new TodoStore();
-  // The external-lookup clients backing `context7_query` and `web_search`
-  // (ADR-0017). Resolved once per dispatch so a credential read does not
-  // repeat per tool call, and so a missing credential surfaces as a typed
-  // tool result rather than a crashed dispatch.
-  const context7Client = createContext7Client();
-  const webSearchClient = createBraveSearchClient();
-  return {
-    cwd,
-    dsfHome,
-    workerCwd: workspace.path,
-    workspace,
-    baseBranch: config?.workspace?.baseBranch,
-    artifactStore,
-    policyGate,
-    cleanup,
-    toolDeps: {
-      workspace,
-      artifactStore,
-      skills: { loadSkill },
-      todoStore,
-      context7Client,
-      webSearchClient,
-      ticketPath: input.ticketPath ?? null,
-      ...(input.generateEventId !== undefined
-        ? { generateEventId: input.generateEventId }
-        : {}),
-      actorId: input.role,
-    },
-  };
 }
 
 // Triage dispatch. Every role with a model loop runs on the opencode carrier
@@ -586,7 +503,9 @@ async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
     }
   }
 
-  const surface = await resolveDispatchSurface(input);
+  const workspaceResult = await resolveWorkspace(input);
+  const deps = buildToolDeps(workspaceResult.workspace, input);
+  const surface = assembleSurface(workspaceResult, deps, input);
   const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
 
   // The merge subgraph is deterministic (spec ID #15; ticket 09) — no model
@@ -746,7 +665,9 @@ async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
 // the role prompt is always rendered from the file and the invocation is
 // appended as its own turn.
 async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
-  const surface = await resolveDispatchSurface(input);
+  const workspaceResult = await resolveWorkspace(input);
+  const deps = buildToolDeps(workspaceResult.workspace, input);
+  const surface = assembleSurface(workspaceResult, deps, input);
   const rolePrompt = renderPrompt(
     { ...input, prompt: undefined, promptArgs: undefined },
     surface.workerCwd,
