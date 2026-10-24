@@ -205,17 +205,16 @@ test("ci subgraph: runAgent({role:'ci'}) routing returns Envelope (kind ci)", as
   assert.equal(result.envelope.kind, "ci");
 });
 
-// --- explain node (ticket ci-audit-trail/02 AC4 / AC5) ---
+// --- the deterministic verdict ---
 //
-// Without a model wired, the explain node is a no-op pass-through — the
-// deterministic envelope stands unchanged. This is the default path
-// for tests, the replay harness, and any off-engine caller that
-// doesn't thread a model. The deterministic `result` /
-// `failure_classification` / `steps[]` are NOT mutated.
+// CI runs no model loop (ticket /32 retired the `explain` node). The
+// envelope is the verdict `run` / `classify` / `emit` produced, and nothing
+// downstream may mutate `result` / `failure_classification` / `steps[]`.
 
-test("ci subgraph: explain node is a no-op when model is undefined (ticket 02 AC4)", async () => {
-  // buildCiSubgraph defaults to model: undefined. The deterministic
-  // envelope must be byte-identical to the pre-explain-node shape.
+test("ci subgraph: the deterministic envelope stands unchanged", async () => {
+  // CI has no model loop (ticket /32 retired the `explain` node, which read a
+  // model the dispatch primitive never passed it). The envelope is the
+  // deterministic verdict and nothing else.
   const graph = buildCiSubgraph({ steps: [PASSING_STEP] });
   const result = await graph.invoke({
     role: "ci",
@@ -226,37 +225,22 @@ test("ci subgraph: explain node is a no-op when model is undefined (ticket 02 AC
 
   const envelope = result.envelope as any;
   assert.equal(envelope.kind, "ci");
-  // Audit actor unchanged — explain node never sets `agent`.
+  // Audit actor is the deterministic writer's (ADR-0008).
   assert.equal(envelope.agent, "dsf-orchestrator");
   // Deterministic verdict unchanged.
   const analysis = envelope.ci_analysis as CiAnalysis;
   assert.equal(analysis.result, "passed");
   assert.equal(analysis.failure_classification, null);
-  // The `reason` is whatever the deterministic Engine emitted, not a
-  // narration override (no model → no override).
+  // The `reason` is whatever the deterministic Engine emitted.
   assert.ok(typeof analysis.reason === "string");
   assert.ok(analysis.reason.length > 0);
-  // `feedback` field is absent — the no-model path never populates it.
+  // `feedback` field is absent — nothing populates it.
   assert.equal(envelope.feedback, undefined);
 });
 
-test("ci subgraph: explicit model: undefined is equivalent to omitting the option", async () => {
-  const graph = buildCiSubgraph({ steps: [PASSING_STEP], model: undefined });
-  const result = await graph.invoke({
-    role: "ci",
-    prompt: "run ci",
-    cwd: "/tmp",
-    operation_id: "op-ci-model-undefined-explicit",
-  }) as CiSubgraphState;
-  const envelope = result.envelope as any;
-  assert.equal(envelope.ci_analysis.result, "passed");
-  assert.equal(envelope.feedback, undefined);
-});
-
-test("ci subgraph: failing step's deterministic verdict is preserved when model is undefined", async () => {
+test("ci subgraph: failing step's deterministic verdict is preserved", async () => {
   // The Orchestrator's step-9f guard reads `failure_classification`
-  // to choose T13/T14/T16. The explain node must never touch this
-  // field, even on a failed run (AC5 invariant).
+  // to choose T13/T14/T16. Nothing may touch this field on a failed run.
   const graph = buildCiSubgraph({ steps: [FAILING_TEST_STEP] });
   const result = await graph.invoke({
     role: "ci",
@@ -270,7 +254,6 @@ test("ci subgraph: failing step's deterministic verdict is preserved when model 
   assert.equal(analysis.result, "failed");
   assert.equal(analysis.failure_classification, "test");
   // The proposed_state is the Orchestrator's T14 default for a failed
-  // run; the deterministic Engine wrote it, the explain node cannot
-  // have changed it.
+  // run; the deterministic Engine wrote it.
   assert.equal(envelope.proposed_state, "ready-to-implement");
 });

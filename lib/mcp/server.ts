@@ -1001,7 +1001,6 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       dsfHome,
       threadId: `research-${scoped.role}-${randomUUID()}`,
       ticketPath: scoped.ticketPath,
-      trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
     });
     const artifact = researchArtifactOf(result.envelope as unknown as Record<string, unknown>);
     if (artifact === undefined) {

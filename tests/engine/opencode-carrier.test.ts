@@ -6,14 +6,15 @@
 // the two refusal paths, with the spawn injected so no model runs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   OPENCODE_STEP_CEILING,
   buildAgentMarkdown,
   buildOpencodeConfig,
   carrierToolGuidance,
-  opencodeCarrierEnabled,
   opencodeSessionId,
   runOpencodeDispatch,
   stripPromptFrontmatter,
@@ -322,17 +323,139 @@ test("carrier: the role prompt's frontmatter is stripped from the agent body", (
   assert.equal(stripPromptFrontmatter("# DSF Triage Sub-agent\n"), "# DSF Triage Sub-agent\n");
 });
 
-test("carrier: only DSF_HARNESS=opencode selects the carrier", () => {
-  const previous = process.env.DSF_HARNESS;
+test("carrier: the config sets no compaction policy of its own", () => {
+  // ADR-0030 risk 4. The corridor never reached the harness's compaction
+  // threshold (peak 83,162 of 131,072 tokens on implement, zero compaction
+  // events), so DSF's own 24k-char elision policy was retired without a
+  // replacement. This pins that the carrier writes no override either: if
+  // opencode's default changes, that is a visible decision, not a silent one.
+  const config = buildOpencodeConfig({
+    role: "implement",
+    workspaceRoot: "/tmp/ws",
+    dsfHome: "/opt/dsf",
+    envelopeOut: "/tmp/env.json",
+  });
+  assert.equal("compaction" in config, false);
+});
+
+test("carrier: a replay cassette returns the canned envelope without spawning", async () => {
+  // The default flip (ticket /32) makes the carrier the only path, so the
+  // replay seam has to reach it. Without this the ~17 test files that drive
+  // dispatch through DSF_REPLAY_ENVELOPE would spawn a real opencode.
+  const previous = process.env.DSF_REPLAY_ENVELOPE;
   try {
-    delete process.env.DSF_HARNESS;
-    assert.equal(opencodeCarrierEnabled(), false);
-    process.env.DSF_HARNESS = "native";
-    assert.equal(opencodeCarrierEnabled(), false);
-    process.env.DSF_HARNESS = "opencode";
-    assert.equal(opencodeCarrierEnabled(), true);
+    process.env.DSF_REPLAY_ENVELOPE = JSON.stringify(triageEnvelope());
+    let spawned = false;
+    const result = await runOpencodeDispatch({
+      role: "triage",
+      prompt: PROMPT,
+      workspaceRoot: process.cwd(),
+      dsfHome: "/opt/dsf",
+      threadId: "thread-replay",
+      spawn: async () => {
+        spawned = true;
+        throw new Error("the carrier must not spawn under replay");
+      },
+    });
+    assert.equal(spawned, false);
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.steps, 0);
+    assert.equal(result.inputTokens, 0);
   } finally {
-    if (previous === undefined) delete process.env.DSF_HARNESS;
-    else process.env.DSF_HARNESS = previous;
+    if (previous === undefined) delete process.env.DSF_REPLAY_ENVELOPE;
+    else process.env.DSF_REPLAY_ENVELOPE = previous;
   }
 });
+
+test("carrier: a replay script hands out one envelope per dispatch", async () => {
+  // REPLAY_SCRIPT is a JSON array with a sidecar cursor. The native path
+  // advanced it when it built the stub model; the carrier must advance it
+  // once per dispatch, or a two-dispatch cassette replays the same envelope.
+  const dir = mkdtempSync(join(tmpdir(), "dsf-carrier-replay-"));
+  const scriptPath = join(dir, "script.json");
+  const previous = process.env.REPLAY_SCRIPT;
+  try {
+    const first = { ...triageEnvelope(), operation_id: "op-first" };
+    const second = { ...triageEnvelope(), operation_id: "op-second" };
+    writeFileSync(scriptPath, JSON.stringify([first, second]), "utf8");
+    process.env.REPLAY_SCRIPT = scriptPath;
+
+    const a = await runOpencodeDispatch({
+      role: "triage",
+      prompt: PROMPT,
+      workspaceRoot: process.cwd(),
+      dsfHome: "/opt/dsf",
+      threadId: "thread-replay-1",
+      spawn: async () => {
+        throw new Error("the carrier must not spawn under replay");
+      },
+    });
+    const b = await runOpencodeDispatch({
+      role: "triage",
+      prompt: PROMPT,
+      workspaceRoot: process.cwd(),
+      dsfHome: "/opt/dsf",
+      threadId: "thread-replay-2",
+      spawn: async () => {
+        throw new Error("the carrier must not spawn under replay");
+      },
+    });
+    assert.equal(a.envelope.operation_id, "op-first");
+    assert.equal(b.envelope.operation_id, "op-second");
+    assert.equal(readFileSync(`${scriptPath}.state`, "utf8"), "2");
+  } finally {
+    if (previous === undefined) delete process.env.REPLAY_SCRIPT;
+    else process.env.REPLAY_SCRIPT = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("carrier: an exhausted replay script refuses, it does not spawn", async () => {
+  // The native loop's model slot threw when the script ran dry, and the
+  // subgraph turned that into SPAWN_FAILED. The carrier must refuse the same
+  // way: falling through to a real spawn would make a replay test quietly
+  // depend on a live model (and on its latency).
+  const dir = mkdtempSync(join(tmpdir(), "dsf-carrier-replay-empty-"));
+  const scriptPath = join(dir, "script.json");
+  const previous = process.env.REPLAY_SCRIPT;
+  try {
+    writeFileSync(scriptPath, JSON.stringify([triageEnvelope()]), "utf8");
+    process.env.REPLAY_SCRIPT = scriptPath;
+
+    await runOpencodeDispatch({
+      role: "triage",
+      prompt: PROMPT,
+      workspaceRoot: process.cwd(),
+      dsfHome: "/opt/dsf",
+      threadId: "thread-replay-exhaust-1",
+      spawn: async () => {
+        throw new Error("the carrier must not spawn under replay");
+      },
+    });
+
+    await assert.rejects(
+      async () =>
+        runOpencodeDispatch({
+          role: "triage",
+          prompt: PROMPT,
+          workspaceRoot: process.cwd(),
+          dsfHome: "/opt/dsf",
+          threadId: "thread-replay-exhaust-2",
+          spawn: async () => {
+            throw new Error("the carrier must not spawn under replay");
+          },
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof DispatchError);
+        assert.equal(err.code, "SPAWN_FAILED");
+        assert.match(err.message, /exhausted/);
+        return true;
+      },
+    );
+  } finally {
+    if (previous === undefined) delete process.env.REPLAY_SCRIPT;
+    else process.env.REPLAY_SCRIPT = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

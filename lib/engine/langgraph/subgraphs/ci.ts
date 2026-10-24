@@ -1,44 +1,21 @@
 // CI subgraph (spec ID #13; ticket 10; ci-audit-trail/02). Deterministic
-// LangGraph subgraph for the Engine path, with an optional `explain` node
-// that layers LLM-side narration on top of the deterministic verdict.
+// LangGraph subgraph for the Engine path. CI has no model loop: the recipe
+// runs, the analysis is classified, and the envelope is emitted. (The
+// optional `explain` node was removed in ticket /32 — it read a model the
+// dispatch primitive never passed it, so it never ran in production.)
 //
-// Four-node StateGraph:
+// Three-node StateGraph:
 //
 //   run      → executes CiStepDefinition[] via runCi (no LLM)
 //   classify → calls recommendCiAnalysis to produce the CiAnalysis (no LLM)
 //   emit     → returns the envelope with the deterministic verdict (no LLM)
-//   explain  → OPTIONAL. When `options.model` is provided, calls
-//              `runTypedToolLoop` with the prompt at
-//              `lib/engine/langgraph/prompts/dsf-ci.md` and overrides
-//              `ci_analysis.reason` (and optionally populates `feedback`).
-//              When `options.model` is absent (the default — most tests,
-//              the replay harness, and any off-engine caller), this node
-//              is a no-op pass-through and the deterministic envelope
-//              stands unchanged.
 //
-// Invariants (ticket ci-audit-trail/02 AC4 + AC5):
-//   - `explain` cannot mutate `result`, `failure_classification`, or
-//     `steps[]`. Those are written by `classify` / `emit` and stay
-//     authoritative. The Orchestrator's step-9f guard continues to
-//     read the deterministic `failure_classification` to choose T13 /
-//     T14 / T16.
-//   - The audit actor stays `dsf-orchestrator` per ADR-0008; the
-//     explain node does not change the envelope's `agent` field.
-//
-// The Engine remains the agent (ADR-0023): the LLM narrates the
-// deterministic verdict, it does not decide it.
-import { type LanguageModel } from "ai";
+// The Engine remains the agent (ADR-0023): the verdict is deterministic.
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 
 import { BaseSubgraphStateSchema } from "../state.ts";
-import { parseRolePromptSections } from "../role-prompt-sections.ts";
-import { runTypedToolLoop } from "../typed-tool-loop.ts";
-import {
-  DispatchEnvelopeSchema,
-  ExplainOverrideSchema,
-  type ExplainOverride,
-} from "../../envelope.ts";
+import { DispatchEnvelopeSchema } from "../../envelope.ts";
 import {
   recommendCiAnalysis,
   validateCiAnalysis,
@@ -67,13 +44,6 @@ export interface CiSubgraphOptions {
   // with `compile({ checkpointer })` so run state persists to Sqlite and a
   // crashed process can resume from the last checkpoint.
   checkpointer?: BaseCheckpointSaver;
-  // LLM used by the optional `explain` node. When provided, the subgraph
-  // runs the LLM-side narration step after `emit`. When absent (the
-  // default), `explain` is a no-op pass-through and the deterministic
-  // envelope stands unchanged. The replay harness, all in-tree tests,
-  // and any off-engine caller that doesn't wire a model get the
-  // pre-existing deterministic behavior.
-  model?: LanguageModel;
 }
 
 async function runNode(
@@ -173,92 +143,15 @@ function emitNode(state: CiSubgraphState) {
   return { envelope };
 }
 
-async function explainNode(
-  model: LanguageModel | undefined,
-  state: CiSubgraphState,
-): Promise<Partial<CiSubgraphState>> {
-  // No model wired → deterministic envelope stands. This is the
-  // default path for tests, the replay harness, and any off-engine
-  // caller that doesn't thread a model.
-  if (model === undefined) {
-    return {};
-  }
-  const envelope = state.envelope;
-  if (envelope === null || envelope.kind !== "ci") {
-    return {};
-  }
-  // Read the prompt at lib/engine/langgraph/prompts/dsf-ci.md and parse
-  // its named sections. The CI prompt has no `## Phase-1 user prompt`
-  // section (CI is intentionally outside the PhaseUserRoles set per
-  // ticket 02 of `.scratch/role-prompt-source-of-truth/`); the entire
-  // body resolves to the `system` slot.
-  const promptText = await readCiPrompt();
-  const sections = parseRolePromptSections(promptText);
-  const userMessage = JSON.stringify({
-    ci_analysis: envelope.ci_analysis,
-    deterministic_reason: envelope.ci_analysis.reason,
-  }, null, 2);
-  let override: ExplainOverride;
-  try {
-    override = await runTypedToolLoop({
-      model,
-      tools: {},
-      instructions: sections.system,
-      prompt: userMessage,
-      schema: ExplainOverrideSchema,
-      role: "ci",
-    });
-  } catch (err) {
-    // A parse failure or transient retry exhaustion surfaces as the
-    // envelope standing on its deterministic `reason` — never silent
-    // mutation, never a thrown abort of the dispatch.
-    return {};
-  }
-  // Mutate only the fields the explain node owns. The deterministic
-  // `result` / `failure_classification` / `steps[]` are NOT touched
-  // (ticket ci-audit-trail/02 AC5).
-  const nextEnvelope: Envelope = {
-    ...envelope,
-    reason: override.reason,
-    feedback: override.feedback,
-  };
-  const nextCiAnalysis: CiAnalysis = {
-    ...envelope.ci_analysis,
-    reason: override.reason,
-  };
-  return {
-    envelope: { ...nextEnvelope, ci_analysis: nextCiAnalysis },
-    ci_analysis: nextCiAnalysis,
-  };
-}
-
-// Read the CI role prompt from disk. Module-load cached so we don't hit
-// the filesystem on every CI run.
-let ciPromptCache: string | null = null;
-async function readCiPrompt(): Promise<string> {
-  if (ciPromptCache !== null) return ciPromptCache;
-  const { readFile } = await import("node:fs/promises");
-  const { fileURLToPath } = await import("node:url");
-  const { dirname, join } = await import("node:path");
-  // Resolve relative to this module so the path is stable regardless
-  // of caller cwd.
-  const here = dirname(fileURLToPath(import.meta.url));
-  ciPromptCache = await readFile(join(here, "../../prompts/dsf-ci.md"), "utf8");
-  return ciPromptCache;
-}
-
 export function buildCiSubgraph(options: CiSubgraphOptions = {}) {
   const checkpointer = options.checkpointer;
-  const model = options.model;
   return new StateGraph({ state: CiSubgraphStateSchema })
     .addNode("run", (state) => runNode(options, state))
     .addNode("classify", (state) => classifyNode(state))
     .addNode("emit", (state) => emitNode(state))
-    .addNode("explain", (state) => explainNode(model, state))
     .addEdge(START, "run")
     .addEdge("run", "classify")
     .addEdge("classify", "emit")
-    .addEdge("emit", "explain")
-    .addEdge("explain", END)
+    .addEdge("emit", END)
     .compile(checkpointer ? { checkpointer } : undefined);
 }

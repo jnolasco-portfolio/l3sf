@@ -1,51 +1,47 @@
 // Dispatch primitive — the only path a verb handler takes to invoke a Sub-agent
 // (spec ID #11, #14–#17; ticket 02; ADR-0008 + ADR-0011). `runAgent({ role,
-// promptArgs, ... })` routes the role to its LangGraph subgraph
-// (`lib/engine/langgraph/subgraphs/`), invokes it in-process, and returns the
-// typed envelope the subgraph's emit node produced. Every role — planner plus
-// the seven workflow roles (triage, refine, implement, review, verify, merge,
-// ci) — is subgraph-driven; there is no subprocess carrier (the opencode
-// `LocalProvider` and the `--auto` / harness-env spawn surface were retired
-// with ticket 13 / ADR-0011).
+// promptArgs, ... })` resolves the call's working surface, renders the role
+// prompt, and hands the run to whichever host the role has:
+//
+//   - the opencode carrier (`lib/engine/opencode-carrier.ts`) for every role
+//     with a model loop — triage, refine (with research nested inside it),
+//     implement, review and verify (ADR-0030, ticket /32);
+//   - a LangGraph subgraph for the deterministic roles — planner, merge and
+//     ci — which call no model loop.
 //
 // Rendered prompt shape:
 //   <role prompt from lib/engine/langgraph/prompts/dsf-<role>.md (the bundled
 //   role prompt), or the `prompt` override>
 //   + <promptArgs: the rendered context block>
 //
-// Parse phase: the subgraph's tool loop uses `Output.object({ schema:
-// DispatchEnvelopeSchema })`, so the model returns a typed envelope directly —
-// there is no `<agent_result>` text extraction and no envelope-instruction
-// text appended to the prompt.
+// Envelope production: on the carrier the role calls the bridge's
+// `submit_envelope` tool, the bridge validates it against the role's schema
+// and writes it to the dispatch's envelope sink, and this module reads it
+// back. There is no `<agent_result>` text extraction and no corrective
+// re-parse.
 //
 // Workspace (ticket 12): each workflow-role branch constructs the call's typed
-// working surface — `LocalWorkspace` rooted at the dispatch `cwd` (default) or
+// working surface — `LocalWorkspace` rooted at the dispatch `cwd` (default),
 // `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/` when
 // `dsf.config.json` `workspace.kind` is `worktree` and a per-ticket scope is
-// provided — and passes the workspace path as the subgraph's `cwd`, so the
-// per-role tool loops are rooted inside the ticket's working tree.
+// provided, or `PinnedCheckoutWorkspace` when `pinnedCommitSha` is set — and
+// passes the workspace path as the carrier's workspace root, so the role's
+// tools are rooted inside the ticket's working tree.
 //
 // Failure modes (raised as `DispatchError` with one of the documented codes):
-//   - SPAWN_FAILED           — the subgraph could not resolve a model, produced
-//                              no envelope, or the role has no registered
-//                              subgraph carrier (unknown role)
+//   - SPAWN_FAILED           — the carrier could not start the harness, the
+//                              replay cassette is exhausted, or the role has
+//                              no host (unknown role)
 //   - ENVELOPE_EXTRACTION_FAILED — retained for the deterministic replay path
 //                                  (merge/ci) where a malformed replay JSON is
 //                                  surfaced
+//   - ENVELOPE_NOT_SUBMITTED — the carrier's run ended without the role
+//                              calling `submit_envelope`
+//   - ENVELOPE_PARSE_FAILED  — the submitted envelope failed its schema
 //
-// LLM-driven roles no longer raise extraction/validation codes (parse phase): the
-// tool-loop node parses the model emission with `Output.object({ schema:
-// DispatchEnvelopeSchema })` and the post-parse contract validators, and any
-// failure throws inside the subgraph. The two terminal tool-loop paths raise
-// typed codes (ticket 01, qa-e2e-quick-2026-10-19): step-ceiling/write_todo
-// exhaustion as `TOOL_LOOP_BUDGET_EXHAUSTED` and un-repairable parse failure
-// as `ENVELOPE_PARSE_FAILED`. The dispatch verb surfaces those two verbatim
-// in refusals and maps every other DispatchError code (and plain throws) to
-// `DISPATCH_FAILED` (see lib/engine/verbs/dispatch.ts). Former codes
-// `ENVELOPE_VALIDATION_FAILED` and `RATE_LIMITED` were pruned in the parse phase —
-// schema failures surface via the tool-loop throw and rate limiting is handled
-// by `withTransientRetry` at the model-call site (lib/engine/langgraph/
-// transient-retry.ts).
+// The dispatch verb surfaces those codes verbatim in refusals and maps every
+// other DispatchError code (and plain throws) to `DISPATCH_FAILED` (see
+// lib/engine/verbs/dispatch.ts).
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
@@ -72,26 +68,22 @@ import { createBraveSearchClient } from "./seams/web-search.ts";
 import { GitRepository } from "./seams/repository/local.ts";
 import type { MergeStrategy } from "../merge-analysis.ts";
 import { buildPlannerSubgraph } from "./langgraph/subgraphs/planner.ts";
-import { buildTriageSubgraph } from "./langgraph/subgraphs/triage.ts";
-import { opencodeCarrierEnabled, runOpencodeDispatch } from "./opencode-carrier.ts";
-import { buildRefineSubgraph } from "./langgraph/subgraphs/refine.ts";
-import { buildImplementSubgraph } from "./langgraph/subgraphs/implement.ts";
-import { buildReviewSubgraph } from "./langgraph/subgraphs/review.ts";
-import { buildVerifySubgraph } from "./langgraph/subgraphs/verify.ts";
+import { runOpencodeDispatch } from "./opencode-carrier.ts";
 import { buildMergeSubgraph } from "./langgraph/subgraphs/merge.ts";
 import { buildCiSubgraph } from "./langgraph/subgraphs/ci.ts";
-import { buildResearchSubgraph } from "./langgraph/subgraphs/research.ts";
 import { withInvocationUserTurn } from "./langgraph/role-prompt-sections.ts";
-import { researchArtifactEnvelope } from "./research-artifact.ts";
 import { buildCheckpointer, type CheckpointerHandle } from "./langgraph/checkpointer.ts";
-import { resolveReplayModel, resolveReplayEnvelope } from "./replay-cassette.ts";
+import { resolveReplayEnvelope } from "./replay-cassette.ts";
 import { getModel } from "../ai/provider.ts";
 
 // The engine-local view of a resolved model slot (spec US2): the concrete v4
 // language model the provider builds (`getModel` in lib/ai). Referenced by
 // inference so this module never imports the Vercel AI SDK — the subgraph
 // builders (lib/engine/langgraph/) are the only engine code that does.
-// Replay-cassette stubs are v4-shaped and match this type.
+//
+// Nothing in the dispatch path builds a model for a role any more
+// (ticket /32): the opencode carrier owns the loop, and only the planner —
+// which calls `generateObject`, not a tool loop — still takes one.
 type ResolvedRoleModel = ReturnType<typeof getModel>;
 
 // `DispatchError` lives in `./dispatch-error.ts` (leaf module) so the typed
@@ -124,10 +116,9 @@ export interface RunAgentInput {
   // `import.meta.url` at startup (T07). Tests pass a fixed path so the harness
   // env is deterministic.
   dsfHomeOverride?: string;
-  // Per-call model override for subgraph-driven roles. Production callers
-  // leave this undefined and the subgraph resolves its model via
-  // `lib/ai/provider.ts:getModel(role)`. Tests inject a stub model to drive
-  // the subgraph without a network (or set a replay cassette).
+  // Per-call model override for the planner, the one role that still resolves
+  // a model slot. Production callers leave this undefined and the planner
+  // resolves it via `lib/ai/provider.ts:getModel(role)`. Tests inject a stub.
   model?: ResolvedRoleModel;
   // Per-call Repository seam override (ticket 09). The deterministic merge
   // subgraph needs a Repository to run `git merge`. Production callers
@@ -508,280 +499,78 @@ async function resolveDispatchSurface(input: RunAgentInput): Promise<DispatchSur
   };
 }
 
-// Back-compat accessor for the deterministic branches (merge/ci) that only
-// need the workspace path for their subgraph `cwd`.
-async function resolveDispatchWorkerCwd(input: RunAgentInput): Promise<string> {
-  return (await resolveDispatchSurface(input)).workerCwd;
-}
-
-// Triage branch (ticket 04): the first workflow role to migrate off the
-// subprocess carrier. A triage dispatch builds the triage LangGraph subgraph
-// (`lib/engine/langgraph/subgraphs/triage.ts`), drives it with the rendered
-// prompt, and returns the canonical envelope its emit node produced. No
-// provider, no env injection, no spawn — the replay seams (REPLAY_SCRIPT /
-// DSF_REPLAY_ENVELOPE) feed the subgraph's model slot instead of a mock
-// worker binary.
+// Triage dispatch. Every role with a model loop runs on the opencode carrier
+// (ADR-0030): the engine writes a per-dispatch agent definition and config,
+// spawns the harness, and returns the envelope the MCP bridge validated. The
+// hand-built loop, its guards, its compaction and its corrective re-parse are
+// retired (ticket `corridor-2026-10-22/32`).
 async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
-  // ADR-0030: the triage role can run on the opencode carrier. The native
-  // subgraph stays the default until every role has cut over.
-  if (opencodeCarrierEnabled()) {
-    return await withDispatchSurface(input, async (surface) => {
-      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-      const result = await runOpencodeDispatch({
-        role: "triage",
-        prompt,
-        workspaceRoot: surface.workerCwd,
-        dsfHome: surface.dsfHome,
-        threadId: input.threadId ?? "triage-default",
-        ticketPath: input.ticketPath ?? null,
-        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
-      });
-      return result.envelope;
-    });
-  }
-
-  const surface = await resolveDispatchSurface(input);
-  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-
-  let model: ResolvedRoleModel;
-  try {
-    model =
-      input.model ??
-      (resolveReplayModel() as ResolvedRoleModel | null) ??
-      getModel("triage", surface.cwd);
-  } catch (err) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "triage",
-      "triage subgraph could not resolve a model (input.model / replay cassette / getModel)",
-      err,
-    );
-  }
-
-  return runWithCheckpointer(input, async (checkpointer) => {
-    const graph = buildTriageSubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      toolDeps: surface.toolDeps,
-      policyGate: surface.policyGate,
-    });
-    const result = await graph.invoke({
-      role: input.role,
+  return await withDispatchSurface(input, async (surface) => {
+    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const result = await runOpencodeDispatch({
+      role: "triage",
       prompt,
-      cwd: surface.workerCwd,
-      operation_id: randomUUID(),
-    }, { configurable: { thread_id: input.threadId ?? `triage-default` } });
-
-    const envelope = result.envelope;
-    if (envelope === null) {
-      throw new DispatchError(
-        "SPAWN_FAILED",
-        "triage",
-        "triage subgraph completed without producing an envelope (emit node returned null)",
-      );
-    }
-    return envelope;
+      workspaceRoot: surface.workerCwd,
+      dsfHome: surface.dsfHome,
+      threadId: input.threadId ?? "triage-default",
+      ticketPath: input.ticketPath ?? null,
+    });
+    return result.envelope;
   });
 }
 
+// Refine dispatch, and the research phase with it: refine's
+// `skill_run('dsf-research', …)` is served by the bridge, which runs the
+// research role as a nested carrier dispatch.
 async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
-  // ADR-0030: refine can run on the opencode carrier. It brings the research
-  // phase with it: refine's `skill_run('dsf-research', …)` is served by the
-  // bridge, which runs the research role as a nested carrier dispatch.
-  if (opencodeCarrierEnabled()) {
-    return await withDispatchSurface(input, async (surface) => {
-      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-      const result = await runOpencodeDispatch({
-        role: "refine",
-        prompt,
-        workspaceRoot: surface.workerCwd,
-        dsfHome: surface.dsfHome,
-        threadId: input.threadId ?? "refine-default",
-        ticketPath: input.ticketPath ?? null,
-        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
-      });
-      return result.envelope;
-    });
-  }
-
-  const surface = await resolveDispatchSurface(input);
-  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-
-  let model: ResolvedRoleModel;
-  try {
-    model =
-      input.model ??
-      (resolveReplayModel() as ResolvedRoleModel | null) ??
-      getModel("refine", surface.cwd);
-  } catch (err) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "refine",
-      "refine subgraph could not resolve a model (input.model / replay cassette / getModel)",
-      err,
-    );
-  }
-
-  return runWithCheckpointer(input, async (checkpointer) => {
-    const graph = buildRefineSubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      toolDeps: surface.toolDeps,
-      policyGate: surface.policyGate,
-      currentIter: input.currentIter,
-    });
-    const result = await graph.invoke({
-      role: input.role,
+  return await withDispatchSurface(input, async (surface) => {
+    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const result = await runOpencodeDispatch({
+      role: "refine",
       prompt,
-      cwd: surface.workerCwd,
-      operation_id: randomUUID(),
-      current_iter: input.currentIter ?? null,
-    }, { configurable: { thread_id: input.threadId ?? `refine-default` } });
-
-    const envelope = result.envelope;
-    if (envelope === null) {
-      throw new DispatchError(
-        "SPAWN_FAILED",
-        "refine",
-        "refine subgraph completed without producing an envelope (emit node returned null)",
-      );
-    }
-    return envelope;
+      workspaceRoot: surface.workerCwd,
+      dsfHome: surface.dsfHome,
+      threadId: input.threadId ?? "refine-default",
+      ticketPath: input.ticketPath ?? null,
+    });
+    return result.envelope;
   });
 }
 
 async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
-  // ADR-0030: review can run on the opencode carrier. The native subgraph stays
-  // the default until every role has cut over.
-  if (opencodeCarrierEnabled()) {
-    return await withDispatchSurface(input, async (surface) => {
-      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-      const result = await runOpencodeDispatch({
-        role: "review",
-        prompt,
-        workspaceRoot: surface.workerCwd,
-        dsfHome: surface.dsfHome,
-        threadId: input.threadId ?? "review-default",
-        ticketPath: input.ticketPath ?? null,
-        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
-      });
-      return result.envelope;
-    });
-  }
-
-  const surface = await resolveDispatchSurface(input);
-  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-
-  let model: ResolvedRoleModel;
-  try {
-    model =
-      input.model ??
-      (resolveReplayModel() as ResolvedRoleModel | null) ??
-      getModel("review", surface.cwd);
-  } catch (err) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "review",
-      "review subgraph could not resolve a model (input.model / replay cassette / getModel)",
-      err,
-    );
-  }
-
-  return runWithCheckpointer(input, async (checkpointer) => {
-    const graph = buildReviewSubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      toolDeps: surface.toolDeps,
-      policyGate: surface.policyGate,
-    });
-    const result = await graph.invoke({
-      role: input.role,
+  return await withDispatchSurface(input, async (surface) => {
+    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const result = await runOpencodeDispatch({
+      role: "review",
       prompt,
-      cwd: surface.workerCwd,
-      operation_id: randomUUID(),
-    }, { configurable: { thread_id: input.threadId ?? `review-default` } });
-
-    const envelope = result.envelope;
-    if (envelope === null) {
-      throw new DispatchError(
-        "SPAWN_FAILED",
-        "review",
-        "review subgraph completed without producing an envelope (emit node returned null)",
-      );
-    }
-    return envelope;
+      workspaceRoot: surface.workerCwd,
+      dsfHome: surface.dsfHome,
+      threadId: input.threadId ?? "review-default",
+      ticketPath: input.ticketPath ?? null,
+    });
+    return result.envelope;
   });
 }
 
 async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
-  // ADR-0030: verify can run on the opencode carrier. The native subgraph stays
-  // the default until every role has cut over.
-  if (opencodeCarrierEnabled()) {
-    return await withDispatchSurface(input, async (surface) => {
-      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-      const result = await runOpencodeDispatch({
-        role: "verify",
-        prompt,
-        workspaceRoot: surface.workerCwd,
-        dsfHome: surface.dsfHome,
-        threadId: input.threadId ?? "verify-default",
-        ticketPath: input.ticketPath ?? null,
-        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
-      });
-      return result.envelope;
-    });
-  }
-
   return await withDispatchSurface(input, async (surface) => {
-  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-
-  let model: ResolvedRoleModel;
-  try {
-    model =
-      input.model ??
-      (resolveReplayModel() as ResolvedRoleModel | null) ??
-      getModel("verify", surface.cwd);
-  } catch (err) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "verify",
-      "verify subgraph could not resolve a model (input.model / replay cassette / getModel)",
-      err,
-    );
-  }
-
-  return runWithCheckpointer(input, async (checkpointer) => {
-    const graph = buildVerifySubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      toolDeps: surface.toolDeps,
-      policyGate: surface.policyGate,
-    });
-    const result = await graph.invoke({
-      role: input.role,
+    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const result = await runOpencodeDispatch({
+      role: "verify",
       prompt,
-      cwd: surface.workerCwd,
-      operation_id: randomUUID(),
-    }, { configurable: { thread_id: input.threadId ?? `verify-default` } });
-
-    const envelope = result.envelope;
-    if (envelope === null) {
-      throw new DispatchError(
-        "SPAWN_FAILED",
-        "verify",
-        "verify subgraph completed without producing an envelope (emit node returned null)",
-      );
-    }
-    return envelope;
-  });
+      workspaceRoot: surface.workerCwd,
+      dsfHome: surface.dsfHome,
+      threadId: input.threadId ?? "verify-default",
+      ticketPath: input.ticketPath ?? null,
+    });
+    return result.envelope;
   });
 }
 
 async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
   // Replay fast path: the merge subgraph is deterministic (no LLM), so the
-  // replay cassette is consumed directly as the envelope. This mirrors the
-  // LLM-driven subgraphs' `resolveReplayModel()` path but skips the model
-  // slot entirely (ticket 09).
+  // replay cassette is consumed directly as the envelope. This skips the
+  // subgraph entirely (ticket 09).
   const replayJson = resolveReplayEnvelope();
   if (replayJson !== null) {
     try {
@@ -927,88 +716,37 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
   });
 }
 
+// Implement dispatch: the last role with a model loop, and the one that writes
+// the tree and commits. The bridge serves `edit_file`, `create_commit` and
+// `append_audit`; the T11 commit guards run after the envelope comes back.
 async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
-  // ADR-0030: implement can run on the opencode carrier. It is the last role
-  // with a model loop, and the one that writes the tree and commits.
-  if (opencodeCarrierEnabled()) {
-    return await withDispatchSurface(input, async (surface) => {
-      const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-      const result = await runOpencodeDispatch({
-        role: "implement",
-        prompt,
-        workspaceRoot: surface.workerCwd,
-        dsfHome: surface.dsfHome,
-        threadId: input.threadId ?? "implement-default",
-        ticketPath: input.ticketPath ?? null,
-        trace: process.env.DSF_TRACE_TOOL_LOOP === "1",
-      });
-      return result.envelope;
-    });
-  }
-
-  const surface = await resolveDispatchSurface(input);
-  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
-
-  let model: ResolvedRoleModel;
-  try {
-    model =
-      input.model ??
-      (resolveReplayModel() as ResolvedRoleModel | null) ??
-      getModel("implement", surface.cwd);
-  } catch (err) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "implement",
-      "implement subgraph could not resolve a model (input.model / replay cassette / getModel)",
-      err,
-    );
-  }
-
-  return runWithCheckpointer(input, async (checkpointer) => {
-    const graph = buildImplementSubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      toolDeps: surface.toolDeps,
-      policyGate: surface.policyGate,
-    });
-    const result = await graph.invoke({
-      role: input.role,
+  return await withDispatchSurface(input, async (surface) => {
+    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const result = await runOpencodeDispatch({
+      role: "implement",
       prompt,
-      cwd: surface.workerCwd,
-      operation_id: randomUUID(),
-    }, { configurable: { thread_id: input.threadId ?? `implement-default` } });
-
-    const envelope = result.envelope;
-    if (envelope === null) {
-      throw new DispatchError(
-        "SPAWN_FAILED",
-        "implement",
-        "implement subgraph completed without producing an envelope (emit node returned null)",
-      );
-    }
-    return envelope;
+      workspaceRoot: surface.workerCwd,
+      dsfHome: surface.dsfHome,
+      threadId: input.threadId ?? "implement-default",
+      ticketPath: input.ticketPath ?? null,
+    });
+    return result.envelope;
   });
 }
 
-// Research subgraph branch (ADR-0017). Invoked from dsf-refine via
-// skill_run — refine's tool loop calls `skill_run { name: "dsf-research",
-// input: { ... } }`, which routes through adaptSkillToSubgraph to
-// runAgent({ role: "research", prompt }). The subgraph reads the ticket,
-// runs context7 + repo scan + (opt-in) web search, and emits a typed
-// ResearchArtifact envelope that refine embeds into spec.md.
+// Research dispatch (ADR-0017). Its only live entry point is refine's
+// `skill_run('dsf-research', …)`, which the MCP bridge serves as a nested
+// carrier dispatch. This route stays for a direct `runAgent({ role:
+// "research" })` call and reaches the same carrier.
 //
-// Reuses the refine model's slot (research is invoked from refine's tool
-// loop; a separate model slot would mean a separate provider config and is
-// not warranted at MVP).
+// `renderPrompt` treats a supplied prompt as a REPLACEMENT for the role
+// prompt file, and the skill bridge always supplies one. Rendering naively
+// therefore ran the model on the invocation JSON alone — no procedure, no
+// hard rules, no output contract. Two probe runs on 2026-10-22 proved it, so
+// the role prompt is always rendered from the file and the invocation is
+// appended as its own turn.
 async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
   const surface = await resolveDispatchSurface(input);
-  // `renderPrompt` treats a supplied prompt as a REPLACEMENT for the role
-  // prompt file, and the skill bridge (`adaptSkillToSubgraph`) always supplies
-  // one. Research is reachable only through that bridge, so the naive render
-  // ran the model on the invocation JSON alone — no procedure, no hard rules,
-  // no output contract, no corrective section. Two probe runs on 2026-10-22
-  // proved it: both reported "envelope parse failed with no corrective round"
-  // while the corrective section sat unused in dsf-research.md.
   const rolePrompt = renderPrompt(
     { ...input, prompt: undefined, promptArgs: undefined },
     surface.workerCwd,
@@ -1017,47 +755,13 @@ async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
   const invocation = (input.prompt ?? input.promptArgs ?? "").trim();
   const prompt = withInvocationUserTurn(rolePrompt, invocation);
 
-  let model: ResolvedRoleModel;
-  try {
-    model =
-      input.model ??
-      (resolveReplayModel() as ResolvedRoleModel | null) ??
-      getModel("refine", surface.cwd);
-  } catch (err) {
-    throw new DispatchError(
-      "SPAWN_FAILED",
-      "research",
-      "research subgraph could not resolve a model (input.model / replay cassette / getModel)",
-      err,
-    );
-  }
-
-  return runWithCheckpointer(input, async (checkpointer) => {
-    const graph = buildResearchSubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      toolDeps: surface.toolDeps,
-      policyGate: surface.policyGate,
-    });
-    const result = await graph.invoke({
-      role: input.role,
-      prompt,
-      cwd: surface.workerCwd,
-      operation_id: randomUUID(),
-    }, { configurable: { thread_id: input.threadId ?? `research-default` } });
-
-    // The research subgraph does not produce a DispatchEnvelope — it produces
-    // a ResearchArtifact envelope. Refine consumes the artifact via its own
-    // tool loop. For the dispatch primitive, we return a synthetic envelope
-    // carrying the artifact as a note so the runner stays uniform.
-    const researchArtifact = result.research_artifact;
-    if (researchArtifact === null || researchArtifact === undefined) {
-      throw new DispatchError(
-        "SPAWN_FAILED",
-        "research",
-        "research subgraph completed without producing a ResearchArtifact",
-      );
-    }
-    return researchArtifactEnvelope(researchArtifact);
+  const result = await runOpencodeDispatch({
+    role: "research",
+    prompt,
+    workspaceRoot: surface.workerCwd,
+    dsfHome: surface.dsfHome,
+    threadId: input.threadId ?? "research-default",
+    ticketPath: input.ticketPath ?? null,
   });
+  return result.envelope;
 }

@@ -6,14 +6,18 @@
 // found it: the role called `append_audit`, got "not bound to a ticket in
 // this dispatch context", and recorded its note in the commit message
 // instead.
+//
+// The tool's own write is pinned at the bridge, which is where it runs
+// (`tests/mcp/role-scope.test.ts`: "append_audit writes the role's note into
+// the ticket"). This file keeps the verb-level link: the dispatch hands the
+// agent the ticket, so the bridge can bind the tool to it.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { runAgent } from "../../lib/engine/dispatch.ts";
 import { dispatchUnderLock } from "../../lib/engine/verbs/dispatch.ts";
 
 const MINIMAL_TICKET = `Status: ready-to-implement
@@ -51,104 +55,6 @@ const IMPLEMENT_ENVELOPE = {
     incomplete_reason: null,
   },
 };
-
-/**
- * A model that records an audit note through the dispatch's own tool
- * surface, then emits the implement envelope.
- */
-function makeNoteModel(reason: string): { model: unknown; toolResults: string[] } {
-  const toolResults: string[] = [];
-  let calls = 0;
-  const model = {
-    specificationVersion: "v4",
-    provider: "stub-append-audit",
-    modelId: "stub/append-audit",
-    supportedUrls: {},
-    generateId: () => "stub-id",
-    async doGenerate(options: { prompt?: unknown }) {
-      calls += 1;
-      if (calls === 1) {
-        return {
-          content: [
-            {
-              type: "tool-call" as const,
-              toolCallId: "call-1",
-              toolName: "append_audit",
-              input: JSON.stringify({ reason }),
-            },
-          ],
-          finishReason: { unified: "tool-calls" as const },
-          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
-          warnings: [],
-        };
-      }
-      const prompt = options.prompt as
-        | Array<{ role?: string; content?: unknown }>
-        | undefined;
-      for (const message of prompt ?? []) {
-        if (message.role !== "tool") continue;
-        const content = message.content;
-        if (typeof content === "string") toolResults.push(content);
-        else if (Array.isArray(content)) {
-          for (const part of content) {
-            const record = part as {
-              text?: string;
-              output?: { value?: unknown };
-            };
-            if (typeof record.text === "string") toolResults.push(record.text);
-            const value = record.output?.value;
-            if (typeof value === "string") toolResults.push(value);
-            else if (value !== undefined) toolResults.push(JSON.stringify(value));
-          }
-        }
-      }
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify(IMPLEMENT_ENVELOPE) }],
-        finishReason: { unified: "stop" as const },
-        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
-        warnings: [],
-      };
-    },
-  };
-  return { model, toolResults };
-}
-
-test("implement dispatch: append_audit writes the role's note into the ticket's audit trail", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-append-audit-"));
-  try {
-    const ticketPath = join(root, ".scratch", "feature", "issues", "01-x.md");
-    mkdirSync(join(root, ".scratch", "feature", "issues"), { recursive: true });
-    writeFileSync(ticketPath, MINIMAL_TICKET, "utf8");
-    const { model, toolResults } = makeNoteModel("implemented the feature and landed the commit");
-    try {
-      await runAgent({
-        role: "implement",
-        prompt: "implement the ticket",
-        model: model as never,
-        cwd: root,
-        ticketPath,
-      });
-    } catch {
-      // The dispatch's own guards may refuse the envelope. The note must
-      // have been written either way — that is what this test is about.
-    }
-    const observed = toolResults.join("\n");
-    assert.ok(
-      !/NO_TICKET/.test(observed),
-      `append_audit must be bound to the dispatch's ticket; the model saw: ${observed.slice(0, 400)}`,
-    );
-    const content = readFileSync(ticketPath, "utf8");
-    assert.match(
-      content,
-      /implemented the feature and landed the commit/,
-      "the note must be in the ticket's audit trail",
-    );
-    const headings = content.match(/^##\s+Audit\s*$/gm) ?? [];
-    assert.equal(headings.length, 1, "the block must still have exactly one heading");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
 
 // The verb-level link. The tool and the primitive's binding were both
 // right; the dispatch verb did not hand the ticket to the primitive, so

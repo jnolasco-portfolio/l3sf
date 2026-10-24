@@ -22,6 +22,7 @@ import { parseRolePromptSections } from "./langgraph/role-prompt-sections.ts";
 import type { Role } from "./langgraph/roles.ts";
 import { MCP_SERVER_NAME } from "../mcp/server.ts";
 import { ROLE_TOOLING } from "./role-tooling.ts";
+import { resolveReplayEnvelope, isReplayActive } from "./replay-cassette.ts";
 import { run as spawnRun, type SpawnOptions, type SpawnResult } from "./spawn.ts";
 
 // The step ceiling per role. Sized by the corridor rule: at least twice the
@@ -81,7 +82,6 @@ export interface OpencodeDispatchInput {
   readonly threadId: string;
   /** The ticket this dispatch is about; the bridge checks `body_quote` against it. */
   readonly ticketPath?: string | null;
-  readonly trace?: boolean;
   /** Test seam: replaces the subprocess spawn. Defaults to the real spawn. */
   readonly spawn?: (options: SpawnOptions) => Promise<SpawnResult>;
 }
@@ -96,10 +96,15 @@ export interface OpencodeDispatchResult {
   readonly durationMs: number;
 }
 
-/** Whether a role dispatch runs on the opencode carrier. */
-export function opencodeCarrierEnabled(): boolean {
-  return (process.env.DSF_HARNESS ?? "").trim() === "opencode";
+/** Whether the carrier writes its per-step tally to stderr. */
+function carrierTraceEnabled(): boolean {
+  return (process.env.DSF_TRACE_CARRIER ?? "").trim() === "1";
 }
+
+// The wall clock a single dispatch may take before the harness is killed. It
+// is the carrier's replacement for the per-role budgets the native loop
+// carried (ticket /32); `DSF_OPENCODE_IDLE_TIMEOUT_MS` overrides it.
+export const OPENCODE_DISPATCH_IDLE_TIMEOUT_MS = 1_800_000;
 
 /**
  * The per-dispatch opencode config. Written outside the workspace and passed
@@ -428,10 +433,36 @@ export function tallyStream(stream: string, trace: boolean, log: (line: string) 
  * role's own schema. A run that ends without it is a typed refusal, not a
  * null: the role either did not call `submit_envelope` or its envelope never
  * validated.
+ *
+ * A replay cassette (`DSF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) short-circuits
+ * the run: it returns the next canned envelope without spawning. The cassette
+ * used to feed the native loop's model slot; now that the carrier is the only
+ * path, it feeds the carrier. An exhausted cassette is a typed refusal, not a
+ * fall-through to a real spawn: the old model slot threw the same way, and a
+ * test run that quietly reached a live model would be a different run.
  */
 export async function runOpencodeDispatch(
   input: OpencodeDispatchInput,
 ): Promise<OpencodeDispatchResult> {
+  const replayed = resolveReplayEnvelope();
+  if (replayed === null && isReplayActive()) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      input.role,
+      "the replay cassette is exhausted — it holds no further dispatchable envelopes",
+    );
+  }
+  if (replayed !== null) {
+    return {
+      envelope: JSON.parse(replayed) as DispatchEnvelope,
+      steps: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      durationMs: 0,
+    };
+  }
+
   const sections = parseRolePromptSections(input.prompt);
   const baseSystem = stripPromptFrontmatter(
     sections.system.trim().length > 0 ? sections.system : input.prompt,
@@ -460,7 +491,7 @@ export async function runOpencodeDispatch(
   const configPath = join(dispatchDir, "opencode.json");
   const agentPath = join(dispatchDir, ".opencode", "agents", `dsf-${input.role}.md`);
   const envelopeOut = join(dispatchDir, "envelope.json");
-  const trace = input.trace === true;
+  const trace = carrierTraceEnabled();
   const log = (line: string) => process.stderr.write(`[dsf ${input.role}] ${line}\n`);
 
   try {
@@ -527,7 +558,9 @@ export async function runOpencodeDispatch(
         OPENCODE_CONFIG: configPath,
         PWD: dispatchDir,
       },
-      idleTimeoutMs: Number(process.env.DSF_OPENCODE_IDLE_TIMEOUT_MS ?? 1_800_000),
+      idleTimeoutMs: Number(
+        process.env.DSF_OPENCODE_IDLE_TIMEOUT_MS ?? OPENCODE_DISPATCH_IDLE_TIMEOUT_MS,
+      ),
     });
 
     if (process.env.DSF_OPENCODE_KEEP_DIR === "1") {

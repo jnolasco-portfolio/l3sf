@@ -2,9 +2,15 @@
 // six near-identical `tools-bind.ts` files). `ROLE_TOOLING` is the single
 // map from role to its declared tool subset (from each role's schemas.ts),
 // and `bindRoleTools(role, toolDeps, gate)` wraps that subset with real
-// Workspace/ArtifactStore/SkillRegistry-backed executes. Subgraph builders
-// fall back to their contract-only `roleTools` binding when no `ToolDeps`
-// are supplied, so subgraph-only callers and tests stay unchanged.
+// Workspace/ArtifactStore/SkillRegistry-backed executes.
+//
+// The `ai`-SDK `ToolSet` shape has no production caller since ticket /32:
+// every role with a model loop now runs on the opencode carrier, and the
+// bridge (`lib/mcp/server.ts`) executes the same bodies from
+// `lib/engine/seams/tools.ts`. The binder stays because it is the direct
+// wiring test for that shared catalog — a role's declared subset still has
+// to resolve to working bodies, and this is where that is checked without a
+// harness in the loop.
 import type { ToolSet } from "ai";
 
 import type { Role } from "./roles.ts";

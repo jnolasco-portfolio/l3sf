@@ -1,6 +1,6 @@
-// Wiring tests: role tool binding (bindRoleTools), subgraph
-// option plumbing (toolDeps / policyGate), and an end-to-end subgraph
-// run over wired tools. Mirrors tests/engine/langgraph/triage.test.ts.
+// Wiring tests: role tool binding (bindRoleTools), the wired catalog behind
+// it, and the policy gate over the wired executes. The subgraph host retired
+// with the native loop (ticket /32); the binding is exercised directly.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
@@ -9,7 +9,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { bindRoleTools } from "../../../lib/engine/langgraph/role-tools.ts";
-import { buildTriageSubgraph } from "../../../lib/engine/langgraph/subgraphs/triage.ts";
 import {
   wiredToolCatalog,
   type Context7QueryResult,
@@ -35,61 +34,6 @@ import {
 import { HttpBraveSearchClient } from "../../../lib/engine/seams/web-search.ts";
 import { ROLE_TOOLING } from "../../../lib/engine/langgraph/role-tools.ts";
 import { defaultPolicyGate } from "../../../lib/engine/seams/policy-gate.ts";
-import type { Envelope } from "../../../lib/engine/envelope.ts";
-import { TriageAnalysisSchema } from "../../../lib/engine/envelope.ts";
-
-const VALID_TRIAGE_ENVELOPE = {
-  operation_id: "op-wired-1",
-  ticket_id: ".scratch/wired/issues/01.md",
-  agent: "dsf-triage",
-  status: "succeeded",
-  proposed_state: "ready-to-spec",
-  current_state_observed: "needs-triage",
-  reason: "valid request: dispatch verb slice, in scope, ready to specify",
-  output_artifacts: [],
-  evidence_refs: [],
-  warnings: [],
-  errors: [],
-  created_at: "2026-09-18T12:00:00Z",
-  kind: "triage",
-  triage_analysis: {
-    classification: {
-      work_type: "feature",
-      urgency: "medium",
-      impact: "medium",
-      dependencies: [],
-      risks: [],
-    },
-    duplicate_analysis: {
-      is_duplicate: false,
-      candidate_ticket_ids: [],
-      similarity_reason: "no similar ticket covers this end-to-end dispatch slice",
-      recommended_action: "continue_investigation",
-    },
-    body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
-  },
-};
-
-function envelopeJson(overrides: Partial<typeof VALID_TRIAGE_ENVELOPE> = {}): string {
-  return JSON.stringify({ ...VALID_TRIAGE_ENVELOPE, ...overrides });
-}
-
-function makeQueueModel(texts: readonly string[]) {
-  const calls: string[] = [];
-  const model = {
-    specificationVersion: "v4" as const,
-    provider: "stub-queue",
-    modelId: "stub/queue",
-    supportedUrls: {},
-    generateId: () => "stub-id",
-    async doGenerate() {
-      const text = calls.length < texts.length ? texts[calls.length]! : texts[texts.length - 1]!;
-      calls.push(text);
-      return { content: [{ type: "text", text }], finishReason: { unified: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } }, warnings: [] };
-    },
-  } as unknown as any;
-  return { model, calls };
-}
 
 function makeDeps(root: string): ToolDeps {
   return {
@@ -170,24 +114,28 @@ test("bindRoleTools applies the policy gate to the wired executes", async () => 
   }
 });
 
-// End-to-end: buildTriageSubgraph with toolDeps wires the role tools,
-// the plan + toolLoop calls produce a valid envelope, and no wiring
-// error is thrown at build time (a binding/schema mismatch would throw).
-test("buildTriageSubgraph({ toolDeps }) binds wired tools and runs to an envelope", async () => {
+// End-to-end: bindRoleTools with toolDeps wires the role tools' bodies to the
+// real seams, so a call that a role's loop would make returns the seam's
+// answer rather than a not-wired stub.
+test("bindRoleTools({ toolDeps }) executes a role's declared tools against the seams", async () => {
+  // The in-process catalog is no longer the host of a role loop (ticket /32:
+  // the opencode carrier owns every loop and the bridge executes the tools),
+  // but the binding still has to hand a role's declared toolset working
+  // bodies — the same bodies the bridge calls, from `lib/engine/seams/tools.ts`.
   const root = makeTempGitRepo();
   try {
-    const { model } = makeQueueModel([envelopeJson()]);
-    const graph = buildTriageSubgraph({ model, toolDeps: makeDeps(root) });
-    const result = (await graph.invoke({
-      role: "triage",
-      prompt: "- ticket_path: .scratch/wired/issues/01.md\n- current_state: needs-triage",
-      cwd: root,
-      operation_id: "op-wired-1",
-    })) as { envelope: Envelope | null };
-    assert.notStrictEqual(result.envelope, null);
-    assert.equal(result.envelope!.kind, "triage");
-    assert.equal(result.envelope!.operation_id, "op-wired-1");
-    assert.ok(TriageAnalysisSchema.safeParse(result.envelope!.triage_analysis).success);
+    const tools = bindRoleTools("triage", makeDeps(root));
+    const read = tools["read_file"] as unknown as {
+      execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown>;
+    };
+    const out = await read.execute({ path: "README.md" }, { toolCallId: "call-1" });
+    assert.equal(out, "hello\n");
+    assert.deepEqual(Object.keys(tools).sort(), [
+      "read_file",
+      "search_content",
+      "search_files",
+      "write_todo",
+    ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

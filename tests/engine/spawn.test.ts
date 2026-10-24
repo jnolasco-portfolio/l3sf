@@ -145,7 +145,7 @@ test("spawn.run: zero-idleTimeoutMs kills the subprocess almost immediately", as
 // at 2,271 s of 1,300 s — with the diagnosis "the work needs a smaller scope
 // or a faster route". The work was fine; the command hung.
 import { TOOL_IDLE_TIMEOUT_MS } from "../../lib/engine/spawn.ts";
-import { ROLE_TIME_BUDGET_MS } from "../../lib/engine/langgraph/tool-loop-guards.ts";
+import { OPENCODE_DISPATCH_IDLE_TIMEOUT_MS } from "../../lib/engine/opencode-carrier.ts";
 import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
 import { tmpdir } from "node:os";
 
@@ -166,15 +166,19 @@ test("spawn.run: a command silent past the idle timeout is killed", async () => 
   );
 });
 
-test("spawn: the tool command idle timeout is below every role budget", () => {
-  const smallest = Math.min(...Object.values(ROLE_TIME_BUDGET_MS));
+test("spawn: the tool command idle timeout is below the dispatch timeout", () => {
+  // corridor-2026-10-22/10: a role's tool command inherited the dispatch's
+  // 1,800 s idle timeout, so one hung command outlived every role budget.
+  // The per-role budgets retired with the native loop (ticket /32); the
+  // invariant that survives is against the carrier's dispatch timeout.
   assert.ok(
-    TOOL_IDLE_TIMEOUT_MS < smallest,
-    `TOOL_IDLE_TIMEOUT_MS (${TOOL_IDLE_TIMEOUT_MS}) must be below the smallest ` +
-      `role budget (${smallest}); otherwise one hung command outlives the dispatch`,
+    TOOL_IDLE_TIMEOUT_MS < OPENCODE_DISPATCH_IDLE_TIMEOUT_MS,
+    `TOOL_IDLE_TIMEOUT_MS (${TOOL_IDLE_TIMEOUT_MS}) must be below the dispatch ` +
+      `timeout (${OPENCODE_DISPATCH_IDLE_TIMEOUT_MS}); otherwise one hung command ` +
+      `outlives the dispatch`,
   );
   assert.ok(
-    TOOL_IDLE_TIMEOUT_MS * 2 <= smallest,
+    TOOL_IDLE_TIMEOUT_MS * 2 <= OPENCODE_DISPATCH_IDLE_TIMEOUT_MS,
     "a single hung command must not consume half a dispatch's budget",
   );
   assert.equal(

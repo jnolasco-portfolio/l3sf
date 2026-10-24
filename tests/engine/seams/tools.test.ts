@@ -397,19 +397,20 @@ test("wired tools: write_todo closes over the dispatch's TodoStore (ADR-0019)", 
   }
 });
 
-test("wired tools: skill_run routes a registered skill through its role subgraph (typed model-resolution refusal)", async () => {
+test("wired tools: skill_run routes a registered skill through the dispatch primitive (typed refusal)", async () => {
   const root = mkdtempSync(join(tmpdir(), "dsf-wired-skill-route-"));
   const prev = {
-    model: process.env.DSF_MODEL,
     envelope: process.env.DSF_REPLAY_ENVELOPE,
     script: process.env.REPLAY_SCRIPT,
   };
-  // Force deterministic model-resolution refusal (no network): the
-  // dispatch's model slot must fail typed — proving the skill body is
-  // the subgraph adapter rather than the registry's registered stub.
-  process.env.DSF_MODEL = "bogus/no-such-provider";
+  // An exhausted replay script refuses inside the carrier without spawning.
+  // The point of this test is the route: the skill body must reach the
+  // dispatch primitive (and come back as a typed DispatchError for the
+  // skill's role), not the registry's not-wired stub.
+  const scriptPath = join(root, "replay-script.json");
+  writeFileSync(scriptPath, "[]", "utf8");
+  process.env.REPLAY_SCRIPT = scriptPath;
   delete process.env.DSF_REPLAY_ENVELOPE;
-  delete process.env.REPLAY_SCRIPT;
   try {
     ensureRuntimeSkillExecutorsWired();
     const catalog = wiredToolCatalog(makeWiredDeps(root));
@@ -427,7 +428,6 @@ test("wired tools: skill_run routes a registered skill through its role subgraph
       },
     );
   } finally {
-    if (prev.model === undefined) delete process.env.DSF_MODEL; else process.env.DSF_MODEL = prev.model;
     if (prev.envelope === undefined) delete process.env.DSF_REPLAY_ENVELOPE; else process.env.DSF_REPLAY_ENVELOPE = prev.envelope;
     if (prev.script === undefined) delete process.env.REPLAY_SCRIPT; else process.env.REPLAY_SCRIPT = prev.script;
     rmSync(root, { recursive: true, force: true });

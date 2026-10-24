@@ -295,7 +295,7 @@ function runArm(options: HarnessOptions, runIndex: number): RunOutcome {
       }
     }
     env["DSF_OPENAI_BASE_URL"] = `http://${options.route}/v1`;
-    env["DSF_TRACE_TOOL_LOOP"] = "1";
+    env["DSF_TRACE_CARRIER"] = "1";
     const logPath = join(options.target, "..", `harness-ab-${options.arm}-${runIndex}.log`);
     const result = run(
       "npx",
@@ -307,9 +307,11 @@ function runArm(options: HarnessOptions, runIndex: number): RunOutcome {
       /"transition_id":"([^"]+)"/.exec(result.stdout)?.[1] ??
       /"refusalCode":"([^"]+)"/.exec(result.stdout)?.[1] ??
       "NO-TRANSITION";
+    // The carrier writes a per-step line and a `loop end steps=N` summary to
+    // stderr under DSF_TRACE_CARRIER (the native loop's `loop ended: steps=`
+    // line retired with it, ticket /32).
     const steps =
-      Number.parseInt(/loop ended: steps=(\d+)/.exec(result.stderr)?.[1] ?? "0", 10) ||
-      Number.parseInt(/loop ended: steps=(\d+)/.exec(result.stdout)?.[1] ?? "0", 10) ||
+      Number.parseInt(/loop end steps=(\d+)/.exec(result.stderr)?.[1] ?? "0", 10) ||
       0;
     const scored = scoreRun(options, seed);
     return {

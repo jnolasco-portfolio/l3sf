@@ -1,8 +1,8 @@
 // `DispatchError` in one place. Extracted from `lib/engine/dispatch.ts` so
 // engine-internal failure raisers that sit BELOW the dispatch primitive —
-// the typed tool loop (`lib/engine/langgraph/typed-tool-loop.ts`), which the
-// primitive's own subgraphs import — can throw the same typed error without
-// a circular import (dispatch.ts → subgraphs → typed-tool-loop → dispatch.ts).
+// today the opencode carrier (`lib/engine/opencode-carrier.ts`) — can throw
+// the same typed error without a circular import (dispatch.ts → carrier →
+// dispatch.ts).
 //
 // `dispatch.ts` re-exports both names unchanged (`runAgent, DispatchError`
 // call sites in verbs and tests keep resolving), so this move is invisible

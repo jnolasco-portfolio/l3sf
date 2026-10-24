@@ -1,121 +1,80 @@
 // Checkpointer tests (ticket 11). Sqlite checkpointing for LangGraph subgraphs.
-// Drives the triage subgraph with a temp-dir-backed Sqlite checkpointer and
-// asserts the checkpoint is durable (persisted to `<runsDir>/runs.db`) and
-// resumable: an interrupted run with the same `threadId` resumes from the last
-// checkpoint via the same SqliteSaver.
+// Asserts the checkpoint is durable (persisted to `<runsDir>/runs.db`),
+// isolated per threadId, and resumable: an interrupted run with the same
+// threadId resumes from the last checkpoint via the same SqliteSaver.
+//
+// The host graph is defined here rather than a role subgraph: ticket /32
+// retired the role subgraphs with the native loop, and the opencode carrier
+// does not drive a LangGraph graph. What still needs pinning is the
+// checkpointer the deterministic roles (planner, merge, ci) use.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { StateGraph, START, END, interrupt, Command, Annotation } from "@langchain/langgraph";
+import {
+  Annotation,
+  Command,
+  END,
+  START,
+  StateGraph,
+  interrupt,
+} from "@langchain/langgraph";
 
-import { buildTriageSubgraph } from "../../../lib/engine/langgraph/subgraphs/triage.ts";
 import { buildCheckpointer, threadIdForTicket } from "../../../lib/engine/langgraph/checkpointer.ts";
 import { runAgent } from "../../../lib/engine/dispatch.ts";
-import type { Envelope } from "../../../lib/engine/envelope.ts";
 
-const VALID_TRIAGE_ENVELOPE = {
-  operation_id: "op-001",
-  ticket_id: ".scratch/test/issues/01",
-  agent: "dsf-triage",
-  status: "succeeded",
-  proposed_state: "ready-to-spec",
-  current_state_observed: "needs-triage",
-  reason: "valid request: test feature, in scope, ready to specify",
-  output_artifacts: [],
-  evidence_refs: [],
-  warnings: [],
-  errors: [],
-  created_at: "2026-09-18T12:00:00Z",
-  kind: "triage",
-  triage_analysis: {
-    classification: {
-      work_type: "feature",
-      urgency: "medium",
-      impact: "medium",
-      dependencies: [],
-      risks: [],
-    },
-    duplicate_analysis: {
-      is_duplicate: false,
-      candidate_ticket_ids: [],
-      similarity_reason: "no similar tickets",
-      recommended_action: "continue_investigation",
-    },
-    body_quote: "An incoming user request is dispatched to the Triage Sub-agent",
-  },
-} as const;
+const RoleState = Annotation.Root({
+  role: Annotation<string>,
+  prompt: Annotation<string>,
+  cwd: Annotation<string>,
+  operation_id: Annotation<string>,
+  envelope: Annotation<Record<string, unknown> | null>,
+});
 
-function envelopeJson(overrides: Record<string, unknown> = {}): string {
-  return JSON.stringify({ ...VALID_TRIAGE_ENVELOPE, ...overrides });
+type RoleStateType = typeof RoleState.State;
+
+// The shape every role subgraph had: `toolLoop -> emit`, where the loop
+// produces a typed envelope the emit node hands back.
+function buildStubRoleGraph(checkpointer?: ReturnType<typeof buildCheckpointer>["checkpointer"]) {
+  return new StateGraph(RoleState)
+    .addNode("toolLoop", (state: RoleStateType) => ({
+      envelope: {
+        operation_id: state.operation_id,
+        kind: "triage",
+        status: "succeeded",
+      },
+    }))
+    .addNode("emit", (state: RoleStateType) => ({ envelope: state.envelope }))
+    .addEdge(START, "toolLoop")
+    .addEdge("toolLoop", "emit")
+    .addEdge("emit", END)
+    .compile(checkpointer ? { checkpointer } : undefined);
 }
 
-// AI SDK v5-compatible stub model (mirrors triage.test.ts).
-function makeQueueModel(texts: readonly string[]): { model: any; calls: string[] } {
-  const calls: string[] = [];
-  const model = {
-    specificationVersion: "v4",
-    provider: "stub-queue",
-    modelId: "stub/queue",
-    supportedUrls: {},
-    generateId: () => "stub-id",
-    async doGenerate() {
-      const text = calls.length < texts.length ? texts[calls.length]! : texts[texts.length - 1]!;
-      calls.push(text);
-      return { content: [{ type: "text", text }], finishReason: { unified: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } }, warnings: [] };
-    },
-    async doStream() {
-      const stream = new ReadableStream({
-        start(controller: any) {
-          const text = calls.length < texts.length ? texts[calls.length]! : texts[texts.length - 1]!;
-          calls.push(text);
-          controller.enqueue({ type: "text-start", id: "t1" });
-          controller.enqueue({ type: "text-delta", id: "t1", delta: text });
-          controller.enqueue({ type: "text-end", id: "t1" });
-          controller.enqueue({ type: "finish", finishReason: { unified: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } } });
-          controller.close();
-        },
-      });
-      return {
-        stream,
-        response: { id: "stub-response", timestamp: new Date(), modelId: "stub/queue" },
-      };
-    },
-  } as any;
-  return { model, calls };
-}
-
-const TRIAGE_STATE = {
+const ROLE_STATE = {
   role: "triage",
   prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
   cwd: "/tmp",
   operation_id: "op-1",
-} as any;
+};
 
-test("checkpointer: triage subgraph persists a checkpoint to Sqlite", async () => {
+test("checkpointer: a subgraph persists a checkpoint to Sqlite", async () => {
   const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-test-"));
   const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
 
   try {
-    const { model } = makeQueueModel([
-      envelopeJson(),
-    ]);
-
-    const graph = buildTriageSubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      retryDelayMs: 0,
-    });
+    const graph = buildStubRoleGraph(checkpointer.checkpointer);
 
     const threadId = "triage-checkpoint-01";
-    const result = await graph.invoke(TRIAGE_STATE, { configurable: { thread_id: threadId } });
+    const result = (await graph.invoke(ROLE_STATE, {
+      configurable: { thread_id: threadId },
+    })) as { envelope: Record<string, unknown> | null };
 
-    assert.ok((result as any).envelope !== null);
-    const envelope = (result as any).envelope as Envelope;
-    assert.equal(envelope.kind, "triage");
-    assert.equal(envelope.status, "succeeded");
+    assert.ok(result.envelope !== null);
+    assert.equal(result.envelope.kind, "triage");
+    assert.equal(result.envelope.status, "succeeded");
 
     // Verify checkpoint was written to Sqlite
     const dbFile = join(runsDir, "runs.db");
@@ -126,8 +85,12 @@ test("checkpointer: triage subgraph persists a checkpoint to Sqlite", async () =
     // was persisted for crash-resumption, not just emitted transiently.
     const checkpointState = await graph.getState({ configurable: { thread_id: threadId } });
     assert.ok(checkpointState.values !== undefined, "checkpoint state should be readable");
-    const envFromCheckpoint = (checkpointState.values as any).envelope;
-    assert.ok(envFromCheckpoint !== null && envFromCheckpoint !== undefined, "checkpoint must contain the envelope");
+    const envFromCheckpoint = (checkpointState.values as { envelope?: Record<string, unknown> | null })
+      .envelope;
+    assert.ok(
+      envFromCheckpoint !== null && envFromCheckpoint !== undefined,
+      "checkpoint must contain the envelope",
+    );
     assert.equal(envFromCheckpoint.kind, "triage");
     assert.equal(envFromCheckpoint.status, "succeeded");
   } finally {
@@ -152,12 +115,12 @@ test("checkpointer: interrupted run resumes from last checkpoint with same threa
   });
 
   const graph = new StateGraph(Counter)
-    .addNode("step1", (state) => ({ value: state.value + 1 }))
+    .addNode("step1", (state) => ({ value: (state.value ?? 0) + 1 }))
     .addNode("pause", async (state) => {
       const answer = interrupt<any, number>("need a number");
-      return { value: state.value + answer, resume: answer };
+      return { value: (state.value ?? 0) + answer, resume: answer };
     })
-    .addNode("step3", (state) => ({ value: state.value * 2 }))
+    .addNode("step3", (state) => ({ value: (state.value ?? 0) * 2 }))
     .addEdge(START, "step1")
     .addEdge("step1", "pause")
     .addEdge("pause", "step3")
@@ -168,18 +131,20 @@ test("checkpointer: interrupted run resumes from last checkpoint with same threa
     // Run 1: step1 runs (1 -> 2), pause interrupts mid-run, the checkpoint
     // after step1 is persisted. This is the "kill the tool-loop driver
     // mid-run" moment.
-    const run1 = await graph.invoke({ value: 1 }, { configurable: { thread_id: threadId } });
-    assert.ok(Array.isArray((run1 as any).__interrupt__), "run should have interrupted");
+    const run1 = (await graph.invoke(
+      { value: 1 },
+      { configurable: { thread_id: threadId } },
+    )) as Record<string, unknown>;
+    assert.ok(Array.isArray(run1.__interrupt__), "run should have interrupted");
 
     // Run 2: resume with the SAME threadId + a Command(resume) value.
     // step1 must NOT re-run (value stays 2 from the checkpoint), pause
     // resumes with the answer, and step3 doubles the result.
-    const run2 = await graph.invoke(
-      new Command({ resume: 3 }),
-      { configurable: { thread_id: threadId } },
-    );
-    assert.equal((run2 as any).value, 10, "expected 2 + 3 = 5, doubled to 10");
-    assert.equal((run2 as any).resume, 3, "resume value should be threaded through the checkpoint");
+    const run2 = (await graph.invoke(new Command({ resume: 3 }), {
+      configurable: { thread_id: threadId },
+    })) as Record<string, unknown>;
+    assert.equal(run2.value, 10, "expected 2 + 3 = 5, doubled to 10");
+    assert.equal(run2.resume, 3, "resume value should be threaded through the checkpoint");
   } finally {
     checkpointer.close();
     rmSync(runsDir, { recursive: true, force: true });
@@ -191,39 +156,22 @@ test("checkpointer: different threadIds produce independent runs", async () => {
   const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
 
   try {
-    const a = makeQueueModel([
-      envelopeJson({ operation_id: "op-A" }),
-    ]);
-    const graphA = buildTriageSubgraph({
-      model: a.model,
-      checkpointer: checkpointer.checkpointer,
-      retryDelayMs: 0,
-    });
-    await graphA.invoke({
-      ...TRIAGE_STATE,
-      prompt: "- ticket_path: .scratch/a/issues/01\n- current_state: needs-triage",
-      operation_id: "op-A",
-    }, { configurable: { thread_id: "thread-A" } });
+    const graph = buildStubRoleGraph(checkpointer.checkpointer);
+    await graph.invoke(
+      { ...ROLE_STATE, operation_id: "op-A" },
+      { configurable: { thread_id: "thread-A" } },
+    );
+    await graph.invoke(
+      { ...ROLE_STATE, operation_id: "op-B" },
+      { configurable: { thread_id: "thread-B" } },
+    );
 
-    const b = makeQueueModel([
-      envelopeJson({ operation_id: "op-B" }),
-    ]);
-    const graphB = buildTriageSubgraph({
-      model: b.model,
-      checkpointer: checkpointer.checkpointer,
-      retryDelayMs: 0,
-    });
-    const resultB = await graphB.invoke({
-      ...TRIAGE_STATE,
-      prompt: "- ticket_path: .scratch/b/issues/01\n- current_state: needs-triage",
-      operation_id: "op-B",
-    }, { configurable: { thread_id: "thread-B" } });
-
-    const envelopeB = (resultB as any).envelope as Envelope;
-    assert.ok(envelopeB !== null);
-    assert.equal(envelopeB.kind, "triage");
-    // Thread B ran exactly one toolLoop model call (its checkpoint is independent).
-    assert.equal(b.calls.length, 2, "expected one tool-phase call and one parse-phase call");
+    const a = await graph.getState({ configurable: { thread_id: "thread-A" } });
+    const b = await graph.getState({ configurable: { thread_id: "thread-B" } });
+    const envA = (a.values as { envelope?: Record<string, unknown> | null }).envelope;
+    const envB = (b.values as { envelope?: Record<string, unknown> | null }).envelope;
+    assert.equal(envA?.operation_id, "op-A");
+    assert.equal(envB?.operation_id, "op-B");
   } finally {
     checkpointer.close();
     rmSync(runsDir, { recursive: true, force: true });
@@ -237,69 +185,6 @@ test("checkpointer: buildCheckpointer creates .runs directory if missing", () =>
     const checkpointer = buildCheckpointer({ dbPath });
     assert.ok(existsSync(dbPath), "Sqlite file should be created eagerly");
     checkpointer.close();
-  } finally {
-    rmSync(runsDir, { recursive: true, force: true });
-  }
-});
-
-test("dispatch: runAgent threads threadId into the subgraph checkpoint", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-thread-"));
-  const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
-  try {
-    const { model } = makeQueueModel([
-      envelopeJson(),
-    ]);
-    const envelope = await runAgent({
-      role: "triage",
-      prompt: "- ticket_path: .scratch/test/issues/01\n- current_state: needs-triage",
-      model,
-      dsfHomeOverride: runsDir,
-      checkpointer,
-      threadId: "dispatch-thread-01",
-    });
-    assert.equal(envelope.kind, "triage");
-    assert.equal(envelope.status, "succeeded");
-
-    // The injected checkpointer is caller-owned: the dispatch primitive must
-    // NOT close it, and the run's checkpoint must be readable under the
-    // threadId that was threaded into `graph.invoke`'s config.
-    const graph = buildTriageSubgraph({
-      model,
-      checkpointer: checkpointer.checkpointer,
-      retryDelayMs: 0,
-    });
-    const checkpointState = await graph.getState({ configurable: { thread_id: "dispatch-thread-01" } });
-    const env = (checkpointState.values as any).envelope as Envelope;
-    assert.ok(env !== null && env !== undefined, "checkpoint must be persisted under the threaded threadId");
-    assert.equal(env.kind, "triage");
-    assert.equal(env.status, "succeeded");
-  } finally {
-    checkpointer.close();
-    rmSync(runsDir, { recursive: true, force: true });
-  }
-});
-
-test("dispatch: runner-built checkpointer is closed after the run", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-close-"));
-  try {
-    const { model } = makeQueueModel([
-      envelopeJson(),
-    ]);
-    const envelope = await runAgent({
-      role: "triage",
-      prompt: "- ticket_path: .scratch/test/issues/01\n- current_state: needs-triage",
-      model,
-      dsfHomeOverride: runsDir,
-    });
-    assert.equal(envelope.kind, "triage");
-
-    // The dispatch primitive built the checkpointer itself, so it must close
-    // it after the run (the Sqlite connection holds a file lock). Re-opening
-    // the same db file immediately proves the lock was released.
-    const dbPath = join(runsDir, ".runs", "runs.db");
-    assert.ok(existsSync(dbPath), "default checkpointer wrote to <dsfHome>/.runs/runs.db");
-    const reopened = buildCheckpointer({ dbPath });
-    reopened.close();
   } finally {
     rmSync(runsDir, { recursive: true, force: true });
   }
@@ -319,15 +204,10 @@ test("checkpointer: checkpointer.close() releases the file lock", async () => {
   const dbPath = join(runsDir, "runs.db");
 
   const first = buildCheckpointer({ dbPath });
-  const { model } = makeQueueModel([
-    envelopeJson(),
-  ]);
-  const graph1 = buildTriageSubgraph({
-    model,
-    checkpointer: first.checkpointer,
-    retryDelayMs: 0,
+  const graph1 = buildStubRoleGraph(first.checkpointer);
+  await graph1.invoke({ ...ROLE_STATE, operation_id: "op-1" }, {
+    configurable: { thread_id: "close-test" },
   });
-  await graph1.invoke({ ...TRIAGE_STATE, operation_id: "op-1" }, { configurable: { thread_id: "close-test" } });
 
   // Close should not throw
   first.close();
@@ -336,4 +216,72 @@ test("checkpointer: checkpointer.close() releases the file lock", async () => {
   const second = buildCheckpointer({ dbPath });
   second.close();
   rmSync(runsDir, { recursive: true, force: true });
+});
+
+// The dispatch primitive's half of the contract: `runAgent` hands its
+// `threadId` to the subgraph it hosts. Ticket /32 moved every role with a
+// model loop onto the carrier, which keeps no LangGraph checkpoint, so this
+// now rides on the deterministic roles. `ci` is the cheap host: an empty
+// recipe needs no package.json and runs no command.
+test("dispatch: runAgent threads threadId into the subgraph checkpoint", async () => {
+  const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-dispatch-"));
+  const workDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-dispatch-work-"));
+  const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
+  const previous = process.env.DSF_REPLAY_ENVELOPE;
+  try {
+    // No cassette: `ci` would take the replay fast path and never reach the
+    // checkpointer.
+    delete process.env.DSF_REPLAY_ENVELOPE;
+    await runAgent({
+      role: "ci",
+      prompt: "run ci",
+      cwd: workDir,
+      dsfHomeOverride: runsDir,
+      threadId: "ci-thread-0001",
+      checkpointer,
+    });
+    const tuple = await checkpointer.checkpointer.getTuple({
+      configurable: { thread_id: "ci-thread-0001" },
+    });
+    assert.ok(tuple !== undefined, "the dispatch's threadId must carry a checkpoint");
+    const other = await checkpointer.checkpointer.getTuple({
+      configurable: { thread_id: "not-this-thread" },
+    });
+    assert.equal(other, undefined, "the checkpoint must belong to the dispatch's thread");
+  } finally {
+    if (previous === undefined) delete process.env.DSF_REPLAY_ENVELOPE;
+    else process.env.DSF_REPLAY_ENVELOPE = previous;
+    checkpointer.close();
+    rmSync(runsDir, { recursive: true, force: true });
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test("dispatch: runner-built checkpointer is closed after the run", async () => {
+  const runsDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-close-"));
+  const workDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-close-work-"));
+  const previous = process.env.DSF_REPLAY_ENVELOPE;
+  try {
+    delete process.env.DSF_REPLAY_ENVELOPE;
+    const envelope = await runAgent({
+      role: "ci",
+      prompt: "run ci",
+      cwd: workDir,
+      dsfHomeOverride: runsDir,
+    });
+    assert.equal(envelope.kind, "ci");
+
+    // The dispatch primitive built the checkpointer itself, so it must close
+    // it after the run (the Sqlite connection holds a file lock). Re-opening
+    // the same db file immediately proves the lock was released.
+    const dbPath = join(runsDir, ".runs", "runs.db");
+    assert.ok(existsSync(dbPath), "default checkpointer wrote to <dsfHome>/.runs/runs.db");
+    const reopened = buildCheckpointer({ dbPath });
+    reopened.close();
+  } finally {
+    if (previous === undefined) delete process.env.DSF_REPLAY_ENVELOPE;
+    else process.env.DSF_REPLAY_ENVELOPE = previous;
+    rmSync(runsDir, { recursive: true, force: true });
+    rmSync(workDir, { recursive: true, force: true });
+  }
 });
