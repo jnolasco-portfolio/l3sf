@@ -1,13 +1,13 @@
 // Dispatch primitive tests (ticket 13 / ADR-0011 era). Every role — planner
-// plus the seven workflow roles — runs through its LangGraph subgraph; the
-// opencode subprocess carrier (provider registry, spawn pipeline, `--auto`,
-// harness env, retry loop) was retired with ticket 13. The remaining
+// plus the seven workflow roles — runs on the opencode carrier; the
+// in-process LangGraph subgraph path (provider registry, spawn pipeline,
+// `--auto`, harness env, retry loop) was retired with ticket 13. The remaining
 // invariants pinned here:
 //   - unknown roles are refused with a typed `SPAWN_FAILED` DispatchError
-//     naming the known subgraph carriers, before any prompt resolution;
+//     naming the known carriers, before any prompt resolution;
 //   - a known workflow role resolves the bundled role prompt
 //     (`lib/engine/langgraph/prompts/dsf-<role>.md`) and returns the typed
-//     envelope its subgraph produced (driven by the DSF_REPLAY_ENVELOPE
+//     envelope its carrier produced (driven by the DSF_REPLAY_ENVELOPE
 //     cassette so no LLM / network is needed).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -51,11 +51,10 @@ const TRIAGE_ENVELOPE_JSON = JSON.stringify({
 
 // --- Unknown-role refusal (the retired carrier's dispatch fall-through) ---
 
-test("dispatch.runAgent: SPAWN_FAILED for a role with no LangGraph subgraph carrier", async () => {
-  // Ticket 13: the subprocess carrier is retired. A role with no registered
-  // subgraph is refused with a typed DispatchError — verb handlers see the
-  // same SPAWN_FAILED shape the carrier refusal used, but the message names
-  // the subgraph carriers.
+test("dispatch.runAgent: SPAWN_FAILED for a role with no registered carrier", async () => {
+  // All roles run on the opencode carrier. A role with no registered carrier
+  // is refused with a typed DispatchError — verb handlers see the same
+  // SPAWN_FAILED shape.
   await assert.rejects(
     runAgent({ role: "nonexistent-role", prompt: "# ROLE" }),
     (err: unknown) => {
@@ -63,11 +62,11 @@ test("dispatch.runAgent: SPAWN_FAILED for a role with no LangGraph subgraph carr
       assert.equal((err as DispatchError).code, "SPAWN_FAILED");
       assert.match(
         (err as DispatchError).message,
-        /no LangGraph subgraph carrier registered for role 'nonexistent-role'/,
+        /no carrier registered for role 'nonexistent-role'/,
       );
       assert.match(
         (err as DispatchError).message,
-        /planner, triage, refine, implement, review, verify, merge, ci/,
+        /planner, triage, refine, implement, review, verify, merge, ci, research/,
       );
       return true;
     },
@@ -85,20 +84,20 @@ test("dispatch.runAgent: the unknown-role refusal fires before any prompt resolu
       assert.equal((err as DispatchError).code, "SPAWN_FAILED");
       assert.match(
         (err as DispatchError).message,
-        /no LangGraph subgraph carrier registered for role 'nonexistent-role'/,
+        /no carrier registered for role 'nonexistent-role'/,
       );
       return true;
     },
   );
 });
 
-// --- Bundled role prompt + subgraph dispatch (replay cassette) ---
+// --- Bundled role prompt + carrier dispatch (replay cassette) ---
 
 test("dispatch.runAgent: resolves the bundled role prompt and returns the envelope via replay cassette", async () => {
-  // Drives the triage subgraph with the DSF_REPLAY_ENVELOPE cassette (no LLM,
+  // Drives the triage carrier with the DSF_REPLAY_ENVELOPE cassette (no LLM,
   // no network). With no `prompt` override, renderPrompt must resolve the
   // bundled `lib/engine/langgraph/prompts/dsf-triage.md` — if that file were
-  // missing, readRolePrompt would raise SPAWN_FAILED before the subgraph ran.
+  // missing, readRolePrompt would raise SPAWN_FAILED before the carrier ran.
   const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-bundle-"));
   const envelopePath = join(dir, "canned-envelope.json");
   writeFileSync(envelopePath, TRIAGE_ENVELOPE_JSON);

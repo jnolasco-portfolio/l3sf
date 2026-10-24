@@ -300,8 +300,8 @@ export async function runAgent(input: RunAgentInput): Promise<Envelope | Flatten
   throw new DispatchError(
     "SPAWN_FAILED",
     input.role,
-    `no LangGraph subgraph carrier registered for role '${input.role}' — the ` +
-      "subprocess carrier was retired with ticket 13 / ADR-0011; known roles: " +
+    `no carrier registered for role '${input.role}' — all roles run on the ` +
+      "opencode carrier; known roles: " +
       "planner, triage, refine, implement, review, verify, merge, ci, research",
   );
 }

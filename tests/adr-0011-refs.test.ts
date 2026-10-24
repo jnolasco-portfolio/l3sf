@@ -99,7 +99,7 @@ test("ADR-0011: dispatch.ts carries no provider or spawn references", () => {
     "DispatchErrorCode must not include TIMEOUT (spawn-era)",
   );
   assert.ok(
-    src.includes("no LangGraph subgraph carrier registered"),
+    src.includes("no carrier registered"),
     "unknown roles must hit the typed refusal",
   );
 });
