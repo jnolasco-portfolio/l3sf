@@ -2,10 +2,10 @@
 // but it means a new test file that nobody adds to the list is a test file
 // that never runs — and CI stays green.
 //
-// This is not hypothetical: the anti-thrash guards' test file
-// (`tests/engine/langgraph/tool-loop-guards.test.ts`) was written, was
-// green under `node --test`, and was not in the suite. The 25 tests it
-// held had never run.
+// This is not hypothetical: the anti-thrash guards' suite was written, was
+// green under `node --test`, and was absent from the list — its 25 tests had
+// never run. The guards themselves are gone now; the registration check is
+// what caught the omission.
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -572,14 +572,28 @@ test("ticket 05: GH-path absent → falls through to Sub-agent path (AC-2)", asy
       return { stdout: "[]" };
     };
 
-    const outcome = await dispatchUnderLock({
-      ticketPath,
-      feature: FEATURE,
-      cwd: dir,
-      generateEventId: genEvents(),
-      ghRepo: "acme/widgets",
-      shellOut,
-    });
+    let outcome: unknown;
+    try {
+      outcome = await dispatchUnderLock({
+        ticketPath,
+        feature: FEATURE,
+        cwd: dir,
+        generateEventId: genEvents(),
+        ghRepo: "acme/widgets",
+        shellOut,
+        // The Sub-agent is the one thing this test does not pin. On the live
+        // carrier its refine run can succeed, hydrate a spec and publish PR-A
+        // through `proposeT06FromGhPath`, which fires six more gh calls and
+        // breaks the cassette assertion below — the test then measures the
+        // model's mood, not the probe. A throwing override stops the dispatch
+        // at the fall-through, which is what this test is about.
+        runAgentOverride: async () => {
+          throw new Error("no Sub-agent in this test");
+        },
+      });
+    } catch (err) {
+      outcome = err;
+    }
 
     // Empty PR list returns "absent" from probeGhPrA without firing the
     // gh pr view or gh api calls. The dispatch falls through to
@@ -597,9 +611,14 @@ test("ticket 05: GH-path absent → falls through to Sub-agent path (AC-2)", asy
       false,
       "absent path must NOT write spec.md (Sub-agent path is responsible)",
     );
-    // The dispatch will fail downstream (no real worker); we don't assert
-    // the outcome shape beyond the cassette assertion.
+    // The dispatch fails at the overridden Sub-agent; the outcome shape beyond
+    // that is not this test's subject.
     assert.ok(outcome !== undefined, "dispatch returns a DecisionOutcome");
+    const detail =
+      outcome instanceof Error
+        ? outcome.message
+        : JSON.stringify(outcome);
+    assert.match(detail, /no Sub-agent in this test/);
   } finally {
     cleanup();
   }

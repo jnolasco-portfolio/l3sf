@@ -19,6 +19,7 @@ import {
   runOpencodeDispatch,
   stripPromptFrontmatter,
   tallyStream,
+  type CarrierRuntime,
 } from "../../lib/engine/opencode-carrier.ts";
 import { DispatchError } from "../../lib/engine/dispatch-error.ts";
 import type { SpawnOptions, SpawnResult } from "../../lib/engine/spawn.ts";
@@ -97,6 +98,36 @@ function fakeSpawn(
   };
 }
 
+// The carrier starts a private server and waits for the bridge before it
+// prompts. These tests pin that ordering without a port, a model or a real
+// bridge; `probeResults` decides how many polls report "not connected yet".
+function fakeRuntime(probeResults: readonly boolean[] = [true]): CarrierRuntime & {
+  probes: number;
+  stopped: number;
+} {
+  let poll = 0;
+  const recorder = {
+    probes: 0,
+    stopped: 0,
+    async startBridgeServer() {
+      return {
+        url: "http://127.0.0.1:4444",
+        password: "test-password",
+        stop: () => {
+          recorder.stopped += 1;
+        },
+      };
+    },
+    async probeBridge() {
+      recorder.probes += 1;
+      const result = probeResults[Math.min(poll, probeResults.length - 1)] ?? true;
+      poll += 1;
+      return result;
+    },
+  };
+  return recorder;
+}
+
 test("carrier: the config scopes the bridge to one role", () => {
   const config = buildOpencodeConfig({
     role: "triage",
@@ -161,6 +192,7 @@ test("carrier: a submitted envelope is returned with its measurements", async ()
     prompt: PROMPT,
     workspaceRoot: process.cwd(),
     dsfHome: "/opt/dsf",
+    runtime: fakeRuntime(),
     threadId: "thread-1",
     spawn: fakeSpawn((out) => writeFileSync(out, JSON.stringify(triageEnvelope()), "utf8")),
   });
@@ -178,6 +210,7 @@ test("carrier: a run without submit_envelope is a typed refusal", async () => {
         prompt: PROMPT,
         workspaceRoot: process.cwd(),
         dsfHome: "/opt/dsf",
+        runtime: fakeRuntime(),
         threadId: "thread-2",
         spawn: fakeSpawn(() => {}),
       }),
@@ -196,6 +229,7 @@ test("carrier: an envelope that fails its schema carries the issues", async () =
         prompt: PROMPT,
         workspaceRoot: process.cwd(),
         dsfHome: "/opt/dsf",
+        runtime: fakeRuntime(),
         threadId: "thread-3",
         spawn: fakeSpawn((out) => {
           const broken = triageEnvelope();
@@ -351,6 +385,7 @@ test("carrier: a replay cassette returns the canned envelope without spawning", 
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
       dsfHome: "/opt/dsf",
+      runtime: fakeRuntime(),
       threadId: "thread-replay",
       spawn: async () => {
         spawned = true;
@@ -385,6 +420,7 @@ test("carrier: a replay script hands out one envelope per dispatch", async () =>
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
       dsfHome: "/opt/dsf",
+      runtime: fakeRuntime(),
       threadId: "thread-replay-1",
       spawn: async () => {
         throw new Error("the carrier must not spawn under replay");
@@ -395,6 +431,7 @@ test("carrier: a replay script hands out one envelope per dispatch", async () =>
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
       dsfHome: "/opt/dsf",
+      runtime: fakeRuntime(),
       threadId: "thread-replay-2",
       spawn: async () => {
         throw new Error("the carrier must not spawn under replay");
@@ -407,6 +444,72 @@ test("carrier: a replay script hands out one envelope per dispatch", async () =>
     if (previous === undefined) delete process.env.REPLAY_SCRIPT;
     else process.env.REPLAY_SCRIPT = previous;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("carrier: the prompt is not sent until the bridge reports connected", async () => {
+  // Ticket /33: the carrier used to spawn `run --standalone`, which started
+  // serving the first prompt while the MCP client was still initializing. The
+  // first `execute` then failed with `Unknown tool 'dsf.read_file'` on every
+  // dispatch. The gate is the fix: poll until connected, then prompt.
+  const runtime = fakeRuntime([false, false, true]);
+  const inner = fakeSpawn((out) => writeFileSync(out, JSON.stringify(triageEnvelope()), "utf8"));
+  let argv: readonly string[] = [];
+  let env: Readonly<Record<string, string>> | undefined;
+
+  await runOpencodeDispatch({
+    role: "triage",
+    prompt: PROMPT,
+    workspaceRoot: process.cwd(),
+    dsfHome: "/opt/dsf",
+    runtime,
+    threadId: "thread-gate",
+    spawn: async (options) => {
+      argv = options.args ?? [];
+      env = options.env;
+      return inner(options);
+    },
+  });
+
+  assert.equal(runtime.probes, 3, "the prompt waits for the third poll");
+  assert.deepEqual(argv.slice(0, 3), ["run", "--server", "http://127.0.0.1:4444"]);
+  assert.equal(argv.includes("--standalone"), false);
+  assert.equal(env?.OPENCODE_PASSWORD, "test-password");
+  assert.equal(runtime.stopped, 1, "the private server is stopped after the dispatch");
+});
+
+test("carrier: a bridge that never connects refuses before the prompt", async () => {
+  const previous = process.env.DSF_BRIDGE_READY_TIMEOUT_MS;
+  const runtime = fakeRuntime([false]);
+  let prompted = false;
+  try {
+    process.env.DSF_BRIDGE_READY_TIMEOUT_MS = "300";
+    await assert.rejects(
+      async () =>
+        runOpencodeDispatch({
+          role: "triage",
+          prompt: PROMPT,
+          workspaceRoot: process.cwd(),
+          dsfHome: "/opt/dsf",
+          runtime,
+          threadId: "thread-gate-timeout",
+          spawn: async () => {
+            prompted = true;
+            throw new Error("the carrier must not prompt without the bridge");
+          },
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof DispatchError);
+        assert.equal(err.code, "SPAWN_FAILED");
+        assert.match(err.message, /did not report connected/);
+        return true;
+      },
+    );
+    assert.equal(prompted, false);
+    assert.equal(runtime.stopped, 1);
+  } finally {
+    if (previous === undefined) delete process.env.DSF_BRIDGE_READY_TIMEOUT_MS;
+    else process.env.DSF_BRIDGE_READY_TIMEOUT_MS = previous;
   }
 });
 
@@ -427,6 +530,7 @@ test("carrier: an exhausted replay script refuses, it does not spawn", async () 
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
       dsfHome: "/opt/dsf",
+      runtime: fakeRuntime(),
       threadId: "thread-replay-exhaust-1",
       spawn: async () => {
         throw new Error("the carrier must not spawn under replay");
@@ -440,6 +544,7 @@ test("carrier: an exhausted replay script refuses, it does not spawn", async () 
           prompt: PROMPT,
           workspaceRoot: process.cwd(),
           dsfHome: "/opt/dsf",
+          runtime: fakeRuntime(),
           threadId: "thread-replay-exhaust-2",
           spawn: async () => {
             throw new Error("the carrier must not spawn under replay");

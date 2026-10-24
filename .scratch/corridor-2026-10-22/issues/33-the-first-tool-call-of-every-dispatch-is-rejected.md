@@ -42,4 +42,21 @@ If `--server` cannot resolve the project agent or the session the way `--standal
 
 ## Outcome
 
-_(empty)_
+The carrier no longer races the bridge. It starts `opencode serve --port 0` for the dispatch directory, reads the URL and the password the server prints at startup, polls `GET /api/mcp` (Basic `opencode:<password>`) until the `dsf` server reads `connected`, and only then sends the prompt with `run --server <url>` and `OPENCODE_PASSWORD` in the environment. `--standalone` is gone, and the server is killed in the `finally` together with the MCP child it spawned.
+
+The readiness signal is the harness's own rather than a guessed delay: `GET /api/mcp` reports one status per configured server. Probed on the installed runtime (2.1.4), `mcp connected server=dsf tools=5` lands at +1.04 s, and a gated `run --server` against it returned the tool result with zero `Unknown tool` lines — the first dispatch in this corridor to do so.
+
+| | Ungated `--standalone` | Gated `serve` + `run --server` |
+|---|---|---|
+| First `execute` | `Unknown tool 'dsf.read_file'` | the tool result |
+| `Unknown tool` lines | 1 per dispatch, 7 dispatches | 0 |
+| Cost of the defect | one wasted step, and a hint pointing outside the role's toolset | none |
+
+Re-run end to end on a rebuilt corridor target: triage took ticket 01 from `needs-triage` to `ready-to-spec` (T02) in 8 steps, its first `execute` returned the ticket, and the stream holds zero `Unknown tool` lines (73.5 s, 14,015 fresh input, 67,730 cache reads). The seven dispatches behind this ticket ran 10–21 steps with one wasted step each.
+
+`tests/engine/opencode-carrier.test.ts` pins the ordering with two new tests through the `CarrierRuntime` seam: the prompt is not spawned until a poll reports connected, the argv carries `--server` instead of `--standalone` with `OPENCODE_PASSWORD` in the env, the server is stopped, and a bridge that never connects refuses `SPAWN_FAILED` without prompting.
+
+Three adjacent stalenesses were fixed while in the slice, because each one described machinery this ticket now depends on: `dsf-refine.md` no longer claims a `WRITE_TODO_LOOP_LIMIT` ceiling in a deleted module or a parse-phase directive that never arrives; `tests/test-suite-registration.test.ts` no longer cites the deleted guard test file; and the GH-path AC-2 test pins its Sub-agent with `runAgentOverride` instead of falling through to a live carrier that could succeed and fire six more `gh` calls.
+
+Gates: `npx tsc --noEmit` zero errors; `npm test` 1881/1881, 0 failed, 0 cancelled.
+

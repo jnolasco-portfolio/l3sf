@@ -2,13 +2,14 @@
 // `corridor-2026-10-22/25`).
 //
 // A role dispatch stops hosting its own tool loop. The engine writes a
-// per-dispatch opencode config outside the workspace, spawns
-// `opencode run --agent dsf-<role>` against it, and reads the envelope the
-// MCP bridge validated and wrote to `DSF_ENVELOPE_OUT`. What DSF keeps is the
-// state machine, the audit trail, the envelope schemas and the pinned
-// checkout; what it stops owning is the loop, the guards, the compaction and
-// the corrective re-parse.
-import { execFileSync } from "node:child_process";
+// per-dispatch opencode config outside the workspace, starts a private
+// `opencode serve` for that directory, waits until the MCP bridge reports
+// connected, sends the prompt with `opencode run --server`, and reads the
+// envelope the bridge validated and wrote to `DSF_ENVELOPE_OUT`. What DSF
+// keeps is the state machine, the audit trail, the envelope schemas and the
+// pinned checkout; what it stops owning is the loop, the guards, the
+// compaction and the corrective re-parse.
+import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,6 +85,8 @@ export interface OpencodeDispatchInput {
   readonly ticketPath?: string | null;
   /** Test seam: replaces the subprocess spawn. Defaults to the real spawn. */
   readonly spawn?: (options: SpawnOptions) => Promise<SpawnResult>;
+  /** Test seam: replaces the private server and the bridge readiness probe. */
+  readonly runtime?: CarrierRuntime;
 }
 
 export interface OpencodeDispatchResult {
@@ -105,6 +108,169 @@ function carrierTraceEnabled(): boolean {
 // is the carrier's replacement for the per-role budgets the native loop
 // carried (ticket /32); `DSF_OPENCODE_IDLE_TIMEOUT_MS` overrides it.
 export const OPENCODE_DISPATCH_IDLE_TIMEOUT_MS = 1_800_000;
+
+// How long the private server may take to report `mcp connected` for the
+// bridge before the dispatch is refused. The bridge answers `initialize` in
+// ~240 ms on this host (tsx cold start included), so a minute is a ceiling on
+// a wedged process, not a wait the happy path ever approaches.
+export const BRIDGE_READY_TIMEOUT_MS = 60_000;
+
+// The poll interval for `GET /api/mcp` while the bridge connects.
+export const BRIDGE_READY_POLL_MS = 200;
+
+/** A private `opencode serve` started for one dispatch directory. */
+export interface BridgeServerHandle {
+  readonly url: string;
+  readonly password: string;
+  stop(): void;
+}
+
+/**
+ * The two process interactions the carrier cannot stub any other way: starting
+ * the private server and asking it whether the bridge has connected. Split
+ * from `spawn` so a test can pin the ordering (probe before prompt) without a
+ * port, a model or a real bridge.
+ */
+export interface CarrierRuntime {
+  startBridgeServer(args: {
+    readonly dispatchDir: string;
+    readonly env: Readonly<Record<string, string>>;
+  }): Promise<BridgeServerHandle>;
+  probeBridge(server: BridgeServerHandle): Promise<boolean>;
+}
+
+function basicAuth(password: string): string {
+  return `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+}
+
+/**
+ * `opencode serve` prints the URL it bound and the password it minted, which
+ * is why the port is `0`: the kernel picks a free one and the process reports
+ * it. Both lines arrive before the server accepts requests.
+ */
+async function startBridgeServerReal(args: {
+  readonly dispatchDir: string;
+  readonly env: Readonly<Record<string, string>>;
+}): Promise<BridgeServerHandle> {
+  const child: ChildProcess = nodeSpawn("opencode", ["serve", "--port", "0"], {
+    cwd: args.dispatchDir,
+    env: args.env,
+    // Its own process group, so `stop()` reaps the MCP bridge the server
+    // spawned as well as the server itself.
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  const killGroup = (): void => {
+    if (child.pid === undefined) return;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      child.kill("SIGKILL");
+    }
+  };
+
+  return await new Promise<BridgeServerHandle>((resolve, reject) => {
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      killGroup();
+      reject(new Error(`opencode serve printed no URL within ${BRIDGE_READY_TIMEOUT_MS} ms`));
+    }, BRIDGE_READY_TIMEOUT_MS);
+
+    child.stdout?.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+      const url = /server listening on (\S+)/.exec(stdout)?.[1];
+      const password = /server password (\S+)/.exec(stdout)?.[1];
+      if (url === undefined || password === undefined) return;
+      clearTimeout(timer);
+      resolve({ url, password, stop: killGroup });
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    child.on("error", (err: Error) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on("exit", (code: number | null) => {
+      clearTimeout(timer);
+      reject(new Error(`opencode serve exited with ${code ?? "null"}${stderr.trim().length > 0 ? `: ${stderr.trim().slice(0, 300)}` : ""}`));
+    });
+  });
+}
+
+async function probeBridgeReal(server: BridgeServerHandle): Promise<boolean> {
+  try {
+    const res = await fetch(`${server.url}/api/mcp`, {
+      headers: { authorization: basicAuth(server.password) },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return false;
+    const body = (await res.json()) as {
+      data?: readonly { name?: string; status?: { status?: string } }[];
+    };
+    return (body.data ?? []).some(
+      (entry) => entry.name === MCP_SERVER_NAME && entry.status?.status === "connected",
+    );
+  } catch {
+    return false;
+  }
+}
+
+const DEFAULT_CARRIER_RUNTIME: CarrierRuntime = {
+  startBridgeServer: startBridgeServerReal,
+  probeBridge: probeBridgeReal,
+};
+
+async function startBridgeServer(
+  runtime: CarrierRuntime,
+  dispatchDir: string,
+  env: Readonly<Record<string, string>>,
+  role: Role,
+): Promise<BridgeServerHandle> {
+  try {
+    return await runtime.startBridgeServer({ dispatchDir, env });
+  } catch (err) {
+    throw new DispatchError(
+      "SPAWN_FAILED",
+      role,
+      `the private opencode server did not start: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+/**
+ * The gate from ticket /33. `GET /api/mcp` lists every configured server with
+ * its status, and the bridge reads `connected` once its `initialize` handshake
+ * has completed. Polling it is what makes the first prompt safe: a prompt sent
+ * before that point gets a tool catalog without the bridge in it.
+ */
+async function waitForBridge(
+  runtime: CarrierRuntime,
+  server: BridgeServerHandle,
+  role: Role,
+  trace: boolean,
+  log: (line: string) => void,
+): Promise<void> {
+  const timeoutMs = Number(process.env.DSF_BRIDGE_READY_TIMEOUT_MS ?? BRIDGE_READY_TIMEOUT_MS);
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (await runtime.probeBridge(server)) {
+      if (trace) log(`bridge ${MCP_SERVER_NAME} connected`);
+      return;
+    }
+    if (Date.now() >= deadline) {
+      throw new DispatchError(
+        "SPAWN_FAILED",
+        role,
+        `the ${MCP_SERVER_NAME} bridge did not report connected within ${timeoutMs} ms; ` +
+          "the role would have run without its tools",
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, BRIDGE_READY_POLL_MS));
+  }
+}
 
 /**
  * The per-dispatch opencode config. Written outside the workspace and passed
@@ -494,6 +660,7 @@ export async function runOpencodeDispatch(
   const trace = carrierTraceEnabled();
   const log = (line: string) => process.stderr.write(`[dsf ${input.role}] ${line}\n`);
 
+  let server: BridgeServerHandle | null = null;
   try {
     // opencode discovers project agents only inside a project, and a project
     // is a git checkout; the directory itself is disposable.
@@ -517,12 +684,37 @@ export async function runOpencodeDispatch(
     );
 
     const model = (process.env.DSF_OPENCODE_MODEL ?? "").trim();
+    const runtime = input.runtime ?? DEFAULT_CARRIER_RUNTIME;
+    const carrierEnv: Record<string, string> = {
+      ...(process.env as Record<string, string>),
+      OPENCODE_CONFIG: configPath,
+      // `spawn.run` replaces the parent env when one is supplied, so PATH and
+      // the model route's own variables must be carried through explicitly.
+      // `PWD` must describe the child's cwd: opencode resolves the project
+      // (and therefore the agent definitions) from `PWD`, so an inherited
+      // value points at the wrong project and `--agent` fails with
+      // `Agent not found`.
+      PWD: dispatchDir,
+    };
+
+    // The bridge is a `local` MCP server, so opencode spawns it and used to
+    // start serving the first prompt while the MCP client was still
+    // initializing: every dispatch lost its first step to
+    // `Unknown tool 'dsf.<name>'`, then healed on the next step with the same
+    // code (ticket /33). Starting the server ourselves and waiting for the
+    // bridge to report connected removes the race rather than retrying it.
+    server = await startBridgeServer(runtime, dispatchDir, carrierEnv, input.role);
+    await waitForBridge(runtime, server, input.role, trace, log);
+
     const args = [
       "run",
       // A private server per dispatch: the shared background server caches a
       // project's agent registry, so a dispatch directory reused across runs
       // can fail with `Agent not found` for an agent file that is on disk.
-      "--standalone",
+      // The server is the one started above, so its project is this
+      // dispatch's directory and its bridge is already connected.
+      "--server",
+      server.url,
       "--agent",
       `dsf-${input.role}`,
       "--format",
@@ -547,16 +739,11 @@ export async function runOpencodeDispatch(
       command: "opencode",
       args,
       cwd: dispatchDir,
-      // `spawn.run` replaces the parent env when one is supplied, so PATH and
-      // the model route's own variables must be carried through explicitly.
-      // `PWD` must describe the child's cwd: opencode resolves the project
-      // (and therefore the agent definitions) from `PWD`, so an inherited
-      // value points at the wrong project and `--agent` fails with
-      // `Agent not found`.
       env: {
-        ...(process.env as Record<string, string>),
-        OPENCODE_CONFIG: configPath,
-        PWD: dispatchDir,
+        ...carrierEnv,
+        // The private server mints a password per start; the CLI refuses a
+        // server that requires one unless it is handed the same value.
+        OPENCODE_PASSWORD: server.password,
       },
       idleTimeoutMs: Number(
         process.env.DSF_OPENCODE_IDLE_TIMEOUT_MS ?? OPENCODE_DISPATCH_IDLE_TIMEOUT_MS,
@@ -631,6 +818,9 @@ export async function runOpencodeDispatch(
       durationMs: result.durationMs,
     };
   } finally {
+    // The private server is per-dispatch; leaving it running would hold the
+    // port and the MCP bridge child for the rest of the process's life.
+    if (server !== null) server.stop();
     // `DSF_OPENCODE_KEEP_DIR=1` keeps the dispatch directory for diagnosis.
     if (process.env.DSF_OPENCODE_KEEP_DIR !== "1") {
       rmSync(dispatchDir, { recursive: true, force: true });
