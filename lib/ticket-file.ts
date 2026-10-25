@@ -1172,17 +1172,28 @@ function extractTestableAcceptanceCriteriaSection(
 function parseAcceptanceCriterionLine(
   rawLine: string,
 ): ParsedAcceptanceCriterion | null {
-  // Strip the leading `- ` list marker. We accept:
-  // 1. `- [ ]` and `- [x]` (checkbox format)
-  // 2. `- AC-1:` or `- AC1:` (plain list format with optional label)
-  const itemMatch = /^-\s*(?:\[[ x]\]\s+|AC-?\d*:\s*)?(.+?)\s*$/.exec(rawLine);
-  if (itemMatch === null || itemMatch[1] === undefined) return null;
-  const body = itemMatch[1];
+  // Accept three list formats:
+  // 1. `- [ ] AC-1: ...` and `- [x] AC-1: ...` (checkbox with optional label)
+  // 2. `- AC-1: ...` and `- AC1: ...` (plain dash list with label)
+  // 3. `1. ...` and `2. ...` (numbered list — common LLM output)
+  //
+  // Return the content text (with leading ordinal/label stripped) or null if not
+  // an AC line.
+  let body: string;
+  const checkboxOrDash = /^-\s*(?:\[[ x]\]\s+|AC-?\d*:\s*)?(.+?)\s*$/.exec(rawLine);
+  if (checkboxOrDash !== null) {
+    body = (checkboxOrDash[1] ?? "").trim();
+  } else {
+    const numbered = /^(\d+\.?\s*)(.+?)\s*$/.exec(rawLine);
+    if (numbered === null) return null;
+    body = (numbered[2] ?? "").trim();
+  }
+  if (!body) return null;
   const markerMatch = ACCEPTANCE_CRITERION_MARKER_PATTERN.exec(body);
   if (markerMatch === null) {
     return {
-      text: body.trim(),
-      cleanText: body.trim(),
+      text: body,
+      cleanText: body,
       marker: null,
       dropped: false,
     };
@@ -1192,7 +1203,7 @@ function parseAcceptanceCriterionLine(
     .replace(ACCEPTANCE_CRITERION_MARKER_PATTERN, "")
     .trim();
   return {
-    text: body.trim(),
+    text: body,
     cleanText: stripped,
     marker,
     dropped: marker === "dropped",
