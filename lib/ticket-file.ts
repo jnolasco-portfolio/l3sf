@@ -1172,10 +1172,10 @@ function extractTestableAcceptanceCriteriaSection(
 function parseAcceptanceCriterionLine(
   rawLine: string,
 ): ParsedAcceptanceCriterion | null {
-  // Strip the leading `- ` list marker. We accept both `- [ ]` and `- [x]`
-  // (latter is the implementer marking a lifted criterion as already
-  // satisfied, which is rare but legal).
-  const itemMatch = /^-\s+\[[ x]\]\s+(.+?)\s*$/.exec(rawLine);
+  // Strip the leading `- ` list marker. We accept:
+  // 1. `- [ ]` and `- [x]` (checkbox format)
+  // 2. `- AC-1:` or `- AC1:` (plain list format with optional label)
+  const itemMatch = /^-\s*(?:\[[ x]\]\s+|AC-?\d*:\s*)?(.+?)\s*$/.exec(rawLine);
   if (itemMatch === null || itemMatch[1] === undefined) return null;
   const body = itemMatch[1];
   const markerMatch = ACCEPTANCE_CRITERION_MARKER_PATTERN.exec(body);
