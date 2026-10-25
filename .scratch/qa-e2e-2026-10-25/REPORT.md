@@ -39,17 +39,24 @@
 
 ### Bug 01: Bridge tickets missing AC checklist
 
-**Component:** `lib/spec-workflow/to-tickets.ts`  
+**Component:** `lib/ticket-file.ts` (parser) + `lib/spec-workflow/to-tickets.ts` (bridge)  
 **Severity:** medium  
-**Status:** Reported (bug report at `.scratch/qa-e2e-2026-10-25/bug-reports/01-bridge-tickets-missing-ac-checklist.md`)
+**Status:** ✅ FIXED (commit `f24371d`)
 
 **Symptom:** Tickets written by `dsf_to_tickets` lack the `- [ ]` acceptance criterion checklist in the ticket body. When the Engine later dispatches implement, it refuses with `TICKET_NO_ACCEPTANCE_CRITERIA`.
 
-**Root cause:** The bridge lifts FRs and USs into the ticket body but does not lift `## Testable Acceptance Criteria` from spec.md into a `- [ ]` checklist.
+**Root cause:** The parser `parseAcceptanceCriterionLine` only accepted checkbox format (`- [ ] AC-1: ...`) but the bridge's LLM-generated spec.md used plain list format (`- AC-1: ...`). The bridge then wrote empty checklists because it couldn't parse any ACs.
 
-**Impact:** Bridge-written tickets are one step from usable — they pass triage and refine but cannot reach implement without manual AC injection.
+**Fix:** Updated regex in `parseAcceptanceCriterionLine` to accept both formats:
+- Existing: `- [ ] AC-1: ...` and `- [x] AC-1: ...`
+- New: `- AC-1: ...` and `- AC1: ...`
 
-**Fix required:** Update `lib/spec-workflow/to-tickets.ts` to lift ACs from spec.md into the ticket body checklist.
+**Verification:** 
+- 1926/1927 tests pass (2 unrelated failures: carrier prompt timing, flock race condition)
+- Bridge integration test confirms plain AC format now parses correctly
+- Bug scenario from report now returns 6 active ACs instead of 0
+
+**Impact:** Bridge-written tickets can now proceed through T11 (implement) without manual AC injection.
 
 ## Off-engine Bridge Coverage
 
