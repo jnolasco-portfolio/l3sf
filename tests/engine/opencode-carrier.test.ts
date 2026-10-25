@@ -71,6 +71,15 @@ Triage the ticket.
 - ticket_path: .scratch/todo-app/issues/01-static-assets.md
 `;
 
+// A dispatch resolves its route before it spawns, so every test in this file
+// runs under a defined route. The route is set here rather than per test
+// because a test that forgets it would fail on the route rather than on the
+// behavior it is about.
+process.env.DSF_MODEL ??= "Ornith-1.5-35B-A3B-GGUF-Q4_K_M";
+process.env.DSF_OPENAI_BASE_URL ??= "http://lemonade:13305/v1";
+process.env.DSF_OPENAI_API_KEY ??= "sk-dummy";
+delete process.env.DSF_OPENCODE_MODEL;
+
 function spawnResult(stdout: string): SpawnResult {
   return { stdout, stderr: "", exitCode: 0, durationMs: 1234, killedByTimeout: false };
 }
@@ -148,6 +157,33 @@ test("carrier: the config scopes the bridge to one role", () => {
     server.environment.DSF_TICKET_PATH,
     "/tmp/ws/.scratch/todo-app/issues/01-static-assets.md",
   );
+});
+
+test("carrier: the invocation always names the model the route resolved", async () => {
+  // Bug 01 of the 2026-10-24 sweep: the invocation named a model only when
+  // `DSF_OPENCODE_MODEL` was set, so the documented configuration produced a
+  // dispatch the harness routed to a provider the operator never configured.
+  // The flag is now unconditional.
+  const runtime = fakeRuntime();
+  const inner = fakeSpawn((out) => writeFileSync(out, JSON.stringify(triageEnvelope()), "utf8"));
+  let argv: readonly string[] = [];
+
+  await runOpencodeDispatch({
+    role: "triage",
+    prompt: PROMPT,
+    workspaceRoot: process.cwd(),
+    dsfHome: "/opt/dsf",
+    runtime,
+    threadId: "thread-model",
+    spawn: async (options) => {
+      argv = options.args ?? [];
+      return inner(options);
+    },
+  });
+
+  const flag = argv.indexOf("--model");
+  assert.notEqual(flag, -1, "the invocation names a model");
+  assert.equal(argv[flag + 1], "dsf-openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
 });
 
 test("carrier: the agent file carries the system prompt and the builtin denials", () => {

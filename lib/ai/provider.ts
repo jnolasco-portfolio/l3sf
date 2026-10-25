@@ -86,7 +86,7 @@ export function resolveOpenAIConfig(): {
   );
   const contextWindow = parsePositiveInt(
     process.env.DSF_OPENAI_CONTEXT_WINDOW,
-    131072,
+    DEFAULT_CONTEXT_WINDOW,
   );
   const timeoutMs = parseTimeoutMs(
     process.env.DSF_OPENAI_TIMEOUT_MS,
@@ -113,6 +113,10 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
 export const MIN_OUTPUT_TOKENS = 1024;
 export const MAX_OUTPUT_TOKENS = 32768;
 export const DEFAULT_OUTPUT_TOKENS = 16384;
+
+// The default context window. The same default the configuration reads, so
+// the fallback and the configured value agree when nothing is set.
+export const DEFAULT_CONTEXT_WINDOW = 131072;
 
 function clampOutputTokens(value: number): number {
   return Math.max(MIN_OUTPUT_TOKENS, Math.min(MAX_OUTPUT_TOKENS, value));
@@ -148,9 +152,6 @@ type DsfModelConfig = z.infer<typeof DsfModelConfigSchema>;
 let anthropicProvider: AnthropicProvider | undefined;
 let openaiProvider: OpenAIProvider | undefined;
 
-// Per-provider limits (set when the OpenAI provider is created)
-let _openAILimits: { maxOutputTokens: number; contextWindow: number } | undefined;
-
 /**
  * Returns the configured output token limit for the active OpenAI provider.
  * Used by the tool loop to cap individual `generateText` calls so a
@@ -173,14 +174,49 @@ export function getOpenAIOutputLimit(role?: string): number {
     const parsed = parsePositiveInt(perRole, 0);
     if (parsed > 0) return clampOutputTokens(parsed);
   }
-  return _openAILimits?.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS;
+  // The configured value, not the cached one: `_openAILimits` is populated
+  // only when the OpenAI provider is constructed, and a caller that never
+  // builds a provider (the opencode carrier never does — it hands the route
+  // to the harness) would otherwise read the default and silently disagree
+  // with the route report, which reads `resolveOpenAIConfig()` directly.
+  return configuredOutputTokens();
 }
 
 /**
- * Returns the configured context window for the active OpenAI provider.
+ * Returns the configured context window.
+ *
+ * Read from the configuration, not from the provider cache: the cache is
+ * populated only when the OpenAI provider is constructed, so a carrier
+ * dispatch — which never constructs it — would read the default instead of
+ * the configured window and would enforce a limit the operator never set.
  */
 export function getOpenAIContextWindow(): number {
-  return _openAILimits?.contextWindow ?? 131072;
+  return configuredContextWindow();
+}
+
+/**
+ * The configured output-token cap, read from the environment on every call.
+ *
+ * `resolveOpenAIConfig()` throws when the endpoint or the key is missing.
+ * The limit getters must not throw for a missing endpoint: a caller asking
+ * "what is the cap?" deserves the configured answer, and the endpoint's
+ * absence is a separate failure the route resolution reports.
+ */
+function configuredOutputTokens(): number {
+  try {
+    return resolveOpenAIConfig().maxOutputTokens;
+  } catch {
+    return DEFAULT_OUTPUT_TOKENS;
+  }
+}
+
+/** The configured context window, read from the environment on every call. */
+function configuredContextWindow(): number {
+  try {
+    return resolveOpenAIConfig().contextWindow;
+  } catch {
+    return DEFAULT_CONTEXT_WINDOW;
+  }
 }
 function providerFactory(name: string): ((modelId: string) => LanguageModelV4) | undefined {
   switch (name) {
@@ -192,7 +228,7 @@ function providerFactory(name: string): ((modelId: string) => LanguageModelV4) |
     case "openai": {
       return (modelId) => {
         if (openaiProvider === undefined) {
-          const { baseURL, apiKey, maxOutputTokens, contextWindow, timeoutMs } = resolveOpenAIConfig();
+          const { baseURL, apiKey, timeoutMs } = resolveOpenAIConfig();
           // `maxRetries: 0` prevents the SDK from retrying the whole turn on
           // transient failures — with a long timeout that would multiply the
           // wall time. When retries are needed (TIMEOUT / RATE_LIMITED), the
@@ -235,8 +271,6 @@ function providerFactory(name: string): ((modelId: string) => LanguageModelV4) |
               };
             })(globalThis.fetch.bind(globalThis)),
           });
-          // Store the limits for the chat call to pick up
-          _openAILimits = { maxOutputTokens, contextWindow };
         }
         return openaiProvider.chat(modelId);
       };
@@ -264,20 +298,49 @@ export function parseModelId(id: string): ParsedModelId {
 // Reads `DSF_MODEL` from the ambient env and `dsf.config.json` walked up
 // from `cwd` (default `process.cwd()`).
 export function resolveModelId(roleHint?: string, cwd?: string): string {
+  return resolveModelIdWithSource(roleHint, cwd).id;
+}
+
+/**
+ * Where a resolved model id came from.
+ *
+ * `env` — the `DSF_MODEL` environment variable.
+ * `config` — the `model` field of a `dsf.config.json`.
+ * `default` — the built-in fallback, used when neither is set.
+ */
+export type ModelIdSource = "env" | "config" | "default";
+
+export interface ResolvedModelId {
+  readonly id: string;
+  readonly source: ModelIdSource;
+}
+
+/**
+ * Resolves a model id and reports where it came from.
+ *
+ * The source is what tells a caller whether the operator configured anything.
+ * A caller that must not fall through to a default — the carrier, which
+ * names the model on the harness invocation — needs to know that the id it
+ * holds is the built-in fallback rather than a choice.
+ */
+export function resolveModelIdWithSource(
+  roleHint?: string,
+  cwd?: string,
+): ResolvedModelId {
   const envModel = process.env.DSF_MODEL?.trim();
-  if (envModel !== undefined && envModel.length > 0) return envModel;
+  if (envModel !== undefined && envModel.length > 0) return { id: envModel, source: "env" };
 
   const config = readDsfModelConfig(cwd ?? process.cwd());
   if (config !== null && config.model !== undefined) {
-    if (typeof config.model === "string") return config.model;
+    if (typeof config.model === "string") return { id: config.model, source: "config" };
     if (roleHint !== undefined) {
       const perRole = config.model[roleHint];
-      if (perRole !== undefined) return perRole;
+      if (perRole !== undefined) return { id: perRole, source: "config" };
     }
   }
 
   const fallback = roleHint !== undefined ? DEFAULT_MODEL_IDS[roleHint] : undefined;
-  return fallback ?? DEFAULT_MODEL_ID;
+  return { id: fallback ?? DEFAULT_MODEL_ID, source: "default" };
 }
 
 // Returns a configured model for a role (or the shared default when no role

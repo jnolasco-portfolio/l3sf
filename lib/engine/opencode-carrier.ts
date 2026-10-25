@@ -28,6 +28,7 @@ import { resolveReplayEnvelope, isReplayActive } from "./replay-cassette.ts";
 import { buildDispatchProject } from "./opencode-carrier-project.ts";
 import { launchBridge } from "./opencode-carrier-bridge.ts";
 import { runDispatch } from "./opencode-carrier-executor.ts";
+import { resolveCarrierRoute, type CarrierRoute } from "./opencode-carrier-route.ts";
 
 // The step ceiling per role. Sized by the corridor rule: at least twice the
 // longest legitimate observation for the role. Triage's longest observed run
@@ -500,9 +501,20 @@ export function buildOpencodeConfig(args: {
   dsfHome: string;
   envelopeOut: string;
   ticketPath?: string | null;
+  route?: CarrierRoute;
 }): Record<string, unknown> {
+  const route = args.route;
+  const provider = route?.provider ?? null;
   return {
     $schema: "https://opencode.ai/config.json",
+    // The provider declaration is what makes the dispatch's route DSF's
+    // decision rather than the harness's. Without it the harness resolves a
+    // model from its own registry and the ambient environment, which on the
+    // 2026-10-24 sweep meant a hosted provider the operator never configured.
+    //
+    // The `providers` key (plural) is the current one; the singular `provider`
+    // key is deprecated in the published schema.
+    ...(provider === null ? {} : { providers: { [route!.providerKey]: provider } }),
     mcp: {
       [MCP_SERVER_NAME]: {
         type: "local",
@@ -643,6 +655,11 @@ export async function runOpencodeDispatch(
   const userPrompt = (sections.user ?? systemPrompt).trim();
 
   const runtime = input.runtime ?? DEFAULT_CARRIER_RUNTIME;
+  // The route is resolved before the project is built: an unresolvable route
+  // must refuse before anything is spawned, not after the harness has already
+  // picked a model of its own.
+  const route = resolveCarrierRoute(input.role, input.workspaceRoot);
+
   const project = await buildDispatchProject({
     role: input.role,
     threadId: input.threadId,
@@ -650,6 +667,7 @@ export async function runOpencodeDispatch(
     workspaceRoot: input.workspaceRoot,
     dsfHome: input.dsfHome,
     ticketPath: input.ticketPath ?? null,
+    route,
   });
 
   let server: BridgeServerHandle | null = null;
@@ -663,6 +681,7 @@ export async function runOpencodeDispatch(
       project,
       server: bridge.server,
       carrierEnv: bridge.carrierEnv,
+      route,
       spawn: input.spawn,
     });
   } finally {

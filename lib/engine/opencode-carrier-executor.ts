@@ -16,6 +16,7 @@ import { OPENCODE_DISPATCH_IDLE_TIMEOUT_MS } from "./opencode-carrier.ts";
 import { run as spawnRun, type SpawnOptions, type SpawnResult } from "./spawn.ts";
 import type { BridgeServerHandle } from "./opencode-carrier.ts";
 import type { OpencodeDispatchResult } from "./opencode-carrier.ts";
+import type { CarrierRoute } from "./opencode-carrier-route.ts";
 
 export interface DispatchExecutorInput {
   readonly role: Role;
@@ -27,6 +28,8 @@ export interface DispatchExecutorInput {
   };
   readonly server: BridgeServerHandle;
   readonly carrierEnv: Record<string, string>;
+  /** The resolved route: the harness model id the invocation names. */
+  readonly route?: CarrierRoute;
   readonly spawn?: (options: SpawnOptions) => Promise<SpawnResult>;
 }
 
@@ -37,7 +40,7 @@ export interface DispatchExecutorInput {
  */
 export async function runDispatch(input: DispatchExecutorInput): Promise<OpencodeDispatchResult> {
   const { role, userPrompt, project, server, carrierEnv, spawn } = input;
-  const model = (process.env.DSF_OPENCODE_MODEL ?? "").trim();
+  const route = input.route;
   const trace = (process.env.DSF_TRACE_CARRIER ?? "").trim() === "1";
   const log = (line: string) => process.stderr.write(`[dsf ${role}] ${line}\n`);
 
@@ -54,13 +57,17 @@ export async function runDispatch(input: DispatchExecutorInput): Promise<Opencod
     `dsf-${role}`,
     "--format",
     "json",
+    // The model is always named. Leaving it off lets the harness resolve one
+    // from its own registry and the ambient environment — on the 2026-10-24
+    // sweep that put a dispatch on a hosted provider the operator never
+    // configured, with that provider's model and that provider's billing.
+    ...(route === undefined ? [] : ["--model", route.modelId]),
     // No `--session`: opencode 2.1.3 resolves an agent by the project a
     // session id belongs to, and a reused DSF thread id can point at a
     // session from an earlier (deleted) dispatch project — the run then
     // fails with `Agent not found` before the model is called. A fresh
     // session per dispatch is the correct behaviour until that is
     // understood; continuity is not worth a dispatch that cannot start.
-    ...(model.length > 0 ? ["--model", model] : []),
     // `--` ends the option list. The prompt is the role's own text, and a
     // body that begins with a dash would otherwise be parsed as a flag:
     // the implement prompt's YAML frontmatter began with `---`, and

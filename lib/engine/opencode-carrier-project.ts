@@ -20,6 +20,7 @@ import type { Role } from "./langgraph/roles.ts";
 import { buildAgentMarkdown } from "./opencode-carrier.ts";
 import { buildOpencodeConfig } from "./opencode-carrier.ts";
 import { opencodeSessionId } from "./opencode-carrier.ts";
+import type { CarrierRoute } from "./opencode-carrier-route.ts";
 
 export interface DispatchProject {
   /** The temp directory opencode uses as its project root. */
@@ -41,6 +42,8 @@ export interface BuildProjectInput {
   readonly workspaceRoot: string;
   readonly dsfHome: string;
   readonly ticketPath: string | null;
+  /** The resolved route: the provider declaration the harness resolves the model against. */
+  readonly route?: CarrierRoute;
 }
 
 /**
@@ -52,7 +55,7 @@ export async function buildDispatchProject(input: BuildProjectInput): Promise<Di
   const sessionId = opencodeSessionId(input.threadId);
   const dispatchDir = join(tmpdir(), `dsf-opencode-${input.role}-${sessionId}`);
   rmSync(dispatchDir, { recursive: true, force: true });
-  mkdirSync(dispatchDir, { recursive: true });
+  mkdirSync(dispatchDir, { recursive: true, mode: 0o700 });
   const configPath = join(dispatchDir, "opencode.json");
   const agentPath = join(dispatchDir, ".opencode", "agents", `dsf-${input.role}.md`);
   const envelopeOut = join(dispatchDir, "envelope.json");
@@ -60,8 +63,16 @@ export async function buildDispatchProject(input: BuildProjectInput): Promise<Di
   // opencode discovers project agents only inside a project, and a project
   // is a git checkout; the directory itself is disposable.
   execFileSync("git", ["init", "-q"], { cwd: dispatchDir, stdio: "ignore" });
-  mkdirSync(join(dispatchDir, ".opencode", "agents"), { recursive: true });
-  writeFileSync(agentPath, buildAgentMarkdown({ role: input.role, systemPrompt: input.systemPrompt }), "utf8");
+  // The config carries the endpoint's credentials, so the directory and the
+  // file that holds them are owner-only. The dispatch directory is
+  // predictable from the thread id, and `DSF_OPENCODE_KEEP_DIR=1` leaves it
+  // behind after the run.
+  mkdirSync(join(dispatchDir, ".opencode", "agents"), { recursive: true, mode: 0o700 });
+  writeFileSync(
+    agentPath,
+    buildAgentMarkdown({ role: input.role, systemPrompt: input.systemPrompt }),
+    { encoding: "utf8", mode: 0o600 },
+  );
   writeFileSync(
     configPath,
     `${JSON.stringify(
@@ -71,11 +82,12 @@ export async function buildDispatchProject(input: BuildProjectInput): Promise<Di
         dsfHome: input.dsfHome,
         envelopeOut,
         ticketPath: input.ticketPath,
+        route: input.route,
       }),
       null,
       2,
     )}\n`,
-    "utf8",
+    { encoding: "utf8", mode: 0o600 },
   );
 
   return {
