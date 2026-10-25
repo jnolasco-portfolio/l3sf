@@ -236,6 +236,30 @@ applies, and a missing required var throws
 provider name — including typoed or hallucinated ones — raises
 `MODEL_NOT_CONFIGURED` with the known providers list in the message.
 
+#### How the carrier routes a dispatch
+
+The carrier (the mechanism that runs every role dispatch) reads the
+model from the same resolution layer you configured — `DSF_MODEL`,
+`dsf.config.json`, or the built-in default — and always passes it to
+the harness as `--model`. It also writes a `providers` entry into the
+per-dispatch configuration so the dispatch's provider and endpoint are
+determined by DSF's configuration, not by the harness's defaults or the
+operator's ambient environment variables.
+
+When `DSF_MODEL` names an `openai/<id>` route, the carrier declares the
+endpoint from `DSF_OPENAI_BASE_URL` and `DSF_OPENAI_API_KEY` in that
+entry, so a stray `OPENROUTER_API_KEY` in the shell cannot redirect the
+dispatch. When `DSF_MODEL` names a provider the carrier does not know
+how to declare (e.g. `anthropic/<id>`), the model id is still named on
+the invocation and the harness resolves the provider from the operator's
+own configuration — a missing provider is a loud failure, not a silent
+substitution.
+
+`DSF_OPENCODE_MODEL` is an explicit override for operators whose harness
+provider has no DSF equivalent. It names a harness-native
+`provider/model` id directly and takes precedence when set. The
+documented `DSF_MODEL` is sufficient on its own.
+
 #### Why two surfaces
 
 Credentials go in `.env` (or shell `export`); model pinning goes in
@@ -581,28 +605,33 @@ model. The error originates in one of the two resolution layers (§3.4):
 
 - **Layer 1 (model id):** `resolveModelId` could not resolve a model
   id from `DSF_MODEL`, `dsf.config.json`, or the built-in default.
-  Effectively unreachable in practice — the built-in default always
-  yields `openai/agnes-2.5-flash`.
+  The carrier now refuses before spawning when no model is configured
+  rather than falling through to the built-in default.
 - **Layer 2 (provider credentials):** `providerFactory` rejected the
   resolved id. Either the provider name is unknown, or the SDK's
   required env vars are missing.
 
+
 Quick triage:
 
 1. Check `DSF_MODEL` (env or in `dsf.config.json`). If unset, the
-   harness falls back to the built-in default
-   (`openai/agnes-2.5-flash`), which requires an OpenAI-compatible
-   gateway.
+    carrier refuses with a typed `SPAWN_FAILED` naming the missing
+    configuration rather than falling through to the built-in default.
+    Set `DSF_MODEL`, or a `model` field in `dsf.config.json`, or
+    `DSF_OPENCODE_MODEL` for a harness-native provider/model id.
 2. For `anthropic/<id>` — confirm `ANTHROPIC_API_KEY` is set in the
-   shell that runs `dsf`.
+    shell that runs `dsf`. The carrier names the model on the
+    invocation; a provider the harness does not know about is a loud
+    failure.
 3. For `openai/<id>` — confirm `DSF_OPENAI_BASE_URL` (or
-   `OPENAI_BASE_URL`) **and** `DSF_OPENAI_API_KEY` (or `OPENAI_API_KEY`)
-   are set. Without both, `resolveOpenAIConfig()` throws
-   `MODEL_NOT_CONFIGURED` and the dispatch wraps it as `SPAWN_FAILED`.
+    `OPENAI_BASE_URL`) **and** `DSF_OPENAI_API_KEY` (or `OPENAI_API_KEY`)
+    are set. Without both, `resolveOpenAIConfig()` throws
+    `MODEL_NOT_CONFIGURED` and the dispatch wraps it as `SPAWN_FAILED`.
 4. If `DSF_MODEL` names an unknown provider, `providerFactory`
-   returns undefined and the resolver throws
-   `MODEL_NOT_CONFIGURED`. Use one of the wired providers
-   (`anthropic`, `openai`) — see `lib/ai/provider.ts`.
+    returns undefined and the resolver throws
+    `MODEL_NOT_CONFIGURED`. Use one of the wired providers
+    (`anthropic`, `openai`) — see `lib/ai/provider.ts`.
+
 
 Run `dsf setup` if you don't have a `.env` yet; it drops
 `.env.example` and adds `/.env` to `.gitignore`.
