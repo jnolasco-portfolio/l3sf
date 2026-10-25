@@ -9,8 +9,8 @@
 // keeps is the state machine, the audit trail, the envelope schemas and the
 // pinned checkout; what it stops owning is the loop, the guards, the
 // compaction and the corrective re-parse.
-import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,12 +19,15 @@ import { z } from "zod";
 import { DispatchError } from "./dispatch-error.ts";
 import { RoleEnvelopeSchema, type DispatchEnvelope } from "./envelope.ts";
 import { ResearchArtifactSchema } from "../../skills/dsf-research/schemas.ts";
+import { run as spawnRun, type SpawnOptions, type SpawnResult } from "./spawn.ts";
 import { parseRolePromptSections } from "./langgraph/role-prompt-sections.ts";
 import type { Role } from "./langgraph/roles.ts";
 import { MCP_SERVER_NAME } from "../mcp/server.ts";
 import { ROLE_TOOLING } from "./role-tooling.ts";
 import { resolveReplayEnvelope, isReplayActive } from "./replay-cassette.ts";
-import { run as spawnRun, type SpawnOptions, type SpawnResult } from "./spawn.ts";
+import { buildDispatchProject } from "./opencode-carrier-project.ts";
+import { launchBridge } from "./opencode-carrier-bridge.ts";
+import { runDispatch } from "./opencode-carrier-executor.ts";
 
 // The step ceiling per role. Sized by the corridor rule: at least twice the
 // longest legitimate observation for the role. Triage's longest observed run
@@ -100,7 +103,7 @@ export interface OpencodeDispatchResult {
 }
 
 /** Whether the carrier writes its per-step tally to stderr. */
-function carrierTraceEnabled(): boolean {
+export function carrierTraceEnabled(): boolean {
   return (process.env.DSF_TRACE_CARRIER ?? "").trim() === "1";
 }
 
@@ -223,7 +226,7 @@ const DEFAULT_CARRIER_RUNTIME: CarrierRuntime = {
   probeBridge: probeBridgeReal,
 };
 
-async function startBridgeServer(
+export async function startBridgeServer(
   runtime: CarrierRuntime,
   dispatchDir: string,
   env: Readonly<Record<string, string>>,
@@ -246,7 +249,7 @@ async function startBridgeServer(
  * has completed. Polling it is what makes the first prompt safe: a prompt sent
  * before that point gets a tool catalog without the bridge in it.
  */
-async function waitForBridge(
+export async function waitForBridge(
   runtime: CarrierRuntime,
   server: BridgeServerHandle,
   role: Role,
@@ -629,201 +632,44 @@ export async function runOpencodeDispatch(
     };
   }
 
+  // Prompt preparation: the carrier's tool names differ from the ones the role
+  // prompts use (the bridge prefixes every tool with the MCP server name), so
+  // the carrier appends tool guidance and strips frontmatter.
   const sections = parseRolePromptSections(input.prompt);
   const baseSystem = stripPromptFrontmatter(
     sections.system.trim().length > 0 ? sections.system : input.prompt,
   );
-  // The carrier's tool names differ from the ones the role prompts use: the
-  // bridge prefixes every tool with the MCP server name (`dsf_read_file`), and
-  // the envelope is a tool call rather than JSON in the final message. A local
-  // model that is told `write_todo` but offered `dsf_write_todo` falls back to
-  // its trained XML convention (`<tool_call><function=write_todo>`), which the
-  // harness renders as text and never executes. Naming the tools the harness
-  // actually exposes, and forbidding text tool calls, is the adapter.
   const systemPrompt = `${baseSystem.trim()}\n\n${carrierToolGuidance(input.role)}\n`;
   const userPrompt = (sections.user ?? systemPrompt).trim();
 
-  // The dispatch project directory: opencode's cwd, the config, the agent
-  // definition and the envelope sink. It is outside the role's workspace, so
-  // neither the pinned checkout nor the target repo gains a file.
-  // The directory is keyed by the thread id and recreated per dispatch: opencode
-  // resolves `--session` inside the project it belongs to, so a random
-  // directory would make a retry land in a different project and lose both the
-  // session and the agent definition.
-  const sessionId = opencodeSessionId(input.threadId);
-  const dispatchDir = join(tmpdir(), `dsf-opencode-${input.role}-${sessionId}`);
-  rmSync(dispatchDir, { recursive: true, force: true });
-  mkdirSync(dispatchDir, { recursive: true });
-  const configPath = join(dispatchDir, "opencode.json");
-  const agentPath = join(dispatchDir, ".opencode", "agents", `dsf-${input.role}.md`);
-  const envelopeOut = join(dispatchDir, "envelope.json");
-  const trace = carrierTraceEnabled();
-  const log = (line: string) => process.stderr.write(`[dsf ${input.role}] ${line}\n`);
+  const runtime = input.runtime ?? DEFAULT_CARRIER_RUNTIME;
+  const project = await buildDispatchProject({
+    role: input.role,
+    threadId: input.threadId,
+    systemPrompt,
+    workspaceRoot: input.workspaceRoot,
+    dsfHome: input.dsfHome,
+    ticketPath: input.ticketPath ?? null,
+  });
 
   let server: BridgeServerHandle | null = null;
   try {
-    // opencode discovers project agents only inside a project, and a project
-    // is a git checkout; the directory itself is disposable.
-    execFileSync("git", ["init", "-q"], { cwd: dispatchDir, stdio: "ignore" });
-    mkdirSync(join(dispatchDir, ".opencode", "agents"), { recursive: true });
-    writeFileSync(agentPath, buildAgentMarkdown({ role: input.role, systemPrompt }), "utf8");
-    writeFileSync(
-      configPath,
-      `${JSON.stringify(
-        buildOpencodeConfig({
-          role: input.role,
-          workspaceRoot: input.workspaceRoot,
-          dsfHome: input.dsfHome,
-          envelopeOut,
-          ticketPath: input.ticketPath ?? null,
-        }),
-        null,
-        2,
-      )}\n`,
-      "utf8",
-    );
+    const bridge = await launchBridge(project, runtime, input.role);
+    server = bridge.server;
 
-    const model = (process.env.DSF_OPENCODE_MODEL ?? "").trim();
-    const runtime = input.runtime ?? DEFAULT_CARRIER_RUNTIME;
-    const carrierEnv: Record<string, string> = {
-      ...(process.env as Record<string, string>),
-      OPENCODE_CONFIG: configPath,
-      // `spawn.run` replaces the parent env when one is supplied, so PATH and
-      // the model route's own variables must be carried through explicitly.
-      // `PWD` must describe the child's cwd: opencode resolves the project
-      // (and therefore the agent definitions) from `PWD`, so an inherited
-      // value points at the wrong project and `--agent` fails with
-      // `Agent not found`.
-      PWD: dispatchDir,
-    };
-
-    // The bridge is a `local` MCP server, so opencode spawns it and used to
-    // start serving the first prompt while the MCP client was still
-    // initializing: every dispatch lost its first step to
-    // `Unknown tool 'dsf.<name>'`, then healed on the next step with the same
-    // code (ticket /33). Starting the server ourselves and waiting for the
-    // bridge to report connected removes the race rather than retrying it.
-    server = await startBridgeServer(runtime, dispatchDir, carrierEnv, input.role);
-    await waitForBridge(runtime, server, input.role, trace, log);
-
-    const args = [
-      "run",
-      // A private server per dispatch: the shared background server caches a
-      // project's agent registry, so a dispatch directory reused across runs
-      // can fail with `Agent not found` for an agent file that is on disk.
-      // The server is the one started above, so its project is this
-      // dispatch's directory and its bridge is already connected.
-      "--server",
-      server.url,
-      "--agent",
-      `dsf-${input.role}`,
-      "--format",
-      "json",
-      // No `--session`: opencode 2.1.3 resolves an agent by the project a
-      // session id belongs to, and a reused DSF thread id can point at a
-      // session from an earlier (deleted) dispatch project — the run then
-      // fails with `Agent not found` before the model is called. A fresh
-      // session per dispatch is the correct behaviour until that is
-      // understood; continuity is not worth a dispatch that cannot start.
-      ...(model.length > 0 ? ["--model", model] : []),
-      // `--` ends the option list. The prompt is the role's own text, and a
-      // body that begins with a dash would otherwise be parsed as a flag:
-      // the implement prompt's YAML frontmatter began with `---`, and
-      // opencode answered "Unrecognized flag: ---" before the model ran.
-      "--",
+    return await runDispatch({
+      role: input.role,
       userPrompt,
-    ];
-
-    const spawn = input.spawn ?? spawnRun;
-    const result = await spawn({
-      command: "opencode",
-      args,
-      cwd: dispatchDir,
-      env: {
-        ...carrierEnv,
-        // The private server mints a password per start; the CLI refuses a
-        // server that requires one unless it is handed the same value.
-        OPENCODE_PASSWORD: server.password,
-      },
-      idleTimeoutMs: Number(
-        process.env.DSF_OPENCODE_IDLE_TIMEOUT_MS ?? OPENCODE_DISPATCH_IDLE_TIMEOUT_MS,
-      ),
+      project,
+      server: bridge.server,
+      carrierEnv: bridge.carrierEnv,
+      spawn: input.spawn,
     });
-
-    if (process.env.DSF_OPENCODE_KEEP_DIR === "1") {
-      writeFileSync(join(dispatchDir, "stdout.ndjson"), result.stdout, "utf8");
-      writeFileSync(join(dispatchDir, "stderr.log"), result.stderr, "utf8");
-    }
-    const tally = tallyStream(result.stdout, trace, log);
-    if (trace) {
-      log(
-        `loop end steps=${tally.steps} tool_calls=${tally.toolCalls} ` +
-          `in=${tally.inputTokens} out=${tally.outputTokens} ` +
-          `cache_read=${tally.cacheReadTokens} cache_write=${tally.cacheWriteTokens} ` +
-          `wall=${result.durationMs}ms`,
-      );
-    }
-
-    if (!existsSync(envelopeOut)) {
-      throw new DispatchError(
-        "ENVELOPE_NOT_SUBMITTED",
-        input.role,
-        `the ${input.role} run ended without submit_envelope (exit ${result.exitCode ?? "null"}, ` +
-          `${tally.steps} steps, ${tally.toolCalls} tool calls` +
-          `${tally.errors.length > 0 ? `, errors: ${tally.errors.join("; ")}` : ""}` +
-          `${result.stderr.trim().length > 0 ? `, stderr: ${result.stderr.trim().slice(0, 300)}` : ""})`,
-        { steps: tally.steps, tool_calls: tally.toolCalls, exit_code: result.exitCode },
-      );
-    }
-
-    const parsed = RoleEnvelopeSchema[input.role as keyof typeof RoleEnvelopeSchema];
-    if (parsed === undefined) {
-      // A role with no envelope kind. Research is one: it produces a
-      // `ResearchArtifact`, not a dispatch envelope, and the bridge wrapped it
-      // in the synthetic envelope the native path produces. The bridge
-      // validated the artifact before writing this file, so there is nothing
-      // left to validate here.
-      if (input.role !== "research") {
-        throw new DispatchError(
-          "ENVELOPE_PARSE_FAILED",
-          input.role,
-          `role '${input.role}' has no envelope schema`,
-        );
-      }
-      return {
-        envelope: JSON.parse(readFileSync(envelopeOut, "utf8")) as DispatchEnvelope,
-        steps: tally.steps,
-        inputTokens: tally.inputTokens,
-        outputTokens: tally.outputTokens,
-        cacheReadTokens: tally.cacheReadTokens,
-        durationMs: result.durationMs,
-      };
-    }
-    const envelope = parsed.safeParse(JSON.parse(readFileSync(envelopeOut, "utf8")));
-    if (!envelope.success) {
-      throw new DispatchError(
-        "ENVELOPE_PARSE_FAILED",
-        input.role,
-        `the submitted ${input.role} envelope does not validate against its schema`,
-        { issues: envelope.error.issues },
-      );
-    }
-
-    return {
-      envelope: envelope.data as DispatchEnvelope,
-      steps: tally.steps,
-      inputTokens: tally.inputTokens,
-      outputTokens: tally.outputTokens,
-      cacheReadTokens: tally.cacheReadTokens,
-      durationMs: result.durationMs,
-    };
   } finally {
     // The private server is per-dispatch; leaving it running would hold the
     // port and the MCP bridge child for the rest of the process's life.
     if (server !== null) server.stop();
     // `DSF_OPENCODE_KEEP_DIR=1` keeps the dispatch directory for diagnosis.
-    if (process.env.DSF_OPENCODE_KEEP_DIR !== "1") {
-      rmSync(dispatchDir, { recursive: true, force: true });
-    }
+    await project.cleanup();
   }
 }
