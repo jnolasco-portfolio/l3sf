@@ -1,29 +1,54 @@
-# Bug: T11 transition still not fired after implement completes (re-run 2026-10-27)
+# Bug: T11 transition not fired after implement completes
+
+**Status:** FIXED (2026-10-27)
+**Fix commits:** `1389fbe`, `75511c1`
+**Severity:** Critical — blocked the entire CI/review/verify/merge pipeline
 
 ## Description
-After the fixes in commits `07412f1` (parse numbered AC) and `f24371d` (parse checkbox format), the T11 transition still does not fire automatically. The implement agent completes its work and commits changes, but the ticket remains at `ready-to-implement` instead of transitioning to `ready-for-ci`.
 
-## Evidence
-- Multiple implement dispatch notes added with binding refresh
-- Audit shows "One commit, T11 to ready-for-ci" in the reason text
-- But no `transition_id: "T11"` event appears in the audit log
-- Ticket stays at `ready-to-implement` after implement completes
-- Manual status edit required to continue the sweep
+After the implement role completed its work and committed changes, the ticket stayed at `ready-to-implement` instead of transitioning to `ready-for-ci` via T11. The role wrote its audit note through `append_audit` and stopped — the envelope it was supposed to submit never carried a commit the engine would accept.
 
-## Root Cause
-The implement agent's envelope submission is not triggering the state machine transition. This may be a timing issue, a missing tool call, or a bug in the transition logic after the opencode carrier refactor.
+## Root cause
 
-## Impact
-Blocks the entire CI/review/verify/merge pipeline. Cannot test T13, T18, T20, T26, T28 without fixing T11 first.
+Two independent defects in the binding-refresh corridor, both reachable only when the implement role re-dispatches on a ticket whose implementation is already committed.
 
-## Workaround Used
-Manually edited ticket status from `ready-to-implement` → `ready-for-ci` to continue testing later transitions.
+**1. The completeness guard could not tell a replacement from a refresh.**
 
-## Severity
-Critical - blocks entire workflow
+The guard (`t11-commit-carries-implementation-guard`) reads the diff between the spawn-time HEAD and the proposed commit. When that diff carries no implementation-bearing path, it refuses the T11 proposal. That is correct for the case the guard was written for — an audit-only commit that *replaces* the implementation — but it also refuses the binding refresh, where the implementation sits in the parent commit and the new commit adds only the engine's dirty ticket body.
 
-## Fix Required
-Investigate why T11 transition is not firing after implement completes. Check:
-1. Is the envelope being submitted correctly?
-2. Is the commit_sha properly extracted from create_commit?
-3. Is the state machine transition being triggered?
+The two cases are distinguishable by the spawn-time HEAD's own contents. The guard did not look there.
+
+**2. The role had no way to amend.**
+
+The implement prompt says a re-dispatch that finds the implementation already in HEAD "amends that commit (binding refresh)". The `create_commit` tool had no amend option, and `git` was not in the role's command allowlist, so the instruction had no executable form. The role fell back to `create_commit` with a fresh commit, which lands in defect 1's refusal path. The ticket looped: implement → refusal → implement → refusal.
+
+The newness guard compounded it. A proposed SHA equal to the spawn-time HEAD was refused as "create_commit never produced a new commit in this dispatch" — correct for a stale envelope, wrong for an amended commit, where the SHA equals the current HEAD by construction.
+
+## Fix
+
+- `lib/engine/seams/workspace/local.ts` — `commit()` gained an `amend` option (`git commit --amend`).
+- `lib/engine/seams/workspace.ts`, `workspace/pinned.ts`, `workspace/worktree.ts` — the `amend` parameter threaded through the seam interface.
+- `lib/engine/seams/tools.ts` — `create_commit` accepts `amend: true`.
+- `lib/engine/seams/repository/local.ts` — `commitFiles(sha)` added, so a guard can read a commit's own file list.
+- `lib/engine/verbs/dispatch.ts` — the completeness guard now distinguishes a binding refresh (spawn-time HEAD already carries implementation) from a replacement (it does not), and the newness guard accepts a proposed SHA equal to the current HEAD.
+- `lib/engine/langgraph/prompts/dsf-implement.md` — the binding-refresh instruction now names the executable form (`amend: true`).
+
+## Verification
+
+Unit suite: 1927 tests pass, `npx tsc --noEmit` clean.
+
+Live sweep (`/tmp/qa-todo-app`, `todo-app/04`, Ornith-1.5-35B-A3B-GQUF-Q4_K_M @ lemonade):
+
+| Transition | Result |
+|---|---|
+| T02 | PASS |
+| T06 | PASS (fast-forward via spec-probe) |
+| T08 | PASS |
+| **T11** | **PASS** — `ready-to-implement` → `ready-for-ci`, commit `6b972a47` recorded |
+| T13 | PASS |
+| T18 | PASS — review approved, 0 blocking findings |
+| T23 | PASS — verify blocked on out-of-scope criteria |
+| T26 | PASS — ship |
+| **T28** | **PASS** — `ready-to-merge` → `done` |
+
+The ticket reached `done` with no manual status edit. Before the fix the same ticket could not get past T11.

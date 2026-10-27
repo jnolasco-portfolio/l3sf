@@ -159,6 +159,52 @@ test("ticket 01: a T11 whose commit carries only the ticket body is refused", as
   }
 });
 
+test("ticket 01: a binding refresh is accepted — the audit-only commit sits on top of the implementation", async () => {
+  const dir = makeTempDir();
+  try {
+    const ticketPath = seedRepo(dir);
+    mkdirSync(join(dir, "src"), { recursive: true });
+
+    const outcome = await dispatchUnderLock({
+      ticketPath,
+      feature: FEATURE,
+      cwd: dir,
+      generateEventId: genEvents(),
+      runAgentOverride: async () => {
+        // The implementation lands in its own commit — the spawn-time HEAD
+        // carries it.
+        writeFileSync(join(dir, "src", "server.ts"), "export const server = 1;\n", "utf8");
+        git(dir, "add", "-A", "--", "src");
+        git(dir, "commit", "-q", "-m", "feat: implement FR-7");
+        // The engine's audit row leaves the ticket body dirty; the role
+        // commits that body on top and proposes the result.
+        writeFileSync(
+          ticketPath,
+          "Status: ready-to-implement\n\n# 01: FR-7\n\nTest body.\n\nA note the engine wrote.\n\n## Audit\n",
+          "utf8",
+        );
+        git(dir, "add", "-A", "--", ".scratch");
+        git(dir, "commit", "-q", "-m", "chore: record the audit row");
+        return makeImplementEnvelope(git(dir, "rev-parse", "HEAD")) as never;
+      },
+    });
+
+    assert.equal(outcome.kind, "applied", JSON.stringify(outcome));
+    if (outcome.kind !== "applied") return;
+    assert.equal(outcome.transitionId, "T11");
+    const onDisk = readFileSync(ticketPath, "utf8");
+    assert.match(onDisk, /Status: ready-for-ci/);
+    assert.match(onDisk, /"transition_id":"T11"/);
+    assert.doesNotMatch(
+      onDisk,
+      /"operation_id":"t11-commit-carries-implementation-guard"/,
+      "the binding refresh must not trip the carries-implementation guard",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
 test("ticket 01: a T11 whose commit carries the implementation is accepted", async () => {
   const dir = makeTempDir();
   try {
