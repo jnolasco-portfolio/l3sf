@@ -1,0 +1,2 @@
+{"kind":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","reason":"Sweep approver: AC-13 (FR-4) verified at the exact-commit pin 5a94e15 — the CLI exits non-zero on a malformed .todo.json and the HTTP path returns 500 with error details; 21/21 suite green; AC-1..AC-13 all exercised and passed; review approved with one non-blocking finding (the malformed-JSON message is JSON.parse's, not zod-formatted — a dummy-app detail, not an engine defect). Ship FR-4."}
+EXIT=0

@@ -1,0 +1,2 @@
+{"kind":"refused","refusalCode":"TICKET_NOT_AT_HUMAN_GATE","message":"ticket is in state 'wontfix', which is not a human-gate state; answer-gate accepts spec-awaiting-human, ready-to-merge, awaiting-human-decision only"}
+T08_EXIT=1

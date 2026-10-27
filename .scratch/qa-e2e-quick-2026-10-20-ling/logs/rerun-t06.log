@@ -1,0 +1,2 @@
+{"kind":"refused","refusalCode":"TICKET_TERMINAL","message":"ticket is in terminal state 'wontfix'; nothing to resume"}
+T06_EXIT=1

@@ -1,0 +1,2 @@
+{"kind":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","reason":"Sweep approver: FR-5 verified at the exact-commit pin 7510002 — loadStore() returns an empty store on a missing .todo.json; 21/21 suite green; all 18 criteria passed; review approved. Ship FR-5."}
+EXIT=0

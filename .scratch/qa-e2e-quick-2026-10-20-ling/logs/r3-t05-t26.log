@@ -1,0 +1,2 @@
+{"kind":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","reason":"Sweep approver: FR-3 verified at the exact-commit pin 3ce5228 — GET / serves public/index.html and GET /static/app.js serves public/app.js, both with dedicated tests; full suite 19/19 green; review approved with no blocking findings. Ship FR-3."}
+EXIT=0

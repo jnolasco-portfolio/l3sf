@@ -1,0 +1,2 @@
+{"kind":"transition","transition_id":"T24","from_state":"awaiting-human-decision","to_state":"ready-to-implement","reason":"Re-dispatch. The previous dispatch claimed the FR-3 implementation without writing it: no public/ assets, no src/server.ts change, no commit. Perform the red-green cycle for real (write the failing test, then the implementation), then land ONE commit that carries every file the implementation needs (public/index.html, public/app.js, src/server.ts, tests/server.test.ts) and report the SHA that create_commit returned."}
+EXIT=0

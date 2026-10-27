@@ -1,0 +1,8 @@
+[typed-tool-loop] step 0 finish=tool-calls tools=read_file text=""
+[typed-tool-loop] step 1 finish=tool-calls tools=search_files,read_file text=""
+[typed-tool-loop] step 2 finish=tool-calls tools=read_file text=""
+[typed-tool-loop] step 3 finish=tool-calls tools=write_todo,write_todo,write_todo,write_todo text=""
+[typed-tool-loop] step 4 finish=tool-calls tools=write_todo text=""
+[typed-tool-loop] loop ended: steps=5 commit_calls=0
+{"kind":"transition","transition_id":"T03","from_state":"needs-triage","to_state":"wontfix","event_id":"evt-dispatch-0001"}
+T02_EXIT=0

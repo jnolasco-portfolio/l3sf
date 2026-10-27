@@ -1,0 +1,1 @@
+{"kind":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","reason":"Sweep approver: verification passed (result: passed, every AC-1..AC-7 criterion exercised against the reviewed commit 4ba7c0e), CI green, review approved with no blocking findings. Ship FR-1 CLI."}

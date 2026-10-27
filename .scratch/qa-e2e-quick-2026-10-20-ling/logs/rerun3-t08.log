@@ -1,0 +1,2 @@
+{"kind":"transition","transition_id":"T08","from_state":"spec-awaiting-human","to_state":"ready-to-implement","reason":"human gate decision: approve_refinement [refine_approval: approve_refinement; spec 1.0.0; acceptance criteria 1.0.0]"}
+T08_EXIT=0

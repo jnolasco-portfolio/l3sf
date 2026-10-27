@@ -1,0 +1,3 @@
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"dsf-mcp","version":"0.0.0"},"capabilities":{"tools":{}}}}
+[dsf-mcp] debug: tools/call 'dsf_to_tickets' failed {"specPath":".scratch/todo-app/spec.md","name":"SpecNotFoundError"}
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"error\": \"SpecNotFound\",\n  \"message\": \"spec.md not found at '.scratch/todo-app/spec.md'. Run dsf_refine first to produce the durable spec, then re-run dsf_to_tickets.\",\n  \"path\": \".scratch/todo-app/spec.md\"\n}"}],"isError":true}}
