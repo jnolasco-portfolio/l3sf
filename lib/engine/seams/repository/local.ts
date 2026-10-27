@@ -116,6 +116,18 @@ export class GitRepository implements Repository {
     return rev.exitCode === 0;
   }
 
+  /** Returns the list of files in a commit. Used by the dispatch verb's
+   * binding-refresh check to determine if the spawn-time HEAD already
+   * carries the implementation. */
+  async commitFiles(sha: string): Promise<string[]> {
+    const result = await this.git(["diff-tree", "--no-commit-id", "--name-only", "-r", sha]);
+    if (result.exitCode !== 0) return [];
+    return result.stdout
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+  }
+
   // Merges `branch` into `into` (default: the configured base branch, else the
   // repo's current branch). A failed merge returns `{ merged: false,
   // conflict: true, reason }` and restores the pre-call branch — the merge

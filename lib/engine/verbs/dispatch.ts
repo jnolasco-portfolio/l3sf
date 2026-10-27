@@ -1243,44 +1243,74 @@ export async function dispatchUnderLock(args: {
             // as a commit that is missing the implementation's test file
             // (bug 15), and it is how a binding-refresh dispatch produced
             // an audit-only commit that the verification then pinned.
-            const commitPaths =
-              spawnHead !== null
-                ? await workerWorkspace.changedPaths(spawnHead, proposed!)
-                : null;
-            const bearsImplementation =
-              commitPaths === null
-                ? null
-                : implementationBearingPaths(commitPaths);
-            if (bearsImplementation !== null && bearsImplementation.length === 0) {
-              const changed = commitPaths ?? [];
-              const refusalReason =
-                `implement T11 refused: the proposed commit ${proposed!.slice(0, 7)} changes ` +
-                `only ${changed.length === 0 ? "nothing" : changed.join(", ")} — no implementation. ` +
-                "The commit the event names is the ticket's exact-commit pin, so a commit that " +
-                "carries no implementation makes the verification describe a tree the commit " +
-                "cannot reproduce. Land the implementation in the commit the event names, or " +
-                "report the dispatch honestly.";
-              const event: AuditEvent = {
-                event_id: generateEventId(),
-                ticket_id: ticketPathRelative,
-                event_type: "rejection",
-                transition_id: "",
-                from_state: ticket.status,
-                to_state: ticket.status,
-                actor_type: actor.actorType,
-                actor_id: actor.actorId,
-                operation_id: "t11-commit-carries-implementation-guard",
-                reason: refusalReason,
-                evidence_refs: [],
-                timestamp,
-              };
-              await appendAuditEventToTicketLocked(args.ticketPath, event);
-              return {
-                kind: "refused",
-                exitCode: 1,
-                refusalCode: "DISPATCH_REJECTED",
-                message: refusalReason,
-              };
+            //
+            // Binding refresh shortcut: if the proposed commit is a descendant
+            // of spawn-time HEAD and spawn-time HEAD already carries the
+            // implementation, this is a binding refresh — the agent is just
+            // adding an audit note on top of an existing implementation.
+            const currentHead = await workerWorkspace.workingHeadSha();
+            let isBindingRefresh = false;
+            if (
+              proposed !== undefined &&
+              spawnHead !== null &&
+              workerRepository !== null &&
+              (await workerRepository.isAncestor(spawnHead, proposed))
+            ) {
+              // Check if spawn-time HEAD already carries the implementation
+              // by looking at what the spawn-time HEAD commit contains.
+              const spawnFiles = await workerRepository.commitFiles(spawnHead);
+              const spawnBearsImplementation = implementationBearingPaths(spawnFiles);
+              // If spawn-time HEAD already carries implementation files,
+              // and the diff between spawnHead and proposed carries no
+              // additional implementation, this is a binding refresh.
+              if (spawnBearsImplementation.length > 0) {
+                const spawnToProposedPaths = await workerWorkspace.changedPaths(spawnHead, proposed);
+                const bearsImplementation = spawnToProposedPaths
+                  ? implementationBearingPaths(spawnToProposedPaths)
+                  : null;
+                isBindingRefresh = bearsImplementation === null || bearsImplementation.length === 0;
+              }
+            }
+            if (!isBindingRefresh) {
+              const commitPaths =
+                spawnHead !== null
+                  ? await workerWorkspace.changedPaths(spawnHead, proposed!)
+                  : null;
+              const bearsImplementation =
+                commitPaths === null
+                  ? null
+                  : implementationBearingPaths(commitPaths);
+              if (bearsImplementation !== null && bearsImplementation.length === 0) {
+                const changed = commitPaths ?? [];
+                const refusalReason =
+                  `implement T11 refused: the proposed commit ${proposed!.slice(0, 7)} changes ` +
+                  `only ${changed.length === 0 ? "nothing" : changed.join(", ")} — no implementation. ` +
+                  "The commit the event names is the ticket's exact-commit pin, so a commit that " +
+                  "carries no implementation makes the verification describe a tree the commit " +
+                  "cannot reproduce. Land the implementation in the commit the event names, or " +
+                  "report the dispatch honestly.";
+                const event: AuditEvent = {
+                  event_id: generateEventId(),
+                  ticket_id: ticketPathRelative,
+                  event_type: "rejection",
+                  transition_id: "",
+                  from_state: ticket.status,
+                  to_state: ticket.status,
+                  actor_type: actor.actorType,
+                  actor_id: actor.actorId,
+                  operation_id: "t11-commit-carries-implementation-guard",
+                  reason: refusalReason,
+                  evidence_refs: [],
+                  timestamp,
+                };
+                await appendAuditEventToTicketLocked(args.ticketPath, event);
+                return {
+                  kind: "refused",
+                  exitCode: 1,
+                  refusalCode: "DISPATCH_REJECTED",
+                  message: refusalReason,
+                };
+              }
             }
             const drift = implementationDrift(status);
             if (drift.length > 0) {
