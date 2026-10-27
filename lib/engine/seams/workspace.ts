@@ -142,7 +142,7 @@ export interface Workspace {
   // scope staging when the working tree has files outside the ticket's
   // scope (e.g. noise from `.env`, `.scratch`, or unrelated scaffold) —
   // the default `git add -A` would otherwise over-stage.
-  commit(message: string, paths?: readonly string[]): Promise<CommitResult>;
+  commit(message: string, paths?: readonly string[], amend?: boolean): Promise<CommitResult>;
   // Full commit SHA at this workspace tree's HEAD (`git rev-parse HEAD`),
   // or `null` when the tree is not a git repository / has an unborn HEAD.
   // The dispatch verb's T11 guards (rerun tickets 06/07/13) evaluate

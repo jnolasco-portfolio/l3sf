@@ -302,7 +302,11 @@ export class LocalWorkspace implements Workspace {
     return result.stdout;
   }
 
-  async commit(message: string, paths?: readonly string[]): Promise<CommitResult> {
+  async commit(
+    message: string,
+    paths?: readonly string[],
+    amend: boolean = false,
+  ): Promise<CommitResult> {
     this.assertAllowed({ tool: "create_commit" });
     // When `paths` is provided, scope the staging to those paths so the
     // working tree's unrelated noise (.env, .scratch, scaffold the agent
@@ -318,7 +322,8 @@ export class LocalWorkspace implements Workspace {
         `commit failed: git add exited ${add.exitCode}: ${add.stderr.slice(0, 300)}`,
       );
     }
-    const result = await this.run("git", ["commit", "-m", message]);
+    const commitArgs = amend ? ["commit", "--amend", "-m", message] : ["commit", "-m", message];
+    const result = await this.run("git", commitArgs);
     if (result.exitCode !== 0) {
       throw new Error(
         `commit failed: git commit exited ${result.exitCode}: ${result.stderr.slice(0, 300)}`,

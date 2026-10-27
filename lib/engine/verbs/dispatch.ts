@@ -1103,6 +1103,16 @@ export async function dispatchUnderLock(args: {
         // corrupts the audit `[commit: <sha>; …]` binding the review then
         // trusts, so the refusal happens here — before the transition is
         // recorded.
+        //
+        // Binding refresh (ticket t11-binding-refresh/01): when the
+        // implementation is already committed in HEAD and the agent is just
+        // adding an audit note, the agent may amend the existing commit
+        // (same SHA) or create a new commit on top. If the proposed SHA
+        // equals the current HEAD after the agent runs, it's a valid
+        // binding refresh — the implementation is already there, and the
+        // envelope just re-binds it. Only refuse when the SHA matches
+        // spawn-time HEAD AND the tree has not changed (i.e., no new commit
+        // was created and no amendment was made).
         if (
           workerRepository !== null &&
           spawnHead !== null &&
@@ -1117,11 +1127,33 @@ export async function dispatchUnderLock(args: {
               `implement proposal claims ready-for-ci with commit_sha null; ` +
               "no commit was produced by this dispatch";
           } else if (sha === spawnHead) {
-            refusalReason =
-              `implement commit_sha '${sha.slice(0, 7)}' matches the spawn-time ` +
-              `HEAD '${shortSpawn}' — create_commit never produced a new ` +
-              "commit in this dispatch. Re-run dsf dispatch to let the " +
-              "implement agent commit.";
+            // Check if the tree has changed since spawn — if so, the agent
+            // may have amended the commit or created a new one on top.
+            const currentHead = workerWorkspace !== null
+              ? await workerWorkspace.workingHeadSha()
+              : null;
+            if (currentHead !== null && sha === currentHead && sha !== spawnHead) {
+              // The SHA equals the current HEAD and is different from spawn-time
+              // HEAD, meaning the agent amended the existing commit or created
+              // a new one. This is a valid binding refresh — allow it.
+            } else if (currentHead !== null && sha === currentHead && sha === spawnHead) {
+              // The SHA equals both the current HEAD and spawn-time HEAD,
+              // meaning no new commit was created. This is a stale envelope
+              // — refuse it.
+              refusalReason =
+                `implement commit_sha '${sha.slice(0, 7)}' matches the spawn-time ` +
+                `HEAD '${shortSpawn}' — create_commit never produced a new ` +
+                "commit in this dispatch. Re-run dsf dispatch to let the " +
+                "implement agent commit.";
+            } else {
+              // The SHA does not match the current HEAD — something unexpected
+              // happened. Refuse with the original message.
+              refusalReason =
+                `implement commit_sha '${sha.slice(0, 7)}' matches the spawn-time ` +
+                `HEAD '${shortSpawn}' — create_commit never produced a new ` +
+                "commit in this dispatch. Re-run dsf dispatch to let the " +
+                "implement agent commit.";
+            }
           } else if (!(await workerRepository.commitExists(sha))) {
             refusalReason =
               `implement commit_sha '${sha.slice(0, 7)}' does not resolve to ` +

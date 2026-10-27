@@ -584,11 +584,12 @@ export async function createCommitTool(
   ws: Workspace,
   input: unknown,
 ): Promise<unknown> {
-  const { message, paths } = input as {
+  const { message, paths, amend } = input as {
     message: string;
     paths?: readonly string[];
+    amend?: boolean;
   };
-  return await ws.commit(message, paths);
+  return await ws.commit(message, paths, amend);
 }
 
 /** `run_command`: one binary name, every flag in `args`, binary allowlisted. */

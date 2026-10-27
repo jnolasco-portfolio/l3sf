@@ -180,8 +180,8 @@ export class WorktreeWorkspace implements Workspace {
     return this.inner.gitDiff(scope);
   }
 
-  commit(message: string, paths?: readonly string[]): Promise<CommitResult> {
-    return this.inner.commit(message, paths);
+  commit(message: string, paths?: readonly string[], amend?: boolean): Promise<CommitResult> {
+    return this.inner.commit(message, paths, amend);
   }
 
   // Rerun ticket 13 (O2): the worker commits in the worktree, so the T11
