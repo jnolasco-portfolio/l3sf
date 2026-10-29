@@ -45,3 +45,24 @@ test("to-tickets-skill: real-tracker branch requests a needs-triage label", () =
   // "legacy roles never appear as the tracked Status line" test above.
   assert.match(SKILL, /needs-triage/);
 });
+
+// ADR-0031 § 2 and § 5: the skill's contract must state how a grouped spec
+// is cut, which pointer field carries the group's id, and that an ungrouped
+// spec keeps today's behavior.
+test("to-tickets-skill: the contract states the grouped cut, the group pointer, and the ungrouped fallback", () => {
+  assert.match(
+    SKILL,
+    /one ticket per group/i,
+    "the contract must state that a grouped spec yields one ticket per group",
+  );
+  assert.match(
+    SKILL,
+    /\*\*Acceptance criteria:\*\*\s*<group id>/,
+    "the contract must name the pointer field the producer writes",
+  );
+  assert.match(
+    SKILL,
+    /no subsections.*one ticket per functional requirement/is,
+    "the contract must state that an ungrouped spec keeps cutting per requirement",
+  );
+});

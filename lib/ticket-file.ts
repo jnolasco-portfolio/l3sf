@@ -280,10 +280,13 @@ export function cloneParsedDraft(
   };
 }
 
-// Extracts the `**Group:** <id>` value from a ticket's Y-shape preamble.
-// Returns the group id string, or null when no `**Group:**` line is present.
+// Extracts the `**Acceptance criteria:** <group-id>` pointer from a ticket's
+// Y-shape preamble (ADR-0031 § 2). The ticket producer writes the pointer;
+// the engine resolves it against the spec's groups to render the ticket's own
+// criteria. Returns null when no pointer is present — such a ticket falls
+// back to the full active list.
 export function extractGroupPointerFromPreamble(preamble: string): string | null {
-  const match = /^(?:\*\*Group:\*\*|Group:)\s*(\S+)\s*$/m.exec(preamble);
+  const match = /^(?:\*\*Acceptance criteria:\*\*|Acceptance criteria:)\s*(\S+)\s*$/m.exec(preamble);
   if (match === null || match[1] === undefined) return null;
   return match[1].trim();
 }

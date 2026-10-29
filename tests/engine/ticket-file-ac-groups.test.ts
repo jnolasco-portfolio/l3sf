@@ -512,14 +512,14 @@ test("extractGroupPointerFromPreamble: extracts group id from Y-shape preamble",
 
 **What to build:** stuff
 
-**Group:** FR-1
+**Acceptance criteria:** FR-1
 
 **Status:** ready-to-spec`;
   const groupId = extractGroupPointerFromPreamble(preamble);
   assert.equal(groupId, "FR-1");
 });
 
-test("extractGroupPointerFromPreamble: returns null when no Group: field", () => {
+test("extractGroupPointerFromPreamble: returns null when no Acceptance criteria: field", () => {
   const preamble = `# 02: A ticket's checklist renders its own group's criteria
 
 **What to build:** stuff
@@ -534,19 +534,19 @@ test("extractGroupPointerFromPreamble: handles plain form (not bolded)", () => {
 
 **What to build:** stuff
 
-Group: FR-2
+Acceptance criteria: FR-2
 
 **Status:** ready-to-spec`;
   const groupId = extractGroupPointerFromPreamble(preamble);
   assert.equal(groupId, "FR-2");
 });
 
-test("extractGroupPointerFromPreamble: ignores malformed Group: lines", () => {
+test("extractGroupPointerFromPreamble: ignores malformed Acceptance criteria: lines", () => {
   const preamble = `# 02: A ticket's checklist renders its own group's criteria
 
 **What to build:** stuff
 
-**Group:** 
+**Acceptance criteria:** 
 
 **Status:** ready-to-spec`;
   const groupId = extractGroupPointerFromPreamble(preamble);
@@ -637,7 +637,7 @@ test("computeAcceptanceChecklistUpdate: group pointer renders only group criteri
 
 **What to build:** stuff
 
-**Group:** FR-1
+**Acceptance criteria:** FR-1
 
 **Status:** ready-to-spec`,
     body: "",
@@ -696,7 +696,7 @@ test("computeAcceptanceChecklistUpdate: invalid pointer shows full list", () => 
 
 **What to build:** stuff
 
-**Group:** INVALID
+**Acceptance criteria:** INVALID
 
 **Status:** ready-to-spec`,
     body: "",
@@ -725,7 +725,7 @@ test("computeAcceptanceChecklistUpdate: append mode preserves existing + adds mi
 
 **What to build:** stuff
 
-**Group:** FR-1
+**Acceptance criteria:** FR-1
 
 **Status:** ready-to-spec`,
     body: `**What to build:** stuff
@@ -758,7 +758,7 @@ test("computeAcceptanceChecklistUpdate: dropped section per-group", () => {
 
 **What to build:** stuff
 
-**Group:** FR-1
+**Acceptance criteria:** FR-1
 
 **Status:** ready-to-spec`,
     body: "",
@@ -787,7 +787,7 @@ test("computeAcceptanceChecklistUpdate: ungrouped spec unchanged", () => {
 
 **What to build:** stuff
 
-**Group:** FR-1
+**Acceptance criteria:** FR-1
 
 **Status:** ready-to-spec`,
     body: "",
@@ -817,7 +817,7 @@ test("computeAcceptanceChecklistUpdate: audit note includes group name", () => {
 
 **What to build:** stuff
 
-**Group:** FR-1
+**Acceptance criteria:** FR-1
 
 **Status:** ready-to-spec`,
     body: "",

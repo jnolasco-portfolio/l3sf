@@ -334,7 +334,7 @@ export async function runToTickets(params: RunToTicketsParams): Promise<ToTicket
 }
 
 // Write one ticket per group. The group's id becomes the ticket's preamble
-// pointer (`**Group:** <id>`), and the checklist renders only that group's
+// pointer (`**Acceptance criteria:** <id>`), and the checklist renders only that group's
 // active/dropped criteria.
 async function writeGroupedTickets(args: {
   workspace: Workspace;

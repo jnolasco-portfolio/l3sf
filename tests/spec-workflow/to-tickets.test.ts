@@ -20,6 +20,7 @@ import {
   SpecNotFoundError,
 } from "../../lib/spec-workflow/to-tickets.ts";
 import { parseAcceptanceCriteriaFromSpec } from "../../lib/ticket-file.ts";
+import { extractGroupPointerFromPreamble } from "../../lib/ticket-file.ts";
 import { LocalWorkspace } from "../../lib/engine/seams/workspace/local.ts";
 
 const FIXTURE_SPEC = `---
@@ -491,6 +492,33 @@ test("to-tickets: grouped spec yields one ticket per group with group pointer", 
     assert.ok(ticket02.includes("CLI `list`"), "FR-2 checklist");
     assert.ok(ticket02.includes("CLI `list --completed`"), "FR-2 checklist");
     assert.ok(!ticket02.includes('CLI `add "buy milk"`'), "FR-2 must not include FR-1 criteria");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// The producer writes the pointer; the engine reads it. If the two spell the
+// field differently the pointer resolves to nothing and every ticket falls
+// back to the full criteria list — the slice scoping silently does nothing.
+test("to-tickets: the producer's pointer field is the one the engine reads", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-pointer-"));
+  try {
+    writeSpec(tmp, "pointer", FIXTURE_SPEC_GROUPED);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runToTickets({ feature: "pointer", workspace });
+    assert.equal(result.count, 2);
+    for (const rel of result.issue_paths) {
+      const ticket = readFileSync(join(tmp, rel), "utf8");
+      // The engine's reader resolves the pointer the producer wrote.
+      const groupId = extractGroupPointerFromPreamble(ticket);
+      assert.ok(groupId !== null, `ticket ${rel} must carry a resolvable group pointer`);
+      // And the pointer names a real group in the spec.
+      const groups = parseAcceptanceCriteriaFromSpec(FIXTURE_SPEC_GROUPED).groups;
+      assert.ok(
+        groups.some((g) => g.id === groupId),
+        `ticket ${rel} pointer '${groupId}' must name a group in the spec`,
+      );
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
