@@ -29,6 +29,7 @@ import {
   parseAcceptanceCriteriaFromSpec,
   researchProvenanceFromSpec,
 } from "../ticket-file.ts";
+import type { ParsedAcceptanceCriterion } from "../ticket-file.ts";
 
 export interface RunToTicketsParams {
   readonly feature: string;
@@ -56,7 +57,7 @@ export class SpecNotFoundError extends Error {
 
 // One candidate ticket — extracted from a single bullet / item in either the
 // `## Functional Requirements` or `## User Stories` section.
-interface CandidateItem {
+export interface CandidateItem {
   readonly element: SpecElement;
   readonly ordinal: number; // ordinal within the section
   readonly title: string;
@@ -144,13 +145,17 @@ function slugify(text: string): string {
 // render would then rewrite the lines anyway (QA r3, Bug 03).
 // When the spec has no AC section (or no active ACs), the checklist field
 // is omitted entirely — no `- [ ]` placeholder is written.
-function renderTicket(args: {
+export function renderTicket(args: {
   nn: string;
   feature: string;
   specPath: string;
   item: CandidateItem;
   // Parent spec content used to lift the AC checklist.
   specContent: string;
+  // When provided, only criteria belonging to this group id are included
+  // in the checklist. The ticket's title/"What to build"/lifted excerpt will
+  // name the group's requirement (heading) instead of the FR/story title.
+  groupId?: string | null;
 }): string {
   const sectionName = args.item.element === "functional_requirements"
     ? "Functional Requirements"
@@ -160,13 +165,31 @@ function renderTicket(args: {
   // returns the active and dropped lists separately; we only emit the
   // active list into the body checklist, verbatim — no added ordinal.
   const parsedAc = parseAcceptanceCriteriaFromSpec(args.specContent);
-  const acLines: string[] = parsedAc.active.map(
+
+  // Filter to group criteria if groupId is provided.
+  let effectiveActive: readonly ParsedAcceptanceCriterion[];
+  let displayTitle: string;
+  if (args.groupId) {
+    const group = parsedAc.groups.find((g) => g.id === args.groupId);
+    if (group !== undefined) {
+      effectiveActive = group.active;
+      displayTitle = group.heading;
+    } else {
+      // Invalid group id: fall back to full active list and use item title.
+      effectiveActive = parsedAc.active;
+      displayTitle = args.item.title || "Group";
+    }
+  } else {
+    effectiveActive = parsedAc.active;
+    displayTitle = args.item.title;
+  }
+  const acLines: string[] = effectiveActive.map(
     (c) => `- [ ] ${c.cleanText}`,
   );
   const lines: string[] = [];
-  lines.push(`# ${args.nn}: ${args.item.title}`);
+  lines.push(`# ${args.nn}: ${displayTitle}`);
   lines.push("");
-  lines.push(`**What to build:** ${args.item.title}`);
+  lines.push(`**What to build:** ${displayTitle}`);
   lines.push("");
   lines.push("**Source:** " + args.specPath);
   // Provenance is derived from the spec the tickets were lifted from, using
@@ -187,6 +210,12 @@ function renderTicket(args: {
     lines.push(`**Resolved Libraries:** ${librariesValue}`);
   }
   lines.push(`**Applicable ADRs:** ADR-0001, ADR-0018, ADR-0020`);
+  // Group pointer: when the spec has groups, each ticket names its group so
+  // downstream consumers (T06 render, verify role) can scope to the right
+  // criteria. A ticket without a pointer falls back to the full list.
+  if (args.groupId) {
+    lines.push(`**Acceptance criteria:** ${args.groupId}`);
+  }
   lines.push("**Blocked by:** None (can start immediately)");
   lines.push("");
   lines.push("Status: needs-triage");
@@ -257,6 +286,39 @@ async function writeTickets(args: {
 export async function runToTickets(params: RunToTicketsParams): Promise<ToTicketsResult> {
   const specPath = `.scratch/${params.feature}/spec.md`;
   const specContent = await readSpecContent(params.workspace, specPath);
+
+  // Detect whether the spec has groups in its acceptance criteria section.
+  // This determines the ticket production mode: grouped (one ticket per group)
+  // or ungrouped (one ticket per FR/story item, no pointer).
+  const parsedAc = parseAcceptanceCriteriaFromSpec(specContent);
+  const hasGroups = parsedAc.groups.length > 0;
+
+  if (hasGroups) {
+    // Grouped spec: produce one ticket per group, in document order.
+    // Each ticket carries the group's id as its Y-shape preamble pointer,
+    // and its checklist contains only that group's criteria.
+    const groupIds: string[] = [];
+    const groupHeadings: string[] = [];
+    for (const group of parsedAc.groups) {
+      groupIds.push(group.id);
+      groupHeadings.push(group.heading);
+    }
+    const issue_paths = await writeGroupedTickets({
+      workspace: params.workspace,
+      feature: params.feature,
+      specPath,
+      specContent,
+      groupIds,
+      groupHeadings,
+    });
+    return {
+      issue_paths,
+      count: issue_paths.length,
+    };
+  }
+
+  // Ungrouped spec: produce tickets as today, one per FR/story item, with
+  // no group pointer and the full spec criteria checklist.
   const candidates = extractCandidateItems(specContent);
   const issue_paths = await writeTickets({
     workspace: params.workspace,
@@ -269,6 +331,53 @@ export async function runToTickets(params: RunToTicketsParams): Promise<ToTicket
     issue_paths,
     count: issue_paths.length,
   };
+}
+
+// Write one ticket per group. The group's id becomes the ticket's preamble
+// pointer (`**Group:** <id>`), and the checklist renders only that group's
+// active/dropped criteria.
+async function writeGroupedTickets(args: {
+  workspace: Workspace;
+  feature: string;
+  specPath: string;
+  specContent: string;
+  groupIds: readonly string[];
+  groupHeadings: readonly string[];
+}): Promise<string[]> {
+  const issuesDir = join(args.workspace.path, ".scratch", args.feature, "issues");
+  await mkdir(issuesDir, { recursive: true });
+  const written: string[] = [];
+  for (let i = 0; i < args.groupIds.length; i += 1) {
+    const groupId = args.groupIds[i] || "";
+    const nn = String(i + 1).padStart(2, "0");
+    const heading = args.groupHeadings[i] || "";
+    const filename = `${nn}-${slugify(heading)}.md`;
+    const relPath = join(".scratch", args.feature, "issues", filename);
+    const absPath = join(issuesDir, filename);
+    const root = args.workspace.path;
+    const normalized = resolve(absPath);
+    const rootPrefix = root.endsWith("/") ? root : `${root}/`;
+    if (normalized !== root && !normalized.startsWith(rootPrefix)) {
+      throw new WorkspaceEscapeError(relPath, root);
+    }
+    // Lift the group's criteria via the engine parser.
+    const content = renderTicket({
+      nn,
+      feature: args.feature,
+      specPath: args.specPath,
+      item: {
+        element: "functional_requirements",
+        ordinal: i + 1,
+        title: heading,
+        body: heading,
+      },
+      specContent: args.specContent,
+      groupId,
+    });
+    await writeFile(absPath, content, "utf8");
+    written.push(relPath);
+  }
+  return written;
 }
 
 // Re-export the spec-path helper so the MCP bridge's error-mapping switch

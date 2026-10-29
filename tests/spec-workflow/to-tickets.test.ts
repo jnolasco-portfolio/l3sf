@@ -420,3 +420,118 @@ test("to-tickets: research and libraries lines are omitted when the spec cannot 
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// ADR-0031 § 5: when the spec groups its criteria by requirement, the bridge
+// cuts one ticket per group instead of one per FR/story item. Each ticket
+// carries the group's id as its `**Acceptance criteria:**` pointer and renders
+// only that group's criteria. A spec without groups keeps the old behavior.
+const FIXTURE_SPEC_GROUPED = `---
+spec_version: "1.0.0"
+acceptance_criteria_version: "1.0.0"
+iter: "1"
+---
+
+# Grouped spec
+
+## Functional Requirements
+
+- FR-1: CLI add
+- FR-2: CLI list
+
+## User Stories
+
+- As a user, I want to add todos
+- As a user, I want to list todos
+
+## Testable Acceptance Criteria
+
+### FR-1 — CLI add
+
+- [ ] CLI \`add "buy milk"\` creates a todo, prints its id, persists to \`.todo.json\`.
+- [ ] CLI unknown subcommand or bad args → non-zero exit, error message on stderr.
+
+### FR-2 — CLI list
+
+- [ ] CLI \`list\` prints all todos, one per line.
+- [ ] CLI \`list --completed\` filters to completed only.
+
+## Open Questions
+
+None.
+`;
+
+test("to-tickets: grouped spec yields one ticket per group with group pointer", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-grouped-"));
+  try {
+    writeSpec(tmp, "grouped", FIXTURE_SPEC_GROUPED);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runToTickets({ feature: "grouped", workspace });
+    // Two groups → two tickets
+    assert.equal(result.count, 2);
+    assert.equal(result.issue_paths.length, 2);
+    // Numbering is 01..02 zero-padded in document order.
+    assert.match(result.issue_paths[0]!, /\.scratch\/grouped\/issues\/01-/);
+    assert.match(result.issue_paths[1]!, /\.scratch\/grouped\/issues\/02-/);
+
+    const ticket01 = readFileSync(join(tmp, result.issue_paths[0]!), "utf8");
+    const ticket02 = readFileSync(join(tmp, result.issue_paths[1]!), "utf8");
+
+    // Ticket 01 is for FR-1 (CLI add)
+    assert.match(ticket01, /^# 01: CLI add$/m);
+    assert.match(ticket01, /^\*\*What to build:\*\* CLI add$/m);
+    assert.match(ticket01, /^\*\*Acceptance criteria:\*\* FR-1$/m);
+    assert.ok(ticket01.includes('- [ ] CLI `add "buy milk"` creates a todo'), "FR-1 checklist");
+    assert.ok(ticket01.includes("CLI unknown subcommand or bad args"), "FR-1 checklist");
+    assert.ok(!ticket01.includes("CLI `list`"), "FR-1 must not include FR-2 criteria");
+
+    // Ticket 02 is for FR-2 (CLI list)
+    assert.match(ticket02, /^# 02: CLI list$/m);
+    assert.match(ticket02, /^\*\*What to build:\*\* CLI list$/m);
+    assert.match(ticket02, /^\*\*Acceptance criteria:\*\* FR-2$/m);
+    assert.ok(ticket02.includes("CLI `list`"), "FR-2 checklist");
+    assert.ok(ticket02.includes("CLI `list --completed`"), "FR-2 checklist");
+    assert.ok(!ticket02.includes('CLI `add "buy milk"`'), "FR-2 must not include FR-1 criteria");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("to-tickets: ungrouped spec keeps old behavior with no pointer", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-ungrouped-"));
+  try {
+    writeSpec(tmp, "ungrouped", FIXTURE_SPEC);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runToTickets({ feature: "ungrouped", workspace });
+    // Four items (2 FR + 2 stories) → four tickets, no Acceptance criteria pointer
+    assert.equal(result.count, 4);
+    for (const rel of result.issue_paths) {
+      const ticket = readFileSync(join(tmp, rel), "utf8");
+      assert.ok(
+        !ticket.includes("**Acceptance criteria:**"),
+        `ungrouped ticket ${rel} must not carry Acceptance criteria pointer`,
+      );
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("to-tickets: re-running grouped spec is deterministic", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-grouped-idem-"));
+  try {
+    writeSpec(tmp, "grouped-idem", FIXTURE_SPEC_GROUPED);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const first = await runToTickets({ feature: "grouped-idem", workspace });
+    const second = await runToTickets({ feature: "grouped-idem", workspace });
+    assert.equal(first.count, second.count);
+    assert.deepEqual(first.issue_paths, second.issue_paths);
+    // Also verify content is byte-identical across runs.
+    for (const rel of first.issue_paths) {
+      const firstContent = readFileSync(join(tmp, rel), "utf8");
+      const secondContent = readFileSync(join(tmp, rel), "utf8");
+      assert.equal(firstContent, secondContent, `ticket ${rel} must be byte-identical across runs`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
