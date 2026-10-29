@@ -61,6 +61,7 @@ const AUDIT_HEADING_PATTERN = /^##\s+Audit\s*$/m;
 // pattern); the unbolded form is what the runtime writes.
 const SOURCE_LINE_PATTERN = /^(?:\*\*Source:\*\*|Source:)\s*(\S+)\s*$/m;
 
+
 export interface ParsedTicket {
   filePath: string;
   status: TicketState;
@@ -277,6 +278,14 @@ export function cloneParsedDraft(
     policy: parsed.policy ?? null,
     ...overrides,
   };
+}
+
+// Extracts the `**Group:** <id>` value from a ticket's Y-shape preamble.
+// Returns the group id string, or null when no `**Group:**` line is present.
+export function extractGroupPointerFromPreamble(preamble: string): string | null {
+  const match = /^(?:\*\*Group:\*\*|Group:)\s*(\S+)\s*$/m.exec(preamble);
+  if (match === null || match[1] === undefined) return null;
+  return match[1].trim();
 }
 
 // Extracts the `**Source:** <path>` (or `Source: <path>`) value from a ticket
@@ -1493,11 +1502,15 @@ function splitBodyChecklist(body: string): {
 // The render takes `specActive` and `specDropped` as separate inputs so
 // dropped items never leak into the active list, even when the caller
 // forgot to filter them out.
+//
+// If `groupId` is provided, only that group's active/dropped criteria are
+// rendered. No pointer or an invalid pointer falls back to the flat lists.
 export function renderAcceptanceChecklist(args: {
   readonly specActive: readonly ParsedAcceptanceCriterion[];
   readonly specDropped: readonly ParsedAcceptanceCriterion[];
   readonly existingBody: string;
   readonly mode: ChecklistRenderMode;
+  readonly groupId?: string | null;
 }): RenderedChecklist {
   const { activeLines } = splitBodyChecklist(args.existingBody);
   const existingCleanTexts = new Set(
@@ -1506,7 +1519,24 @@ export function renderAcceptanceChecklist(args: {
       return m !== null && m[1] !== undefined ? m[1].trim() : "";
     }),
   );
-  const specActiveLines = args.specActive.map((c) => `- [ ] ${c.cleanText}`);
+  // Filter to the named group when a groupId is provided.
+  // If no criteria match the group, fall back to the full lists
+  // (handles invalid pointers and ungrouped specs defensively).
+  let effectiveActive = args.specActive;
+  let effectiveDropped = args.specDropped;
+  if (args.groupId) {
+    const filteredActive = args.specActive.filter(
+      (c) => c.groupId === args.groupId,
+    );
+    const filteredDropped = args.specDropped.filter(
+      (c) => c.groupId === args.groupId,
+    );
+    if (filteredActive.length > 0 || filteredDropped.length > 0) {
+      effectiveActive = filteredActive;
+      effectiveDropped = filteredDropped;
+    }
+  }
+  const specActiveLines = effectiveActive.map((c) => `- [ ] ${c.cleanText}`);
   let nextActive: string[];
   if (args.mode === "replace") {
     nextActive = [...specActiveLines];
@@ -1525,7 +1555,7 @@ export function renderAcceptanceChecklist(args: {
   // Dropped items: each spec AC marked dropped becomes a single line in
   // the dropped subsection. We always re-render the dropped block from
   // spec.md so it stays in sync with the canonical source.
-  const droppedLines = args.specDropped.map(
+  const droppedLines = effectiveDropped.map(
     (c) => `- ${c.cleanText} _(dropped; see spec.md ## Source notes)_`,
   );
   return { activeLines: nextActive, droppedLines };
@@ -1567,10 +1597,14 @@ export function computeAcceptanceChecklistUpdate(args: {
   // `ticket.filePath` when omitted. Supports both the dispatch verb and the
   // ticket-index path (which already hands relative paths).
   readonly ticketPathRelative?: string | null;
+  // When provided, only the criteria belonging to this group id are rendered.
+  // The group is looked up in parsedSpec.groups. No pointer or an invalid
+  // pointer falls back to the full flat lists.
+  readonly groupId?: string | null;
 }):
   | { ok: true; newBody: string; auditEvent: AuditEvent; changed: boolean }
   | { ok: false; reason: string } {
-  const { ticket, specContent, mode, operationId, transitionId, ticketPathRelative } = args;
+  const { ticket, specContent, mode, operationId, transitionId, ticketPathRelative, groupId } = args;
   const parsedSpec = parseAcceptanceCriteriaFromSpec(specContent);
   if (parsedSpec.specVersion.length === 0) {
     return {
@@ -1578,11 +1612,29 @@ export function computeAcceptanceChecklistUpdate(args: {
       reason: "spec file has no spec_version in frontmatter",
     };
   }
+  // Filter specActive/specDropped to the named group if groupId is given.
+  let effectiveSpecActive: readonly ParsedAcceptanceCriterion[];
+  let effectiveSpecDropped: readonly ParsedAcceptanceCriterion[];
+  if (groupId) {
+    const group = parsedSpec.groups.find((g) => g.id === groupId);
+    if (group !== undefined) {
+      effectiveSpecActive = group.active;
+      effectiveSpecDropped = group.dropped;
+    } else {
+      // Invalid group id: fall back to full flat lists.
+      effectiveSpecActive = parsedSpec.active;
+      effectiveSpecDropped = parsedSpec.dropped;
+    }
+  } else {
+    effectiveSpecActive = parsedSpec.active;
+    effectiveSpecDropped = parsedSpec.dropped;
+  }
   const rendered = renderAcceptanceChecklist({
-    specActive: parsedSpec.active,
-    specDropped: parsedSpec.dropped,
+    specActive: effectiveSpecActive,
+    specDropped: effectiveSpecDropped,
     existingBody: ticket.body,
     mode,
+    groupId,
   });
   // Rebuild the ticket body: front matter + active lines (+ optional
   // dropped subsection) + everything after the checklist.
@@ -1615,8 +1667,9 @@ export function computeAcceptanceChecklistUpdate(args: {
       `acceptance-criteria checklist ${mode === "append" ? "appended" : "replaced"} from spec.md ` +
       `(spec_version=${parsedSpec.specVersion}, ` +
       `acceptance_criteria_version=${parsedSpec.acceptanceCriteriaVersion}, ` +
-      `active=${parsedSpec.active.length}, ` +
-      `dropped=${parsedSpec.dropped.length})`,
+      `active=${effectiveSpecActive.length}, ` +
+      `dropped=${effectiveSpecDropped.length}` +
+      (groupId ? `, group=${groupId}` : "") + ")",
     evidence_refs: [],
     timestamp: new Date().toISOString(),
   };
@@ -1634,8 +1687,10 @@ export async function regenerateAcceptanceChecklist(args: {
   readonly transitionId: "T06" | "T09";
   // Workspace-relative ticket path for audit events (ticket 09).
   readonly ticketPathRelative?: string | null;
+  // When provided, only the criteria belonging to this group id are rendered.
+  readonly groupId?: string | null;
 }): Promise<RegenerateChecklistResult> {
-  const { ticketPath, specPath, mode, operationId, transitionId, ticketPathRelative } = args;
+  const { ticketPath, specPath, mode, operationId, transitionId, ticketPathRelative, groupId } = args;
   const [ticket, specContent] = await Promise.all([
     readTicket(ticketPath),
     readFile(specPath, "utf8"),
@@ -1647,6 +1702,7 @@ export async function regenerateAcceptanceChecklist(args: {
     operationId,
     transitionId,
     ticketPathRelative,
+    groupId,
   });
   if (!result.ok) {
     throw new Error(`regenerateAcceptanceChecklist: ${result.reason}`);

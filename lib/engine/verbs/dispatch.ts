@@ -44,6 +44,7 @@ import {
   computeResearchProvenanceUpdate,
   computeResolvedLibrariesUpdate,
   computeApplicableAdrsUpdate,
+  extractGroupPointerFromPreamble,
   parseTicketContent,
   withTicketLock,
   writeTicketAtomically,
@@ -1461,12 +1462,15 @@ export async function dispatchUnderLock(args: {
         // No spec.md on disk; proceed with the transition without a
         // body-checklist render. The audit log carries no render note.
       } else {
+        // Extract group pointer from ticket preamble for group-scoped checklist render
+        const groupId = extractGroupPointerFromPreamble(augmentedTicket.preamble);
         const rendered = computeAcceptanceChecklistUpdate({
           ticket: augmentedTicket,
           specContent,
           mode,
           operationId: envelope.operation_id,
           transitionId: "T06",
+          groupId,
         });
         if (!rendered.ok) {
           const rejectionEvent: AuditEvent = {

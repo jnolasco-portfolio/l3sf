@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseAcceptanceCriteriaFromSpec } from "../../lib/ticket-file.ts";
+import { parseAcceptanceCriteriaFromSpec, renderAcceptanceChecklist, computeAcceptanceChecklistUpdate, extractGroupPointerFromPreamble } from "../../lib/ticket-file.ts";
 
 // ADR-0031 § 1: the spec's `## Testable Acceptance Criteria` section may
 // hold one subsection per slice, headed by the id of the requirement the
@@ -503,4 +503,336 @@ stuff
   assert.equal(parsed.groups.length, 0);
   assert.equal(parsed.active.length, 0);
   assert.equal(parsed.dropped.length, 0);
+});
+
+// --- Group pointer extraction tests ---
+
+test("extractGroupPointerFromPreamble: extracts group id from Y-shape preamble", () => {
+  const preamble = `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** FR-1
+
+**Status:** ready-to-spec`;
+  const groupId = extractGroupPointerFromPreamble(preamble);
+  assert.equal(groupId, "FR-1");
+});
+
+test("extractGroupPointerFromPreamble: returns null when no Group: field", () => {
+  const preamble = `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Status:** ready-to-spec`;
+  const groupId = extractGroupPointerFromPreamble(preamble);
+  assert.equal(groupId, null);
+});
+
+test("extractGroupPointerFromPreamble: handles plain form (not bolded)", () => {
+  const preamble = `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+Group: FR-2
+
+**Status:** ready-to-spec`;
+  const groupId = extractGroupPointerFromPreamble(preamble);
+  assert.equal(groupId, "FR-2");
+});
+
+test("extractGroupPointerFromPreamble: ignores malformed Group: lines", () => {
+  const preamble = `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** 
+
+**Status:** ready-to-spec`;
+  const groupId = extractGroupPointerFromPreamble(preamble);
+  assert.equal(groupId, null);
+});
+
+// --- Group-scoped checklist render tests ---
+
+test("renderAcceptanceChecklist: groupId renders only group criteria", () => {
+  const parsed = parseAcceptanceCriteriaFromSpec(GROUPED_SPEC);
+  const rendered = renderAcceptanceChecklist({
+    specActive: parsed.active,
+    specDropped: parsed.dropped,
+    existingBody: "",
+    mode: "replace",
+    groupId: "FR-1",
+  });
+  assert.equal(rendered.activeLines.length, 2);
+  assert.equal(rendered.activeLines[0], "- [ ] CLI `add \"buy milk\"` creates a todo, prints its id, persists to `.todo.json`.");
+  assert.equal(rendered.activeLines[1], "- [ ] CLI unknown subcommand or bad args → non-zero exit, error message on stderr.");
+  assert.equal(rendered.droppedLines.length, 0);
+});
+
+test("renderAcceptanceChecklist: invalid groupId falls back to full list", () => {
+  const parsed = parseAcceptanceCriteriaFromSpec(GROUPED_SPEC);
+  const rendered = renderAcceptanceChecklist({
+    specActive: parsed.active,
+    specDropped: parsed.dropped,
+    existingBody: "",
+    mode: "replace",
+    groupId: "INVALID",
+  });
+  // Should render all active criteria (4 total)
+  assert.equal(rendered.activeLines.length, 4);
+});
+
+test("renderAcceptanceChecklist: no groupId renders full list", () => {
+  const parsed = parseAcceptanceCriteriaFromSpec(GROUPED_SPEC);
+  const rendered = renderAcceptanceChecklist({
+    specActive: parsed.active,
+    specDropped: parsed.dropped,
+    existingBody: "",
+    mode: "replace",
+  });
+  assert.equal(rendered.activeLines.length, 4);
+});
+
+test("renderAcceptanceChecklist: group-scoped dropped criteria", () => {
+  const parsed = parseAcceptanceCriteriaFromSpec(GROUPED_SPEC_WITH_DROPPED);
+  const rendered = renderAcceptanceChecklist({
+    specActive: parsed.active,
+    specDropped: parsed.dropped,
+    existingBody: "",
+    mode: "replace",
+    groupId: "FR-1",
+  });
+  assert.equal(rendered.activeLines.length, 1);
+  assert.equal(rendered.droppedLines.length, 1);
+  assert.equal(rendered.droppedLines[0], "- CLI `add` accepts a quoted label. _(dropped; see spec.md ## Source notes)_");
+});
+
+test("renderAcceptanceChecklist: append mode with group criteria", () => {
+  const parsed = parseAcceptanceCriteriaFromSpec(GROUPED_SPEC);
+  const existingBody = `**What to build:** stuff
+
+- [ ] CLI unknown subcommand or bad args → non-zero exit, error message on stderr.
+`;
+  const rendered = renderAcceptanceChecklist({
+    specActive: parsed.active,
+    specDropped: parsed.dropped,
+    existingBody,
+    mode: "append",
+    groupId: "FR-1",
+  });
+  // Should preserve existing item and add new ones
+  assert.equal(rendered.activeLines.length, 2);
+  assert.equal(rendered.activeLines[0], "- [ ] CLI unknown subcommand or bad args → non-zero exit, error message on stderr.");
+  assert.equal(rendered.activeLines[1], "- [ ] CLI `add \"buy milk\"` creates a todo, prints its id, persists to `.todo.json`.");
+});
+
+// --- Group-scoped computeAcceptanceChecklistUpdate tests ---
+
+test("computeAcceptanceChecklistUpdate: group pointer renders only group criteria", () => {
+  const ticket = {
+    filePath: ".scratch/test/02-ticket.md",
+    status: "ready-to-spec" as const,
+    preamble: `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** FR-1
+
+**Status:** ready-to-spec`,
+    body: "",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  };
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent: GROUPED_SPEC,
+    mode: "replace",
+    operationId: "test-op",
+    transitionId: "T06",
+    groupId: "FR-1",
+  });
+  assert.ok(result.ok);
+  // newBody is the ticket body only (not the full serialized ticket).
+  assert.equal(
+    result.newBody,
+    "\n- [ ] CLI `add \"buy milk\"` creates a todo, prints its id, persists to `.todo.json`.\n- [ ] CLI unknown subcommand or bad args → non-zero exit, error message on stderr.",
+  );
+});
+
+test("computeAcceptanceChecklistUpdate: no pointer shows full list", () => {
+  const ticket = {
+    filePath: ".scratch/test/02-ticket.md",
+    status: "ready-to-spec" as const,
+    preamble: `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Status:** ready-to-spec`,
+    body: "",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  };
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent: GROUPED_SPEC,
+    mode: "replace",
+    operationId: "test-op",
+    transitionId: "T06",
+  });
+  assert.ok(result.ok);
+  // Should render all 4 active criteria
+  const activeCount = (result.newBody.match(/- \[ \] /g) || []).length;
+  assert.equal(activeCount, 4);
+});
+
+test("computeAcceptanceChecklistUpdate: invalid pointer shows full list", () => {
+  const ticket = {
+    filePath: ".scratch/test/02-ticket.md",
+    status: "ready-to-spec" as const,
+    preamble: `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** INVALID
+
+**Status:** ready-to-spec`,
+    body: "",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  };
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent: GROUPED_SPEC,
+    mode: "replace",
+    operationId: "test-op",
+    transitionId: "T06",
+  });
+  assert.ok(result.ok);
+  // Should fall back to full list (4 criteria)
+  const activeCount = (result.newBody.match(/- \[ \] /g) || []).length;
+  assert.equal(activeCount, 4);
+});
+
+test("computeAcceptanceChecklistUpdate: append mode preserves existing + adds missing", () => {
+  const ticket = {
+    filePath: ".scratch/test/02-ticket.md",
+    status: "ready-to-spec" as const,
+    preamble: `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** FR-1
+
+**Status:** ready-to-spec`,
+    body: `**What to build:** stuff
+
+- [ ] CLI unknown subcommand or bad args → non-zero exit, error message on stderr.
+`,
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  };
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent: GROUPED_SPEC,
+    mode: "append",
+    operationId: "test-op",
+    transitionId: "T06",
+    groupId: "FR-1",
+  });
+  assert.ok(result.ok);
+  // Should preserve existing item and add the other one
+  const activeCount = (result.newBody.match(/- \[ \] /g) || []).length;
+  assert.equal(activeCount, 2);
+});
+
+test("computeAcceptanceChecklistUpdate: dropped section per-group", () => {
+  const ticket = {
+    filePath: ".scratch/test/02-ticket.md",
+    status: "ready-to-spec" as const,
+    preamble: `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** FR-1
+
+**Status:** ready-to-spec`,
+    body: "",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  };
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent: GROUPED_SPEC_WITH_DROPPED,
+    mode: "replace",
+    operationId: "test-op",
+    transitionId: "T06",
+    groupId: "FR-1",
+  });
+  assert.ok(result.ok);
+  assert.ok(result.newBody.includes("### Dropped"));
+  assert.ok(result.newBody.includes("CLI `add` accepts a quoted label."));
+});
+
+test("computeAcceptanceChecklistUpdate: ungrouped spec unchanged", () => {
+  const ticket = {
+    filePath: ".scratch/test/02-ticket.md",
+    status: "ready-to-spec" as const,
+    preamble: `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** FR-1
+
+**Status:** ready-to-spec`,
+    body: "",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  };
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent: FLAT_SPEC,
+    mode: "replace",
+    operationId: "test-op",
+    transitionId: "T06",
+    groupId: "FR-1",
+  });
+  assert.ok(result.ok);
+  // Invalid group id should fall back to full flat list
+  const activeCount = (result.newBody.match(/- \[ \] /g) || []).length;
+  assert.equal(activeCount, 2);
+});
+
+test("computeAcceptanceChecklistUpdate: audit note includes group name", () => {
+  const ticket = {
+    filePath: ".scratch/test/02-ticket.md",
+    status: "ready-to-spec" as const,
+    preamble: `# 02: A ticket's checklist renders its own group's criteria
+
+**What to build:** stuff
+
+**Group:** FR-1
+
+**Status:** ready-to-spec`,
+    body: "",
+    auditEvents: [],
+    evidenceSha: null,
+    evidenceRecordedAt: null,
+  };
+  const result = computeAcceptanceChecklistUpdate({
+    ticket,
+    specContent: GROUPED_SPEC,
+    mode: "replace",
+    operationId: "test-op",
+    transitionId: "T06",
+    groupId: "FR-1",
+  });
+  assert.ok(result.ok);
+  assert.ok(result.auditEvent.reason.includes("group=FR-1"));
 });
