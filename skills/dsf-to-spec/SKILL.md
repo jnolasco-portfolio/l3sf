@@ -47,6 +47,7 @@ Write the draft at `.scratch/<feature>/intent.md`.
 - **Frontmatter**: `spec_version: "1.0.0"`, `acceptance_criteria_version: "1.0.0"`.
 - **Narrative**: One paragraph title narrative.
 - **Sections**: All 18 sections defined in `lib/refine-analysis.ts:SPEC_SECTION_HEADINGS`.
+- **Criteria section shape**: `## Testable Acceptance Criteria` may hold one `### ` subsection per requirement, headed by that requirement's id — `### FR-1 — CLI add` — with that requirement's criteria under its own subsection (ADR-0031). The refine bridge carries those subsections into the durable spec unchanged in structure, and the ticket producer cuts one ticket per group. A criteria section with no subsections is also valid (a flat spec, one ticket per requirement, no pointer); group the section when the requirements map to separable slices.
 
 **Q1-B contract:**
 - Write content where grounded.
@@ -70,6 +71,6 @@ Forward refine's `spec_path` and `spec_version` in the envelope. If refine retur
 ## Reference docs
 
 - `lib/refine-analysis.ts` — The 18-section template (`SPEC_ELEMENTS`).
-- `docs/adr/0016`, `0017`, `0018`, `0020` — Spec rationale and auto-chaining.
+- `docs/adr/0016`, `0017`, `0018`, `0020`, `0031` — Spec rationale, auto-chaining, and slice-scoped criteria.
 - `skills/dsf-refine/SKILL.md` — The refine skill.
 - `GLOSSARY.md` — Verbatim domain terms.

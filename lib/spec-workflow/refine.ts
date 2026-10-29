@@ -204,6 +204,12 @@ const DATE_ISO = (): string => new Date().toISOString().slice(0, 10);
 // (`lib/ticket-file.ts:1025-1053`, ADR-0014). Idempotent: lines that are
 // already in the canonical form pass through unchanged. Non-AC lines
 // (headings, blanks, nested bullets, prose) are preserved as-is.
+//
+// ADR-0031 § 1: the criteria section may hold one subsection per requirement,
+// headed by the requirement's id (`### FR-1 — CLI add`). Subsection headings
+// are preserved verbatim so the group structure survives the bridge unflattened:
+// `AC_PLAIN_LINE` only matches a `- ACn` bullet, so a `### ` heading never
+// matches it and falls through unchanged.
 const AC_PLAIN_LINE = /^(-\s+)(AC\d+)(\s*:?\s*)(.*)$/;
 export function normaliseAcceptanceCriteria(body: string): string {
   const out: string[] = [];

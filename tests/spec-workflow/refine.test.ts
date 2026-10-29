@@ -32,6 +32,7 @@ import { parseChangelog } from "../../lib/refine-spec.ts";
 import { UNRESOLVED_REMEDY } from "../../lib/resolved-dependencies.ts";
 import { Context7NotFoundError } from "../../lib/engine/seams/context7.ts";
 import { extractResolvedLibrariesFromSpec } from "../../lib/ticket-file.ts";
+import { parseAcceptanceCriteriaFromSpec } from "../../lib/ticket-file.ts";
 import { researchProvenanceFromSpec } from "../../lib/ticket-file.ts";
 import { BraveSearchUnavailableError } from "../../lib/engine/seams/web-search.ts";
 import type { BraveSearchClient } from "../../lib/engine/seams/web-search.ts";
@@ -304,6 +305,132 @@ test("refine: normaliseAcceptanceCriteria is idempotent on canonical form", () =
     "- [x] AC2: y\n" +
     "- [dropped] AC3: z\n";
   assert.equal(normaliseAcceptanceCriteria(canonical), canonical);
+});
+
+// ADR-0031 § 1: the criteria section may hold one subsection per requirement,
+// headed by the requirement's id. The bridge's refine carries those
+// subsections into the durable spec unchanged in structure — it normalises
+// the criteria lines inside a subsection, it does not flatten a subsection's
+// criteria into the section body.
+test("refine: normaliseAcceptanceCriteria preserves group headings verbatim", () => {
+  const grouped =
+    "### FR-1 — CLI add\n" +
+    "\n" +
+    "- AC1: creates a todo\n" +
+    "- AC2: prints its id\n" +
+    "\n" +
+    "### FR-2 — CLI list\n" +
+    "\n" +
+    "- AC3: prints all todos\n";
+  const out = normaliseAcceptanceCriteria(grouped);
+  // The headings survive untouched.
+  assert.match(out, /^### FR-1 — CLI add$/m);
+  assert.match(out, /^### FR-2 — CLI list$/m);
+  // The criteria inside each subsection are normalised in place.
+  assert.match(out, /^- \[ \] AC1: creates a todo$/m);
+  assert.match(out, /^- \[ \] AC2: prints its id$/m);
+  assert.match(out, /^- \[ \] AC3: prints all todos$/m);
+  // The subsection structure survives: AC1 sits under FR-1, AC3 under FR-2.
+  const lines = out.split("\n");
+  const fr1 = lines.findIndex((l) => l.startsWith("### FR-1"));
+  const fr2 = lines.findIndex((l) => l.startsWith("### FR-2"));
+  const ac1 = lines.findIndex((l) => l.includes("AC1:"));
+  const ac3 = lines.findIndex((l) => l.includes("AC3:"));
+  assert.ok(fr1 < ac1, "AC1 must stay under the FR-1 subsection");
+  assert.ok(ac1 < fr2, "AC1 must not be flattened past the FR-2 subsection");
+  assert.ok(fr2 < ac3, "AC3 must stay under the FR-2 subsection");
+});
+
+test("refine: a grouped intent produces a grouped spec", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-grouped-"));
+  try {
+    const groupedIntent = SPEC_ELEMENTS_REQUIRED
+      .map((element) => {
+        const heading = SPEC_SECTION_HEADINGS[element];
+        const body =
+          heading === "Testable Acceptance Criteria"
+            ? "### FR-1 — CLI add\n\n- AC1: creates a todo.\n\n### FR-2 — CLI list\n\n- AC2: prints all todos."
+            : HEADING_TO_BODY[heading] ?? "";
+        return `## ${heading}\n\n${body}`;
+      })
+      .join("\n");
+    writeIntent(tmp, "grouped", groupedIntent);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runRefine({
+      feature: "grouped",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { allow: () => false } as unknown as PolicyGate,
+    });
+    const spec = readFileSync(result.spec_path.replace(/^\.scratch\//, join(tmp, ".scratch", "/")), "utf8");
+    // The two group headings survive into the durable spec.
+    assert.match(spec, /^### FR-1 — CLI add$/m);
+    assert.match(spec, /^### FR-2 — CLI list$/m);
+    // The criteria inside each group are normalised, not flattened.
+    assert.match(spec, /^- \[ \] AC1: creates a todo\.$/m);
+    assert.match(spec, /^- \[ \] AC2: prints all todos\.$/m);
+    // The group structure survives: AC1 sits under FR-1, AC2 under FR-2.
+    const lines = spec.split("\n");
+    const fr1 = lines.findIndex((l) => l.startsWith("### FR-1"));
+    const fr2 = lines.findIndex((l) => l.startsWith("### FR-2"));
+    const ac1 = lines.findIndex((l) => l.includes("AC1:"));
+    const ac2 = lines.findIndex((l) => l.includes("AC2:"));
+    assert.ok(fr1 < ac1, "AC1 must stay under the FR-1 subsection");
+    assert.ok(ac1 < fr2, "AC1 must not be flattened past the FR-2 subsection");
+    assert.ok(fr2 < ac2, "AC2 must stay under the FR-2 subsection");
+    // The engine's own parser reads the bridge's output back as groups, so
+    // the producer (T03) and the render (T02) can resolve the pointer.
+    const parsed = parseAcceptanceCriteriaFromSpec(spec);
+    assert.deepEqual(
+      parsed.groups.map((g) => g.id),
+      ["FR-1", "FR-2"],
+      "the spec's groups must resolve to the two requirement ids",
+    );
+    assert.deepEqual(
+      parsed.groups[0]?.active.map((c) => c.cleanText),
+      ["AC1: creates a todo."],
+      "FR-1 owns only its own criterion",
+    );
+    assert.deepEqual(
+      parsed.groups[1]?.active.map((c) => c.cleanText),
+      ["AC2: prints all todos."],
+      "FR-2 owns only its own criterion",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("refine: a criteria section with no subsections produces a spec with no subsections", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-flat-"));
+  try {
+    writeIntent(tmp, "flat", SAMPLE_INTENT);
+    const workspace = new LocalWorkspace({ cwd: tmp });
+    const result = await runRefine({
+      feature: "flat",
+      workspace,
+      context7Client: makeFakeContext7(),
+      braveSearchClient: makeFakeBrave(),
+      policyGate: { allow: () => false } as unknown as PolicyGate,
+    });
+    const spec = readFileSync(result.spec_path.replace(/^\.scratch\//, join(tmp, ".scratch", "/")), "utf8");
+    // The criteria section carries the flat list and no `### ` subsection.
+    assert.match(spec, /^- AC-1: parses\.$/m);
+    const criteriaSection = spec.split(/^## Testable Acceptance Criteria$/m)[1]?.split(/^## /m)[0] ?? "";
+    assert.ok(
+      !/^### /m.test(criteriaSection),
+      "a flat criteria section must not gain subsections",
+    );
+    // The engine's parser reads no groups out of a flat criteria section.
+    assert.deepEqual(
+      parseAcceptanceCriteriaFromSpec(spec).groups,
+      [],
+      "a flat criteria section must not resolve to any group",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 // Changelog accumulation (ticket 02 / qa-e2e-dsf G2). Three successive
