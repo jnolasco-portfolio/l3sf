@@ -560,7 +560,7 @@ test("replay: dsf dispatch 04 drives the verify LangGraph subgraph and lands T20
   try {
     writeTicket(
       dir,
-      `Status: ready-for-verify\n\n# 04\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/04","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[],"timestamp":"2026-09-18T12:00:00Z"}\n`,
+      `Status: ready-for-verify\n\n# 04\n\n- [ ] AC-001: Typecheck passes.\n- [ ] AC-002: Unit tests pass.\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/04","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[],"timestamp":"2026-09-18T12:00:00Z"}\n`,
       "dsf-v0",
       "04",
       "verify-test",

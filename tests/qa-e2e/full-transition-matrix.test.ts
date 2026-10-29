@@ -108,6 +108,7 @@ function seedTicket(
     title: string;
     status: string;
     preAudit?: Record<string, unknown>[];
+    checklist?: string[];
   },
 ): SeededTicket {
   counter.i += 1;
@@ -117,10 +118,11 @@ function seedTicket(
   const audit = (opts.preAudit ?? [])
     .map((e) => JSON.stringify({ ...e, ticket_id: `.scratch/${FEATURE}/issues/${nn}-${slug}.md` }))
     .join("\n");
+  const checklistLines = (opts.checklist ?? []).map((line) => `- [ ] ${line}`).join("\n");
   mkdirSync(join(target, ISSUES_REL), { recursive: true });
   writeFileSync(
     path,
-    `Status: ${opts.status}\n\n# ${nn}: ${opts.title}\n\n## Audit\n${audit ? `${audit}\n` : ""}`,
+    `Status: ${opts.status}\n\n# ${nn}: ${opts.title}\n${checklistLines ? `\n${checklistLines}` : ""}\n\n## Audit\n${audit ? `${audit}\n` : ""}`,
   );
   return { nn, slug, path };
 }
@@ -705,7 +707,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
   }));
 
   // ---- T06 ----
-  const t06 = seedTicket(target, counter, { title: "needs-spec", status: "ready-to-spec" });
+  const t06 = seedTicket(target, counter, { title: "needs-spec", status: "ready-to-spec", checklist: ["AC-001: Feature works"] });
   results.push(runTransition({
     transition: "T06", phase: "C2",
     ticket: t06, expectedTo: "spec-awaiting-human",
@@ -979,6 +981,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
       evidence_refs: [{ artifact_id: `commit-${IMPLEMENT_COMMIT}` }],
       timestamp: "2026-10-02T00:00:00Z",
     }],
+    checklist: ["AC-001: First criterion", "AC-002: Second criterion"],
   });
   results.push(runTransition({
     transition: "T21", phase: "C6",
@@ -1002,6 +1005,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
       evidence_refs: [{ artifact_id: `commit-${IMPLEMENT_COMMIT}` }],
       timestamp: "2026-10-02T00:00:00Z",
     }],
+    checklist: ["AC-001: Criterion to block"],
   });
   results.push(runTransition({
     transition: "T23", phase: "C6",
@@ -1010,7 +1014,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
   }));
 
   // ---- T28 (full chain to ready-to-merge, then merge) ----
-  const t28 = seedTicket(target, counter, { title: "merge-ok", status: "ready-to-spec" });
+  const t28 = seedTicket(target, counter, { title: "merge-ok", status: "ready-to-spec", checklist: ["AC-001: Full chain works"] });
   // walk: T06 -> T11 -> T13 -> T18 -> T20 -> T26
   const chain = [
     ["spec-awaiting-human", () => dispatch(target, t28.nn, refineEnvelope(t28.nn, t28.slug, "spec-awaiting-human"))],

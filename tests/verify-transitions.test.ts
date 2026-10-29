@@ -109,6 +109,9 @@ function t11AuditLine(): string {
 const TICKET_BODY = `# 08: Verify Sub-agent
 
 **What to build:** A ready-for-verify ticket is dispatched to the Verify Sub-agent, which runs the acceptance criteria against the exact reviewed commit and emits a per-criterion verdict plus a verification_result.
+
+- [ ] AC-001: Run the test suite and confirm all tests pass.
+- [ ] AC-002: Confirm the build artifact is generated.
 `;
 
 function ticketPathIn(dir: string): string {
@@ -151,13 +154,36 @@ function makeEnvironment(
 function makeVerification(
   overrides: Partial<VerificationAnalysis> = {},
 ): VerificationAnalysis {
+  const baseResults = [makeCriterion(), makeCriterion({ criterion_id: "AC-002" })];
+  // When overrides explicitly sets acceptance_criteria_results, honor it
+  // (tests may want exactly 1 criterion for targeted rejection testing).
+  const results = overrides.acceptance_criteria_results !== undefined
+    ? overrides.acceptance_criteria_results
+    : baseResults;
   return buildVerificationAnalysis({
     commit_sha: "abc1234",
-    acceptance_criteria_results: [makeCriterion()],
+    acceptance_criteria_results: results,
     commands_run: ["npm run test"],
     environment: makeEnvironment(),
     result: "passed",
     ...overrides,
+    acceptance_criteria_results: results,
+  });
+}
+
+// For tests that need exactly N criteria (e.g., testing rejection when count mismatches)
+function makeVerificationN(n: number, overrides: Partial<VerificationAnalysis> = {}): VerificationAnalysis {
+  const results = Array.from({ length: n }, (_, i) =>
+    makeCriterion({ criterion_id: `AC-${String(i + 1).padStart(3, "0")}` }),
+  );
+  return buildVerificationAnalysis({
+    commit_sha: "abc1234",
+    acceptance_criteria_results: results,
+    commands_run: ["npm run test"],
+    environment: makeEnvironment(),
+    result: "passed",
+    ...overrides,
+    acceptance_criteria_results: results,
   });
 }
 
@@ -313,6 +339,11 @@ test("smoke: ready-for-verify -> verification fails a criterion (T21) -> ready-t
           result: "failed",
           acceptance_criteria_results: [
             makeCriterion({
+              criterion_id: "AC-001",
+              status: "passed",
+              notes: "criterion one passed",
+            }),
+            makeCriterion({
               criterion_id: "AC-002",
               status: "failed",
               notes: "assertion 'max latency < 200ms' failed at 412ms",
@@ -371,7 +402,12 @@ test("smoke: ready-for-verify -> verification blocked by the environment (T23) -
           result: "blocked",
           acceptance_criteria_results: [
             makeCriterion({
-              criterion_id: "AC-003",
+              criterion_id: "AC-001",
+              status: "passed",
+              notes: "criterion one passed",
+            }),
+            makeCriterion({
+              criterion_id: "AC-002",
               status: "blocked",
               notes: "test service could not start; no runtime available",
             }),
@@ -387,7 +423,7 @@ test("smoke: ready-for-verify -> verification blocked by the environment (T23) -
     assert.equal(decision.transitionId, "T23");
     assert.equal(decision.toState, "awaiting-human-decision");
     assert.match(decision.auditEvent.reason, /verification: blocked/);
-    assert.match(decision.auditEvent.reason, /AC-003/);
+    assert.match(decision.auditEvent.reason, /AC-002/);
     assert.match(decision.auditEvent.reason, /could not start/);
     await recordDecision(ticketPath, decision);
 
@@ -469,7 +505,10 @@ test("reject: T20 whose verification result is not 'passed' is rejected", () => 
         evidence_refs: [{ artifact_id: "verification-1" }],
         verification_analysis: makeVerification({
           result: "failed",
-          acceptance_criteria_results: [makeCriterion({ status: "failed" })],
+          acceptance_criteria_results: [
+            makeCriterion({ status: "failed" }),
+            makeCriterion({ criterion_id: "AC-002", status: "passed" }),
+          ],
         }),
       }),
     }),
@@ -489,7 +528,10 @@ test("reject: T20 whose verification claims passed while a criterion is not_run 
         evidence_refs: [{ artifact_id: "verification-1" }],
         verification_analysis: makeVerification({
           result: "passed",
-          acceptance_criteria_results: [makeCriterion({ status: "not_run" })],
+          acceptance_criteria_results: [
+            makeCriterion({ status: "not_run" }),
+            makeCriterion({ criterion_id: "AC-002", status: "passed" }),
+          ],
         }),
       }),
     }),
@@ -546,7 +588,10 @@ test("reject: T21 whose verification result is not 'failed' is rejected", () => 
         evidence_refs: [{ artifact_id: "verification-1" }],
         verification_analysis: makeVerification({
           result: "blocked",
-          acceptance_criteria_results: [makeCriterion({ status: "not_run" })],
+          acceptance_criteria_results: [
+            makeCriterion({ status: "not_run" }),
+            makeCriterion({ criterion_id: "AC-002", status: "passed" }),
+          ],
         }),
       }),
     }),
@@ -567,7 +612,10 @@ test("reject: T21 from a succeeded agent is rejected", () => {
         evidence_refs: [{ artifact_id: "verification-1" }],
         verification_analysis: makeVerification({
           result: "failed",
-          acceptance_criteria_results: [makeCriterion({ status: "failed" })],
+          acceptance_criteria_results: [
+            makeCriterion({ status: "failed" }),
+            makeCriterion({ criterion_id: "AC-002", status: "passed" }),
+          ],
         }),
       }),
     }),
@@ -591,7 +639,10 @@ test("reject: an awaiting-human-decision proposal claiming 'passed' over a not_r
         evidence_refs: [{ artifact_id: "verification-1" }],
         verification_analysis: makeVerification({
           result: "passed",
-          acceptance_criteria_results: [makeCriterion({ status: "not_run" })],
+          acceptance_criteria_results: [
+            makeCriterion({ status: "not_run" }),
+            makeCriterion({ criterion_id: "AC-002", status: "passed" }),
+          ],
         }),
       }),
     }),
@@ -636,7 +687,10 @@ test("reject: T23 has no unverified criterion to ground the environment failure"
         evidence_refs: [{ artifact_id: "verification-1" }],
         verification_analysis: makeVerification({
           result: "blocked",
-          acceptance_criteria_results: [makeCriterion()],
+          acceptance_criteria_results: [
+            makeCriterion({ status: "passed" }),
+            makeCriterion({ criterion_id: "AC-002", status: "passed" }),
+          ],
         }),
       }),
     }),
@@ -657,7 +711,10 @@ test("reject: T23 from an succeeded agent is rejected", () => {
         evidence_refs: [{ artifact_id: "verification-1" }],
         verification_analysis: makeVerification({
           result: "blocked",
-          acceptance_criteria_results: [makeCriterion({ status: "not_run" })],
+          acceptance_criteria_results: [
+            makeCriterion({ status: "not_run" }),
+            makeCriterion({ criterion_id: "AC-002", status: "passed" }),
+          ],
         }),
       }),
     }),

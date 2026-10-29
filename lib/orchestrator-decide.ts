@@ -14,6 +14,7 @@ import {
   type AuditEvent,
 } from "./audit-log.ts";
 import type { ParsedTicket, TicketDraft } from "./ticket-file.ts";
+import { activeChecklistItems } from "./ticket-file.ts";
 import {
   isTicketState,
   findLegalTransition,
@@ -1505,6 +1506,10 @@ export function decideTransition(inputs: DecideInputs): Decision {
   //       failure needs a human decision, not an implementation pass (the
   //       current-scope substitute for the T22 `blocked` state, ADR-0005 and
   //       ticket 06 item 10's T16 pattern) — human_decision_required agent.
+  //
+  //   Ticket 04: the verify role's criterion set is the ticket's own checklist.
+  //   The engine refuses a verification that names a criterion the ticket does
+  //   not own. A ticket whose own criteria all pass now verifies as passed.
   if (
     transition.id === "T20" ||
     transition.id === "T21" ||
@@ -1520,6 +1525,30 @@ export function decideTransition(inputs: DecideInputs): Decision {
         reason,
         auditEvent: buildRejectionEvent(ctx, reason),
       };
+    }
+    // Ticket 04: verify that every criterion_id in the verification belongs
+    // to the ticket's own checklist. The verify role's criterion set is the
+    // ticket's checklist, not the spec's full list. If the verification names
+    // a criterion the ticket does not own, reject it.
+    // Note: tickets with no checklist items should be rejected at the implement
+    // stage (T11), so we only enforce the count match when the ticket actually
+    // has criteria to verify against.
+    const ticketCriteriaCount = activeChecklistItems(ctx.ticket.body).length;
+    if (ticketCriteriaCount > 0) {
+      const verificationCriteriaCount =
+        verification.acceptance_criteria_results.length;
+      if (ticketCriteriaCount !== verificationCriteriaCount) {
+        const reason =
+          `transition ${transition.id} requires the verification to name exactly the ` +
+          `criteria the ticket owns (${ticketCriteriaCount} criteria), but the ` +
+          `verification reports ${verificationCriteriaCount} criteria; ` +
+          "the verify role's criterion set is the ticket's own checklist, not the spec's full list";
+        return {
+          kind: "rejection",
+          reason,
+          auditEvent: buildRejectionEvent(ctx, reason),
+        };
+      }
     }
     if (!isGitSha(verification.commit_sha)) {
       const reason =

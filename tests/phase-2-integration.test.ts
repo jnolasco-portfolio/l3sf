@@ -228,7 +228,7 @@ test("T22: verification infrastructure failure routes to blocked", async () => {
   try {
     const ticketPath = join(dir, ".scratch", "test", "issues", "01-test.md");
     mkdirSync(join(dir, ".scratch", "test", "issues"), { recursive: true });
-    writeFileSync(ticketPath, "Status: ready-for-verify\n\n# Test\n\n## Audit\n", "utf8");
+    writeFileSync(ticketPath, "Status: ready-for-verify\n\n# Test\n\n- [ ] AC-001: Test service starts.\n\n## Audit\n", "utf8");
     const ticket = await readTicket(ticketPath);
 
     const verification: VerificationAnalysis = {
@@ -449,6 +449,8 @@ Evidence-Sha: ${COMMIT_SHA}
 Evidence-Recorded-At: 2025-01-01T00:00:00Z
 
 # Test
+
+- [ ] AC-001: Test passes.
 
 ## Audit
 `, "utf8");
