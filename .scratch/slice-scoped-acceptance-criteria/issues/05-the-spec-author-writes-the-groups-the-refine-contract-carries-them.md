@@ -8,12 +8,12 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The intent's criteria section may hold one subsection per requirement, headed by the requirement's id, and the bridge's refine carries those subsections into the durable spec's criteria section unchanged in structure.
-- [ ] The bridge's refine normalises the criteria lines inside a subsection the same way it normalises them today — a plain `- AC1: …` line becomes a `- [ ] AC1: …` line — and does not flatten a subsection's criteria into the section body.
-- [ ] A criteria section with no subsections produces a spec whose criteria section has no subsections, as today.
-- [ ] The refine role's prompt states that the criteria section holds one subsection per requirement, headed by the requirement's id, and that every requirement carries at least one criterion under its own subsection.
-- [ ] The to-spec skill's contract states the expected shape of the intent's criteria section.
-- [ ] The refine role's existing rule that every functional requirement carries at least one acceptance criterion now reads as "under that requirement's own subsection".
-- [ ] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
+- [x] The intent's criteria section may hold one subsection per requirement, headed by the requirement's id, and the bridge's refine carries those subsections into the durable spec's criteria section unchanged in structure.
+- [x] The bridge's refine normalises the criteria lines inside a subsection the same way it normalises them today — a plain `- AC1: …` line becomes a `- [ ] AC1: …` line — and does not flatten a subsection's criteria into the section body.
+- [x] A criteria section with no subsections produces a spec whose criteria section has no subsections, as today.
+- [x] The refine role's prompt states that the criteria section holds one subsection per requirement, headed by the requirement's id, and that every requirement carries at least one criterion under its own subsection.
+- [x] The to-spec skill's contract states the expected shape of the intent's criteria section.
+- [x] The refine role's existing rule that every functional requirement carries at least one acceptance criterion now reads as "under that requirement's own subsection".
+- [x] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.

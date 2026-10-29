@@ -8,14 +8,14 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The verify role's criterion set is the ticket's checklist. It reports one entry per criterion the ticket owns and no entry for a criterion it does not own.
-- [ ] A criterion the ticket owns that was not exercised is reported as `not_run` or `blocked`, with the reason in its notes, and routes to the human-decision state as it does today.
-- [ ] A verification that names a criterion the ticket does not own is refused, with a message naming the criterion and the ticket's own criteria.
-- [ ] A verification that omits one of the ticket's own criteria is refused, the same way a verification that omits a criterion the spec carries is refused today.
-- [ ] A ticket whose own criteria all pass verifies as passed, and the routing guard accepts the passed outcome for that ticket.
-- [ ] The role's prompt no longer tells the role to list every criterion in the spec, and no longer tells it that its criteria are the spec's.
-- [ ] The engine's check compares the verification's criterion ids against the ticket's checklist, not against the spec's list.
-- [ ] The Verification Agent's contract in `docs/spec.md` states that the role verifies the ticket's own criteria.
-- [ ] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
+- [x] The verify role's criterion set is the ticket's checklist. It reports one entry per criterion the ticket owns and no entry for a criterion it does not own.
+- [x] A criterion the ticket owns that was not exercised is reported as `not_run` or `blocked`, with the reason in its notes, and routes to the human-decision state as it does today.
+- [x] A verification that names a criterion the ticket does not own is refused, with a message naming the criterion and the ticket's own criteria.
+- [x] A verification that omits one of the ticket's own criteria is refused, the same way a verification that omits a criterion the spec carries is refused today.
+- [x] A ticket whose own criteria all pass verifies as passed, and the routing guard accepts the passed outcome for that ticket.
+- [x] The role's prompt no longer tells the role to list every criterion in the spec, and no longer tells it that its criteria are the spec's.
+- [x] The engine's check compares the verification's criterion ids against the ticket's checklist, not against the spec's list.
+- [x] The Verification Agent's contract in `docs/spec.md` states that the role verifies the ticket's own criteria.
+- [x] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.

@@ -8,14 +8,14 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A ticket carries its group as a pointer in the Y-shape preamble, in the same shape the other preamble fields use, and the pointer names one group id.
-- [ ] The engine reads the pointer and renders the named group's active criteria into the ticket's `- [ ]` checklist, in the group's document order.
-- [ ] A ticket with no pointer renders the spec's full active list, exactly as it does today.
-- [ ] A ticket whose pointer names a group that is not in the spec renders the spec's full active list, and does not fail the render.
-- [ ] The replace mode writes the group's criteria; the append mode writes the existing body items plus the group's criteria that are not already present, and preserves existing items and their `- [x]` marks.
-- [ ] The `### Dropped` subsection carries the group's dropped criteria, and is omitted when the group has none.
-- [ ] The T06 render audit note names the group it rendered, and still names the spec version, the acceptance-criteria version, and the active and dropped counts.
-- [ ] A spec without groups produces today's render for every ticket, unchanged, and the render's output is byte-identical to what it produced before the change.
-- [ ] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
+- [x] A ticket carries its group as a pointer in the Y-shape preamble, in the same shape the other preamble fields use, and the pointer names one group id.
+- [x] The engine reads the pointer and renders the named group's active criteria into the ticket's `- [ ]` checklist, in the group's document order.
+- [x] A ticket with no pointer renders the spec's full active list, exactly as it does today.
+- [x] A ticket whose pointer names a group that is not in the spec renders the spec's full active list, and does not fail the render.
+- [x] The replace mode writes the group's criteria; the append mode writes the existing body items plus the group's criteria that are not already present, and preserves existing items and their `- [x]` marks.
+- [x] The `### Dropped` subsection carries the group's dropped criteria, and is omitted when the group has none.
+- [x] The T06 render audit note names the group it rendered, and still names the spec version, the acceptance-criteria version, and the active and dropped counts.
+- [x] A spec without groups produces today's render for every ticket, unchanged, and the render's output is byte-identical to what it produced before the change.
+- [x] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
