@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A slice's acceptance criteria are the spec's criteria grouped by the requirement they serve

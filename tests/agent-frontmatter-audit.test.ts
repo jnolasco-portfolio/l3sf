@@ -1401,6 +1401,27 @@ test("prompt body: the refine prompt requires a criterion for every requirement"
   );
 });
 
+test("prompt body: the refine prompt requires the criterion under that requirement's own subsection", () => {
+  // ADR-0031: a requirement's criterion lives under that requirement's own
+  // `### ` subsection, so the ticket producer can cut one ticket per group.
+  const refine = readRolePrompt("dsf-refine.md");
+  assert.match(
+    refine,
+    /at least one acceptance criterion under its own subsection/i,
+    "the refine prompt must place a requirement's criterion under its own subsection",
+  );
+  assert.match(
+    refine,
+    /one `### ` subsection per (functional )?requirement/i,
+    "the refine prompt must state that the criteria section holds one subsection per requirement",
+  );
+  assert.match(
+    refine,
+    /headed by (that|the) requirement'?s id/i,
+    "the refine prompt must state that the subsection is headed by the requirement's id",
+  );
+});
+
 test("prompt body: the verify prompt forbids inventing a criterion", () => {
   // The 2026-10-20 sweep's ticket 05 (FR-3, static assets) had no
   // criterion in the spec, and the verify role recorded a criterion id

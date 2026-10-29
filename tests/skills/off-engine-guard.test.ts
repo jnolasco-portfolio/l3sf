@@ -50,6 +50,22 @@ test("dsf-to-spec precondition: documents skill_run as required, names dsf run /
   );
 });
 
+test("dsf-to-spec contract: the intent's criteria section holds one subsection per requirement", () => {
+  // ADR-0031: the intent's criteria section may group its criteria by
+  // requirement; the bridge's refine carries the grouping into the durable
+  // spec, and the ticket producer cuts one ticket per group.
+  assert.match(
+    TO_SPEC,
+    /one `### ` subsection per requirement/i,
+    "dsf-to-spec must state the expected shape of the intent's criteria section",
+  );
+  assert.match(
+    TO_SPEC,
+    /headed by that requirement'?s id/i,
+    "dsf-to-spec must state that the subsection is headed by the requirement's id",
+  );
+});
+
 test("dsf-to-spec standalone contract: writes intent.md only, no spec.md, no auto-chain", () => {
   assert.match(
     TO_SPEC,
