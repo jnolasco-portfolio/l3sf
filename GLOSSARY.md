@@ -233,6 +233,10 @@ The module (`lib/engine/dispatch-surface.ts`) that composes the per-call working
 One testable behavior a ticket must implement; the contract between refine (spec author) and implement, verify, and review. Written verbatim into `spec.md` `## Testable Acceptance Criteria` with a `_(<tag>)_` provenance marker (ADR-0014): `_(lifted)_`, `_(lifted-from-source)_`, `_(refined)_`, `_(appended)_`, `_(dropped)_`, or `_(researched)_`. Each becomes one row in `verification_analysis.acceptance_criteria_results[]` and is the binding gate the verify path exercises against the **exact-commit pin**.
 _Avoid_: AC (overloaded), test case (overloaded), requirement (overloaded), user story.
 
+**Requirement group**:
+The `###` subsection of `spec.md` `## Testable Acceptance Criteria` that holds the acceptance criteria serving one requirement (ADR-0031). Headed by the requirement's id — `### FR-1 — CLI add` — so a criterion's owning requirement is the subsection it sits under. The group's **id** is the heading's leading id-shaped run (the leading run of `[A-Za-z0-9_.-]` characters, after markdown emphasis is removed): `FR-1`, `US-2`, `AC-3`. The heading text is the remainder of the line, minus one separator character. A ticket's `- [ ]` checklist is the render of its own group's criteria, not the spec's whole list. A spec whose criteria section has no subsections keeps today's flat shape: one list, no groups.
+_Avoid_: group (overloaded), requirement group, slice (overloaded), AC group.
+
 **probeGhPrA**:
 The GitHub-path counterpart of `probeLocalSpec` (`lib/engine/seams/spec-probe.ts`). Issues `gh pr list --repo <repo> --search "issue:<NN> in:title" --state all --json number,headRefOid,url --limit 1` to find PR-A; `gh pr view <PR-A> --repo <repo> --json headRefOid` to re-read the head SHA; `gh api repos/<repo>/contents/.scratch/<feature>/spec.md?ref=<headSha>` to fetch the spec file. Conservative: any `gh` failure, missing PR-A, parse failure, or iter mismatch returns `"absent"`.
 

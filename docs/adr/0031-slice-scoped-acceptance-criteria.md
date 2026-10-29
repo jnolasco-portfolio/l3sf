@@ -55,6 +55,16 @@ ADR-0014 decided that the body checklist is a render of the spec's **full** acti
 
 `## Functional Requirements` and `## User Stories` items carry the ids the subsections name (`FR-1:`, `US-1:`). The two spec sections gain the machine-readable link they have never had: a criterion's owning requirement is the subsection it sits under.
 
+The group id is the heading's leading id-shaped run, not its first whitespace token. A token taken verbatim would spell one requirement two ways — `### FR-1 — CLI add` yields `FR-1` but `### FR-1: CLI add` yields `FR-1:` — and the join in § 2 would then fail silently onto the full-list fallback, which is the defect this ADR removes. The rule:
+
+- The id is the leading run of `[A-Za-z0-9_.-]` characters, after paired markdown emphasis (`**x**`, `*x*`, `__x__`, `_x_`, `` `x` ``) is removed. Emphasis *pairs* are stripped; a lone `_` between word characters is not, so `FR_1` is an id and not the number one.
+- The heading text is the remainder of the line, with at most one separator character (`-`, `—`, `–`, `:`) and its surrounding whitespace trimmed.
+- A heading with no id-shaped run has no group; the parser ignores it.
+
+So all four natural spellings — `### FR-1 — CLI add`, `### FR-1 - CLI add`, `### FR-1: CLI add`, `### FR-1—CLI add` — yield the id `FR-1` and the heading text `CLI add`.
+
+Group ids are expected to be unique within a spec. The parser does not enforce it: a spec with two subsections sharing an id yields two groups with that id, and a consumer resolving by id finds the first. That is a spec defect, and § 4's criterion check surfaces it rather than hiding it.
+
 The grouping is authored once, by the spec author, as the groups the criteria naturally fall into. It replaces per-criterion tagging: the author writes each criterion under its requirement rather than naming its requirement on every line.
 
 `lib/ticket-file.ts:parseAcceptanceCriterionLine` already ignores `###` lines, so a grouped spec still parses to today's flat active list. Grouping is therefore additive — a spec that gains subsections keeps working until the rest of this ADR lands.

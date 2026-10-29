@@ -1088,20 +1088,58 @@ export async function appendAuditEventToTicketLocked(
 // ---------------------------------------------------------------------------
 
 export interface ParsedAcceptanceCriterion {
-  // The AC text with any trailing inline marker stripped. e.g.
-  // "- [ ] Given X, when Y, then Z" for a "lifted" or unmarked AC.
+  // The AC text with the inline marker still attached, e.g.
+  // "Given X, when Y, then Z _(lifted)_" for a "lifted" AC. The leading
+  // "- [ ] " checkbox and the list ordinal are stripped; the marker is not.
+  // See `cleanText` for the marker-free form the body checklist renders.
   readonly text: string;
   // The cleaned AC line suitable for the body checklist, WITHOUT the marker
-  // and WITHOUT a leading "- [ ] " prefix. The render adds the prefix.
+  // and WITHOUT the leading "- [ ] " checkbox or list ordinal. The render
+  // adds the prefix.
   readonly cleanText: string;
-  // The inline marker, or null if the AC is unmarked. Unmarked ACs are
-  // treated as `lifted` for the render (the marker is informational; the
-  // body checklist does not surface it).
+  // The inline marker, or null if the AC is unmarked. The render does not
+  // read the marker's value: only `dropped` (derived from it) affects the
+  // output, so an unmarked AC renders exactly like any other active one.
   readonly marker: AcceptanceCriterionMarker | null;
   // True if the AC carries a `_(dropped)_` marker. Dropped items never
   // appear in the body checklist's active list; they go to the dropped
   // subsection.
   readonly dropped: boolean;
+  // The id of the requirement group the criterion sits under, e.g. "FR-1"
+  // for a criterion authored under `### FR-1 — CLI add` (ADR-0031 § 1).
+  // Null when the criterion is not under a subsection — either because the
+  // spec's criteria section has no subsections at all, or because the
+  // criterion was authored above the first one.
+  readonly groupId: string | null;
+  // The heading text of the group the criterion sits under: the remainder of
+  // the subsection heading line after the id, e.g. "CLI add" for
+  // `### FR-1 — CLI add`. Null when the criterion is not under a subsection.
+  readonly groupHeading: string | null;
+}
+
+// One requirement group's criteria — the `### FR-1 — CLI add` subsection of
+// the spec's `## Testable Acceptance Criteria` section (ADR-0031 § 1). The
+// group is the machine-readable link between the spec's criteria and the
+// requirement they serve: `## Functional Requirements` items carry the ids
+// the subsections name.
+export interface ParsedAcceptanceCriterionGroup {
+  // The group's id — the heading's leading id-shaped run: the leading run of
+  // `[A-Za-z0-9_.-]` characters, after any markdown emphasis characters are
+  // removed. e.g. "FR-1" for `### FR-1 — CLI add`, and the same "FR-1" for
+  // `### FR-1: CLI add` and `### FR-1—CLI add`.
+  //
+  // Ids are expected to be unique within a spec. The parser does NOT
+  // enforce it: two subsections sharing an id yield two groups with that id,
+  // and a consumer resolving by id finds the first.
+  readonly id: string;
+  // The group's heading text — the remainder of the heading line after the
+  // id, with at most one separator character (`-`, `—`, `–`, `:`) and its
+  // surrounding whitespace trimmed. e.g. "CLI add" for `### FR-1 — CLI add`.
+  readonly heading: string;
+  // The group's active criteria, in document order.
+  readonly active: readonly ParsedAcceptanceCriterion[];
+  // The group's dropped criteria, in document order.
+  readonly dropped: readonly ParsedAcceptanceCriterion[];
 }
 
 export interface ParsedAcceptanceCriteria {
@@ -1109,6 +1147,18 @@ export interface ParsedAcceptanceCriteria {
   readonly active: readonly ParsedAcceptanceCriterion[];
   // Dropped ACs (every criterion that carries a `_(dropped)_` marker).
   readonly dropped: readonly ParsedAcceptanceCriterion[];
+  // The requirement groups, one per `###` subsection of the criteria
+  // section, in document order. Every `###` in the section opens a group,
+  // including a prose one (`### Notes`) — the parser does not second-guess
+  // the author. Empty when the section has no subsections, or has no
+  // `## Testable Acceptance Criteria` section at all: a spec that predates
+  // ADR-0031 keeps today's flat shape and no groups.
+  //
+  // The flat `active` / `dropped` lists above are the section's criteria in
+  // document order; the groups partition them, minus any criterion authored
+  // outside a group (above the first `###`). Grouping is additive: it never
+  // changes the flat view.
+  readonly groups: readonly ParsedAcceptanceCriterionGroup[];
   // The spec_version from the spec.md frontmatter.
   readonly specVersion: string;
   // The acceptance_criteria_version from the spec.md frontmatter.
@@ -1161,16 +1211,70 @@ function extractTestableAcceptanceCriteriaSection(
   return content.slice(target.end, end);
 }
 
-// Parses the `## Testable Acceptance Criteria` section of spec.md into a
-// list of ACs, each carrying its inline marker (or null). Lines that do
-// not start with `- ` are ignored; the section may contain prose between
-// ACs, which is preserved as `preamble` and re-emitted at render time so
-// the writer cannot lose context.
+// Removes markdown emphasis markers from a heading's text, keeping the
+// emphasised content.
 //
-// `preamble` is included so the body checklist render can include a short
-// intro if the source section had one.
+// Only a matched pair is removed: `**FR-1**` and `*FR-1*` and `` `FR-1` ``
+// lose their markers, but a lone `_` between word characters (`FR_1`) does
+// not — `_` is also an id character, and stripping it would spell one id
+// two ways (ADR-0031 § 1).
+function stripMarkdownEmphasis(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/(?<![A-Za-z0-9])\*(?!\s)(.+?)(?<!\s)\*(?![A-Za-z0-9])/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/(?<![A-Za-z0-9_])_(?!\s)(.+?)(?<!\s)_(?![A-Za-z0-9_])/g, "$1");
+}
+
+// Parses one `###` subsection heading of the criteria section into the
+// group's id and its heading text (ADR-0031 § 1).
+//
+// The id is the heading's leading id-shaped run — the leading run of
+// `[A-Za-z0-9_.-]` characters, after any markdown emphasis characters are
+// removed. It is NOT the heading's first whitespace token: a token taken
+// verbatim would spell one requirement two ways (`### FR-1 — CLI add`
+// yields `FR-1` but `### FR-1: CLI add` yields `FR-1:`), and the join in
+// § 2 would then fail silently onto the full-list fallback.
+//
+// The heading text is the remainder of the line, with at most one separator
+// character (`-`, `—`, `–`, `:`) and its surrounding whitespace trimmed.
+//
+// Returns null when the line is not a `###` heading, or when it carries no
+// id-shaped run — such a heading opens no group and the caller treats it as
+// ordinary prose.
+function parseAcceptanceCriterionGroupHeading(
+  rawLine: string,
+): { id: string; heading: string } | null {
+  const match = /^###\s+(.+?)\s*$/.exec(rawLine);
+  if (match === null) return null;
+  // Strip markdown emphasis so `### **FR-1** — CLI add` reads the same as
+  // `### FR-1 — CLI add`. Only a PAIRED emphasis run is stripped: `_` is
+  // also an id character, so a lone `_` between word characters (`FR_1`)
+  // must survive — stripping it would spell one id two ways.
+  const rest = stripMarkdownEmphasis((match[1] ?? "").trim());
+  if (rest.length === 0) return null;
+  // The id is the leading id-shaped run. The heading text is whatever
+  // follows it, minus one separator character and its surrounding
+  // whitespace.
+  const idMatch = /^([A-Za-z0-9_.-]+)(.*)$/.exec(rest);
+  if (idMatch === null) return null;
+  const id = idMatch[1] ?? "";
+  if (id.length === 0) return null;
+  const remainder = (idMatch[2] ?? "").trim();
+  const heading = remainder.replace(/^[-—–:]\s*/, "").trim();
+  return { id, heading };
+}
+
+// Parses one line of the `## Testable Acceptance Criteria` section into an
+// AC, carrying its inline marker (or null). Lines that are neither a dash
+// list nor a numbered list are ignored; prose between ACs is dropped, and
+// the section's `###` headings are consumed by the caller as group
+// boundaries rather than parsed here.
 function parseAcceptanceCriterionLine(
   rawLine: string,
+  groupId: string | null = null,
+  groupHeading: string | null = null,
 ): ParsedAcceptanceCriterion | null {
   // Accept three list formats:
   // 1. `- [ ] AC-1: ...` and `- [x] AC-1: ...` (checkbox with optional label)
@@ -1196,6 +1300,8 @@ function parseAcceptanceCriterionLine(
       cleanText: body,
       marker: null,
       dropped: false,
+      groupId,
+      groupHeading,
     };
   }
   const marker = markerMatch[1] as AcceptanceCriterionMarker;
@@ -1207,6 +1313,8 @@ function parseAcceptanceCriterionLine(
     cleanText: stripped,
     marker,
     dropped: marker === "dropped",
+    groupId,
+    groupHeading,
   };
 }
 
@@ -1221,6 +1329,7 @@ export function parseAcceptanceCriteriaFromSpec(
     return {
       active: [],
       dropped: [],
+      groups: [],
       specVersion,
       acceptanceCriteriaVersion,
     };
@@ -1228,16 +1337,57 @@ export function parseAcceptanceCriteriaFromSpec(
   const lines = section.split(/\r?\n/);
   const active: ParsedAcceptanceCriterion[] = [];
   const dropped: ParsedAcceptanceCriterion[] = [];
+  // The groups, in document order. A group is created when its `###`
+  // subsection heading is seen; criteria authored before the first heading
+  // belong to no group and are only in the flat lists.
+  const groups: Array<{
+    id: string;
+    heading: string;
+    active: ParsedAcceptanceCriterion[];
+    dropped: ParsedAcceptanceCriterion[];
+  }> = [];
+  let currentGroup: (typeof groups)[number] | null = null;
   for (const line of lines) {
-    const parsed = parseAcceptanceCriterionLine(line);
+    // A `###` heading opens a group. It is never a criterion: the criterion
+    // regex below requires a leading `-` or a numbered ordinal, so the
+    // heading cannot be mistaken for one.
+    const heading = parseAcceptanceCriterionGroupHeading(line);
+    if (heading !== null) {
+      currentGroup = {
+        id: heading.id,
+        heading: heading.heading,
+        active: [],
+        dropped: [],
+      };
+      groups.push(currentGroup);
+      continue;
+    }
+    const parsed = parseAcceptanceCriterionLine(
+      line,
+      currentGroup?.id ?? null,
+      currentGroup?.heading ?? null,
+    );
     if (parsed === null) continue;
     if (parsed.dropped) {
       dropped.push(parsed);
+      currentGroup?.dropped.push(parsed);
     } else {
       active.push(parsed);
+      currentGroup?.active.push(parsed);
     }
   }
-  return { active, dropped, specVersion, acceptanceCriteriaVersion };
+  return {
+    active,
+    dropped,
+    groups: groups.map((g) => ({
+      id: g.id,
+      heading: g.heading,
+      active: g.active,
+      dropped: g.dropped,
+    })),
+    specVersion,
+    acceptanceCriteriaVersion,
+  };
 }
 
 /**
