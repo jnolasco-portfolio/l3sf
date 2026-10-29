@@ -170,21 +170,6 @@ function makeVerification(
   });
 }
 
-// For tests that need exactly N criteria (e.g., testing rejection when count mismatches)
-function makeVerificationN(n: number, overrides: Partial<VerificationAnalysis> = {}): VerificationAnalysis {
-  const results = Array.from({ length: n }, (_, i) =>
-    makeCriterion({ criterion_id: `AC-${String(i + 1).padStart(3, "0")}` }),
-  );
-  return buildVerificationAnalysis({
-    commit_sha: "abc1234",
-    acceptance_criteria_results: results,
-    commands_run: ["npm run test"],
-    environment: makeEnvironment(),
-    result: "passed",
-    ...overrides,
-  });
-}
-
 function inputs(overrides: Partial<DecideInputs>): DecideInputs {
   return {
     ticket: {
