@@ -167,7 +167,6 @@ function makeVerification(
     environment: makeEnvironment(),
     result: "passed",
     ...overrides,
-    acceptance_criteria_results: results,
   });
 }
 
@@ -183,7 +182,6 @@ function makeVerificationN(n: number, overrides: Partial<VerificationAnalysis> =
     environment: makeEnvironment(),
     result: "passed",
     ...overrides,
-    acceptance_criteria_results: results,
   });
 }
 
