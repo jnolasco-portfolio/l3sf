@@ -173,11 +173,13 @@ export const EnvelopeFrameSchema = z.object({
   warnings: z.array(z.string()),
   errors: z.array(z.string()),
   created_at: z.string().min(1),
-  // Optional feedback block (closes ADR-0025 G5; mirrors the upstream
+  // Optional feedback block (closes ADR-0023 G5; mirrors the upstream
   // `factory-ci-gate.md` `## Feedback` block). All fields optional,
-  // all single-line strings. Populated by roles that have a feedback
-  // emission surface (CI's explain node, ticket ci-audit-trail/02);
-  // absent from envelopes emitted by roles that don't.
+  // all single-line strings. The field is carried on the envelope, but no
+  // role populates it today: the CI `explain` node that was to write it was
+  // removed with the native role loop (`.scratch/corridor-2026-10-22/issues/32`),
+  // and the verify role's prompt does not request one. Absent from every
+  // envelope the engine currently emits.
   feedback: z
     .object({
       instruction_clarity: z.string().min(1).optional(),
