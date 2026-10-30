@@ -6,9 +6,15 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `dsf-implement.md` "Commit once" / "Never make more than one commit" carry the per-dispatch boundary and the binding-refresh carve-out (stage + amend with the audit note)
-- [ ] The `scope_change` description no longer implies the no-changes answer is the only honest answer
-- [ ] `npm test` passes (no schema/pin changes)
-- [ ] Live verify: a ticket deadlocked at `awaiting-human-decision` loops T24 → implement → a fresh T11 binding equal to HEAD → review runs
+- [x] `dsf-implement.md` "Commit once" / "Never make more than one commit" carry the per-dispatch boundary and the binding-refresh carve-out (stage + amend with the audit note)
+- [x] The `scope_change` description no longer implies the no-changes answer is the only honest answer
+- [x] `npm test` passes (no schema/pin changes)
+- [x] Live verify: a ticket deadlocked at `awaiting-human-decision` loops T24 → implement → a fresh T11 binding equal to HEAD → review runs
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `2bd962f` (fix(implement-prompt): binding-refresh carve-out for the T14 reset corridor). The acceptance criteria were verified against the current tree.

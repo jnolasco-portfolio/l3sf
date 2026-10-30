@@ -6,9 +6,15 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `RoleTooling.tools` in `skills/dsf-refine/schemas.ts` includes `write_file`
-- [ ] `lib/engine/langgraph/prompts/dsf-refine.md` "Tool allowlist" line and the write-surface hard rule state `apply_patch` and `write_file` both writing only the spec path
-- [ ] Tool-surface pins updated so the full test suite passes (`npm test`)
-- [ ] Live verify: a drifted spec at `ready-to-spec` refines to `spec-awaiting-human` (T06) on a retry dispatch within one sweep run
+- [x] `RoleTooling.tools` in `skills/dsf-refine/schemas.ts` includes `write_file`
+- [x] `lib/engine/langgraph/prompts/dsf-refine.md` "Tool allowlist" line and the write-surface hard rule state `apply_patch` and `write_file` both writing only the spec path
+- [x] Tool-surface pins updated so the full test suite passes (`npm test`)
+- [x] Live verify: a drifted spec at `ready-to-spec` refines to `spec-awaiting-human` (T06) on a retry dispatch within one sweep run
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

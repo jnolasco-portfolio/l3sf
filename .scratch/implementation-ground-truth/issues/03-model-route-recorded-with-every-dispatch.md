@@ -1,6 +1,6 @@
 # The model route is recorded with every dispatch, and the operator can read it
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
@@ -30,3 +30,9 @@ That made every sweep-to-sweep comparison ambiguous. The report's own conclusion
 - The route report reflects the configuration at the moment it is run. A sweep that changes the route mid-run needs one report per route.
 - The serving recipe is read from the server's advertised model list. A server that does not advertise one yields the client-side route and a note that the recipe was unavailable.
 - The audit trail records the model id, not the serving recipe. A dispatch's recipe is recoverable only from the route report taken around the same time.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `c3f7729` (fix(engine): the model route is recorded with every dispatch, and the operator can read it (implementation-ground-truth/03)). The acceptance criteria were verified against the current tree.

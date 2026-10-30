@@ -8,20 +8,20 @@
 **Applicable ADRs:** ADR-0001, ADR-0017, ADR-0018, ADR-0020
 **Blocked by:** 01, 02 (the docs and contract tests reference the tool bodies; both must be on `main` so the doc references are accurate)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] New ADR `docs/adr/0028-off-engine-spec-workflow-bridge.md` with standard frontmatter (`status: accepted`).
-- [ ] The ADR's "Context" section names the off-engine friction (chain-skill refusal, CLI detour) and the silent-degradation bug from `.scratch/qa-e2e-2026-10-11/bug-reports/01-engine-tool-surface-missing-off-engine.md`.
-- [ ] The ADR's "Decision" section names the third tool set, the two tools, the no-audit-log choice, the no-state-machine-change invariant, the no-precondition-relaxation invariant, and the chain-skill-refusal preservation.
-- [ ] The ADR's "Considered options" section enumerates the rejected alternatives: full-bridge (re-hosts `skill_run`; re-introduces the original bug), no-chain-skills-in-target-repos (abandons the workflow), and the lazy-daemon long-running-engine option (separate, larger effort).
-- [ ] The ADR's "Consequences" section names: the chain-skill refusal is preserved, the bridge gains a new contract test, the bridge does not transition state, the target-local audit log is a follow-up.
-- [ ] `docs/agents/off-engine-skill-contract.md` gains a "Spec workflow tool" section explaining the new tools, the three-set partition, the chain-skill refusal preservation, and the relationship to the engine.
-- [ ] The off-engine contract doc preserves the "bridge is compatible with the precondition guard, not a replacement" line and updates it to acknowledge the bridge does more (it writes `spec.md`).
-- [ ] `tests/skills/off-engine-guard.test.ts` adds a regression pin asserting the four chain skills still refuse the auto-chain off-engine (existing tests stay; this is a contract pin).
-- [ ] `tests/skills/off-engine-guard.test.ts` adds an assertion that the bridge's `tools/list` response (via `lib/mcp/server.ts:handleToolsList` with stub seam overrides) includes `dsf_refine` and `dsf_to_tickets`.
-- [ ] `AGENTS.md` gains a one-line pointer to ADR-0028 in the "Off-Engine skill contract" section, mirroring the existing pointer to ADR-0020.
-- [ ] `rg -n 'dsf_refine|dsf_to_tickets|SPEC_WORKFLOW_TOOL_NAMES' lib/mcp tests/mcp docs/adr/0028-*.md docs/agents/off-engine-skill-contract.md` returns the expected hits.
-- [ ] `pnpm test` passes including the new contract tests, the new spec-workflow unit tests, the new bridge integration tests, and the existing off-engine-guard tests.
+- [x] New ADR `docs/adr/0028-off-engine-spec-workflow-bridge.md` with standard frontmatter (`status: accepted`).
+- [x] The ADR's "Context" section names the off-engine friction (chain-skill refusal, CLI detour) and the silent-degradation bug from `.scratch/qa-e2e-2026-10-11/bug-reports/01-engine-tool-surface-missing-off-engine.md`.
+- [x] The ADR's "Decision" section names the third tool set, the two tools, the no-audit-log choice, the no-state-machine-change invariant, the no-precondition-relaxation invariant, and the chain-skill-refusal preservation.
+- [x] The ADR's "Considered options" section enumerates the rejected alternatives: full-bridge (re-hosts `skill_run`; re-introduces the original bug), no-chain-skills-in-target-repos (abandons the workflow), and the lazy-daemon long-running-engine option (separate, larger effort).
+- [x] The ADR's "Consequences" section names: the chain-skill refusal is preserved, the bridge gains a new contract test, the bridge does not transition state, the target-local audit log is a follow-up.
+- [x] `docs/agents/off-engine-skill-contract.md` gains a "Spec workflow tool" section explaining the new tools, the three-set partition, the chain-skill refusal preservation, and the relationship to the engine.
+- [x] The off-engine contract doc preserves the "bridge is compatible with the precondition guard, not a replacement" line and updates it to acknowledge the bridge does more (it writes `spec.md`).
+- [x] `tests/skills/off-engine-guard.test.ts` adds a regression pin asserting the four chain skills still refuse the auto-chain off-engine (existing tests stay; this is a contract pin).
+- [x] `tests/skills/off-engine-guard.test.ts` adds an assertion that the bridge's `tools/list` response (via `lib/mcp/server.ts:handleToolsList` with stub seam overrides) includes `dsf_refine` and `dsf_to_tickets`.
+- [x] `AGENTS.md` gains a one-line pointer to ADR-0028 in the "Off-Engine skill contract" section, mirroring the existing pointer to ADR-0020.
+- [x] `rg -n 'dsf_refine|dsf_to_tickets|SPEC_WORKFLOW_TOOL_NAMES' lib/mcp tests/mcp docs/adr/0028-*.md docs/agents/off-engine-skill-contract.md` returns the expected hits.
+- [x] `pnpm test` passes including the new contract tests, the new spec-workflow unit tests, the new bridge integration tests, and the existing off-engine-guard tests.
 
 ## Comments
 
@@ -41,3 +41,7 @@
 **Rationale:** Valid, in scope, and complete enough to implement after tickets 01 and 02 land. Detailed implementation spec already in the body (ADR template, considered alternatives, contract pin, `rg` assertion, regression coverage). Blocked by 01 and 02.
 
 ## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented. `docs/adr/0028-off-engine-spec-workflow-bridge.md` records the bridge contract, and `docs/agents/off-engine-skill-contract.md` documents the reduced off-engine contract. The bridge's behaviour is pinned by `tests/spec-workflow/refine.test.ts` and `tests/spec-workflow/to-tickets.test.ts`.

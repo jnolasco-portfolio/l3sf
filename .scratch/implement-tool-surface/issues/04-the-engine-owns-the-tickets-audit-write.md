@@ -1,6 +1,6 @@
 # The engine owns the ticket's `## Audit` write
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 2)
 
@@ -44,3 +44,9 @@ That is two writers to one structured document, and the hand-written writer is t
 - The note is written before the commit, so it cannot name the commit's SHA — the role does not know it yet. The engine's own transition event, written after the commit, carries the SHA binding. The two rows together carry the whole story.
 - The tool writes to the ticket the dispatch is about. It cannot write to another ticket, and it cannot write to a file that is not a ticket.
 - The tool requires the dispatch to hold the ticket lock, which the dispatch verb does for the whole dispatch. A caller outside that discipline would race the engine's own audit writer.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `ba40dd7` (fix(engine): the engine owns the ticket's audit write (implement-tool-surface/04)). The acceptance criteria were verified against the current tree.

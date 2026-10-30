@@ -1,6 +1,6 @@
 # Implement prompt: the grounding fallback must name the paths — `search_files` does not descend into `node_modules`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** one fold-in in the Library grounding section of `lib/engine/langgraph/prompts/dsf-implement.md` (step 3, the `node_modules/<name>/` fallback), plus a source pin in `tests/agent-frontmatter-audit.test.ts`.
 
@@ -18,3 +18,9 @@
 **Constraint:** heavy-scope site (prompt file) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). One insertion site; prune adjacent text that contradicts it.
 
 **Residual to record (not in scope):** the same dispatch installed `@types/express` — a dependency the spec's `## External Dependencies` does not name — through the test tool, and kept going instead of stopping at T12 under "New dep not vetted by dsf-research". The engine has no guard on dependency additions; that is a design question, not a prompt fix.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `2d34f94` (fix(prompts): implement's node_modules grounding fallback names the paths to read (implement-grounding-node-modules-path/01)). The acceptance criteria were verified against the current tree.

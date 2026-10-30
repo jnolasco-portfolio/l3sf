@@ -1,6 +1,6 @@
 # The harness A/B becomes a reproducible measurement
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/harness-migration-plan.md` (§10) and `harness-evaluation-opencode.md`
 
@@ -34,3 +34,9 @@
 - **The harness measures one task.** The micro-suite is a one-line change on a one-file repository. It discriminates between configurations; it does not measure the workflow. The corridor suite — the three reference tickets through the full corridor — is still unrun, and it is the only thing that measures the product.
 - **The arms are not the product.** A failure in an arm's harness is a failure of the arm, not of DSF. The harness was wrong four times before it was right, and each of the four was found by reading a trace rather than by a run failing.
 - **The script assumes a git target with a seed commit.** A target that is not a git repository, or that has no commit to reset to, is not supported.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

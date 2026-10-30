@@ -4,11 +4,17 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] An implement dispatch under `REPLAY_SCRIPT` (in-process override) applies a canned T11 SHA and writes exactly one note event containing `t11-commit-newness-guard skipped: replay cassette active`.
-- [ ] A review dispatch under `REPLAY_SCRIPT` (in-process override) applies T18 and writes exactly one note event containing `t11-binding-staleness-guard skipped: replay cassette active`.
-- [ ] An implement dispatch with `dsf.config.json` `workspace.kind: "worktree"` applies a canned T11 SHA and writes exactly one note event containing `worktree routing`.
-- [ ] A live local-mode implement dispatch with a fabricated commit SHA is still refused and writes **no** skip note (negative control).
-- [ ] Note events ride the existing `pendingNoteEvents` ordering (after the decision event) and cause no state change (`Status:` unchanged).
-- [ ] `npx tsx --test tests/engine/verbs/dispatch-t11-newness.test.ts tests/engine/verbs/dispatch-review-stale.test.ts` passes with 0 failures; full `npm test` regression run checked for raw audit-list assertions broken by the new notes (CLI-replay matrix steps now carry notes).
+- [x] An implement dispatch under `REPLAY_SCRIPT` (in-process override) applies a canned T11 SHA and writes exactly one note event containing `t11-commit-newness-guard skipped: replay cassette active`.
+- [x] A review dispatch under `REPLAY_SCRIPT` (in-process override) applies T18 and writes exactly one note event containing `t11-binding-staleness-guard skipped: replay cassette active`.
+- [x] An implement dispatch with `dsf.config.json` `workspace.kind: "worktree"` applies a canned T11 SHA and writes exactly one note event containing `worktree routing`.
+- [x] A live local-mode implement dispatch with a fabricated commit SHA is still refused and writes **no** skip note (negative control).
+- [x] Note events ride the existing `pendingNoteEvents` ordering (after the decision event) and cause no state change (`Status:` unchanged).
+- [x] `npx tsx --test tests/engine/verbs/dispatch-t11-newness.test.ts tests/engine/verbs/dispatch-review-stale.test.ts` passes with 0 failures; full `npm test` regression run checked for raw audit-list assertions broken by the new notes (CLI-replay matrix steps now carry notes).
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

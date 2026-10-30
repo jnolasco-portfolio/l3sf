@@ -9,11 +9,17 @@
 
 **Blocked by:** 11, 12 (restructures the same guard block; the note-event mechanism and replay-live staleness define the contract this narrows).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `Workspace.workingHeadSha()` exists; `LocalWorkspace` returns the correct SHA for a git repo and `null` for a non-git directory; `WorktreeWorkspace` returns the worktree's HEAD.
-- [ ] Implement dispatch under worktree routing with a genuine in-worktree commit applies T11 (the override commits inside the worktree).
-- [ ] Implement dispatch under worktree routing pinning the worktree's spawn-time HEAD is refused with the typed refusal naming both SHAs; no note event, no transition.
-- [ ] Review dispatch under worktree routing with a stale binding (binding names a main-repo commit the worktree tree does not carry) is refused; a binding equal to the worktree HEAD applies T18; no guard-skip note in either case.
-- [ ] Skip notes after this ticket: implement + replay → one note with only the `replay cassette` cause; review → no skip notes at all (worktree cause removed); live local behavior unchanged.
-- [ ] The CLI replay walk / smoke / transition-matrix suites stay green (they run local routing and non-git replay dirs).
+- [x] `Workspace.workingHeadSha()` exists; `LocalWorkspace` returns the correct SHA for a git repo and `null` for a non-git directory; `WorktreeWorkspace` returns the worktree's HEAD.
+- [x] Implement dispatch under worktree routing with a genuine in-worktree commit applies T11 (the override commits inside the worktree).
+- [x] Implement dispatch under worktree routing pinning the worktree's spawn-time HEAD is refused with the typed refusal naming both SHAs; no note event, no transition.
+- [x] Review dispatch under worktree routing with a stale binding (binding names a main-repo commit the worktree tree does not carry) is refused; a binding equal to the worktree HEAD applies T18; no guard-skip note in either case.
+- [x] Skip notes after this ticket: implement + replay → one note with only the `replay cassette` cause; review → no skip notes at all (worktree cause removed); live local behavior unchanged.
+- [x] The CLI replay walk / smoke / transition-matrix suites stay green (they run local routing and non-git replay dirs).
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

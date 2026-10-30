@@ -6,8 +6,14 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `dsf-refine.md` step 4 states the render shape: one bullet per resolved entry as `- <name>@<version> (<context7_id>)`, exactly the shape the resolved-library reader parses; unresolved/note content stays as prose that the reader ignores
-- [ ] `npm test` passes (no schema/pin changes)
-- [ ] Live verify: a re-refined spec whose research resolves a library carries the `- name@version (...)` bullet and the ticket preamble renders `**Resolved Libraries:**` non-empty
+- [x] `dsf-refine.md` step 4 states the render shape: one bullet per resolved entry as `- <name>@<version> (<context7_id>)`, exactly the shape the resolved-library reader parses; unresolved/note content stays as prose that the reader ignores
+- [x] `npm test` passes (no schema/pin changes)
+- [x] Live verify: a re-refined spec whose research resolves a library carries the `- name@version (...)` bullet and the ticket preamble renders `**Resolved Libraries:**` non-empty
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `b148f82` (fix(refine-prompt): state the resolved-library embed shape in step 4). The acceptance criteria were verified against the current tree.

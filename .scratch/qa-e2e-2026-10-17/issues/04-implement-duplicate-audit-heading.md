@@ -6,9 +6,15 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `dsf-implement.md` step 4 states: append audit note as event rows inside the existing single `## Audit` block; never create a second heading
-- [ ] The "(initial state + this commit's `## Audit` appendix)" phrasing is folded into the new rule
-- [ ] `npm test` passes (no schema/pin changes)
-- [ ] Live verify: the repaired ticket re-runs a dispatch round (CI/review) without the malformed-audit refusal
+- [x] `dsf-implement.md` step 4 states: append audit note as event rows inside the existing single `## Audit` block; never create a second heading
+- [x] The "(initial state + this commit's `## Audit` appendix)" phrasing is folded into the new rule
+- [x] `npm test` passes (no schema/pin changes)
+- [x] Live verify: the repaired ticket re-runs a dispatch round (CI/review) without the malformed-audit refusal
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `013d440` (fix(implement-prompt): no second ## Audit heading on ticket files). The acceptance criteria were verified against the current tree.

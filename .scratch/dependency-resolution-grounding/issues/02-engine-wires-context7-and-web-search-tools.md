@@ -1,6 +1,6 @@
 # The engine wires the context7 and web search tools it promises
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -57,3 +57,9 @@ The web search seam has the mirror defect. `lib/engine/seams/web-search.ts` stor
 - The web-search seam never sent the query. The request URL carried no query parameters, so Brave answered with its default result set regardless of what was asked. The client now sends `q` and `count`.
 
 **One extraction:** the two seams both need an injectable HTTP transport, so the transport contract and the platform-fetch adapter moved to a shared `http-transport` module. The context7 seam's transport type is now an alias of it, so the seam's published names are unchanged.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `71167f4` (fix(engine): the engine wires the context7 and web search tools it promises (dependency-resolution-grounding/02)). The acceptance criteria were verified against the current tree.

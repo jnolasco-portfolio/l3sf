@@ -13,7 +13,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Changes
 
@@ -43,3 +43,9 @@ This is prose-only. Preserve historical text and do not touch pinned headings or
 
 ## Comments
 > *Follow-up from ADR-0029 rename pass (commits fd04c12, 8087c30, 96ea9d3).*
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented. Zero feature-scope `Phase 1` / `Phase 2` prose remains in `lib/`; the pinned `## Phase-1 user prompt` and `## Corrective prompt (phase-2 parse failure)` headings and the `phase1*` identifiers are untouched, as the ticket requires.

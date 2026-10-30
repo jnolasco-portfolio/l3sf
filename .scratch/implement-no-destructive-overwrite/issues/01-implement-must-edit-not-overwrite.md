@@ -1,6 +1,6 @@
 # The implement role must edit existing files, not overwrite them
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** one clause in `lib/engine/langgraph/prompts/dsf-implement.md`'s Per-call directive that names the cost of a whole-file overwrite, the matching sentence in the `write_file` tool description (`lib/engine/seams/tools.ts`), plus source pins in `tests/agent-frontmatter-audit.test.ts`.
 
@@ -38,3 +38,9 @@
 **Constraint:** prompt file (`lib/engine/langgraph/prompts/`) and tool catalog (`lib/engine/seams/`) — heavy scope, upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit).
 
 **Related, recorded but not in scope:** no guard detects a destructive commit. Refusing an implement commit whose diff deletes previously committed behavior is a design question (a ticket may legitimately delete code), not a prompt fix; the verify step is the safety net — it re-runs the acceptance criteria and routes a destroyed criterion back to implementation via T21.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `1cd9203` (fix(prompts): the implement role edits existing files, not overwrites them (implement-no-destructive-overwrite/01)). The acceptance criteria were verified against the current tree.

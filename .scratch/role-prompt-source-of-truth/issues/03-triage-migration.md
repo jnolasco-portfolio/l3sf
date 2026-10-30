@@ -10,17 +10,17 @@
 **Applicable ADRs:** ADR-0011 (only canonical role-prompt location), ADR-0026 (two-phase typed tool loop)
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-triage.md` carries a `## Phase-1 user prompt` section whose body matches the current `TOOL_LOOP_USER_PROMPT` content verbatim.
-- [ ] `lib/engine/langgraph/subgraphs/triage.ts` no longer declares `TOOL_LOOP_USER_PROMPT`; the constant is gone.
-- [ ] `subgraphs/triage.ts` `toolLoopNode` calls `parseRolePromptSections(state.prompt)` and passes `system` as `instructions`, `user` as `prompt`. When the `.md` has no `## Phase-1 user prompt` section (e.g., cassette fixtures), the subgraph falls back to `state.prompt` as `prompt` (implement.ts parity) — existing tests that bypass the .md stay green.
-- [ ] `lib/engine/verbs/dispatch.ts:288,294` rename the promptArgs dividers from `## ` to `### ` (the `## Context (rendered by dsf dispatch)` and `## Audit tail (most recent first)` headings).
-- [ ] `skills/eval-model/roles.ts:147,151` rename the parallel probe-scaffold dividers to `### `.
-- [ ] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit test passes for `dsf-triage.md`.
-- [ ] `tests/engine/langgraph/triage.test.ts` — same pass count, no behavior regression.
-- [ ] `tests/skills/eval-model/roles.test.ts` — same pass count (the parallel scaffold rename must not break probe shape).
-- [ ] No change to `lib/engine/langgraph/typed-tool-loop.ts`; no change to `lib/engine/dispatch.ts` callers other than the promptArgs heading-level rename.
+- [x] `lib/engine/langgraph/prompts/dsf-triage.md` carries a `## Phase-1 user prompt` section whose body matches the current `TOOL_LOOP_USER_PROMPT` content verbatim.
+- [x] `lib/engine/langgraph/subgraphs/triage.ts` no longer declares `TOOL_LOOP_USER_PROMPT`; the constant is gone.
+- [x] `subgraphs/triage.ts` `toolLoopNode` calls `parseRolePromptSections(state.prompt)` and passes `system` as `instructions`, `user` as `prompt`. When the `.md` has no `## Phase-1 user prompt` section (e.g., cassette fixtures), the subgraph falls back to `state.prompt` as `prompt` (implement.ts parity) — existing tests that bypass the .md stay green.
+- [x] `lib/engine/verbs/dispatch.ts:288,294` rename the promptArgs dividers from `## ` to `### ` (the `## Context (rendered by dsf dispatch)` and `## Audit tail (most recent first)` headings).
+- [x] `skills/eval-model/roles.ts:147,151` rename the parallel probe-scaffold dividers to `### `.
+- [x] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit test passes for `dsf-triage.md`.
+- [x] `tests/engine/langgraph/triage.test.ts` — same pass count, no behavior regression.
+- [x] `tests/skills/eval-model/roles.test.ts` — same pass count (the parallel scaffold rename must not break probe shape).
+- [x] No change to `lib/engine/langgraph/typed-tool-loop.ts`; no change to `lib/engine/dispatch.ts` callers other than the promptArgs heading-level rename.
 
 ## Comments
 
@@ -60,3 +60,7 @@ Verified:
 - `tests/engine/dispatch.test.ts tests/engine/verbs/dispatch-gh-path.test.ts` — 22/22 green.
 
 No changes outside the listed files.
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `a1fb53f` (refactor(langgraph): relocate triage TOOL_LOOP_USER_PROMPT to .md section (ticket 03)). The acceptance criteria were verified against the current tree.

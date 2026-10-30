@@ -4,9 +4,15 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A terminal rejection that came from a corrective budget exhaustion refuses with a message containing `corrective budget exhausted`, not `re-dispatching with corrective prompt`.
-- [ ] Plain rejections (no corrective round) still print the original decision reason unchanged.
-- [ ] The audit event written to the ticket for the budget-exhausted case keeps the `corrective budget exhausted` reason.
-- [ ] A regression test in `tests/` drives a two-round empty-`proposed_state` dispatch and asserts the refusal message.
+- [x] A terminal rejection that came from a corrective budget exhaustion refuses with a message containing `corrective budget exhausted`, not `re-dispatching with corrective prompt`.
+- [x] Plain rejections (no corrective round) still print the original decision reason unchanged.
+- [x] The audit event written to the ticket for the budget-exhausted case keeps the `corrective budget exhausted` reason.
+- [x] A regression test in `tests/` drives a two-round empty-`proposed_state` dispatch and asserts the refusal message.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

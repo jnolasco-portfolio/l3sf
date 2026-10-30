@@ -1,6 +1,6 @@
 # The verify dispatch runs against a checkout of the pinned commit
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
@@ -42,3 +42,9 @@ Ten, not seventeen. A checkout of the pinned commit makes the false claim struct
 - The dependencies are linked from the working tree, so the verification runs against the working tree's installed dependencies rather than the commit's lockfile. A repository whose lockfile and installed dependencies disagree verifies against the installed ones. Installing from the lockfile is a separate change.
 - The state overlay copies the state directory rather than sharing it, so a change the dispatch makes to the state is not visible to the working tree. The verify role is read-only, so nothing writes.
 - The checkout is a git worktree of the target repository, so the target must be a git repository. A non-git target cannot have a pinned commit, and the verify dispatch refuses there.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `5eae58e` (fix(engine): the verify dispatch runs against a checkout of the pinned commit (implementation-ground-truth/04)). The acceptance criteria were verified against the current tree.

@@ -30,16 +30,16 @@ Modify `subgraphs/refine.ts` `toolLoopNode`:
 **Applicable ADRs:** ADR-0011, ADR-0018, ADR-0020 (spec path), ADR-0026 (two-phase typed tool loop)
 **Blocked by:** 02 (parser), 03 (heading-level rename)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `## Phase-1 user prompt` section whose body matches the current `buildToolLoopPrompt(specPath)` content, with `{{SPEC_PATH}}` substituted for the runtime-interpolated spec-path fragment.
-- [ ] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `## Corrective prompt (phase-2 parse failure)` section whose body matches `REFINE_CORRECTIVE_PROMPT` verbatim.
-- [ ] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `**Never return a `kind` other than `"refine"`**` hard rule in the existing Hard-rules list (replaces the inline TS reminder).
-- [ ] `subgraphs/refine.ts` no longer declares `buildToolLoopPrompt` or `REFINE_CORRECTIVE_PROMPT`.
-- [ ] `subgraphs/refine.ts` `toolLoopNode` calls `parseRolePromptSections(state.prompt)`, threads `system` / `user` / `corrective` to `runTypedToolLoop`, substitutes `{{SPEC_PATH}}` in the user section, and no longer appends an inline CRITICAL reminder to instructions.
-- [ ] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `dsf-refine.md`.
-- [ ] `tests/engine/langgraph/refine.test.ts` — same pass count as before.
-- [ ] New audit test: prompts that declare `## Phase-1 user prompt` MUST have no unrecognized `{{…}}` placeholder outside the allowed set (this ticket allows `{{SPEC_PATH}}`). The audit lists the allowlist; review/verify tickets grow it as needed.
+- [x] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `## Phase-1 user prompt` section whose body matches the current `buildToolLoopPrompt(specPath)` content, with `{{SPEC_PATH}}` substituted for the runtime-interpolated spec-path fragment.
+- [x] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `## Corrective prompt (phase-2 parse failure)` section whose body matches `REFINE_CORRECTIVE_PROMPT` verbatim.
+- [x] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `**Never return a `kind` other than `"refine"`**` hard rule in the existing Hard-rules list (replaces the inline TS reminder).
+- [x] `subgraphs/refine.ts` no longer declares `buildToolLoopPrompt` or `REFINE_CORRECTIVE_PROMPT`.
+- [x] `subgraphs/refine.ts` `toolLoopNode` calls `parseRolePromptSections(state.prompt)`, threads `system` / `user` / `corrective` to `runTypedToolLoop`, substitutes `{{SPEC_PATH}}` in the user section, and no longer appends an inline CRITICAL reminder to instructions.
+- [x] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `dsf-refine.md`.
+- [x] `tests/engine/langgraph/refine.test.ts` — same pass count as before.
+- [x] New audit test: prompts that declare `## Phase-1 user prompt` MUST have no unrecognized `{{…}}` placeholder outside the allowed set (this ticket allows `{{SPEC_PATH}}`). The audit lists the allowlist; review/verify tickets grow it as needed.
 
 ## Audit
 
@@ -65,3 +65,7 @@ Verified:
 - `tests/engine/langgraph/*.test.ts` (all 18) — clean.
 
 No changes outside the listed files.
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `d9d5350` (refactor(langgraph): relocate refine toolLoop/corrective prompts to .md (ticket 05)). The acceptance criteria were verified against the current tree.

@@ -1,6 +1,6 @@
 # The resolved dependency's version comes from a candidate that reports one
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -27,3 +27,9 @@ The versionless candidate that ranks second, `/expressjs/express`, is the librar
 
 - The reported versions are branch and tag names, not strict semantic versions. Reconciling them against the installed package's version is the implement role's surface-contradiction trigger, not the seam's job.
 - Preferring a candidate that reports a version can move the resolution off the highest-ranked candidate, and therefore off the best documentation. The candidate count reports the move, but the spec does not say which candidate was chosen and why.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `52e6272` (fix(engine): the resolved dependency's version comes from a candidate that reports one (dependency-resolution-grounding/08)). The acceptance criteria were verified against the current tree.

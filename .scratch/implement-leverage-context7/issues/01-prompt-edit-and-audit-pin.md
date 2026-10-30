@@ -10,7 +10,7 @@
 **Applicable ADRs:** ADR-0017 (research phase sub-skill — binding format), ADR-0019 (write_todo tracking — enforcement mechanism), ADR-0009 (single implementation commit — no change to contract), ADR-0004 (refine-and-implement contract — no change), ADR-0011 (only canonical role-prompt location — edit target)
 **Blocked by:** None
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] AC1: `lib/engine/langgraph/prompts/dsf-implement.md` Inputs section names both `**Resolved Libraries:**` and `**Research:**` as preamble fields the implement agent reads (FR-1).
 - [x] AC2: `lib/engine/langgraph/prompts/dsf-implement.md` has a section heading exactly `## Library grounding (write_todo workflow)`. The section body contains the literal token `write_todo` at least once and the literal token `surface` at least once (FR-2).
@@ -80,3 +80,6 @@ Verified:
 - `node --test tests/engine/langgraph/merge.test.ts` — 4/10 green; 6 pre-existing failures on `main` (verified via `git stash` round-trip). Unrelated to this ticket.
 
 No changes outside the listed files. No change to `dispatch.ts` `renderPromptArgs`, `ImplementAnalysisSchema`, `ExternalDependencySchema`, the implement subgraph nodes, or the typed-tool-loop wiring. `.scratch/implement-leverage-context7/spec.md` (151 lines, 18 sections per ADR-0015) and `.scratch/implement-leverage-context7/issues/01-prompt-edit-and-audit-pin.md` (this file) committed in the same commits per the `.scratch/role-prompt-source-of-truth/` convention (ADR-0004 says spec.md is tracked; the old "no commit of `.scratch/**`" line was a defensive over-restriction relative to actual repo practice).
+### Reconcile (2026-10-29)
+
+Implemented. `lib/engine/langgraph/prompts/dsf-implement.md` carries the `## Library grounding (write_todo workflow)` section, names the preamble's `**Resolved Libraries:**` and `**Research:**` fields, and pins the library-surface-contradiction scope-change trigger. `tests/agent-frontmatter-audit.test.ts` holds the discipline tests.

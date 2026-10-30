@@ -4,10 +4,16 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A ticket whose last verification is a T23 event followed by a T26 event resolves `verification_artifact_id` from the T23 event's evidence ref instead of `verification-unknown`.
-- [ ] A T23 event with no subsequent T26 event still resolves `verification-unknown` (merging requires the human approval).
-- [ ] Tickets whose verification passed (T20) resolve exactly as today — the T20 branch is unchanged.
-- [ ] The merge dispatch on a T23+T26 ticket completes `T28 (ready-to-merge → done)` in a regression test keyed on the audit-event list, not on the LLM.
-- [ ] `npx tsx --test tests/engine/verbs/merge-dispatch.test.ts tests/merge-analysis.test.ts tests/merge-transitions.test.ts` passes with 0 failures.
+- [x] A ticket whose last verification is a T23 event followed by a T26 event resolves `verification_artifact_id` from the T23 event's evidence ref instead of `verification-unknown`.
+- [x] A T23 event with no subsequent T26 event still resolves `verification-unknown` (merging requires the human approval).
+- [x] Tickets whose verification passed (T20) resolve exactly as today — the T20 branch is unchanged.
+- [x] The merge dispatch on a T23+T26 ticket completes `T28 (ready-to-merge → done)` in a regression test keyed on the audit-event list, not on the LLM.
+- [x] `npx tsx --test tests/engine/verbs/merge-dispatch.test.ts tests/merge-analysis.test.ts tests/merge-transitions.test.ts` passes with 0 failures.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

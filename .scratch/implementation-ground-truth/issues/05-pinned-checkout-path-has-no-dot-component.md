@@ -1,6 +1,6 @@
 # The pinned checkout's path has no dot-directory component
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
@@ -44,3 +44,9 @@ The engine put the checkout at `<DSF_HOME>/.worktrees/pinned/<sha>/`. The `.work
 
 - The checkout lives in the operating system's temporary directory. A system whose temporary directory itself has a dot component would reintroduce the defect. The test pins the property for the configured temporary directory.
 - The per-ticket worktree routing keeps the `.worktrees` convention. A target that serves files with `res.sendFile` and runs under `workspace.kind: "worktree"` hits the same defect. That is a separate change.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `b294940` (fix(engine): the pinned checkout's path has no dot-directory component (implementation-ground-truth/05)). The acceptance criteria were verified against the current tree.

@@ -1,6 +1,6 @@
 # The implement role can replace a string in a file
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 2)
 
@@ -46,3 +46,9 @@ The role's fallback was to rewrite the whole file with `write_file` — the more
 - The string must match exactly, including its whitespace. A model that mis-remembers the indentation still fails — it just fails with a shorter message than a diff does.
 - There is no fuzzy or line-range variant. A model that knows the line but not the text has to read the file first.
 - The tool is not a patch. It cannot express an insertion that has no anchor, or a deletion of a range.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `96543dd` (fix(engine): the implement role can replace a string in a file (implement-tool-surface/03)). The acceptance criteria were verified against the current tree.

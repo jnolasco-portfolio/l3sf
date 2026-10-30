@@ -1,6 +1,6 @@
 # write_todo loop guard must count consecutive planning calls, not cumulative ones
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** change `isWriteTodoLoopExhausted` in `lib/engine/langgraph/typed-tool-loop.ts` to count **consecutive planning steps** — a step whose tool calls are all `write_todo` is one planning round, and a step carrying any other tool call (read, test run, write) breaks the run. The unit is the step, not the call: one generation can carry several parallel `write_todo` calls (the Implement prompt records one grounding item per external dependency, and Resolved Libraries is capped at 5), and both the cumulative count and a call-level run count kill that dispatch. Update the directive strings and the `WRITE_TODO_LOOP_LIMIT` comment to state the planning-step rule, and correct the operator-facing budget message. Add regression tests in `tests/engine/langgraph/typed-tool-loop.test.ts`, including the live failure trace replayed step for step.
 
@@ -16,3 +16,9 @@
 5. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Constraint:** heavy-scope site (`lib/engine/langgraph/`) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). Keep the change inside the counting helper, the two directive strings, and the constant's comment.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `cd93887` (fix(engine): write_todo guard counts consecutive planning steps, not cumulative calls (write-todo-loop-consecutive-counting/01)). The acceptance criteria were verified against the current tree.

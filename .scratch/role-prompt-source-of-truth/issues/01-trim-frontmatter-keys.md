@@ -10,23 +10,23 @@
 **Applicable ADRs:** ADR-0011 (only canonical role-prompt location after the opencode-era layouts were retired)
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-ci.md` frontmatter is `---\ndescription: <one-liner>\n---\n` only; body unchanged.
-- [ ] `lib/engine/langgraph/prompts/dsf-implement.md` frontmatter trimmed to `description:` only; body unchanged.
-- [ ] `lib/engine/langgraph/prompts/dsf-merge.md` frontmatter trimmed to `description:` only; body unchanged.
-- [ ] `lib/engine/langgraph/prompts/dsf-refine.md` frontmatter trimmed to `description:` only; body unchanged.
-- [ ] `lib/engine/langgraph/prompts/dsf-research.md` frontmatter trimmed to `description:` only; body unchanged.
-- [ ] `lib/engine/langgraph/prompts/dsf-review.md` frontmatter trimmed to `description:` only; body unchanged.
-- [ ] `lib/engine/langgraph/prompts/dsf-triage.md` frontmatter trimmed to `description:` only; body unchanged.
-- [ ] `lib/engine/langgraph/prompts/dsf-verify.md` frontmatter trimmed to `description:` only; body unchanged.
-- [ ] Guard test in `tests/agent-frontmatter-audit.test.ts`: every prompt has a non-empty `description:` key.
-- [ ] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt has a `temperature:` key.
-- [ ] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt has a top-level `mode:` key.
-- [ ] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt contains a `permission:` block.
-- [ ] `node --test tests/agent-frontmatter-audit.test.ts` is green locally.
-- [ ] No change to `lib/engine/harness-permissions.ts` (canonical permissions stay where they are).
-- [ ] No change to `lib/ai/provider.ts` or `runTypedToolLoop` — temperature plumbing is intentionally deferred; AI SDK defaults and the llamacpp model-configuration server's parameters stay untouched.
+- [x] `lib/engine/langgraph/prompts/dsf-ci.md` frontmatter is `---\ndescription: <one-liner>\n---\n` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/dsf-implement.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/dsf-merge.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/dsf-refine.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/dsf-research.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/dsf-review.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/dsf-triage.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/dsf-verify.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] Guard test in `tests/agent-frontmatter-audit.test.ts`: every prompt has a non-empty `description:` key.
+- [x] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt has a `temperature:` key.
+- [x] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt has a top-level `mode:` key.
+- [x] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt contains a `permission:` block.
+- [x] `node --test tests/agent-frontmatter-audit.test.ts` is green locally.
+- [x] No change to `lib/engine/harness-permissions.ts` (canonical permissions stay where they are).
+- [x] No change to `lib/ai/provider.ts` or `runTypedToolLoop` — temperature plumbing is intentionally deferred; AI SDK defaults and the llamacpp model-configuration server's parameters stay untouched.
 
 ## Comments
 
@@ -62,3 +62,7 @@ Verified:
 No code changes to `lib/engine/harness-permissions.ts`, `lib/ai/provider.ts`, or `runTypedToolLoop`. Canonical permissions stay in `lib/engine/harness-permissions.ts`. The llamacpp model-configuration server's parameters and AI SDK defaults stay untouched — temperature plumbing is intentionally deferred.
 
 
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `10ad97f` (chore(prompts): trim dead mode/temperature/permission keys from role prompts). The acceptance criteria were verified against the current tree.

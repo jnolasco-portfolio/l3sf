@@ -1,6 +1,6 @@
 # Review and Verify prompts: a hash the role cannot compute must be `null`, not a step-budget sink
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** two fold-ins — one in `lib/engine/langgraph/prompts/dsf-verify.md` (step 4, `dependency_lock_hash`) and one in `lib/engine/langgraph/prompts/dsf-review.md` (`content_sha256`) — stating that when the environment cannot compute the hash, the field is `null` (or the artifact records that the hash is unavailable) and the role must not spend steps trying. Source pins in `tests/agent-frontmatter-audit.test.ts`.
 
@@ -20,3 +20,9 @@ The prompts currently say "the `sha256sum` of the project lockfile, or `null` wh
 5. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Constraint:** heavy-scope site (prompt files) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). One fold-in per file; prune adjacent text that contradicts them.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `75cadeb` (fix(prompts): un-computable hashes are null cases, not step sinks (review-verify-hash-step-sink/01)). The acceptance criteria were verified against the current tree.

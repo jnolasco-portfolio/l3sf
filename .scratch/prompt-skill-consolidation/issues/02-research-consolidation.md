@@ -10,18 +10,18 @@
 **Applicable ADRs:** ADR-0017 (research subgraph), ADR-0028 (off-engine contract preserved verbatim)
 **Blocked by:** 01
 
-Status: needs-triage
+Status: done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-research.md` carries `## Preconditions`, `## Standalone contract (off-engine invocation)`, `## Output contract` (typed envelope + JSON example), `## Reference` (pointers: `GLOSSARY.md`, `lib/refine-analysis.ts`).
-- [ ] `skills/dsf-research/SKILL.md` is deleted from the tracked tree.
-- [ ] `skills/dsf-research/schemas.ts` stale sibling/pointer comment is updated (prompt is source of truth).
-- [ ] `tests/skills/off-engine-guard.test.ts` line 17–22 `readSkill(slug)` helper is updated to read `lib/engine/langgraph/prompts/<slug>.md` instead of `skills/<slug>/SKILL.md` for the `dsf-research` slug; the existing assertions (Preconditions, Standalone contract, null context7_id, harness-native web_search forbidden, precondition refusal rule) all pass against the prompt file.
-- [ ] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `skills/dsf-research/SKILL.md` entry from the ticket-01 R5 update is replaced with `lib/engine/langgraph/prompts/dsf-research.md`; `GLOSSARY.md` reference check continues to pass.
-- [ ] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-research.md` (Preconditions + Standalone contract + GLOSSARY reference + no retired CONTEXT tokens).
-- [ ] `node --test tests/skills/off-engine-guard.test.ts` is green locally.
-- [ ] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
-- [ ] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
-- [ ] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+- [x] `lib/engine/langgraph/prompts/dsf-research.md` carries `## Preconditions`, `## Standalone contract (off-engine invocation)`, `## Output contract` (typed envelope + JSON example), `## Reference` (pointers: `GLOSSARY.md`, `lib/refine-analysis.ts`).
+- [x] `skills/dsf-research/SKILL.md` is deleted from the tracked tree.
+- [x] `skills/dsf-research/schemas.ts` stale sibling/pointer comment is updated (prompt is source of truth).
+- [x] `tests/skills/off-engine-guard.test.ts` line 17–22 `readSkill(slug)` helper is updated to read `lib/engine/langgraph/prompts/<slug>.md` instead of `skills/<slug>/SKILL.md` for the `dsf-research` slug; the existing assertions (Preconditions, Standalone contract, null context7_id, harness-native web_search forbidden, precondition refusal rule) all pass against the prompt file.
+- [x] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `skills/dsf-research/SKILL.md` entry from the ticket-01 R5 update is replaced with `lib/engine/langgraph/prompts/dsf-research.md`; `GLOSSARY.md` reference check continues to pass.
+- [x] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-research.md` (Preconditions + Standalone contract + GLOSSARY reference + no retired CONTEXT tokens).
+- [x] `node --test tests/skills/off-engine-guard.test.ts` is green locally.
+- [x] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
+- [x] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
+- [x] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
 
 ## Audit
 
@@ -38,3 +38,7 @@ Verified:
 - `npm test` — 1400 tests, 1387 pass, 5 fail. The 5 failures are the runtime-skills regression pins for refine/implement/review/verify/merge (tickets 03–07).
 
 No code changes to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+
+### Reconcile (2026-10-29)
+
+Implemented. `skills/dsf-research/SKILL.md` was deleted and its role content merged into `lib/engine/langgraph/prompts/dsf-research.md`, which is now the single source of truth for the research role. The runtime code (`schemas.ts`, `tools-bind.ts`) stayed. The tickets name files this consolidation itself removed (`lib/engine/langgraph/subgraphs/research.ts`, `skills/dsf-research/SKILL.md`), which is why their artifacts no longer exist on disk.

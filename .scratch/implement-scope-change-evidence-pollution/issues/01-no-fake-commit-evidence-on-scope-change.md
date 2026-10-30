@@ -1,6 +1,6 @@
 # Implement subgraph must not fabricate `commit-abc1234` evidence refs on commit-less (scope-change) envelopes
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** guard the post-parse evidence-ref enrichment in `lib/engine/langgraph/subgraphs/implement.ts` (`toolLoopNode`, "Live post-parse enrichment" block, lines ~60-74) so a fabricated `commit-abc1234` reference is never written. Injection only happens when `implement_analysis.commit_sha` is a real git sha (the enrichment's stated purpose: join `artifact_id` back to the SHA). Otherwise leave `evidence_refs` untouched (empty stays empty). Plus two tests in `tests/engine/langgraph/implement.test.ts`.
 
@@ -15,3 +15,9 @@
 4. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Constraint:** heavy-scope site (`lib/engine/langgraph/subgraphs/`) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). Do not touch the flat-arm schema or the audit-writer.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `3cf856b` (fix(engine): never fabricate commit evidence refs on commit-less envelopes (implement-scope-change-evidence-pollution/01)). The acceptance criteria were verified against the current tree.

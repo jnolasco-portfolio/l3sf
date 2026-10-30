@@ -1,6 +1,6 @@
 # ENVELOPE_PARSE_FAILED must surface the raw model output and the schema mismatch
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** in `lib/engine/langgraph/typed-tool-loop.ts`, when the parse phase fails schema validation, surface what the model actually produced: the raw text (truncated) and the schema issue paths. Today the refusal collapses to "No object generated: response did not match schema." — the operator has no way to see the offending envelope, so a dispatch that lands the work but emits a malformed envelope is undebuggable and strands the ticket at `ready-to-implement` with the commit already in HEAD.
 
@@ -16,3 +16,9 @@
 5. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Constraint:** heavy-scope site (`lib/engine/langgraph/`) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). Diagnosability only: do not change the schema, the corrective-round count, or the refusal codes.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `a627862` (fix(engine): surface raw envelope output on schema rejection (envelope-parse-failure-diagnostics/01)). The acceptance criteria were verified against the current tree.

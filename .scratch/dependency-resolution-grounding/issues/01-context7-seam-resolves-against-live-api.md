@@ -1,6 +1,6 @@
 # The context7 seam resolves a library against the live API
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -51,3 +51,9 @@ The seam currently reads `body.id`, `body.version`, `body.surface` from a single
 - The version is taken from the service's `versions` array, whose entries are branch and tag names rather than strict semantic versions. Matching the service's reported version against the package's installed version is a separate concern, addressed by the surface-contradiction trigger in the follow-on ticket.
 - The transport has no request timeout. A hung upstream call stalls the dispatch rather than failing fast. The sibling web-search seam has the same shape, so this is a seam-wide property rather than a regression. Adding a timeout is a separate change.
 - The surface excerpt is bounded by characters, not tokens. A token-based bound is deferred.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `ee5434e` (fix(engine): the context7 seam resolves a library against the live API (dependency-resolution-grounding/01)). The acceptance criteria were verified against the current tree.

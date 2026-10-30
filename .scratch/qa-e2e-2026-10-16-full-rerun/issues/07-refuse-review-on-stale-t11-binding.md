@@ -4,9 +4,15 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Dispatching the review role on a ticket whose last T11 event's commit SHA differs from `git rev-parse HEAD` returns a typed refusal naming both SHAs, and appends a rejection event to the ticket.
-- [ ] When the binding equals HEAD, the review dispatch proceeds unchanged.
-- [ ] The guard reads the binding from the parsed audit events, not from regex over the raw file wherever possible; reuse the existing `[commit: <sha>]` parser if one exists (see `lib/verify-analysis.ts` `verify…` comment block for the format).
-- [ ] A regression test in `tests/engine/verbs/dispatch.test.ts` (or the owning file) covers both branches with a fixture audit list and a fake git-seam HEAD.
+- [x] Dispatching the review role on a ticket whose last T11 event's commit SHA differs from `git rev-parse HEAD` returns a typed refusal naming both SHAs, and appends a rejection event to the ticket.
+- [x] When the binding equals HEAD, the review dispatch proceeds unchanged.
+- [x] The guard reads the binding from the parsed audit events, not from regex over the raw file wherever possible; reuse the existing `[commit: <sha>]` parser if one exists (see `lib/verify-analysis.ts` `verify…` comment block for the format).
+- [x] A regression test in `tests/engine/verbs/dispatch.test.ts` (or the owning file) covers both branches with a fixture audit list and a fake git-seam HEAD.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

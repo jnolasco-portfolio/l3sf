@@ -1,6 +1,6 @@
 # Implement prompt: pin the T11 envelope invariants the schema enforces but the prompt never states
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** two fold-ins in `lib/engine/langgraph/prompts/dsf-implement.md`, plus source pins in `tests/agent-frontmatter-audit.test.ts`.
 
@@ -14,3 +14,9 @@
 4. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Constraint:** heavy-scope site (prompt file) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). One insertion site per rule; prune adjacent text that contradicts them.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `67531c2` (fix(prompts): implement pins scope_change_reason null on T11 and one commit per ticket (implement-t11-envelope-invariants/01)). The acceptance criteria were verified against the current tree.

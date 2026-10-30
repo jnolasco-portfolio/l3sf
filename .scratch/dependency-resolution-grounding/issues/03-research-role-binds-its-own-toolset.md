@@ -1,6 +1,6 @@
 # The research role binds its own toolset
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -49,3 +49,9 @@ The research subgraph binds the refine role's declared tools, which are `read_fi
 
 - Adding `research` to the workflow role list widens the role vocabulary that the role prompt, the role tooling, and the skill registry each enumerate. The registry's mapping from skill name to role already exists and is unchanged.
 - The research role runs as a sub-skill invoked through `skill_run` from refine. It does not become a dispatchable state-machine role. That is a separate question.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `b54b760` (fix(engine): the research role binds its own toolset (dependency-resolution-grounding/03)). The acceptance criteria were verified against the current tree.

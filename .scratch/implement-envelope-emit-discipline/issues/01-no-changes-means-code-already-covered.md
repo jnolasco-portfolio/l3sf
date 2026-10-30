@@ -1,6 +1,6 @@
 # Implement prompt: "honest no-changes" must not cover a dispatch that has not written the code its plan calls for
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** one fold-in at the "The envelope carries exactly one of `commit_sha` or `scope_change: true`" bullet in `lib/engine/langgraph/prompts/dsf-implement.md` `## Envelope rules`, plus one source-pin assert in `tests/agent-frontmatter-audit.test.ts`.
 
@@ -16,3 +16,9 @@
 3. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Constraint:** heavy-scope site (prompt file) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). One insertion site; prune adjacent text that contradicts the new definition.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `1d2d383` (fix(prompts): implement's honest no-changes means goal already covered, not work unfinished (implement-envelope-emit-discipline/01)). The acceptance criteria were verified against the current tree.

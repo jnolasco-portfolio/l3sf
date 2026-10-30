@@ -1,6 +1,6 @@
 # The implement envelope has a third legal shape: the incomplete dispatch
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
@@ -38,3 +38,9 @@ Three situations need three shapes. A landed commit is one. A divergence from th
 
 - The human decision surface still offers the same options for both kinds of T12. The audit line distinguishes them, and the prompt tells the role to name the re-dispatch as the remedy, but the gate's menu is not narrowed by the envelope. Narrowing it is a separate change.
 - The incomplete state does not carry a partial-work record. A dispatch that wrote files and then ran out of budget reports the exhaustion but not what it wrote. The work is still visible in the working tree.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `1342098` (fix(engine): the implement envelope has a third legal shape, the incomplete dispatch (implementation-ground-truth/02)). The acceptance criteria were verified against the current tree.

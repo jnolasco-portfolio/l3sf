@@ -10,16 +10,16 @@
 **Applicable ADRs:** ADR-0028 (off-engine carve-out — no standalone contract section for implement)
 **Blocked by:** 03
 
-Status: needs-triage
+Status: done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-implement.md` carries `## Preconditions`, `## Output contract` (ImplementAnalysis envelope + JSON example), `## Reference` (pointers: `GLOSSARY.md`, `lib/implement-analysis.ts`, branch-parent rule, upstream-vs-DSF `/implement` contrast). **No** `## Standalone contract` section — implement has no off-engine degradation story.
-- [ ] `skills/dsf-implement/SKILL.md` is deleted from the tracked tree.
-- [ ] `skills/dsf-implement/schemas.ts` stale sibling/pointer comment is updated.
-- [ ] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-implement` entry points at the prompt file.
-- [ ] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-implement.md`.
-- [ ] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
-- [ ] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
-- [ ] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+- [x] `lib/engine/langgraph/prompts/dsf-implement.md` carries `## Preconditions`, `## Output contract` (ImplementAnalysis envelope + JSON example), `## Reference` (pointers: `GLOSSARY.md`, `lib/implement-analysis.ts`, branch-parent rule, upstream-vs-DSF `/implement` contrast). **No** `## Standalone contract` section — implement has no off-engine degradation story.
+- [x] `skills/dsf-implement/SKILL.md` is deleted from the tracked tree.
+- [x] `skills/dsf-implement/schemas.ts` stale sibling/pointer comment is updated.
+- [x] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-implement` entry points at the prompt file.
+- [x] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-implement.md`.
+- [x] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
+- [x] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
+- [x] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
 
 ## Audit
 
@@ -34,3 +34,7 @@ Verified:
 - `node --test tests/v1.3-glossary-cutover.test.ts tests/triage-dev-skill.test.ts tests/skills/off-engine-guard.test.ts tests/skills/dsf-implement/schemas.test.ts` — green.
 
 No code changes to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+
+### Reconcile (2026-10-29)
+
+Implemented. `skills/dsf-implement/SKILL.md` was deleted and its role content merged into `lib/engine/langgraph/prompts/dsf-implement.md`, which is now the single source of truth for the implement role. The runtime code (`schemas.ts`, `tools-bind.ts`) stayed. The tickets name files this consolidation itself removed (`lib/engine/langgraph/subgraphs/implement.ts`, `skills/dsf-implement/SKILL.md`), which is why their artifacts no longer exist on disk.

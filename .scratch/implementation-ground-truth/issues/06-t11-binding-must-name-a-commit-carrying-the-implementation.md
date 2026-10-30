@@ -1,6 +1,6 @@
 # The T11 binding must name a commit that carries the implementation
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
@@ -39,3 +39,9 @@ The binding-refresh path made this reachable. The prompt tells the role to "amen
 
 - The check is that the commit changes at least one path that is not noise. It does not check that the changed paths are the ones the envelope's `files_changed` names, so a commit carrying the wrong implementation still passes.
 - The binding-refresh path still has no amend. With this guard in place, a refresh dispatch that cannot land the implementation in its commit is refused rather than silently binding an audit-only commit. Giving the role an amend is a separate change.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `a97fec3` (fix(engine): the T11 binding must name a commit that carries the implementation (implementation-ground-truth/06)). The acceptance criteria were verified against the current tree.

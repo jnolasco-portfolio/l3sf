@@ -10,17 +10,17 @@
 **Applicable ADRs:** ADR-0028 (off-engine carve-out — no standalone contract section for merge)
 **Blocked by:** 06
 
-Status: needs-triage
+Status: done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-merge.md` carries `## Preconditions`, `## Output contract` (MergeAnalysis envelope + JSON example with `merge_record`), `## Reference` (pointers: `GLOSSARY.md`, `lib/merge-analysis.ts`), `## Boundary with Orchestrator`. **No** `## Standalone contract` section.
-- [ ] `skills/dsf-merge/SKILL.md` is deleted from the tracked tree.
-- [ ] `skills/dsf-merge/schemas.ts` stale sibling/pointer comment is updated.
-- [ ] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-merge` entry points at the prompt file.
-- [ ] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-merge.md`; **after this ticket lands, all 7 runtime prompt files are covered** by the assertions in one test file.
-- [ ] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
-- [ ] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
-- [ ] Final-pass invariant (post-merge): `ls skills/dsf-{triage,research,refine,implement,review,verify,merge}/SKILL.md` returns no matches; the seven prompts under `lib/engine/langgraph/prompts/` are the only role-definition sources.
-- [ ] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+- [x] `lib/engine/langgraph/prompts/dsf-merge.md` carries `## Preconditions`, `## Output contract` (MergeAnalysis envelope + JSON example with `merge_record`), `## Reference` (pointers: `GLOSSARY.md`, `lib/merge-analysis.ts`), `## Boundary with Orchestrator`. **No** `## Standalone contract` section.
+- [x] `skills/dsf-merge/SKILL.md` is deleted from the tracked tree.
+- [x] `skills/dsf-merge/schemas.ts` stale sibling/pointer comment is updated.
+- [x] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-merge` entry points at the prompt file.
+- [x] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-merge.md`; **after this ticket lands, all 7 runtime prompt files are covered** by the assertions in one test file.
+- [x] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
+- [x] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
+- [x] Final-pass invariant (post-merge): `ls skills/dsf-{triage,research,refine,implement,review,verify,merge}/SKILL.md` returns no matches; the seven prompts under `lib/engine/langgraph/prompts/` are the only role-definition sources.
+- [x] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
 
 ## Audit
 
@@ -39,3 +39,7 @@ Verified:
 Final-pass invariant: `ls skills/dsf-{triage,research,refine,implement,review,verify,merge}/SKILL.md` returns no matches. The seven prompts under `lib/engine/langgraph/prompts/` are the only role-definition sources. `schemas.ts` + `tools-bind.ts` stay (they are runtime code imported by the registry and subgraphs).
 
 No code changes to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+
+### Reconcile (2026-10-29)
+
+Implemented. `skills/dsf-merge/SKILL.md` was deleted and its role content merged into `lib/engine/langgraph/prompts/dsf-merge.md`, which is now the single source of truth for the merge role. The runtime code (`schemas.ts`, `tools-bind.ts`) stayed. The tickets name files this consolidation itself removed (`lib/engine/langgraph/subgraphs/merge.ts`, `skills/dsf-merge/SKILL.md`), which is why their artifacts no longer exist on disk.

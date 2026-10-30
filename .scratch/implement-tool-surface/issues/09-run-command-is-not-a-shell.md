@@ -1,6 +1,6 @@
 # `run_command` is not a shell, and the directive must say so
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/harness-evaluation-opencode.md` (harness evaluation, 2026-10-21)
 
@@ -34,3 +34,9 @@ The directive fix worked — the model reached for `run_command`. It then wrote 
 
 - A model that has been trained on shell habits will keep writing shell syntax. The directive reduces the frequency; it does not eliminate it.
 - The alternative is to offer a command string that a shell interprets, with the policy gate checking the first token. That is what `run_tests` does, and its whitespace splitting is the defect this plan has been fixing. It is a different design, not a parameter.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `f7c87d3` (fix(prompts): run_command is not a shell, and the directive must say so (implement-tool-surface/09)). The acceptance criteria were verified against the current tree.

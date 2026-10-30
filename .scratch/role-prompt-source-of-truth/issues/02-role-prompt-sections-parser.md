@@ -10,19 +10,19 @@
 **Applicable ADRs:** ADR-0011 (only canonical role-prompt location), ADR-0026 (two-phase typed tool loop; the `correctivePrompt?` slot)
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/role-prompt-sections.ts` exports `parseRolePromptSections(content: string)` returning `{ system: string; user?: string; corrective?: string }`.
-- [ ] `## Phase-1 user prompt` H2 splits the body into `system` (above) and `user` (below) until the next `## ` heading.
-- [ ] `## Corrective prompt (phase-2 parse failure)` H2 splits the body into `corrective` (below) until the next `## ` heading.
-- [ ] Multiple occurrences of the same named heading: later occurrence wins; earlier occurrences are folded into the prior section. (Audit-friendly: lets a role append corrected rules below an initial block.)
-- [ ] An unmatched `## ` heading (e.g. `## Hard rules`) stays in whichever section it belongs to (preceding named slot stays open, content remains in `system`).
-- [ ] Mid-line `## Phase-1 user prompt` does NOT split (only `^## ` with no leading whitespace counts).
-- [ ] Empty string input returns `{ system: "" }` (no `user`, no `corrective`).
-- [ ] `tests/engine/langgraph/role-prompt-sections.test.ts` covers the seven cases above (eight if the unmatched-heading case is split into one assertion each).
-- [ ] `tests/agent-frontmatter-audit.test.ts` adds a new test: `triage` / `refine` / `review` / `verify` / `research` role prompts each carry a non-empty `## Phase-1 user prompt` section. (Fails today on all five; passes after tickets 03–07.)
-- [ ] `node --test tests/engine/langgraph/role-prompt-sections.test.ts` is green.
-- [ ] `node --test tests/agent-frontmatter-audit.test.ts` is green (the new assertion fails today; the comment in the test makes this explicit).
+- [x] `lib/engine/langgraph/role-prompt-sections.ts` exports `parseRolePromptSections(content: string)` returning `{ system: string; user?: string; corrective?: string }`.
+- [x] `## Phase-1 user prompt` H2 splits the body into `system` (above) and `user` (below) until the next `## ` heading.
+- [x] `## Corrective prompt (phase-2 parse failure)` H2 splits the body into `corrective` (below) until the next `## ` heading.
+- [x] Multiple occurrences of the same named heading: later occurrence wins; earlier occurrences are folded into the prior section. (Audit-friendly: lets a role append corrected rules below an initial block.)
+- [x] An unmatched `## ` heading (e.g. `## Hard rules`) stays in whichever section it belongs to (preceding named slot stays open, content remains in `system`).
+- [x] Mid-line `## Phase-1 user prompt` does NOT split (only `^## ` with no leading whitespace counts).
+- [x] Empty string input returns `{ system: "" }` (no `user`, no `corrective`).
+- [x] `tests/engine/langgraph/role-prompt-sections.test.ts` covers the seven cases above (eight if the unmatched-heading case is split into one assertion each).
+- [x] `tests/agent-frontmatter-audit.test.ts` adds a new test: `triage` / `refine` / `review` / `verify` / `research` role prompts each carry a non-empty `## Phase-1 user prompt` section. (Fails today on all five; passes after tickets 03–07.)
+- [x] `node --test tests/engine/langgraph/role-prompt-sections.test.ts` is green.
+- [x] `node --test tests/agent-frontmatter-audit.test.ts` is green (the new assertion fails today; the comment in the test makes this explicit).
 
 ## Comments
 
@@ -59,3 +59,7 @@ Verified:
 No changes to `lib/engine/dispatch.ts`, `lib/engine/langgraph/typed-tool-loop.ts`, or any subgraph. The migration tickets 03–07 follow.
 
 
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `ed54c05` (feat(langgraph): add role-prompt section parser (ticket 02)). The acceptance criteria were verified against the current tree.

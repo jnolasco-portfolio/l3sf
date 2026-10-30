@@ -18,7 +18,7 @@ Move each comment onto its own line above the pattern (or drop it), e.g.
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Changes
 
@@ -42,3 +42,9 @@ Move each comment onto its own line above the pattern (or drop it), e.g.
 ## Comments
 > *Filed from the ADR-0029 sweep session. Heavy scope (`lib/`) — routed through the upstream five-role state machine.*
 > *Implemented: both writers now emit the comment on its own line above the bare pattern. Assertions in `tests/setup.test.ts` strengthened to require the bare `/.env` and `/.opencode/opencode.json` lines. Verified with `git check-ignore --no-index` on a scaffolded repo: the new shape matches, the old shape did not.*
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented. `lib/engine/verbs/setup.ts` writes each `.gitignore` comment on its own line, since `.gitignore` has no trailing-comment syntax.

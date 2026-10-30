@@ -1,6 +1,6 @@
 # The implement role grounds library surfaces from the committed spec
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -35,3 +35,9 @@ The prompt's "Library surface contradiction" scope-change trigger, the one that 
 - The grounding confirmation is a model assertion recorded in the audit trail. Nothing mechanically verifies that the implementation used the pinned surface. Mechanising that is a separate change.
 - A spec written before the durable-artifact change carries no pinned surface. The prompt's fallback covers it.
 - The prompt is roughly 24 KB and this edit adds to it. Shrinking the prompt is a later phase.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `d043a6f` (fix(prompts): the implement role grounds library surfaces from the committed spec (dependency-resolution-grounding/06)). The acceptance criteria were verified against the current tree.

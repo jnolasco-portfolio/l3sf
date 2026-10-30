@@ -10,16 +10,16 @@
 **Applicable ADRs:** ADR-0028 (off-engine carve-out — no standalone contract section for review)
 **Blocked by:** 04
 
-Status: needs-triage
+Status: done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-review.md` carries `## Preconditions`, `## Output contract` (ReviewAnalysis envelope + JSON example with `review_finding` records and three severity levels), `## Reference` (pointers: `GLOSSARY.md`, `lib/review-analysis.ts`), `## Boundary with Verify`. **No** `## Standalone contract` section.
-- [ ] `skills/dsf-review/SKILL.md` is deleted from the tracked tree.
-- [ ] `skills/dsf-review/schemas.ts` stale sibling/pointer comment is updated.
-- [ ] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-review` entry points at the prompt file.
-- [ ] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-review.md`.
-- [ ] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
-- [ ] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
-- [ ] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+- [x] `lib/engine/langgraph/prompts/dsf-review.md` carries `## Preconditions`, `## Output contract` (ReviewAnalysis envelope + JSON example with `review_finding` records and three severity levels), `## Reference` (pointers: `GLOSSARY.md`, `lib/review-analysis.ts`), `## Boundary with Verify`. **No** `## Standalone contract` section.
+- [x] `skills/dsf-review/SKILL.md` is deleted from the tracked tree.
+- [x] `skills/dsf-review/schemas.ts` stale sibling/pointer comment is updated.
+- [x] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-review` entry points at the prompt file.
+- [x] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-review.md`.
+- [x] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
+- [x] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
+- [x] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
 
 ## Audit
 
@@ -34,3 +34,7 @@ Verified:
 - `node --test tests/v1.3-glossary-cutover.test.ts tests/triage-dev-skill.test.ts tests/skills/off-engine-guard.test.ts` — green.
 
 No code changes to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+
+### Reconcile (2026-10-29)
+
+Implemented. `skills/dsf-review/SKILL.md` was deleted and its role content merged into `lib/engine/langgraph/prompts/dsf-review.md`, which is now the single source of truth for the review role. The runtime code (`schemas.ts`, `tools-bind.ts`) stayed. The tickets name files this consolidation itself removed (`lib/engine/langgraph/subgraphs/review.ts`, `skills/dsf-review/SKILL.md`), which is why their artifacts no longer exist on disk.

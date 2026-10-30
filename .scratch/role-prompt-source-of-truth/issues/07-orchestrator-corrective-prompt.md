@@ -12,13 +12,13 @@ Extend the placeholder audit's allowlist (`tests/agent-frontmatter-audit.test.ts
 **Applicable ADRs:** ADR-0026 (O3c corrective-retry mechanism)
 **Blocked by:** 02 (parser), 05 (placeholder audit allowlist)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/prompts/corrective-triage-body-quote.md` exists with the static prose skeleton. Body length `{{PREVIOUS_QUOTE_LENGTH}}` and `{{TICKET_PATH}}` and `{{BODY_INLINE}}` placeholders are substituted at runtime by orchestrator-decide.
-- [ ] `lib/orchestrator-decide.ts:723-736` no longer inlines the prose skeleton as a TS string constant. The build path reads the .md file (cached) and substitutes.
-- [ ] `tests/agent-frontmatter-audit.test.ts` — placeholder allowlist extends with `{{TICKET_PATH}}` / `{{BODY_INLINE}}` / `{{PREVIOUS_QUOTE_LENGTH}}`; a new audit assertion confirms `lib/engine/langgraph/prompts/corrective-triage-body-quote.md` declares no unrecognized placeholders.
-- [ ] `tests/orchestrator-decide.test.ts` — same pass count as before.
-- [ ] Module-load IO is acceptable for a one-time read; cached thereafter to avoid repeated disk access during dispatch.
+- [x] `lib/engine/langgraph/prompts/corrective-triage-body-quote.md` exists with the static prose skeleton. Body length `{{PREVIOUS_QUOTE_LENGTH}}` and `{{TICKET_PATH}}` and `{{BODY_INLINE}}` placeholders are substituted at runtime by orchestrator-decide.
+- [x] `lib/orchestrator-decide.ts:723-736` no longer inlines the prose skeleton as a TS string constant. The build path reads the .md file (cached) and substitutes.
+- [x] `tests/agent-frontmatter-audit.test.ts` — placeholder allowlist extends with `{{TICKET_PATH}}` / `{{BODY_INLINE}}` / `{{PREVIOUS_QUOTE_LENGTH}}`; a new audit assertion confirms `lib/engine/langgraph/prompts/corrective-triage-body-quote.md` declares no unrecognized placeholders.
+- [x] `tests/orchestrator-decide.test.ts` — same pass count as before.
+- [x] Module-load IO is acceptable for a one-time read; cached thereafter to avoid repeated disk access during dispatch.
 
 ## Audit
 
@@ -40,3 +40,7 @@ Verified:
 - `tests/engine/dispatch.test.ts tests/engine/verbs/dispatch-gh-path.test.ts tests/orchestrator-intake.test.ts tests/skills/eval-model/roles.test.ts` — clean.
 
 This is the last of the eight antipattern sites from the F1 review. All migrations from F1 are now closed.
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `d777dc4` (refactor(orchestrator): relocate body_quote corrective prompt to .md (ticket 07)). The acceptance criteria were verified against the current tree.

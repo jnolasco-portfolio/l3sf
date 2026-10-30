@@ -4,11 +4,17 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The `## Preconditions` section states that `skill_run` is not part of the implement allowlist and its absence from that allowlist is expected.
-- [ ] The precondition distinguishes "off-engine harness" from "engine dispatch": the engine paths are named as carve-outs that can never trip the refusal.
-- [ ] The tool-less finalize turn is explicitly named as not a precondition failure.
-- [ ] The off-engine refusal wording (`skill_run`, `dsf run --prompt`, `dsf tui`, security-failure sentence) remains present so genuine off-engine callers still refuse.
-- [ ] `npx tsx --test tests/skills/off-engine-guard.test.ts` passes with 0 failures.
-- [ ] A deterministic check rejects a `scope_change` envelope whose stated reason is an off-engine precondition refusal, so the ticket cannot reach T12 on that basis alone.
+- [x] The `## Preconditions` section states that `skill_run` is not part of the implement allowlist and its absence from that allowlist is expected.
+- [x] The precondition distinguishes "off-engine harness" from "engine dispatch": the engine paths are named as carve-outs that can never trip the refusal.
+- [x] The tool-less finalize turn is explicitly named as not a precondition failure.
+- [x] The off-engine refusal wording (`skill_run`, `dsf run --prompt`, `dsf tui`, security-failure sentence) remains present so genuine off-engine callers still refuse.
+- [x] `npx tsx --test tests/skills/off-engine-guard.test.ts` passes with 0 failures.
+- [x] A deterministic check rejects a `scope_change` envelope whose stated reason is an off-engine precondition refusal, so the ticket cannot reach T12 on that basis alone.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

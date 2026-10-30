@@ -24,13 +24,13 @@ Resolved in `9369a70`. The configuration guide now states:
 
 The E2E QA skill's placeholder table was also updated at `~/.agents/skills/dsf-qa-e2e/SKILL.md` to state that `DSF_MODEL` alone is sufficient and that `DSF_OPENCODE_MODEL` is an optional override.
 
-- [ ] The configuration guide states that the documented model variable alone is sufficient to configure a dispatch, and names the harness-native override as an override with its precedence stated.
-- [ ] The configuration guide states that the dispatch's provider and endpoint are determined by DSF's configuration, and that ambient credentials for another provider do not redirect a dispatch.
-- [ ] The environment file template at the engine's home sets the documented model variable and the endpoint variables, and — where the template's own comments would otherwise mislead — does not imply that a second variable is required.
-- [ ] The E2E QA skill's configuration table names the variables a sweep needs to produce live dispatches, including the harness-native override if one is still required for that configuration to work.
-- [ ] The E2E QA skill's configuration table no longer implies that a sweep's documented configuration is sufficient when it is not, or vice versa.
-- [ ] Any place in the documentation that describes the dispatch's model selection as coming from the route in the environment file is accurate about how the route reaches the harness.
-- [ ] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
+- [x] The configuration guide states that the documented model variable alone is sufficient to configure a dispatch, and names the harness-native override as an override with its precedence stated.
+- [x] The configuration guide states that the dispatch's provider and endpoint are determined by DSF's configuration, and that ambient credentials for another provider do not redirect a dispatch.
+- [x] The environment file template at the engine's home sets the documented model variable and the endpoint variables, and — where the template's own comments would otherwise mislead — does not imply that a second variable is required.
+- [x] The E2E QA skill's configuration table names the variables a sweep needs to produce live dispatches, including the harness-native override if one is still required for that configuration to work.
+- [x] The E2E QA skill's configuration table no longer implies that a sweep's documented configuration is sufficient when it is not, or vice versa.
+- [x] Any place in the documentation that describes the dispatch's model selection as coming from the route in the environment file is accurate about how the route reaches the harness.
+- [x] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
 
 **Notes for the implementer:**
 
@@ -38,3 +38,9 @@ The E2E QA skill's placeholder table was also updated at `~/.agents/skills/dsf-q
 - The documentation is the only place where the relationship between the two variables can be stated for a human. The code's precedence is enforced by ticket 01's tests; the prose is what makes it discoverable.
 - The E2E QA skill lives outside this repository. If it cannot be updated from here, say so in the resolution rather than leaving the gap unremarked — the sweep report is where the operator will read about it.
 - Keep the prose to what changes behaviour. A sentence a reader would act on differently is worth writing; a restatement of obvious practice is not.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `9369a70` (`fix(carrier): route model and limits from DSF config, not harness defaults`), with the configuration guide clarified in `3760b1d`. `DSF_MODEL` alone configures a dispatch; `DSF_OPENCODE_MODEL` is an explicit override for harness-native provider ids; ambient credentials for another provider do not redirect a dispatch, because the per-dispatch `providers` declaration determines the route. The criteria are met; the checkboxes are ticked accordingly.

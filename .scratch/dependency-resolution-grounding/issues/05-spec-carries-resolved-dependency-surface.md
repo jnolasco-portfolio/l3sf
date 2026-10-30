@@ -1,6 +1,6 @@
 # The spec carries the resolved dependency surface as a durable artifact
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -48,3 +48,9 @@ The schema already has the fields this feature needs. The problem is that nothin
 - The surface excerpt is bounded by characters, not tokens. A token-based bound is deferred.
 - The resolved version is the service's reported version, which is a branch or tag name rather than a strict semantic version. Reconciling it against the installed package's version is the surface-contradiction trigger's job, in the follow-on ticket.
 - The spec's external dependencies section grows. No size budget is enforced on the spec as a whole.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `558736a` (fix(engine): the spec carries the resolved dependency surface as a durable artifact (dependency-resolution-grounding/05)). The acceptance criteria were verified against the current tree.

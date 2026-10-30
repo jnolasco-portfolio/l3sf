@@ -1,6 +1,6 @@
 # The verify role must not cite the audit's inherited artifact ids
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** one clause in `lib/engine/langgraph/prompts/dsf-verify.md`'s Inputs section that tells the verify role the artifact ids in the ticket's `## Audit` belong to earlier dispatches, plus a source pin in `tests/agent-frontmatter-audit.test.ts`.
 
@@ -19,3 +19,9 @@
 **Constraint:** prompt file (`lib/engine/langgraph/prompts/`) — heavy scope, upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit).
 
 **Related, recorded but not in scope:** the review role reads the same audit and has the same exposure; it has not produced a stale-evidence refusal in this sweep.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `a9d2edb` (fix(prompts): verify treats the audit's artifact ids as history (verify-audit-evidence-ids/01)). The acceptance criteria were verified against the current tree.

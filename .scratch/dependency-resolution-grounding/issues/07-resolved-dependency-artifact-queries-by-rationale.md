@@ -1,6 +1,6 @@
 # The resolved dependency artifact queries by the dependency's rationale and stores a one-line surface
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -28,3 +28,9 @@ The stored surface was also multi-line. The spec's dependency section is line-or
 
 - The excerpt is a flattened text, so its code blocks lose their line breaks. That is the price of a line-oriented section format, and the implement role reads the excerpt for coverage, not for copy-paste.
 - The service's own ranking decides which excerpts come back. A better query yields a better excerpt, but the service may still return a general entry point first.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `9fedff6` (fix(engine): the resolved dependency artifact queries by the dependency's rationale and stores a one-line surface (dependency-resolution-grounding/07)). The acceptance criteria were verified against the current tree.

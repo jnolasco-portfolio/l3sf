@@ -1,6 +1,6 @@
 # The research provenance stamp distinguishes attempted queries from successful ones
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `.scratch/dependency-resolution-grounding/spec.md` (durable spec)
 
@@ -51,3 +51,9 @@ The same stamp is lifted into the spec and into every ticket preamble. `lib/refi
 
 - The web search attempt and success counts are unchanged. The web search seam's failure mode is different, and the Brave credential is not provisioned, so there is nothing to distinguish yet.
 - The counts describe the research phase's own calls. They do not describe calls made later by the implement role.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `22e42c7` (fix(engine): the research provenance distinguishes attempted queries from successful ones (dependency-resolution-grounding/04)). The acceptance criteria were verified against the current tree.

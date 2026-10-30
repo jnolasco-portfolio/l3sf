@@ -4,10 +4,16 @@
 
 **Blocked by:** 11 (the note-event mechanism restructures the same capture block).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A review dispatch under `REPLAY_SCRIPT` with a stale T11 binding is refused with the typed refusal naming both SHAs (same message as live mode); no agent call.
-- [ ] A review dispatch under `REPLAY_SCRIPT` with a binding equal to HEAD applies T18 and writes no guard note event (the guard ran, nothing skipped).
-- [ ] A review dispatch with worktree routing is still not staleness-checked, and the skip note names only the worktree cause.
-- [ ] The transition-matrix fixture uses a real commit SHA for the audit bindings and envelope pins; every T01–T29 row still applies through the CLI seam with the staleness guard live.
-- [ ] `npx tsx --test tests/engine/verbs/dispatch-review-stale.test.ts tests/qa-e2e/full-transition-matrix.test.ts` passes with 0 failures.
+- [x] A review dispatch under `REPLAY_SCRIPT` with a stale T11 binding is refused with the typed refusal naming both SHAs (same message as live mode); no agent call.
+- [x] A review dispatch under `REPLAY_SCRIPT` with a binding equal to HEAD applies T18 and writes no guard note event (the guard ran, nothing skipped).
+- [x] A review dispatch with worktree routing is still not staleness-checked, and the skip note names only the worktree cause.
+- [x] The transition-matrix fixture uses a real commit SHA for the audit bindings and envelope pins; every T01–T29 row still applies through the CLI seam with the staleness guard live.
+- [x] `npx tsx --test tests/engine/verbs/dispatch-review-stale.test.ts tests/qa-e2e/full-transition-matrix.test.ts` passes with 0 failures.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

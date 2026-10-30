@@ -1,6 +1,6 @@
 # The implement envelope must carry the commit it made
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/harness-evaluation-opencode.md` (the 2x2 re-run, 2026-10-21)
 
@@ -40,3 +40,9 @@ The engine's schema is forgiving: `RecordArtifactSchema` accepts `{type: "commit
 - **The fix is a prompt change and the prompt is not the schema.** The envelope schema is the contract; the prompt only tells the model how to meet it. A model that ignores the instruction still produces an unbound commit, and the engine still refuses it. The engine's refusal is correct and should stay.
 - **The refusal costs a re-dispatch.** The commit landed, so the work is on disk and a re-dispatch can find it in HEAD — but the re-dispatch costs a full dispatch.
 - **The one-in-six rate is one observation on one server.** The re-run's other five runs declared the artifact. The rate is not established; the gap is established, because the prompt does not state the requirement.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

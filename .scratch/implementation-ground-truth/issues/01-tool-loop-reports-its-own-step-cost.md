@@ -1,6 +1,6 @@
 # The tool loop reports its own step cost
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
@@ -35,3 +35,9 @@ The wall clock is the budget that matters on a local model, and the per-step cos
 
 - The trace reports the tool phase's steps only. The parse phase, which emits the final envelope, is a separate generation and is not timed by this hook.
 - The token counts are the step's own, not the run's cumulative total. A run's total input tokens grow with the conversation, so the per-step input count is the informative figure.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `017e3bf` (fix(engine): the tool loop reports its own step cost (implementation-ground-truth/01)). The acceptance criteria were verified against the current tree.

@@ -1,6 +1,6 @@
 # The implement role can run a command with real arguments
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 2)
 
@@ -40,3 +40,9 @@
 
 - The allowlist is a floor, not a sandbox. An allowlisted interpreter can run anything it can read. The tool's value is that a routine invocation no longer needs a file on disk, not that the role is contained.
 - The command runs with the workspace as its working directory and inherits the environment. There is no per-command environment override.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `febc368` (fix(engine): the implement role can run a command with real arguments (implement-tool-surface/02)). The acceptance criteria were verified against the current tree.

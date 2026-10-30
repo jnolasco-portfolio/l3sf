@@ -4,11 +4,17 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A T11 envelope pinning the spawn-time HEAD itself (or any ancestor) is refused with a typed refusal naming both SHAs; no T11 transition is recorded.
-- [ ] A T11 envelope whose SHA does not exist in the repo is refused the same way.
-- [ ] A T11 envelope with a genuine new commit (spawn HEAD is an ancestor) is accepted unchanged.
-- [ ] Scope-change proposals (T12, `commit_sha` null) are unaffected.
-- [ ] The spawn-time HEAD is captured once per dispatch before the implement sub-graph runs, and the check runs before the transition is recorded.
-- [ ] Regression tests in `tests/engine/verbs/dispatch.test.ts` (or the owning file) cover all three commit-SHA cases with a fixture repo seam; `npx tsx --test tests/engine/verbs/dispatch.test.ts tests/implement-transitions.test.ts` passes with 0 failures.
+- [x] A T11 envelope pinning the spawn-time HEAD itself (or any ancestor) is refused with a typed refusal naming both SHAs; no T11 transition is recorded.
+- [x] A T11 envelope whose SHA does not exist in the repo is refused the same way.
+- [x] A T11 envelope with a genuine new commit (spawn HEAD is an ancestor) is accepted unchanged.
+- [x] Scope-change proposals (T12, `commit_sha` null) are unaffected.
+- [x] The spawn-time HEAD is captured once per dispatch before the implement sub-graph runs, and the check runs before the transition is recorded.
+- [x] Regression tests in `tests/engine/verbs/dispatch.test.ts` (or the owning file) cover all three commit-SHA cases with a fixture repo seam; `npx tsx --test tests/engine/verbs/dispatch.test.ts tests/implement-transitions.test.ts` passes with 0 failures.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

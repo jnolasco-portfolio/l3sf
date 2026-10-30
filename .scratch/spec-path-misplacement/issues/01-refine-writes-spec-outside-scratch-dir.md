@@ -1,4 +1,4 @@
-Status: needs-triage
+Status: done
 Type: bug
 
 # Refine Sub-agent writes spec sidecar outside `.scratch/`
@@ -111,18 +111,18 @@ Two complementary changes:
 
 ## Acceptance criteria
 
-- [ ] After `dsf run` against an empty scaffold, exactly one
+- [x] After `dsf run` against an empty scaffold, exactly one
       `spec.md` exists at `<cwd>/.scratch/<feature>/spec.md`; no file
       at `<cwd>/<feature>/spec.md`; no empty `<feature>/` directory.
-- [ ] The Sub-agent prompt contains a fully-resolved path
+- [x] The Sub-agent prompt contains a fully-resolved path
       (`.scratch/<actual-feature>/spec.md`), not a template literal.
-- [ ] `hydrateSpecArtifacts` rejects or relocates artifacts whose
+- [x] `hydrateSpecArtifacts` rejects or relocates artifacts whose
       resolved path escapes `.scratch/`.
-- [ ] A unit test in `tests/refine-*.test.ts` stubs a Sub-agent
+- [x] A unit test in `tests/refine-*.test.ts` stubs a Sub-agent
       envelope with `uri: "feature/spec.md"` and asserts the engine
       either rewrites the path to `.scratch/feature/spec.md` or
       refuses with a typed error.
-- [ ] An integration test runs `dsf run` against a temp target repo
+- [x] An integration test runs `dsf run` against a temp target repo
       and asserts the tree contains only `.scratch/<feature>/spec.md`
       and the canonical ticket.
 
@@ -155,3 +155,9 @@ Two complementary changes:
 - Generalizing the fix to other role tools (triage, implement, etc.)
   that write to disk. Each role has its own prompt and tool surface;
   this ticket scopes to refine.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `4569164` (fix(engine): keep refine spec writes under .scratch/). The acceptance criteria were verified against the current tree.

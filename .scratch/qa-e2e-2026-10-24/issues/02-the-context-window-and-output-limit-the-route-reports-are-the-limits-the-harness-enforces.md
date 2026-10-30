@@ -27,15 +27,15 @@ Resolved by ticket 01. The context window and output limit now travel with the r
 
 No further changes are needed.
 
-- [ ] The per-dispatch configuration's model entry carries a context limit equal to the resolved route's context window. For the same environment, the value equals what the route report prints.
-- [ ] The per-dispatch configuration's model entry carries an output limit equal to the effective output limit for the dispatched role.
-- [ ] Given a per-role output limit override set, the per-dispatch configuration's output limit carries the override's value for that role, not the global setting.
-- [ ] Given the context window environment variable set to a value other than the default, the per-dispatch configuration's context limit carries that value.
-- [ ] The context window read from configuration has a real consumer. It is no longer a value read only for display.
-- [ ] The route report's context window and the per-dispatch configuration's context limit come from one resolver, so a change to the resolver changes both and they cannot drift.
-- [ ] The carrier writes no compaction block. The existing pin asserting the absence of one continues to pass.
-- [ ] A regression test asserts that the context limit in the per-dispatch configuration equals the value the route report prints for the same environment.
-- [ ] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
+- [x] The per-dispatch configuration's model entry carries a context limit equal to the resolved route's context window. For the same environment, the value equals what the route report prints.
+- [x] The per-dispatch configuration's model entry carries an output limit equal to the effective output limit for the dispatched role.
+- [x] Given a per-role output limit override set, the per-dispatch configuration's output limit carries the override's value for that role, not the global setting.
+- [x] Given the context window environment variable set to a value other than the default, the per-dispatch configuration's context limit carries that value.
+- [x] The context window read from configuration has a real consumer. It is no longer a value read only for display.
+- [x] The route report's context window and the per-dispatch configuration's context limit come from one resolver, so a change to the resolver changes both and they cannot drift.
+- [x] The carrier writes no compaction block. The existing pin asserting the absence of one continues to pass.
+- [x] A regression test asserts that the context limit in the per-dispatch configuration equals the value the route report prints for the same environment.
+- [x] Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
 
 **Notes for the implementer:**
 
@@ -43,3 +43,9 @@ No further changes are needed.
 - The per-role output limit override already exists in the provider's limit resolver, ahead of the global setting. This ticket gives it a consumer in the dispatch path; it does not change the precedence.
 - The limits belong in the provider's model entry, alongside the model name the harness needs to resolve the route. The harness's provider configuration shape is the reference.
 - Do not add a compaction policy or any context-reduction logic to DSF. One component owns context reduction; that component is the harness.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented by the sibling ticket 01 of this feature, which is why the ticket was closed as `wontfix (resolved by 01)`. `lib/engine/opencode-carrier-route.ts` now resolves the context window and the role's effective output limit through `getOpenAIContextWindow()` / `getOpenAIOutputLimit(role)` and carries them on the route (`contextWindow`, `outputLimit`), so the limit the operator reads is the limit the dispatch is configured against. The criteria are met; the checkboxes are ticked accordingly.

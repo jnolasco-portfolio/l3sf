@@ -4,9 +4,15 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-refine.md` Hard rules contains a bullet matching `/Precondition refusal:/` that names `skill_run`, points at `dsf run --prompt` / `dsf tui`, and forbids writing `spec.md` off-engine.
-- [ ] `lib/engine/langgraph/prompts/dsf-research.md` Hard rules contains a bullet matching `/Precondition refusal:/` that names the missing tool(s), points at `dsf run --prompt` / `dsf tui`, and forbids hand-research / stub envelopes.
-- [ ] `lib/engine/langgraph/prompts/dsf-research.md` `## Preconditions` still contains `Precondition tool absent` (pinned at line 159).
-- [ ] `npx tsx --test tests/skills/off-engine-guard.test.ts` passes with 0 failures.
+- [x] `lib/engine/langgraph/prompts/dsf-refine.md` Hard rules contains a bullet matching `/Precondition refusal:/` that names `skill_run`, points at `dsf run --prompt` / `dsf tui`, and forbids writing `spec.md` off-engine.
+- [x] `lib/engine/langgraph/prompts/dsf-research.md` Hard rules contains a bullet matching `/Precondition refusal:/` that names the missing tool(s), points at `dsf run --prompt` / `dsf tui`, and forbids hand-research / stub envelopes.
+- [x] `lib/engine/langgraph/prompts/dsf-research.md` `## Preconditions` still contains `Precondition tool absent` (pinned at line 159).
+- [x] `npx tsx --test tests/skills/off-engine-guard.test.ts` passes with 0 failures.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

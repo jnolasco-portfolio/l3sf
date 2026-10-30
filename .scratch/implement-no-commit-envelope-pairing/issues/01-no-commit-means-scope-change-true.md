@@ -1,6 +1,6 @@
 # Implement prompt: a dispatch that landed no commit must say `scope_change: true` — the schema has no other way to say it
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** one fold-in in the `## Envelope rules` section of `lib/engine/langgraph/prompts/dsf-implement.md`, next to the existing T11 pairing rule, plus a source pin in `tests/agent-frontmatter-audit.test.ts`.
 
@@ -20,3 +20,9 @@
 **Constraint:** heavy-scope site (prompt file) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). One insertion site; prune adjacent text that contradicts it.
 
 **Related, recorded but not in scope:** the 40-step ceiling (`STEP_CEILING` in `lib/engine/langgraph/typed-tool-loop.ts`) is the binding constraint for a server-side ticket — dispatch 2 reached a working `src/server.ts` and failing tests at step 39 and died one step before the commit. Raising the ceiling is a policy decision; the sweep's remedy is the paid-work re-dispatch, which is what the corridor used.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `0494520` (fix(prompts): scope_change false asserts a landed commit (implement-no-commit-envelope-pairing/01)). The acceptance criteria were verified against the current tree.

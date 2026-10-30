@@ -1,6 +1,6 @@
 # A glob with `**` matches zero directories
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 2)
 
@@ -54,3 +54,9 @@ src/**         vs src/server.ts              -> true
 
 - The translation does not support brace expansion (`{a,b}`), character classes (`[ab]`), or extglob (`!(a)`). A pattern using them is matched literally.
 - The translation is applied to the path, not to a directory tree, so a pattern can only match a path the workspace already lists.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `87714b0` (fix(engine): a glob with ** matches zero directories (implement-tool-surface/05)). The acceptance criteria were verified against the current tree.

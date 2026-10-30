@@ -10,14 +10,14 @@
 **Applicable ADRs:** ADR-0011, ADR-0017 (research subgraph), ADR-0026
 **Blocked by:** 02 (parser), 03 (heading-level rename already done)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-research.md` carries a `## Phase-1 user prompt` section whose body matches the current `TOOL_LOOP_PROMPT` content verbatim.
-- [ ] `lib/engine/langgraph/subgraphs/research.ts` no longer declares `TOOL_LOOP_PROMPT`.
-- [ ] `subgraphs/research.ts` `toolLoopNode` calls `parseRolePromptSections(state.prompt)`, passes `system` as `instructions` and `user ?? system` as `prompt`.
-- [ ] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `dsf-research.md`.
-- [ ] `tests/engine/langgraph/research.test.ts` — same pass count as before.
-- [ ] No change to `lib/engine/verbs/dispatch.ts` (the H3 rename is already in place from ticket 03).
+- [x] `lib/engine/langgraph/prompts/dsf-research.md` carries a `## Phase-1 user prompt` section whose body matches the current `TOOL_LOOP_PROMPT` content verbatim.
+- [x] `lib/engine/langgraph/subgraphs/research.ts` no longer declares `TOOL_LOOP_PROMPT`.
+- [x] `subgraphs/research.ts` `toolLoopNode` calls `parseRolePromptSections(state.prompt)`, passes `system` as `instructions` and `user ?? system` as `prompt`.
+- [x] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `dsf-research.md`.
+- [x] `tests/engine/langgraph/research.test.ts` — same pass count as before.
+- [x] No change to `lib/engine/verbs/dispatch.ts` (the H3 rename is already in place from ticket 03).
 
 ## Audit
 
@@ -30,3 +30,7 @@ Verified:
 - `tests/agent-frontmatter-audit.test.ts` — 10/11 green; the ticket-02 audit assertion now passes for both `dsf-triage.md` and `dsf-research.md`. Refine/review/verify still fail as expected.
 
 No changes outside the listed files.
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `aa36e06` (refactor(langgraph): relocate research TOOL_LOOP_PROMPT to .md section (ticket 04)). The acceptance criteria were verified against the current tree.

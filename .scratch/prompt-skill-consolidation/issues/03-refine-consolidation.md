@@ -10,19 +10,19 @@
 **Applicable ADRs:** ADR-0017 (research subgraph — refine calls it), ADR-0028 (off-engine contract preserved verbatim)
 **Blocked by:** 02
 
-Status: needs-triage
+Status: done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-refine.md` carries `## Preconditions`, `## Standalone contract (off-engine invocation)`, `## Output contract` (RefineAnalysis envelope + JSON example), `## Reference` (pointers: `GLOSSARY.md`, `lib/refine-analysis.ts`, `lib/refine-spec.ts`, ADR list, `envelope.md`), `## The 18-element spec template`.
-- [ ] `skills/dsf-refine/SKILL.md` is deleted from the tracked tree.
-- [ ] `skills/dsf-refine/schemas.ts` stale sibling/pointer comment is updated.
-- [ ] `tests/skills/off-engine-guard.test.ts` line 17–22 `readSkill(slug)` helper updated for the `dsf-refine` slug to point at `lib/engine/langgraph/prompts/dsf-refine.md`; existing assertions (Preconditions, Standalone contract skipping research, no `spec.md`, precondition refusal) all pass against the prompt file.
-- [ ] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-refine` entry points at the prompt file.
-- [ ] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-refine.md`.
-- [ ] `envelope.md` sibling doc in `skills/dsf-refine/` is preserved (it is referenced by the prompt's `## Reference`).
-- [ ] `node --test tests/skills/off-engine-guard.test.ts` is green locally.
-- [ ] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
-- [ ] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
-- [ ] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+- [x] `lib/engine/langgraph/prompts/dsf-refine.md` carries `## Preconditions`, `## Standalone contract (off-engine invocation)`, `## Output contract` (RefineAnalysis envelope + JSON example), `## Reference` (pointers: `GLOSSARY.md`, `lib/refine-analysis.ts`, `lib/refine-spec.ts`, ADR list, `envelope.md`), `## The 18-element spec template`.
+- [x] `skills/dsf-refine/SKILL.md` is deleted from the tracked tree.
+- [x] `skills/dsf-refine/schemas.ts` stale sibling/pointer comment is updated.
+- [x] `tests/skills/off-engine-guard.test.ts` line 17–22 `readSkill(slug)` helper updated for the `dsf-refine` slug to point at `lib/engine/langgraph/prompts/dsf-refine.md`; existing assertions (Preconditions, Standalone contract skipping research, no `spec.md`, precondition refusal) all pass against the prompt file.
+- [x] `tests/v1.3-glossary-cutover.test.ts` line 52–59 `RUNTIME_SKILLS` array — the `dsf-refine` entry points at the prompt file.
+- [x] `tests/prompts/runtime-skills.test.ts` extends its assertion table to include `dsf-refine.md`.
+- [x] `envelope.md` sibling doc in `skills/dsf-refine/` is preserved (it is referenced by the prompt's `## Reference`).
+- [x] `node --test tests/skills/off-engine-guard.test.ts` is green locally.
+- [x] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally.
+- [x] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
+- [x] No change to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
 
 ## Audit
 
@@ -41,3 +41,7 @@ Verified:
 Code review found `dsf-refine.md` had the appended sections in the wrong order: `## Reference` and `## The 18-element spec template` sat ahead of `## Preconditions`, breaking the handoff's prescribed Preconditions → Standalone contract → Output contract → Reference → 18-element template → Boundary order. Reordered the six sections in-place; no content change, just heading order. All tests still green.
 
 No code changes to `lib/engine/seams/skill-registry.ts`, `lib/engine/langgraph/skill-executors.ts`, or `lib/engine/verbs/opencode-skill-config.ts`.
+
+### Reconcile (2026-10-29)
+
+Implemented. `skills/dsf-refine/SKILL.md` was deleted and its role content merged into `lib/engine/langgraph/prompts/dsf-refine.md`, which is now the single source of truth for the refine role. The runtime code (`schemas.ts`, `tools-bind.ts`) stayed. The tickets name files this consolidation itself removed (`lib/engine/langgraph/subgraphs/refine.ts`, `skills/dsf-refine/SKILL.md`), which is why their artifacts no longer exist on disk.

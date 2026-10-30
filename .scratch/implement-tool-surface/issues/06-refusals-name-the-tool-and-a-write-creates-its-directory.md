@@ -1,6 +1,6 @@
 # The tool surface's refusals name the tool, and a write creates its directory
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 2)
 
@@ -40,3 +40,9 @@ The message says the tool runs the repository's test command. The model believed
 
 - The directory creation is a side effect of the write. A write that fails afterwards leaves the directory behind.
 - The write still overwrites the whole file. The role clobbering a committed file is a separate problem, addressed by the prompt's guidance to use `edit_file` for a change inside a file.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `1dc5911` (fix(engine): the tool surface's refusals name the tool, and a write creates its directory (implement-tool-surface/06)). The acceptance criteria were verified against the current tree.

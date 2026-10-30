@@ -1,6 +1,6 @@
 # The tool loop stops a role that is stuck
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/harness-migration-plan.md` (Phase 1 — the anti-thrash detector and the tool-call precondition)
 
@@ -51,3 +51,9 @@ And the run that landed a green commit took 283-314 s across 24 steps. The runs 
 - **The budget is a wall-clock budget, not a token budget.** The wall clock is what the operator pays, but two runs of the same length can differ by an order of magnitude in tokens.
 - **The wall-clock budget is only enforced where the step's `performance.stepTimeMs` is populated.** A step without a performance block contributes zero, so a provider that does not report the timing is effectively unbudgeted.
 - **Naming the role on triage and research changed two other lookups.** `getOpenAIOutputLimit(role)` now consults `DSF_OPENAI_MAX_OUTPUT_TOKENS_TRIAGE` and `_RESEARCH` for those two roles, which they did not before. The defaults are unchanged.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

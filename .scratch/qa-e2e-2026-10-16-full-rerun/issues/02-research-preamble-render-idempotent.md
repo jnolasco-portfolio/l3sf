@@ -4,11 +4,17 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The `**Source:**` anchor stops at end-of-line and never consumes the following newline (`\s*$` in the anchor does not match across `\n`).
-- [ ] When the existing `**Research:**` value equals the spec-derived provenance, `upsertPreambleResearchLine` returns the preamble unchanged and `computeResearchProvenanceUpdate` returns `changed: false`.
-- [ ] Replacing a `**Research:**` line leaves no blank line where the old line was.
-- [ ] No `regenerate-research-…` audit event is appended when the preamble is unchanged.
-- [ ] A regression test in `tests/` covers the idempotent case and the changed-value case, and fails against the current `upsertPreambleResearchLine`.
-- [ ] `npx tsx --test tests/ticket-file.test.ts` passes with 0 failures.
+- [x] The `**Source:**` anchor stops at end-of-line and never consumes the following newline (`\s*$` in the anchor does not match across `\n`).
+- [x] When the existing `**Research:**` value equals the spec-derived provenance, `upsertPreambleResearchLine` returns the preamble unchanged and `computeResearchProvenanceUpdate` returns `changed: false`.
+- [x] Replacing a `**Research:**` line leaves no blank line where the old line was.
+- [x] No `regenerate-research-…` audit event is appended when the preamble is unchanged.
+- [x] A regression test in `tests/` covers the idempotent case and the changed-value case, and fails against the current `upsertPreambleResearchLine`.
+- [x] `npx tsx --test tests/ticket-file.test.ts` passes with 0 failures.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

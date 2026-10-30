@@ -10,22 +10,22 @@
 **Applicable ADRs:** ADR-0011 (only canonical role-prompt location), ADR-0028 (off-engine skill contract preserved verbatim into the prompt's `## Preconditions` + `## Standalone contract`)
 **Blocked by:** None
 
-Status: needs-triage
+Status: done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-triage.md` carries (in this order) `## Preconditions`, `## Standalone contract (off-engine invocation)`, `## Output contract` (with a JSON-shaped triage proposal example), `## Reference` (pointers: `GLOSSARY.md`, `lib/state-machine.ts`, `docs/agents/triage-labels.md`), `## Boundary with Refine`.
-- [ ] `skills/dsf-triage/SKILL.md` is deleted from the tracked tree.
-- [ ] `skills/dsf-triage/schemas.ts` `// Sibling of SKILL.md` comment (or equivalent stale pointer) is removed/updated — the prompt is now the source of truth.
-- [ ] `tests/triage-dev-skill.test.ts` — line ~8 URL updated from `../skills/dsf-triage/SKILL.md` to `../lib/engine/langgraph/prompts/dsf-triage.md`; existing assertions (canonical-state outcomes, no `ready-for-agent`/`ready-for-human` applied, no positive invocation of grilling/domain-modeling, `.scratch/out-of-scope/` mentioned) all pass against the prompt file.
-- [ ] `tests/prompts/runtime-skills.test.ts` exists and asserts: every runtime prompt file contains `## Preconditions` or `## Tool allowlist`, references `GLOSSARY.md`, and does not reference retired `CONTEXT.md` or `CONTEXT-MAP.md`. Initial commit covers the `dsf-triage.md` row; subsequent tickets (02–07) extend the same assertions.
-- [ ] **R5 counter-reconciliation** as part of this commit: `lib/engine/seams/skill-registry.ts` line 3 comment changed from "six runtime skills" to "seven runtime skills"; `GLOSSARY.md` line 238 `DSF-runtime skill` definition gains `research` so the list is `(triage, refine, research, implement, review, verify, merge)`; `tests/v1.3-glossary-cutover.test.ts` lines 52–59 `RUNTIME_SKILLS` array gains the entry `skills/dsf-research/SKILL.md` (kept for this test run; ticket 02 deletes the file and the test update is re-confirmed against the prompt path).
-- [ ] `tests/skills/off-engine-guard.test.ts` line 17–22 `readSkill(slug)` helper is unchanged at this point (it currently reads `skills/<slug>/SKILL.md` for `dsf-refine`/`dsf-research`/`dsf-to-spec`/`dsf-to-tickets`); updated per the corresponding ticket when the file is deleted. Ticket 01's precondition/standalone sections must land *into* the prompt without breaking the existing off-engine-guard assertions on `dsf-to-spec`/`dsf-to-tickets`/`dsf-research`/`dsf-refine` (those SKILL.md files are still on disk for this ticket's commit).
-- [ ] `node --test tests/triage-dev-skill.test.ts` is green locally.
-- [ ] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
-- [ ] `node --test tests/skills/off-engine-guard.test.ts` is green locally.
-- [ ] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally after the R5 counter update.
-- [ ] No change to `lib/engine/seams/skill-registry.ts` beyond the line-3 counter comment.
-- [ ] No change to `lib/engine/verbs/opencode-skill-config.ts` (its `skills: ["<DSF_HOME>/skills"]` array is directory-level; loss of `dsf-triage` discoverability via the OpenCode skill walker is acceptable per R1 in the handoff).
-- [ ] No change to `lib/engine/langgraph/skill-executors.ts`.
+- [x] `lib/engine/langgraph/prompts/dsf-triage.md` carries (in this order) `## Preconditions`, `## Standalone contract (off-engine invocation)`, `## Output contract` (with a JSON-shaped triage proposal example), `## Reference` (pointers: `GLOSSARY.md`, `lib/state-machine.ts`, `docs/agents/triage-labels.md`), `## Boundary with Refine`.
+- [x] `skills/dsf-triage/SKILL.md` is deleted from the tracked tree.
+- [x] `skills/dsf-triage/schemas.ts` `// Sibling of SKILL.md` comment (or equivalent stale pointer) is removed/updated — the prompt is now the source of truth.
+- [x] `tests/triage-dev-skill.test.ts` — line ~8 URL updated from `../skills/dsf-triage/SKILL.md` to `../lib/engine/langgraph/prompts/dsf-triage.md`; existing assertions (canonical-state outcomes, no `ready-for-agent`/`ready-for-human` applied, no positive invocation of grilling/domain-modeling, `.scratch/out-of-scope/` mentioned) all pass against the prompt file.
+- [x] `tests/prompts/runtime-skills.test.ts` exists and asserts: every runtime prompt file contains `## Preconditions` or `## Tool allowlist`, references `GLOSSARY.md`, and does not reference retired `CONTEXT.md` or `CONTEXT-MAP.md`. Initial commit covers the `dsf-triage.md` row; subsequent tickets (02–07) extend the same assertions.
+- [x] **R5 counter-reconciliation** as part of this commit: `lib/engine/seams/skill-registry.ts` line 3 comment changed from "six runtime skills" to "seven runtime skills"; `GLOSSARY.md` line 238 `DSF-runtime skill` definition gains `research` so the list is `(triage, refine, research, implement, review, verify, merge)`; `tests/v1.3-glossary-cutover.test.ts` lines 52–59 `RUNTIME_SKILLS` array gains the entry `skills/dsf-research/SKILL.md` (kept for this test run; ticket 02 deletes the file and the test update is re-confirmed against the prompt path).
+- [x] `tests/skills/off-engine-guard.test.ts` line 17–22 `readSkill(slug)` helper is unchanged at this point (it currently reads `skills/<slug>/SKILL.md` for `dsf-refine`/`dsf-research`/`dsf-to-spec`/`dsf-to-tickets`); updated per the corresponding ticket when the file is deleted. Ticket 01's precondition/standalone sections must land *into* the prompt without breaking the existing off-engine-guard assertions on `dsf-to-spec`/`dsf-to-tickets`/`dsf-research`/`dsf-refine` (those SKILL.md files are still on disk for this ticket's commit).
+- [x] `node --test tests/triage-dev-skill.test.ts` is green locally.
+- [x] `node --test tests/prompts/runtime-skills.test.ts` is green locally.
+- [x] `node --test tests/skills/off-engine-guard.test.ts` is green locally.
+- [x] `node --test tests/v1.3-glossary-cutover.test.ts` is green locally after the R5 counter update.
+- [x] No change to `lib/engine/seams/skill-registry.ts` beyond the line-3 counter comment.
+- [x] No change to `lib/engine/verbs/opencode-skill-config.ts` (its `skills: ["<DSF_HOME>/skills"]` array is directory-level; loss of `dsf-triage` discoverability via the OpenCode skill walker is acceptable per R1 in the handoff).
+- [x] No change to `lib/engine/langgraph/skill-executors.ts`.
 
 ## Audit
 
@@ -46,3 +46,7 @@ Verified:
 - `npm test` — 1400 tests, 1386 pass, 6 fail (only the runtime-skills regression pin for unmigrated roles; the rest of the suite is green).
 
 No code changes to `lib/engine/seams/skill-registry.ts` beyond the line-3 counter comment, to `lib/engine/verbs/opencode-skill-config.ts`, or to `lib/engine/langgraph/skill-executors.ts`.
+
+### Reconcile (2026-10-29)
+
+Implemented. `skills/dsf-triage/SKILL.md` was deleted and its role content merged into `lib/engine/langgraph/prompts/dsf-triage.md`, which is now the single source of truth for the triage role. The runtime code (`schemas.ts`, `tools-bind.ts`) stayed. The tickets name files this consolidation itself removed (`lib/engine/langgraph/subgraphs/triage.ts`, `skills/dsf-triage/SKILL.md`), which is why their artifacts no longer exist on disk.

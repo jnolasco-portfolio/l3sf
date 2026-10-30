@@ -1,6 +1,6 @@
 # Implement prompt: prior-dispatch audit context must be treated as history, verified against the current tree
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** one anchor rule in `lib/engine/langgraph/prompts/dsf-implement.md`, at the site that introduces the audit context (line 15, "`ticket_path`... Read it for the Status, the request body, the audit context"), and a source-pin regression in `tests/agent-frontmatter-audit.test.ts`. Do not widen scope: no schema changes, no subgraph changes, no engineering changes to recall machinery.
 
@@ -18,3 +18,9 @@
 3. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Constraint:** prompt file is heavy scope (upstream implement flow: this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). Keep the fix to the one insertion site; prune any adjacent text that contradicts it.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `948a49f` (fix(prompts): implement treats prior-dispatch audit as history, re-verifies claims (implement-audit-recall-freshness/01)). The acceptance criteria were verified against the current tree.

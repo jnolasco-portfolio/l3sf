@@ -4,9 +4,15 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `run_tests` with `command: "git reset --mixed HEAD~1"` refuses with a typed error / non-zero RunResult and does not execute; the reflog is untouched.
-- [ ] `run_tests` with no argument still probes `package.json scripts.test` and runs `npm test` unchanged.
-- [ ] A caller-supplied command whose first token is in the runner allowlist (`node`/`npm`/`npx`/`pnpm`/`yarn`/`vitest`/`tsc`) still executes.
-- [ ] A regression test in `tests/engine/seams/tools.test.ts` (or the owning file) drives the refusal through the wired tool with a fake workspace runner, asserting zero invocations for the refused command.
+- [x] `run_tests` with `command: "git reset --mixed HEAD~1"` refuses with a typed error / non-zero RunResult and does not execute; the reflog is untouched.
+- [x] `run_tests` with no argument still probes `package.json scripts.test` and runs `npm test` unchanged.
+- [x] A caller-supplied command whose first token is in the runner allowlist (`node`/`npm`/`npx`/`pnpm`/`yarn`/`vitest`/`tsc`) still executes.
+- [x] A regression test in `tests/engine/seams/tools.test.ts` (or the owning file) drives the refusal through the wired tool with a fake workspace runner, asserting zero invocations for the refused command.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

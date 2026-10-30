@@ -14,17 +14,17 @@ Modify both subgraphs to parse `state.prompt` and thread `system`/`user` through
 **Applicable ADRs:** ADR-0011, ADR-0026
 **Blocked by:** 02 (parser), 03 (heading-level rename), 05 (placeholder audit allowlist — these prompts introduce no new placeholders)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `lib/engine/langgraph/prompts/dsf-review.md` carries a `## Phase-1 user prompt` section whose body matches the procedure + CRITICAL rule portion of the current `TOOL_LOOP_PROMPT`. The inlined JSON envelope template at lines 51–63 is dropped.
-- [ ] `lib/engine/langgraph/prompts/dsf-verify.md` carries a `## Phase-1 user prompt` section whose body matches the procedure + CRITICAL rule portion of the current `TOOL_LOOP_PROMPT`. The inlined JSON envelope template at lines 53–65 is dropped.
-- [ ] `subgraphs/review.ts` no longer declares `TOOL_LOOP_PROMPT`; the procedure sits in the .md section.
-- [ ] `subgraphs/verify.ts` no longer declares `TOOL_LOOP_PROMPT`; the procedure sits in the .md section.
-- [ ] Both subgraphs call `parseRolePromptSections(state.prompt)` and thread `system` / `user` (with the standard `user ?? system` fallback for legacy fixtures).
-- [ ] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `dsf-review.md` and `dsf-verify.md` (i.e., all five roles now green; ticket 02's audit becomes fully green).
-- [ ] `tests/engine/langgraph/review.test.ts` — same pass count as before.
-- [ ] `tests/engine/langgraph/verify.test.ts` — same pass count as before.
-- [ ] No change to `lib/envelope.ts` (schema is the binding shape); no change to `lib/review-analysis.ts` or `lib/verify-analysis.ts`.
+- [x] `lib/engine/langgraph/prompts/dsf-review.md` carries a `## Phase-1 user prompt` section whose body matches the procedure + CRITICAL rule portion of the current `TOOL_LOOP_PROMPT`. The inlined JSON envelope template at lines 51–63 is dropped.
+- [x] `lib/engine/langgraph/prompts/dsf-verify.md` carries a `## Phase-1 user prompt` section whose body matches the procedure + CRITICAL rule portion of the current `TOOL_LOOP_PROMPT`. The inlined JSON envelope template at lines 53–65 is dropped.
+- [x] `subgraphs/review.ts` no longer declares `TOOL_LOOP_PROMPT`; the procedure sits in the .md section.
+- [x] `subgraphs/verify.ts` no longer declares `TOOL_LOOP_PROMPT`; the procedure sits in the .md section.
+- [x] Both subgraphs call `parseRolePromptSections(state.prompt)` and thread `system` / `user` (with the standard `user ?? system` fallback for legacy fixtures).
+- [x] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `dsf-review.md` and `dsf-verify.md` (i.e., all five roles now green; ticket 02's audit becomes fully green).
+- [x] `tests/engine/langgraph/review.test.ts` — same pass count as before.
+- [x] `tests/engine/langgraph/verify.test.ts` — same pass count as before.
+- [x] No change to `lib/envelope.ts` (schema is the binding shape); no change to `lib/review-analysis.ts` or `lib/verify-analysis.ts`.
 
 ## Audit
 
@@ -45,3 +45,7 @@ Verified:
 - `tests/engine/langgraph/*.test.ts` (all 18) — clean.
 
 No changes outside the listed files.
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `39fac66` (refactor(langgraph): relocate review+verify toolLoop prompts to .md (ticket 06)). The acceptance criteria were verified against the current tree.

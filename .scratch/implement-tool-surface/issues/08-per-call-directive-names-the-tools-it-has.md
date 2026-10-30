@@ -1,6 +1,6 @@
 # The implement role's per-call directive names the tools it actually has
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/harness-evaluation-opencode.md` (harness evaluation, 2026-10-21)
 
@@ -35,3 +35,9 @@ Every step wrote a file. The model was trying to run a script it had written, an
 
 - The directive is still prose. A model that ignores it can still get lost; the anti-thrash detector is the backstop for that, and it is a separate change.
 - The directive does not name `git_status` or `append_audit` as steps, only in the allowlist. Whether a step or an aside is the right shape for those is a question the harness evaluation raises and does not answer.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `5f23c86` (fix(prompts): the implement role's per-call directive names the tools it actually has (implement-tool-surface/08)). The acceptance criteria were verified against the current tree.

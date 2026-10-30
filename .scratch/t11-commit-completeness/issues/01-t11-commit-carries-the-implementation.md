@@ -1,6 +1,6 @@
 # The T11 commit must carry the ticket's implementation
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** a deterministic guard at the T11 gate that refuses an implement proposal whose worker tree still carries files the proposed commit does not contain, plus the prompt fold-in that tells the implement role the commit carries every file the implementation needs.
 
@@ -37,3 +37,9 @@
 **Constraint:** heavy-scope site (`lib/`) plus a prompt file — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit).
 
 **Related, recorded but not in scope:** the verify step still does not compare the tree it exercised against the pin, so drift introduced *after* T11 (a later ticket's commit landing in the same tree before this ticket's verify) is not caught. Fixing that belongs at the verify gate, where the role has no remedy for an uncommitted file.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `4e8d146` (fix(engine): the T11 commit must carry the implementation (t11-commit-completeness/01)). The acceptance criteria were verified against the current tree.

@@ -4,10 +4,16 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] When `stopWhen` fires on the step ceiling and no valid role envelope was produced, the refusal message names the budget limit and the step count.
-- [ ] The `loop ended: steps=… commit_calls=…` diagnostic is emitted on the normal path, or its numbers are embedded in the refusal message.
-- [ ] A loop that finishes under budget with a malformed envelope still reports the schema-parse message.
-- [ ] A regression test in `tests/` distinguishes the two cases and fails against the current behaviour.
-- [ ] `npx tsx --test tests/typed-tool-loop.test.ts` (or the file that owns this loop's tests) passes with 0 failures.
+- [x] When `stopWhen` fires on the step ceiling and no valid role envelope was produced, the refusal message names the budget limit and the step count.
+- [x] The `loop ended: steps=… commit_calls=…` diagnostic is emitted on the normal path, or its numbers are embedded in the refusal message.
+- [x] A loop that finishes under budget with a malformed envelope still reports the schema-parse message.
+- [x] A regression test in `tests/` distinguishes the two cases and fails against the current behaviour.
+- [x] `npx tsx --test tests/typed-tool-loop.test.ts` (or the file that owns this loop's tests) passes with 0 failures.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main`; verified against the current tree (no commit message names this ticket).

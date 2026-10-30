@@ -1,6 +1,6 @@
 # The implement role can see the working tree's untracked files
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 2)
 
@@ -37,3 +37,9 @@ The role wanted the untracked file list. `inspect_git_diff` does not report untr
 
 - The report says which paths changed, not what is in them. A role that needs to know whether an untracked file is its own work still has to read it.
 - The report is relative to the repository root, not the workspace root. A role reasoning about a subdirectory has to relate the two.
+
+## Audit
+
+### Reconcile (2026-10-29)
+
+Implemented in `main` — delivered by `1bc9c13` (fix(engine): the implement role can see the working tree's untracked files (implement-tool-surface/01)). The acceptance criteria were verified against the current tree.
