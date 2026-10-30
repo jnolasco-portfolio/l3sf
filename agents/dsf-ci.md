@@ -35,16 +35,16 @@ Every CI run writes two `output_artifacts` to `<artifactDir>/`, recorded on the 
 - **No `NOT_AVAILABLE` / `NOT_APPLICABLE` status at the per-step level.** The recipe is what it is; missing steps simply do not run. The orchestrator is responsible for assembling a recipe that matches the project.
 - **No secret detection.** CI runs the project's own scripts; secret scanning of the diff or `git log -p` is the review/verify stage's concern, not CI's.
 - **No change-scope or spec-conformance check.** The diff is what `git log -p` shows, and diff-vs-spec analysis lives in `dsf-review` and `dsf-verify`. CI is recipe execution only.
-- **No batch feedback channel.** The `ci_analysis` envelope carries the routing decision and the raw step results. The qualitative feedback field the upstream `factory-ci-gate.md` exposes (instruction clarity, workflow friction, etc.) is not modeled here; future work.
+- **No batch feedback channel.** The `ci_analysis` envelope carries the routing decision and the raw step results. The qualitative feedback the upstream `factory-ci-gate.md` exposes (instruction clarity, workflow friction, etc.) has a slot on the envelope but nothing fills it — see G5.
 
 ## Gaps
 
 G1. No per-step timeout — a hung step blocks the gate indefinitely. Upstream convention: 10-minute cap.
 G2. No untrusted-diff policy — `ciStepsFromPackage` runs whatever the in-repo `package.json` declares.
-G5. No qualitative feedback channel on the envelope (the `## Feedback` block in `factory-ci-gate.md`).
+G5. No qualitative feedback on the envelope. The envelope now carries an optional `feedback` block (`lib/engine/envelope_impl/schemas.ts`), but no role populates it: the CI narration node that was to write it was removed with the native role loop (`.scratch/corridor-2026-10-22/issues/32`), and CI makes no model call to narrate with.
 G6. T15 is a `blocked` transition (activated in `ac63f71`). Current scope routes infrastructure/dependency/flake to `awaiting-human-decision` via T16 as the substitute for the `blocked` transition; ADR-0005 records the design.
 
 ## Pointer
 
-Subgraph: `lib/engine/langgraph/subgraphs/ci.ts` (three nodes: `run` → `classify` → `emit`). Prompt: none — see `lib/engine/langgraph/prompts/dsf-ci.md` if/when an audit-trail prompt is added.
+Subgraph: `lib/engine/langgraph/subgraphs/ci.ts` (three nodes: `run` → `classify` → `emit`). The subgraph reads no prompt — CI makes no model call. `lib/engine/langgraph/prompts/dsf-ci.md` holds the audit-trail narrative for a future narration node; the deterministic verdict does not depend on it.
 Function API: `lib/ci-runner.ts` (`runCi`, `runShellCommand`, `ciStepsFromPackage`) and `lib/ci-classification.ts` (`classifyCiSteps`, `recommendCiAnalysis`, `validateCiAnalysis`, `ciFailureTransition`, `classificationFitsTransition`, `ENV_CLASS_PATTERNS`). Reach for the module, not this card.

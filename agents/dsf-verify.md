@@ -2,10 +2,11 @@
 
 **Role:** Run every acceptance criterion at the ticket's exact T11 commit and emit a `VerificationAnalysis` block. Proposes `awaiting-human-decision` (T20 / T23) or `ready-to-implement` (T21).
 
-**Subgraph:** `lib/engine/langgraph/subgraphs/verify.ts`.
-**Skill:** `skills/dsf-verify/` + prompt `lib/engine/langgraph/prompts/dsf-verify.md`.
+**Host:** `lib/engine/opencode-carrier.ts` (model loop, via `lib/engine/dispatch.ts` › `runAgent`).
+**Typed contract:** `skills/dsf-verify/schemas.ts`.
+**Prompt:** `lib/engine/langgraph/prompts/dsf-verify.md`.
 
-**Policy:** see SKILL §Hard rules + §Output contract. Per-criterion verdict, exact-pin, derived result, read-only allowlist.
+**Policy:** see the bundled prompt's §Hard rules + §Output contract. Per-criterion verdict, exact-pin, derived result, read-only allowlist.
 
 ## Anti-patterns
 
@@ -17,6 +18,6 @@
 
 ## Feedback
 
-End every verify report with a `## Feedback` block (one line per field; omit empty fields). The Orchestrator persists it to `.opencode/docs/feedback/<feature>-batch-<N>-feedback.md`. This sub-agent stays read-only.
+The envelope carries an optional `feedback` block (`lib/engine/envelope_impl/schemas.ts`): instruction clarity, ambiguity/contradiction, workflow friction, tooling/environment friction, what went well, and a proposal naming the surface it would change. All fields are single-line strings; absent fields are omitted, never written empty.
 
-Fields: **Instruction clarity** · **Ambiguity / contradiction** · **Workflow friction** · **Tooling / environment friction** · **What went well** · **Proposal** (one sentence naming the surface it would change).
+**Not wired today.** The bundled prompt does not ask for a feedback block, and no engine code persists one to disk — the CI `explain` node that was to write it was removed with the native role loop (`.scratch/corridor-2026-10-22/issues/32`). The field is on the envelope so a role that emits one is carried without a schema change; nothing emits one yet.

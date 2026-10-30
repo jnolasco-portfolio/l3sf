@@ -41,8 +41,9 @@ export function flattenEnvelope(envelope: Envelope): FlattenedEnvelope {
     warnings: envelope.warnings,
     errors: envelope.errors,
     created_at: envelope.created_at,
-    // Optional feedback block (ADR-0025 G5; ticket ci-audit-trail/02).
-    // Flattened through when present so audit-log consumers see it.
+    // Optional feedback block (ADR-0023 G5). Flattened through when present
+    // so audit-log consumers see it. No role populates it today — see the
+    // schema's note on the field.
     feedback: envelope.feedback,
     ...analysisBlockForKind(envelope),
   };
