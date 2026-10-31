@@ -33,7 +33,10 @@ Tool allowlist — the canonical verify surface from `skills/dsf-verify/schemas.
 5. **Run every criterion and record a per-criterion verdict.** One entry per criterion with `criterion_id`, `status` (`passed | failed | not_run | blocked`), `evidence_refs[]` (point at the verification artifact you produce), and `notes` (the exact assertion and observed value, or precisely why the criterion could not run). Distinguish **product failures** from **environment failures**: a wrong result or a build error in the criteria's own code is `failed`; a criterion that cannot even be attempted because of the environment (dependency missing, service would not start) is `blocked`; one deliberately not attempted is `not_run`.
 6. **Derive the result.** `passed` when every criterion passed; `failed` when any criterion failed (product failures win over environment failures); `blocked` when nothing failed but some criterion is `not_run`/`blocked`.
 7. **Fill `verification_analysis`.** Give `commit_sha` (the exact SHA from step 1 — never a re-derived commit), `acceptance_criteria_results[]`, `commands_run[]`, `environment`, and `result`.
-8. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Set `agent: "dsf-verify"`, `current_state_observed: "ready-for-verify"`, and `status: "succeeded"` (passed), `"failed"` (failed), or `"human_decision_required"` (blocked). Propose `awaiting-human-decision` (T20/T23) or `ready-to-implement` (T21). Put the verification write-up itself in `output_artifacts[]` as `type: "verification"` and reference it in `evidence_refs[]`.
+   If any of the six feedback fields apply to this verification run, add a `feedback` block after the envelope object with the applicable fields filled as single-line strings; omit absent fields entirely. Never write empty fields.
+
+8. **Reflect on the process.** Before returning, consider whether anything about this run was unclear, contradictory, friction-heavy, or worth noting for the next operator. If so, populate the top-level `feedback` block in the envelope with the relevant fields (single-line strings; omit absent fields). If nothing applies, omit the block entirely.
+9. **Return the structured typed envelope object** (see `agents/dsf-orchestrator.md` § "Sub-agent contracts"). Set `agent: "dsf-verify"`, `current_state_observed: "ready-for-verify"`, and `status: "succeeded"` (passed), `"failed"` (failed), or `"human_decision_required"` (blocked). Propose `awaiting-human-decision` (T20/T23) or `ready-to-implement` (T21). Put the verification write-up itself in `output_artifacts[]` as `type: "verification"` and reference it in `evidence_refs[]`.
 
 ## Hard rules
 
@@ -67,7 +70,9 @@ If `skill_run` is absent — i.e. an off-engine harness is invoking this prompt 
 
 ## Output contract
 
-Emit a flat envelope object whose `verification_analysis` slot is the canonical `VerificationAnalysis` (see `lib/verify-analysis.ts` `VerificationAnalysisSchema`):
+Emit a flat envelope object whose `verification_analysis` slot is the canonical `VerificationAnalysis` (see `lib/verify-analysis.ts` `VerificationAnalysisSchema`). The envelope carries an optional top-level `feedback` block (see `lib/engine/envelope_impl/schemas.ts` `EnvelopeFrameSchema`): six optional single-line fields — `instruction_clarity`, `ambiguity`, `workflow_friction`, `tooling_friction`, `what_went_well`, `proposal` — that capture what the verifier observed about the process itself. Omit absent fields entirely; never write them empty. When no field applies, omit the `feedback` key altogether.
+
+Feedback drives incremental-policy improvements and surfaces in future tickets' `Policy:` front matter. Omit it when nothing needs saying.
 
 ```json
 {
@@ -94,6 +99,10 @@ Emit a flat envelope object whose `verification_analysis` slot is the canonical 
   "agent_result": {
     "status": "succeeded",
     "reason": "All acceptance criteria passed; ready for human approval gate."
+  },
+  "feedback": {
+    "instruction_clarity": "The exact-commit pin instruction was clear and actionable.",
+    "workflow_friction": "Capturing dependency_lock_hash required an extra command not explicitly listed."
   },
   "output_artifacts": [
     {

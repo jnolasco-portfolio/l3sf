@@ -175,11 +175,10 @@ export const EnvelopeFrameSchema = z.object({
   created_at: z.string().min(1),
   // Optional feedback block (closes ADR-0023 G5; mirrors the upstream
   // `factory-ci-gate.md` `## Feedback` block). All fields optional,
-  // all single-line strings. The field is carried on the envelope, but no
-  // role populates it today: the CI `explain` node that was to write it was
-  // removed with the native role loop (`.scratch/corridor-2026-10-22/issues/32`),
-  // and the verify role's prompt does not request one. Absent from every
-  // envelope the engine currently emits.
+  // all single-line strings. Populated by the verify role when it observes
+  // friction, ambiguity, or useful suggestions during verification; absent
+  // when the run was uneventful. The orchestrator persists populated blocks
+  // to `.artifacts/feedback/<feature>/<ticket>-<timestamp>.json` for audit.
   feedback: z
     .object({
       instruction_clarity: z.string().min(1).optional(),

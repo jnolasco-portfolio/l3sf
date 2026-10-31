@@ -34,6 +34,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { access } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { dirname, basename, relative, resolve } from "node:path";
+import { join } from "node:path";
 
 import { decide, type DecisionActor } from "../../orchestrator-decide.ts";
 import { canonicalTicketId, type AuditEvent } from "../../audit-log.ts";
@@ -497,6 +498,41 @@ export function renderPromptArgs(args: {
 // Only `specification` artifacts are materialized, and only when they carry
 // inline content. A canonical artifact is left untouched.
 //
+// Persist a feedback block emitted by a Sub-agent to the artifact store
+// (ticket 32 / feedback channel). The verify role is the first role wired
+// to emit one; the path is designed for any role that does. Each feedback
+// block gets its own file keyed by ticket + timestamp so a single ticket's
+// multiple verify runs accumulate distinct records for audit.
+export async function persistFeedback(args: {
+  envelope: Envelope;
+  dsfHome: string;
+  feature: string;
+  ticketNN: string;
+}): Promise<void> {
+  const { envelope, dsfHome, feature, ticketNN } = args;
+  if (
+    envelope.feedback === undefined ||
+    Object.keys(envelope.feedback).length === 0
+  ) {
+    return;
+  }
+  const feedbackRoot = resolve(dsfHome, ".artifacts", "feedback", feature);
+  const timestamp = envelope.created_at ?? new Date().toISOString();
+  const feedbackPath = resolve(
+    feedbackRoot,
+    `${ticketNN}-${timestamp.replace(/[:.]/g, "-")}.json`,
+  );
+  const record = {
+    ticket_id: envelope.ticket_id,
+    agent: envelope.agent,
+    timestamp,
+    operation_id: envelope.operation_id,
+    feedback: envelope.feedback,
+  };
+  await mkdir(dirname(feedbackPath), { recursive: true });
+  await writeFile(feedbackPath, JSON.stringify(record, null, 2), "utf8");
+}
+
 // Ticket 18 / spec-path-misplacement: when the Sub-agent's claimed `uri`
 // resolves outside `<cwd>/.scratch/`, the engine relocates the write to
 // the canonical fallback instead of producing a stray at the wrong path.
@@ -1382,7 +1418,8 @@ export async function dispatchUnderLock(args: {
     }
 
     // Persist any inline refine artifact before the decision reads it
-    // (ticket 17) — see `hydrateSpecArtifacts`.
+    // (ticket 17) — see `hydrateSpecArtifacts`. Now also persist feedback
+    // (ticket 32 / feedback channel) when present.
     let augmentedTicket: ParsedTicket = ticket;
     if (envelope.kind === "refine") {
       await hydrateSpecArtifacts({
@@ -1390,6 +1427,15 @@ export async function dispatchUnderLock(args: {
         cwd: args.cwd,
         feature: args.feature,
       });
+      // Persist feedback when present (ticket 32 / feedback channel)
+      if (envelope.feedback && Object.keys(envelope.feedback).length > 0) {
+        await persistFeedback({
+          envelope,
+          dsfHome: args.dsfHomeOverride ?? resolveDsfHome().resolved,
+          feature: args.feature,
+          ticketNN,
+        });
+      }
       // ADR-0014: refine wrote spec.md, so render the body checklist now
       // and feed the post-render body into the decision. The mode is
       // `replace` for the first T06 and `append` for any subsequent T06
@@ -1672,6 +1718,15 @@ export async function dispatchUnderLock(args: {
           envelope,
           cwd: args.cwd,
           feature: args.feature,
+        });
+      }
+      // Persist feedback when present (ticket 32 / feedback channel)
+      if (envelope.feedback && Object.keys(envelope.feedback).length > 0) {
+        await persistFeedback({
+          envelope,
+          dsfHome: args.dsfHomeOverride ?? resolveDsfHome().resolved,
+          feature: args.feature,
+          ticketNN,
         });
       }
         decision = decide({
