@@ -3,9 +3,9 @@
 // `Skill<I,O>`, `loadSkill(name)` reads it back. The seven runtime skills are
 // registered with typed contracts and stub execute bodies (see the seam's
 // `stubExecute`); at dispatch time `bindSkillExecutors` swaps the stubs for
-// role-subgraph adapters (`lib/engine/langgraph/skill-executors.ts`), so the
-// table always holds a loadable skill and the *wired* registry is what a
-// `skill_run` tool call sees.
+// role adapters (`lib/engine/langgraph/skill-executors.ts`) that route the
+// call through the dispatch primitive, so the table always holds a loadable
+// skill and the *wired* registry is what a `skill_run` tool call sees.
 import { z } from "zod";
 
 import { makeSkill, type Skill, type SkillContext } from "./skill.ts";

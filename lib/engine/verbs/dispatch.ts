@@ -445,9 +445,8 @@ export function renderPromptArgs(args: {
       : renderWorkspacePath(args.root, args.ticket.filePath);
   const lines: string[] = [
     // H3 (not H2) so role-prompt sections don't get misclassified when
-    // the parser walks the file looking for `## Phase-1 user prompt` /
-    // `## Corrective prompt (phase-2 parse failure)` boundaries — see
-    // ticket 03.
+    // the parser walks the file looking for the `## Phase-1 user prompt`
+    // boundary — see ticket 03.
     "### Context (rendered by dsf dispatch)",
     "",
     `- ticket_path: ${ticketPath}`,
@@ -651,7 +650,7 @@ export async function dispatchUnderLock(args: {
   // dispatch. Production callers leave this undefined; the GH-path
   // Sub-agent tests inject a canned-envelope Sub-agent to drive
   // dispatchUnderLock's GH-path absent fallthrough without a live
-  // LangGraph subgraph. The agent invocation here is the same
+  // role dispatch. The agent invocation here is the same
   // `runAgent({ role: "refine", ... })` call the local-path
   // dispatchUnderLock uses; the override is a hook for test cassettes
   // (mirroring the spec-probe / refine-github-path seam pattern).
@@ -1026,7 +1025,7 @@ export async function dispatchUnderLock(args: {
         // Ticket 13: open the worker workspace before the agent runs so
         // both guards see the tree the worker actually commits in. Under
         // worktree routing this creates (or reuses)
-        // `<DSF_HOME>/.worktrees/<feature>/<NN>/`; the subgraph's own
+        // `<DSF_HOME>/.worktrees/<feature>/<NN>/`; the dispatch's own
         // surface resolution opens the same tree again. A null
         // `workingHeadSha` (non-git target) no-ops the newness guard; the
         // commit-completeness guard records a `not evaluated` note instead.
@@ -1122,7 +1121,7 @@ export async function dispatchUnderLock(args: {
           // (ticket `implement-tool-surface/04`).
           ticketPath: args.ticketPath,
           generateEventId,
-          // Refine-only T06 round count (ADR-0020). The Refine subgraph
+          // Refine-only T06 round count (ADR-0020). The Refine role
           // stamps it onto spec.md's frontmatter as `iter` so the
           // spec-probe seam can match on the next T06. Other roles
           // ignore this field.

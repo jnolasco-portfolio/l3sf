@@ -115,7 +115,7 @@ export class HttpBraveSearchClient implements BraveSearchClient {
 }
 
 // Fixture-backed client. Returns deterministic values for known queries;
-// used in tests that drive the research subgraph without a real API key.
+// used in tests that drive the research role without a real API key.
 export class FixtureBraveSearchClient implements BraveSearchClient {
   async search(query: string, maxResults: number): Promise<BraveSearchResult[]> {
     // A small fixture set covers the happy-path tests.

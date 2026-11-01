@@ -1,48 +1,93 @@
-# Verify artifacts (scratch convention)
+# Verify artifacts
 
-Where the Verify Sub-agent writes UI/API evidence, who reads it, and how it ties back to the envelope.
+What the Verify Sub-agent produces as evidence, how the envelope binds to it,
+and who reads it.
 
-## Path
+## What the role can actually write
 
-`.scratch/<feature>/verify/<ac-id>/`
+The verify role's tool allowlist is `read_file`, `search_files`,
+`search_content`, `run_tests`, `run_typecheck`, `run_command`,
+`read_artifact`, `write_todo` (`skills/dsf-verify/schemas.ts`
+`RoleTooling.tools`). It has no `write_file` and no `apply_patch`: a
+verifier that is proving the tree must not mutate the tree it is proving.
+`write_todo` mutates session-local state only.
 
-One directory per acceptance criterion. The verifier creates the directory; the orchestrator and human reviewers read from it.
+So the role's evidence artifact is **one inline write-up inside the
+envelope**, not a set of files on disk.
 
-## Layout
+## The artifact
 
+One row in the envelope's `output_artifacts[]`:
+
+```json
+{
+  "type": "verification",
+  "artifact_id": "verification-<feature>-<sha>",
+  "uri": ".scratch/<feature>/verification/<sha>.md",
+  "content": "<the verification write-up>"
+}
 ```
-.scratch/<feature>/verify/<ac-id>/
-  command.sh         # exact shell command(s) that exercised the AC
-  screenshot.png     # UI capture (when kind=screenshot)
-  console.txt        # console observation (when kind=console)
-  network.har        # network capture (when kind=network)
-  trace.zip          # Playwright trace (when kind=trace)
-  summary.md         # 1-paragraph write-up: what was verified, why it passed/failed
-```
 
-Files are written only when the matching `kind` is set on the corresponding `evidence_refs[]` entry. Files outside the conventional names are allowed but should be cited in `summary.md`.
+- `artifact_id` — opaque string. The convention is
+  `verification-<feature>-<sha>` (e.g. `verification-hello-world-abc1234`).
+- `uri` — the path the write-up would live at if it were written to disk.
+  The role does not write it.
+- `content` — the write-up itself. `content_sha256` is accepted only as a
+  non-empty string, so ship the write-up inline and omit the hash when it
+  cannot be computed.
+- `type` — `verification`. The engine's merge guards read the row back
+  through `verificationPassFromAudit` (`lib/merge-analysis.ts`).
 
 ## Binding to the envelope
 
-Each evidence reference in `verification_analysis.acceptance_criteria_results[].evidence_refs[]` has:
+Every evidence reference — top-level `evidence_refs[]` and each
+`verification_analysis.acceptance_criteria_results[].evidence_refs[]` entry —
+has:
 
-- `artifact_id` — opaque string. Conventionally `verify-<ac-id>-<kind>` (e.g. `verify-ac-001-screenshot`).
-- `kind` — one of `screenshot | console | network | trace | command | artifact`. Optional in the schema; set whenever the evidence type is unambiguous.
+- `artifact_id` — must resolve to a row of **this dispatch's own**
+  `output_artifacts[]`. The Engine's `allEvidenceResolved`
+  (`lib/orchestrator-decide.ts`) rejects a ref that does not, and the
+  prompt's hard rules say the same: never cite an inherited artifact id.
+  Earlier dispatches' ids (`ci-test-report`, `ci-build-log`,
+  `review-report`, …) are history, not evidence this dispatch produced.
+- `kind` — one of `screenshot | console | network | trace | command | artifact`.
+  Optional in the schema; set it whenever the evidence type is unambiguous.
+  Use `command` for `run_tests` / `run_typecheck` output and `artifact`
+  for `read_artifact` fetches. UI criteria should carry at least one of
+  the UI kinds.
 
-The verifier writes the artifact file at the known scratch path and references it by `artifact_id`. The orchestrator reads by path, not by file contents.
+## Per-criterion status
 
-## `not_run` and `blocked` artifacts
+One entry per acceptance criterion the ticket owns (ADR-0031 — the ticket's
+own group, not the spec's whole list):
 
-- A `not_run` criterion has no `.scratch/<feature>/verify/<ac-id>/` directory (nothing was run).
-- A `blocked` criterion has a `summary.md` only, recording the environment reason. No screenshots, no console output.
+- `passed` — the criterion was exercised and held.
+- `failed` — a **product failure**: a wrong result or a build error in the
+  criterion's own code.
+- `not_run` — deliberately not attempted.
+- `blocked` — an **environment failure**: the criterion could not even be
+  attempted (dependency missing, service would not start).
+
+`verification_analysis.result` must match the per-criterion mix exactly:
+`passed` requires every criterion `passed`; `failed` requires at least one
+`failed`; `blocked` requires no `failed` and at least one `not_run` or
+`blocked`. A `failed` criterion is a product failure and wins over an
+environment failure.
 
 ## Hygiene
 
-- Working tree stays untouched. The verifier reaches the browser only through `bash` and writes evidence into `.scratch/`.
-- `.scratch/` is not committed. The orchestrator does not stage it.
-- Trace files can be large. Capture a size note in `summary.md`; do not embed binary content in the envelope.
+- The working tree stays untouched. The role reaches a browser only through
+  `run_command`, and records what it saw in the inline write-up.
+- Binary content does not go in the envelope. A large trace is summarised
+  (size, where it lives, what it shows), not embedded.
+- `operating_system` and `runtime_versions` are required and must be
+  non-empty — they cannot be left blank or guessed.
 
 ## Related
 
 - `lib/engine/langgraph/prompts/dsf-verify.md` — procedure and hard rules.
-- `lib/verify-analysis.ts` — schema for the envelope; `EvidenceRef` carries the `kind` field.
+- `lib/verify-analysis.ts` — schema for the envelope; `EvidenceRef` carries
+  the `kind` field; `implementationCommitFromAudit` resolves the
+  exact-commit pin.
+- `lib/orchestrator-decide.ts` — `allEvidenceResolved`, the guard that
+  rejects a ref the dispatch did not produce.

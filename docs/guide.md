@@ -23,26 +23,29 @@ machine, every verb, every gate decision, and troubleshooting.
 
 ## 1. Concepts
 
-**The Harness.** A single-install bundle: the `dsf` CLI, six bundled
-role prompts, the opencode carrier, seam services, and DSF-runtime skills
-(`skills/<role>/`). Cloned once into a `DSF_HOME` directory; resolved at
+**The Harness.** A single-install bundle: the `dsf` CLI, the bundled role
+prompts, the opencode carrier, seam services, and the DSF-runtime skills
+(`skills/dsf-*/`). Cloned once into a `DSF_HOME` directory; resolved at
 runtime from `bin/dsf.ts`.
 
 **The Engine.** The `dsf` CLI itself. It owns the canonical state
 machine, the append-only `## Audit` log on every ticket, and the
-ticket file (`Status:` + body) on disk. It does not run LLM calls —
-that's the workers' job.
+ticket file (`Status:` + body) on disk. It does not own the model loop:
+a role's LLM calls happen inside the carrier it spawns.
 
 **A Worker.** One of Triage, Refine, Implement, Review, Verify,
-Merge, CI. Each runs on the opencode carrier: the engine spawns
-`opencode run --agent dsf-<role>` in an isolated dispatch directory,
-serves the role's tools over the MCP bridge, and reads the envelope
-from a `submit_envelope` tool call instead of parsing text.
-`dsf dispatch <NN>` routes the ticket's current state to the matching
-carrier dispatch; the carrier drives the LLM, does its piece of work,
-and returns a typed Dispatch Envelope proposing a transition. The
-Engine decides whether to accept the proposal, records the audit
-event, and rewrites the ticket.
+Merge, CI. A model-loop Worker (Triage, Refine, Implement, Review,
+Verify) runs on the opencode carrier: the engine prepares a throwaway
+opencode project, starts a private `opencode serve` for it, waits until
+the MCP bridge reports `connected`, then runs
+`opencode run --agent dsf-<role>`. The role reaches the Engine's tools
+through the bridge and returns its envelope by calling `submit_envelope`
+instead of emitting text. `dsf dispatch <NN>` routes the ticket's
+current state to the matching dispatch; the carrier drives the LLM, does
+its piece of work, and returns a typed Dispatch Envelope proposing a
+transition. The Engine decides whether to accept the proposal, records
+the audit event, and rewrites the ticket. CI and Merge have no model
+loop and run as deterministic subgraphs instead.
 
 **Two human gates.** `spec-awaiting-human` (after Refine) and
 `awaiting-human-decision` (after Verify). Both can only be crossed by
@@ -68,6 +71,14 @@ npm install
 
 The clone directory is `DSF_HOME`; the Engine resolves it from
 `bin/dsf.ts`'s `import.meta.url` at startup.
+
+`npm install` also wires the runtime skills into opencode by symlinking
+`<DSF_HOME>/.opencode/skills` → `<DSF_HOME>/skills`. If you re-clone or
+reinstall, re-run it (it is idempotent):
+
+```sh
+ln -sfn ${PWD}/skills ${PWD}/.opencode/skills
+```
 
 Expose `dsf` on `PATH` (optional):
 
@@ -101,7 +112,7 @@ succeeds at boot-check).
 
 DSF is one-install, many-targets. The Target carries only a small
 **per-target docs surface**, written once per Target by the
-`dsf setup` verb (or by running the vendored `setup-matt-pocock-skills`
+`dsf setup` verb (or by running the vendored `dsf-setup-matt-pocock-skills`
 skill directly in your coding CLI). The Engine itself never lands
 in the Target.
 
@@ -144,7 +155,7 @@ dsf setup
 (`git init`, no refusenik). It then writes the per-target docs surface and,
 if the repo has no prior commits, makes an initial commit (`chore: initial
 commit with dsf scaffold`). This spawns `opencode tui` in the target repo
-with the harness env exported, names the `setup-matt-pocock-skills` skill
+with the harness env exported, names the `dsf-setup-matt-pocock-skills` skill
 in a banner, and lets you walk through the interview. You'll pick your
 tracker (GitHub, GitLab, local, or other), triage-label policy, and context
 layout.
@@ -466,9 +477,16 @@ path):
 | **T26** | **merge approved** | → `ready-to-merge` | **human (gate 2)** |
 | T28 | merged | → `done` | Merge |
 
-The other 4 states (`needs-info`, `wontfix`, `done`, plus the
-canonical `blocked` state per ADR-0005) are reachable through other
-transitions; see `docs/spec.md` for the full T01–T32 table.
+All 32 transitions are current scope — `lib/state-machine.ts` carries 30 of
+them in the `TRANSITIONS` array with the per-transition `scope` flag set to
+`true` for every definition (T31 and T32 are synthesized in
+`findLegalTransition`), so the flag excludes nothing today. The `blocked`
+family (T04, T15, T22, T30, T31, T32) was activated in `ac63f71` and is
+legal in `findLegalTransition`, but no current-scope Sub-agent proposes
+`blocked`: an infrastructure failure during CI, verification, or merge asks
+a human (`awaiting-human-decision`) instead. The other states (`needs-info`,
+`wontfix`, `done`, `blocked`) are reachable through the transitions listed
+in `docs/spec.md`; that document holds the full T01–T32 table.
 
 ---
 
@@ -600,8 +618,9 @@ must produce one.
 
 **`SPAWN_FAILED — <role> could not resolve a model`**
 
-`lib/engine/opencode-carrier.ts:resolveModelId` failed to construct the
-model. The error originates in one of the two resolution layers (§3.4):
+The carrier's route resolution (`lib/engine/opencode-carrier-route.ts`, which
+calls `lib/ai/provider.ts:resolveModelIdWithSource`) failed. The error
+originates in one of the two resolution layers (§3.4):
 
 - **Layer 1 (model id):** `resolveModelId` could not resolve a model
   id from `DSF_MODEL`, `dsf.config.json`, or the built-in default.
@@ -652,9 +671,9 @@ The bridge (`bin/dsf-mcp.ts`, ADR-0001 ticket 03 + ADR-0028) advertises exactly 
 
 | Set | Members | What it does |
 |---|---|---|
-| `READ_ONLY_TOOL_NAMES` | `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact` | Read-only research and file access. The same seams the engine's research sub-skill uses. |
+| `READ_ONLY_TOOL_NAMES` | `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`, `git_status` | Read-only research and file access. The same seams the engine's research sub-skill uses. |
 | `SPEC_WORKFLOW_TOOL_NAMES` | `dsf_refine`, `dsf_to_tickets` | Writes `.scratch/<feature>/spec.md` and per-ticket files off-engine. Does not transition state. (ADR-0028.) |
-| `STATE_MUTATING_TOOL_NAMES` | `skill_run`, `apply_patch`, `create_commit`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `write_todo` | **Deliberately absent.** Naming one returns a typed `ToolNotAvailable` JSON-RPC result. |
+| `STATE_MUTATING_TOOL_NAMES` | `skill_run`, `apply_patch`, `edit_file`, `write_file`, `append_audit`, `create_commit`, `run_tests`, `run_typecheck`, `run_command`, `inspect_git_diff`, `write_todo` | **Deliberately absent.** Naming one returns a typed `ToolNotAvailable` JSON-RPC result. |
 
 A tool in `TOOL_NAMES` that escapes all three lists is a contract bug — `tests/mcp/server.test.ts` asserts the union property.
 
@@ -722,9 +741,9 @@ currently carries:
 ```sh
 cd /path/to/target
 rm -rf bin/ lib/
-rm -rf .opencode/agents/dsf-*.md .opencode/skills/dsf-triage .opencode/skills/refine \
-       .opencode/skills/implement .opencode/skills/review .opencode/skills/verify \
-       .opencode/skills/merge
+rm -rf .opencode/agents/dsf-*.md .opencode/skills/dsf-triage .opencode/skills/dsf-refine \
+       .opencode/skills/dsf-implement .opencode/skills/dsf-review .opencode/skills/dsf-verify \
+       .opencode/skills/dsf-merge
 # Remove the DSF keys from package.json (the `dsf` field, the `dsf` bin
 # entry, and the dsf/tsx/zod devDependencies — keep your own tsx/zod if
 # you depend on them).

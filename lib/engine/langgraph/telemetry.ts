@@ -1,5 +1,5 @@
 // Telemetry layer for DSF agent lifecycle (Q5). Captures per-step metrics
-// from ToolLoopAgent lifecycle callbacks. No external hosting dependency.
+// from the model's step lifecycle. No external hosting dependency.
 // Matches AI SDK v7 `onStepEnd({ stepNumber, usage, finishReason })` pattern.
 
 import { z } from "zod";

@@ -1,8 +1,12 @@
 // Sqlite checkpointing for LangGraph subgraphs (ticket 11). Every subgraph
-// invocation now persists its run state to a Sqlite database rooted at
+// invocation persists its run state to a Sqlite database rooted at
 // `<DSF_HOME>/.runs/runs.db` via LangGraph's `SqliteSaver`. A crashed
 // process can resume the most recent subgraph from the last good
 // checkpoint by re-invoking with the same `threadId`.
+//
+// Since ADR-0030 the subgraphs that use it are the deterministic roles
+// (`ci`, `merge`) and the `planner` exerciser; the model-loop roles run on
+// the opencode carrier, which keeps its own run state.
 //
 // The audit log remains the source of truth for canonical ticket state
 // (ticket 04 architectural decision); the Sqlite checkpoint is for run

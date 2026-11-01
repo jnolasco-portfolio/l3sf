@@ -1,15 +1,15 @@
 # Dark Software Factory
 
-The local-LLM agentic software factory this repo defines; a single-install Engine (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`) that drives one or more Target repos whose per-target docs surface was written by the vendored `setup-matt-pocock-skills` skill. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
+The local-LLM agentic software factory this repo defines; a single-install Engine (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `skills/`) that drives one or more Target repos whose per-target docs surface was written by the vendored `setup-matt-pocock-skills` skill. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
 
 ## Core entities
 
 **Factory**:
-The Dark Software Factory — under the single-install flow (ADR-0009, revised by ADR-0011), the umbrella name for "the Engine pointed at a Target repo". The single-install Engine ships the bundle role prompts, the LangGraph subgraphs, the seam services, the runtime skills, and the `dsf` CLI; the Target repo only carries the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill.
+The Dark Software Factory — under the single-install flow (ADR-0009, revised by ADR-0011 and ADR-0030), the umbrella name for "the Engine pointed at a Target repo". The single-install Engine ships the role prompts, the opencode carrier, the seam services, the runtime skills, and the `dsf` CLI; the Target repo only carries the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill.
 _Avoid_: pipeline, CI system, copy-pasted bundle.
 
 **Harness**:
-The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `.opencode/skills/`. The install is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill. The Engine resolves the install root from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
+The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `skills/`. `skills/` is the only source of runtime skills; `<DSF_HOME>/.opencode/skills` is a symlink to it (created by the `postinstall` script) so opencode's project-level walk finds them. The install is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill. The Engine resolves the install root from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
 _Avoid_: bundle, package, distribution.
 
 **Target repo**:
@@ -29,15 +29,19 @@ The identity under which the DSF Engine changes Canonical ticket state and recor
 _Avoid_: coordinator, dispatcher, primary agent.
 
 **Provider**:
-The typed `CodingAgent` implementation the Engine's seams run against (`lib/engine/seams/coding-agent.ts`). There is exactly one implementation — the LangGraph subgraph carrier — and it runs fully in-process; `opencode` is no longer a workflow Provider (ADR-0011) and is not mentioned in the runtime as one. OpenCode survives only as the CLI/IDE the human runs `dsf tui` through.
+The typed `CodingAgent` implementation the Engine's seams run against (`lib/engine/seams/coding-agent.ts`). There is exactly one implementation — `VercelAiSdkCodingAgent` (`lib/engine/langgraph/vercel-ai-sdk-coding-agent.ts`) — and it defers to the Dispatch Primitive rather than driving a model itself. `opencode` is not a Provider (ADR-0011) and is not mentioned in the runtime as one; since ADR-0030 it is the carrier the Dispatch Primitive hands model-loop roles to. OpenCode also survives as the CLI/IDE the human runs `dsf tui` through.
 _Avoid_: model, backend, opencode-as-provider.
 
+**OpenCode carrier**:
+The runtime that hosts a model-loop role (ADR-0030; `lib/engine/opencode-carrier.ts`). The Engine builds a throwaway opencode project per dispatch (`/tmp/dsf-opencode-<role>-<session>`), writes the role's agent definition and a private config into it, starts a private `opencode serve` for that directory, waits until the MCP bridge reports `connected`, then runs `opencode run --server <url> --agent dsf-<role> --format json --model <route>`. The role reaches the Engine's tools through the bridge, produces its envelope by calling `submit_envelope`, and the bridge validates it against the role's schema and writes it to `DSF_ENVELOPE_OUT` for the Engine to read back. The carrier owns the step ceiling (`OPENCODE_STEP_CEILING`, written into the per-dispatch permission config) and the harness denial list (`DENIED_BUILTINS`); the Engine keeps the state machine, the audit trail, the envelope schemas, and the pinned checkout.
+_Avoid_: provider, worker binary, subprocess carrier (the pre-ADR-0011 carrier).
+
 **Worker (Sub-agent)**:
-A workflow role (Triage, Refine, Implement, Review, Verify, Merge, CI) running in-process as its LangGraph subgraph under the role's bundled prompt (`lib/engine/langgraph/prompts/dsf-<role>.md`) and typed tools. A Worker proposes a transition via its Dispatch Envelope; it is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
+A workflow role (Triage, Refine, Research, Implement, Review, Verify, Merge, CI). A model-loop role (Triage, Refine, Implement, Review, Verify; Research nested inside Refine) runs on the opencode carrier under the role's bundled prompt (`lib/engine/langgraph/prompts/dsf-<role>.md`) and its typed tool bindings (`skills/dsf-<role>/tools-bind.ts`). The deterministic roles (CI, Merge) run as LangGraph subgraphs with no model loop. A Worker proposes a transition via its Dispatch Envelope; it is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
 _Avoid_: helper, agent (overloaded), opencode subagent.
 
 **Coding Agent**:
-The typed interface a workflow role drives (`lib/engine/seams/coding-agent.ts`) — a plain TypeScript service with structured `run()` / capability methods, **not** a wrapper around an external coding CLI. Under ADR-0011, each role's Coding Agent is its LangGraph subgraph; the term deliberately no longer names an opencode role.
+The typed interface a workflow role drives (`lib/engine/seams/coding-agent.ts`) — a plain TypeScript service with structured `run()` / capability methods, **not** a wrapper around an external coding CLI. The seam is unchanged since ADR-0011; since ADR-0030 its one implementation (`VercelAiSdkCodingAgent`) defers to the Dispatch Primitive, which hands a model-loop role to the opencode carrier. The term deliberately does not name an opencode role.
 _Avoid_: opencode agent, worker binary.
 
 **Mirror**:
@@ -45,7 +49,7 @@ For non-`local` trackers, the local markdown file in this repo that mirrors a re
 _Avoid_: copy, replica, shadow.
 
 **Scaffold**:
-The per-target docs surface written by the vendored `setup-matt-pocock-skills` skill (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `.opencode/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
+The per-target docs surface written by the vendored `dsf-setup-matt-pocock-skills` skill (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `.opencode/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
 _Avoid_: bundle, copy, install.
 
 ## Workflow concepts
@@ -63,23 +67,23 @@ _Avoid_: queued (different meaning), throttled.
 _Avoid_: retryable failure (implies the system retries everything).
 
 **Tool-loop dispatch failure**:
-The two terminal tool-loop paths raise typed `DispatchError` codes (`lib/engine/dispatch-error.ts`): `TOOL_LOOP_BUDGET_EXHAUSTED` (trigger `step_ceiling` — the step ceiling burned with zero `create_commit` calls — or `write_todo_loop` — the planning budget exceeded) and `ENVELOPE_PARSE_FAILED` (the parse phase failed schema validation with no corrective round, or the corrective round failed too). The dispatch verb surfaces these codes verbatim in refusals; every other dispatch raise keeps the generic `DISPATCH_FAILED`.
+The typed `DispatchError` codes (`lib/engine/dispatch-error.ts`) that name the two terminal tool-loop paths: `TOOL_LOOP_BUDGET_EXHAUSTED` (the step ceiling burned with zero `create_commit` calls, or the planning budget was exceeded) and `ENVELOPE_PARSE_FAILED` (the envelope failed schema validation with no corrective round). The native tool loop is retired (ADR-0030), so the carrier now enforces its own step ceiling and the envelope is validated by the bridge at the tool boundary — `ENVELOPE_PARSE_FAILED` and `ENVELOPE_NOT_SUBMITTED` (a run that ended without calling `submit_envelope`) are the codes the carrier actually raises. The dispatch verb surfaces all of these verbatim in refusals; every other dispatch raise keeps the generic `DISPATCH_FAILED`.
 _Avoid_: referring to these as generic dispatch failures in triage notes (the codes exist so the failure family reads off the refusal line).
 
 **Dispatch Envelope**:
-The typed, validated JSON document (`lib/engine/envelope.ts`) a workflow role's subgraph emit node produces: a frame (`operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `reason`, artifacts, evidence, `created_at`) plus exactly one kind-discriminated per-role analysis block. The Engine validates what the subgraph emits and feeds the flattened projection to the decision procedure.
+The typed, validated JSON document (`lib/engine/envelope.ts`) a workflow role produces: a frame (`operation_id`, `ticket_id`, `agent`, `status`, `proposed_state`, `current_state_observed`, `reason`, artifacts, evidence, `created_at`) plus exactly one kind-discriminated per-role analysis block. On the opencode carrier the role emits it by calling `submit_envelope`; the bridge validates it against the role's schema and the Engine feeds the flattened projection to the decision procedure.
 _Avoid_: agent result (retired name), message.
 
 **Envelope repair**:
-Best-effort JSON repair applied when an LLM emission's `<agent_result>` content fails direct `JSON.parse`. The Engine first attempts `jsonrepair` (handles markdown fences, trailing commas, missing quotes, unclosed brackets), then falls back to hand-rolled prose isolation and brace-wrapping for edge cases. Only if all repair attempts fail is `ENVELOPE_MALFORMED_JSON` returned.
-_Avoid_: envelope parsing (implies success), JSON extraction ( misses the repair aspect).
+*A retired concept.* The best-effort JSON repair the Engine applied when an LLM emission's `<agent_result>` content failed direct `JSON.parse` is gone. ADR-0030 made the envelope a tool input: the model produces it by calling `submit_envelope` and the bridge validates it against the role's schema at the call boundary, so a malformed envelope is rejected in the tool result and the model corrects it in its own loop. No repair pass, no `ENVELOPE_MALFORMED_JSON`.
+_Avoid_: envelope parsing (implies success), JSON extraction (misses the repair aspect).
 
 **Rate limit detection**:
-Pattern matching against an LLM emission for indicators like "All models exhausted", "rate limited", "on cooldown", or "too many requests". When detected, the envelope extraction returns `RATE_LIMITED` rather than `ENVELOPE_EXTRACTION_FAILED`.
+*A retired concept.* The pattern match against an LLM emission for indicators like "All models exhausted", "rate limited", "on cooldown", or "too many requests" was deleted with the text-extraction path it guarded. On the opencode carrier a throttled run surfaces as a harness error, not as an envelope-extraction verdict. `RATE_LIMITED` survives only as a provider-side `AiError` code (`lib/ai/errors.ts`), not as a `DispatchErrorCode`.
 _Avoid_: model exhausted (too specific to openrouter), API error (too vague).
 
 **Dispatch Primitive**:
-The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): a role → LangGraph-subgraph router. `dsf dispatch <verb>` renders the bundled role prompt (plus envelope instruction + context block), routes the role to its subgraph (`lib/engine/langgraph/subgraphs/<role>.ts`), builds the per-ticket Workspace (ticket 12) as the subgraph's `cwd`, drives the subgraph's model slot (Vercel AI SDK, or a replay cassette), and returns the typed envelope its emit node produced. Unknown roles are refused with `SPAWN_FAILED`. There is no spawn, no provider registry, no env injection, no retry loop (ADR-0011). Transition-specific dispatch handlers (`lib/engine/seams/dispatch-t08.ts`, `dispatch-t13.ts`, `dispatch-t17.ts`, `dispatch-t18.ts`, `dispatch-t19.ts`) implement the typed handshake for individual state-machine transitions; the primitive orchestrates their invocation.
+The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): a role → carrier router. `dsf dispatch <NN>` renders the bundled role prompt (plus envelope instruction + context block), builds the per-ticket Workspace (ticket 12), and routes the role to its host — the opencode carrier for every model-loop role, a LangGraph subgraph for the deterministic roles (ADR-0030). Unknown roles are refused with `SPAWN_FAILED`. Transition-specific dispatch handlers (`lib/engine/seams/dispatch-t08.ts`, `dispatch-t13.ts`, `dispatch-t17.ts`, `dispatch-t18.ts`, `dispatch-t19.ts`) implement the typed handshake for individual state-machine transitions; the primitive orchestrates their invocation.
 _Avoid_: spawn, driver (overloaded with the test replay driver).
 
 **Skill Registry**:
@@ -87,11 +91,11 @@ The runtime table (`lib/engine/seams/skill-registry.ts`) the Engine loads runtim
 _Avoid_: skill loader, skill manager.
 
 **LangGraph Subgraph**:
-A per-role state graph (`lib/engine/langgraph/subgraphs/<role>.ts`: plan → tools → emit, with retry budget / give-up paths) built at dispatch time and invoked with the rendered prompt. The subgraph's model slot is a Vercel AI SDK language model (resolvable to a replay cassette for tests). Crash replay re-invokes all nodes; a real resume re-enters on the same threadId via `Command({resume})` (ticket 11).
+A per-role state graph (`lib/engine/langgraph/subgraphs/<role>.ts`: plan → tools → emit, with retry budget / give-up paths) built at dispatch time and invoked with the rendered prompt. The subgraph's model slot is a Vercel AI SDK language model (resolvable to a replay cassette for tests). Crash replay re-invokes all nodes; a real resume re-enters on the same threadId via `Command({resume})` (ticket 11). Since ADR-0030 only the deterministic roles keep a subgraph — `ci` and `merge` — plus `planner`, a standalone exerciser. The five model-loop roles have no subgraph; they run on the opencode carrier.
 _Avoid_: graph (overloaded), workflow (the ticket's state-machine path).
 
 **Vercel AI SDK Agent**:
-The model-driving layer under each subgraph (`lib/ai/provider.ts:getModel(role)`): the typed language-model slot that generates the role's turn and emits the `<agent_result>` envelope. Replay cassettes (`DSF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) stand in for the model in tests and CI.
+The model-driving layer under a subgraph (`lib/ai/provider.ts:getModel(role)`): the typed language-model slot that generates a turn and emits the role's envelope. Replay cassettes (`DSF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) stand in for the model in tests and CI. Since ADR-0030 the model-loop roles do not use this layer — the carrier hands the model id to the opencode harness instead — but the seam still resolves the route the carrier passes as `--model` (`lib/engine/opencode-carrier-route.ts`; the same resolution `dsf route` reports).
 _Avoid_: LLM, model provider (overloaded with the retired Provider term).
 
 **Replay Cassette**:
@@ -99,7 +103,7 @@ The canned-envelope source (`lib/engine/replay-cassette.ts`) the Engine feeds to
 _Avoid_: mock worker, replay harness (legacy; the pre-ADR-0011 subprocess driver).
 
 **Policy Gate**:
-The pure per-role permission evaluation (`lib/engine/harness-gate.ts` + `harness-permissions.ts`): given a role's permission block, whether a tool/command is allowed/denied. Enforced by the Engine's policy-checking seams and shipped as `.opencode/plugins/dsf-gate.ts` into human-facing `dsf tui` sessions. Since ADR-0011 there is no per-spawn `OPENCODE_CONFIG_CONTENT` — the gate is the only enforcement surface.
+The pure per-role permission evaluation (`lib/engine/harness-gate.ts` + `harness-permissions.ts`): given a role's permission block, whether a tool/command is allowed/denied. Enforced by the Engine's policy-checking seams and shipped as `.opencode/plugins/dsf-gate.ts` into human-facing `dsf tui` sessions. Since ADR-0011 there is no per-spawn `OPENCODE_CONFIG_CONTENT` — the gate is the only enforcement surface. On the carrier the gate is complemented by the harness's own denial list (`DENIED_BUILTINS` in `lib/engine/opencode-carrier.ts`), which keeps the role from touching the tree except through the bridge.
 _Avoid_: permission check (too narrow), ACL.
 
 **Coding Seam**:
@@ -107,7 +111,7 @@ The typed surface a workflow role's tools operate against (`lib/engine/seams/`):
 _Avoid_: integration boundary, IO layer.
 
 **Workspace**:
-The typed working surface a workflow role's tools operate on (`lib/engine/seams/workspace/`): a `LocalWorkspace` rooted at the Target, or (when `dsf.config.json` says `workspace.kind: "worktree"` with a per-ticket scope) a `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/`. The Dispatch Primitive builds it and passes its path as the subgraph's `cwd` (ticket 12).
+The typed working surface a workflow role's tools operate on (`lib/engine/seams/workspace/`): a `LocalWorkspace` rooted at the Target, or (when `dsf.config.json` says `workspace.kind: "worktree"` with a per-ticket scope) a `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/`. The Dispatch Primitive builds it and passes its path as the role's working root (ticket 12) — the carrier's dispatch directory is separate from the workspace.
 _Avoid_: cwd, directory (both under-specified).
 
 **Repository**:
@@ -119,7 +123,7 @@ The typed seam for reading and writing execution artifacts (`lib/engine/seams/ar
 _Avoid_: filesystem, disk.
 
 **Verb**:
-One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `dispatch`, `answer-gate`, `resume`, `intake`, `boot-check`, `setup`, `tui`, `run`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite. The retired `scaffold` verb was removed in the ADR-0009 amendment.
+One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `route`, `dispatch`, `answer-gate`, `resume`, `tick`, `drive`, `intake`, `boot-check`, `setup`, `tui`, `run`, `policy`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite. The retired `scaffold` verb was removed in the ADR-0009 amendment.
 _Avoid_: command (overloaded), action.
 
 **TUI Runtime**:
@@ -127,7 +131,7 @@ The runtime backing the `tui` verb (`lib/engine/verbs/tui.ts` + `lib/engine/tui-
 _Avoid_: tui handler, command runner.
 
 **Canonical ticket state**:
-The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage`, and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T29.
+The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage`, and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T32.
 _Avoid_: current state, ticket status.
 
 **Exact-commit pin**:
@@ -175,11 +179,11 @@ The distinction between **current scope** (transitions, states, and invariants t
 _Avoid_: Phase 1 / Phase 2 (overloaded with the tool loop and roadmap language), version (no version numbers exist).
 
 **Tool phase**:
-The first request of the two-phase typed tool loop (ADR-0026, `lib/engine/langgraph/typed-tool-loop.ts`): a `ToolLoopAgent` with `tools` + `instructions` and no `output`, so `response_format` is absent and the server compiles a plain chat-completion grammar. Renamed from "Phase 1" per ADR-0029 §2.
+*A retired concept.* The first request of the two-phase typed tool loop (ADR-0026) — a `ToolLoopAgent` with `tools` + `instructions` and no `output`, so `response_format` was absent and the server compiled a plain chat-completion grammar. ADR-0029 renamed it from "Phase 1"; ADR-0030 then retired the loop itself (`lib/engine/langgraph/typed-tool-loop.ts` is deleted). The name survives only in the historical ADR text. The carrier's equivalent is the role's own tool loop inside the opencode harness, which the Engine does not own.
 _Avoid_: Phase 1 (collides with feature scope), planning phase.
 
 **Parse phase**:
-The second request of the two-phase typed tool loop (ADR-0026): a `generateText` with `output: Output.object({ schema: <flat per-role arm> })` and no `tools`, so `response_format` is the only structured field on the wire and the model emits a typed envelope parsed in one step. A parse failure re-runs the parse phase once when a `correctivePrompt` is supplied. Renamed from "Phase 2" per ADR-0029 §2.
+*A retired concept.* The second request of the two-phase typed tool loop (ADR-0026) — a `generateText` with `output: Output.object({ schema: <flat per-role arm> })` and no `tools`, so the model emitted a typed envelope parsed in one step. ADR-0029 renamed it from "Phase 2"; ADR-0030 then retired the loop itself. ADR-0012's typed-envelope idea survives in a different shape: the envelope is now a `submit_envelope` **tool input** validated by the bridge at the call boundary, so there is no parse phase and no SDK-level corrective re-parse. The *engine-level* corrective round survives: when the decision layer emits `retry_with_corrective`, the dispatch verb re-dispatches the role once with the corrective prompt appended (`lib/engine/verbs/dispatch.ts`).
 _Avoid_: Phase 2 (collides with feature scope), emit phase.
 
 ## Refinement concepts
@@ -262,11 +266,11 @@ _Avoid_: mcp server, partial bridge, off-engine MCP.
 The `lib/mcp/error-registry.ts` module that maps thrown errors to typed MCP tool call results. Each seam error class gets one mapper; the registry is populated at module load time and looked up by `instanceof` at dispatch time. Missing registrations fall through to `InternalError` — the safety net — but the exhaustiveness test in `tests/mcp/error-registry.test.ts` asserts that every expected error has a mapper. Before this module (commit `e90cebb`), the mapping lived as a 125-line if-else chain inside `server.ts` that imported error classes from 7 different seam modules.
 
 **READ_ONLY_TOOL_NAMES**:
-The seven MCP tools the bridge advertises that read or run research but do not write or transition state (`lib/mcp/server.ts`): `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`. A tool in `TOOL_NAMES` that is in `READ_ONLY_TOOL_NAMES` is reachable; a tool in `STATE_MUTATING_TOOL_NAMES` is not; a tool in `SPEC_WORKFLOW_TOOL_NAMES` is reachable and writes off-engine.
+The eight MCP tools the bridge advertises that read or run research but do not write or transition state (`lib/mcp/server.ts`): `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`, `git_status`. A tool in `TOOL_NAMES` that is in `READ_ONLY_TOOL_NAMES` is reachable; a tool in `STATE_MUTATING_TOOL_NAMES` is not; a tool in `SPEC_WORKFLOW_TOOL_NAMES` is reachable and writes off-engine.
 _Avoid_: read tools, mcp read tools.
 
 **STATE_MUTATING_TOOL_NAMES**:
-The seven engine tools the bridge deliberately does NOT advertise (`lib/mcp/server.ts`): `skill_run`, `apply_patch`, `create_commit`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `write_todo`. A client that names one by hand gets a typed `ToolNotAvailable` JSON-RPC result; the engine's CI / Implement / Verify subgraphs do NOT run. The set is exported so the opencode.json writer can assert the inverse property — every name in `TOOL_NAMES` that is not in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES` is in this set.
+The eleven engine tools the bridge deliberately does NOT advertise (`lib/mcp/server.ts`): `skill_run`, `apply_patch`, `edit_file`, `write_file`, `append_audit`, `create_commit`, `run_tests`, `run_typecheck`, `run_command`, `inspect_git_diff`, `write_todo`. A client that names one by hand gets a typed `ToolNotAvailable` JSON-RPC result; the engine's CI / Implement / Verify subgraphs do NOT run. The set is exported so the opencode.json writer can assert the inverse property — every name in `TOOL_NAMES` that is not in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES` is in this set.
 _Avoid_: mutating tools, blocked tools.
 
 **SPEC_WORKFLOW_TOOL_NAMES**:
@@ -278,7 +282,7 @@ Off-engine bridge tool (ADR-0028, `lib/spec-workflow/refine.ts`). Reads `.scratc
 _Avoid_: refine, dsf-refine skill (the in-engine skill is distinct; the bridge tool is a parallel surface).
 
 **dsf_to_tickets**:
-Off-engine bridge tool (ADR-0028, `lib/spec-workflow/to-tickets.ts`). Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one upstream-shape ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**Status:** needs-triage`, `**Source:** <spec.md>`, a body excerpt, and an empty `## Audit` anchor. Re-runs are deterministic (same numbering, same content). Typed error: `SpecNotFound`.
+Off-engine bridge tool (ADR-0028, `lib/spec-workflow/to-tickets.ts`). Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one DSF Canonical ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**What to build:**`, `**Source:** <spec.md>`, the research provenance lines, `**Blocked by:** None (can start immediately)`, a `Status: needs-triage` line, the `- [ ]` acceptance-criteria checklist, and an empty `## Audit` anchor. When the spec groups its criteria by requirement (ADR-0031) the ticket also carries an `**Acceptance criteria:** <groupId>` pointer and its checklist is that group's criteria, rendered by the engine's own parser — the bridge and the engine cannot disagree. Re-runs are deterministic (same numbering, same content). Typed error: `SpecNotFound`.
 _Avoid_: to-tickets skill (the in-engine skill is distinct; the bridge tool is a parallel surface), bridge slicer.
 
 **off-engine**:
@@ -298,19 +302,19 @@ _Avoid_: silent, unmonitored.
 ## Skill taxonomy
 
 **DSF-runtime skill**:
-A skill (`triage`, `refine`, `research`, `implement`, `review`, `verify`, `merge`) shipped by the Engine under `<DSF_HOME>/.opencode/skills/<name>/SKILL.md`. Since ADR-0011 the skills are consumed in-process via typed `roleTools` bindings (the subgraphs' tool loops) and surface to the human's `dsf tui` sessions — there is no per-spawn `OPENCODE_CONFIG_DIR` anymore. The Target never carries these skills; the install ships them once.
+A runtime role (`triage`, `refine`, `research`, `implement`, `review`, `verify`, `merge`, `ci`) shipped by the Engine under `skills/dsf-<role>/`. The runtime roles keep **no** `SKILL.md`: their instructions live in the bundled prompt at `lib/engine/langgraph/prompts/dsf-<role>.md`, which is the single source of truth, and `skills/dsf-<role>/` holds only `schemas.ts` (the envelope schema) and `tools-bind.ts` (the tool binding). `tests/prompts/runtime-skills.test.ts` pins that contract. `<DSF_HOME>/.opencode/skills` is a symlink to `skills/` so opencode's project-level walk finds the chain and helper skills. The Target never carries these skills; the install ships them once.
 _Avoid_: agent skill (overloaded).
 
 **DSF-shipped skill fork**:
-A vendored, modified fork of a matt-pocock skill shipped alongside the runtime skills (`setup-matt-pocock-skills`, `to-tickets`); DSF-customized in the same way the runtime skills are. The `setup-matt-pocock-skills` fork is the programmatic carrier the Scaffold verb mirrors.
+A vendored, modified fork of a matt-pocock skill shipped alongside the runtime skills (`dsf-setup-matt-pocock-skills`, `dsf-to-spec`, `dsf-to-tickets`, `dsf-grilling`, `dsf-grill-with-docs`, `dsf-domain-modeling`, `dsf-caveman-commit`); DSF-customized in the same way the runtime skills are. Every fork ships a `Provenance:` block; local edits are the source of truth. The `dsf-setup-matt-pocock-skills` fork is the programmatic carrier the Scaffold verb mirrors.
 _Avoid_: upstream skill, DSF-dev skill.
 
 **DSF-dev skill**:
-A skill (the matt-pocock engineering set plus custom additions) used in this repo for developing the Harness itself; never copied to Targets.
+A skill used in this repo for developing the Harness itself — the `dsf-` forks whose upstream names are the upstream matt-pocock engineering skills (`dsf-grilling`, `dsf-domain-modeling`, `dsf-grill-with-docs`, `dsf-caveman-commit`, `dsf-to-spec`, `dsf-to-tickets`) plus DSF-authored additions (`dsf-vendor-skill`). Never copied to Targets. Distinct from the **DSF-runtime skill**, which ships in the Harness and drives a target repo's workflow.
 _Avoid_: meta skill.
 
 **Triage role**:
-One of the five canonical role names from the upstream matt pocock `triage` skill (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). A role is the string written to a `**Status:**` line near the top of a tracked issue file under `.scratch/<feature>/issues/`. The role vocabulary is the upstream skill's; DSF's `TICKET_STATES` is a separate vocabulary for the Orchestrator's canonical state machine and shares no contract with these labels. The reference for this repo is `docs/agents/triage-labels.md`, a config doc for the upstream skill — not DSF code.
+One of the five canonical role names from the upstream matt pocock `triage` skill (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). The role vocabulary is the upstream skill's; DSF's `TICKET_STATES` is a separate vocabulary for the Orchestrator's canonical state machine. `docs/agents/triage-labels.md` maps each upstream role onto the Canonical state this repo writes — the `**Status:**` line on a tracked issue file under `.scratch/<feature>/issues/` carries a **Canonical state**, never an upstream role string. The Triage Sub-agent proposes exactly three current-scope outcomes: `needs-info`, `ready-to-spec`, `wontfix`.
 _Avoid_: triage label (matt-pocock identity claim), status, canonical ticket state.
 
 ## v0 acceptance criterion
@@ -318,7 +322,7 @@ _Avoid_: triage label (matt-pocock identity claim), status, canonical ticket sta
 The canonical "DSF works end-to-end" proof is the end-to-end smoke test at
 `tests/smoke/` (`npm run smoke`): on a fresh `git clone` of an upstream project
 that has just had the per-target docs surface written by the vendored
-`setup-matt-pocock-skills` skill, with DSF installed once on the factory
+`dsf-setup-matt-pocock-skills` skill, with DSF installed once on the factory
 machine (`DSF_HOME`), `dsf run --prompt` drives one ticket from `needs-triage`
 to `done` through all six Workers and both human gates using canned envelopes,
 and must produce a `done` ticket with a complete, valid `## Audit` history.

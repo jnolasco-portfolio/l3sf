@@ -269,7 +269,7 @@ export class HttpContext7Client implements Context7Client {
 
 // Fixture-backed client. Returns deterministic values for known libraries
 // and raises `Context7NotFoundError` for everything else, mirroring the live
-// client's contract. Used in tests that drive the research subgraph without
+// client's contract. Used in tests that drive the research role without
 // a real API key.
 export class FixtureContext7Client implements Context7Client {
   async query(library: string): Promise<Context7Library> {

@@ -33,7 +33,7 @@ A copy-pasted skill invocation from a generic harness cannot reproduce either pa
 
 ## The partial read-only MCP bridge
 
-For off-engine callers that want grounded research without routing through the Engine, DSF ships a small MCP server (`bin/dsf-mcp.ts`, ticket 03) that exposes the **read-only subset** of the engine's tool surface to any MCP-capable harness. Wiring:
+For off-engine callers that want grounded research without routing through the Engine, DSF ships a small MCP server (`bin/dsf-mcp.ts`) that exposes a **read-only subset** of the engine's tool surface to any MCP-capable harness. Wiring:
 
 - The harness's `opencode.json` gains an `mcp.dsf` entry under `mcp` that points at the bridge:
   ```json
@@ -58,8 +58,9 @@ For off-engine callers that want grounded research without routing through the E
   | `web_search` | Pass-through to `BraveSearchClient` — same seam as the engine. Gated by the policy gate's `webSearch` opt-in (mirrors `lib/engine/seams/policy-gate.ts`). Returns `BraveSearchUnavailableError` when disabled, the same refusal as the engine. |
   | `list_artifacts` | List records in the local artifact store. |
   | `read_artifact` | Read one artifact's bytes. |
+  | `git_status` | Read the working-tree status of the workspace. |
 
-- The state-mutating tools — `skill_run`, `apply_patch`, `create_commit`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `write_todo` — are **deliberately absent**. A client that names one by hand gets a typed `ToolNotAvailable` result; no engine subgraph runs. The list of mutating tools is exported as `STATE_MUTATING_TOOL_NAMES` from `lib/mcp/server.ts`; the contract test in `tests/mcp/server.test.ts` asserts the union of `READ_ONLY_TOOL_NAMES` and `STATE_MUTATING_TOOL_NAMES` covers every `TOOL_NAMES` entry.
+- The state-mutating tools — `skill_run`, `apply_patch`, `edit_file`, `write_file`, `append_audit`, `create_commit`, `run_tests`, `run_typecheck`, `run_command`, `inspect_git_diff`, `write_todo` — are **deliberately absent**. A client that names one by hand gets a typed `ToolNotAvailable` result; no engine subgraph runs. The list of mutating tools is exported as `STATE_MUTATING_TOOL_NAMES` from `lib/mcp/server.ts`; the contract test in `tests/mcp/server.test.ts` asserts the union of `READ_ONLY_TOOL_NAMES`, `SPEC_WORKFLOW_TOOL_NAMES` and `STATE_MUTATING_TOOL_NAMES` covers every `TOOL_NAMES` entry.
 
 ### Why partial, not full
 
@@ -78,7 +79,7 @@ The set ships with two tools:
 | Tool | What it does |
 |---|---|
 | `dsf_refine` | Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections from `SPEC_SECTION_HEADINGS` (`lib/refine-analysis.ts`), runs the research phase (context7 per `external_dependencies` bullet, brave_search when `policyGate.allow({ tool: "web_search" })` resolves to allow), and writes `.scratch/<feature>/spec.md` with the 18 sections, the `**Research:**` provenance stamp, the `**Source:**` chain pointer, and a `## Changelog` entry. The written spec parses under `lib/refine-spec.ts:parseRefineSpec` — the same parser the engine's T06 fast-forward uses. |
-| `dsf_to_tickets` | Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one upstream-shape ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**Status:** needs-triage`, `**Source:** <spec.md>`, a body excerpt, and an empty `## Audit` anchor. Re-runs are deterministic. The tickets parse under `dsf intake` unchanged on the next `dsf run --prompt`. |
+| `dsf_to_tickets` | Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one DSF Canonical ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**What to build:**`, `**Source:** <spec.md>`, the research provenance lines, `**Blocked by:** None (can start immediately)`, a `Status: needs-triage` line, the `- [ ]` acceptance-criteria checklist, and an empty `## Audit` anchor. When the spec groups its criteria by requirement (ADR-0031) the ticket also carries an `**Acceptance criteria:** <groupId>` pointer and its checklist is that group's criteria, rendered by the engine's own parser. Re-runs are deterministic. The tickets parse under `dsf intake` unchanged on the next `dsf run --prompt`. |
 
 ### Three-set partition invariant
 
@@ -132,7 +133,7 @@ The skills cannot reproduce these guarantees off-engine. They refuse the work ra
 
 ## See also
 
-- `lib/mcp/server.ts` — the partial read-only MCP server (ticket 03).
+- `lib/mcp/server.ts` — the partial MCP server: read-only, spec-workflow, and (absent) state-mutating tool sets.
 - `lib/engine/verbs/opencode-skill-config.ts` — `ensureDsfSkillRegistration` / `ensureTargetSkillRegistration` write the `mcp.dsf` entry alongside the `skills` array.
 - `tests/mcp/server.test.ts` — tool enumeration, context7 / web_search pass-through, `ToolNotAvailable` for non-exposed tools.
 - `tests/mcp/opencode-config.test.ts` — registration preserves `mcp.github`, `model`, `provider`, `theme`; idempotent on hot paths; fails open on malformed JSON.

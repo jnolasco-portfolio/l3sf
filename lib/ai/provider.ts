@@ -20,7 +20,8 @@
 // side-effect free — the network is only touched on the first model call).
 //
 // It stays out of the runtime contract (spec § Further Notes): verb
-// handlers never call this directly; subgraphs do.
+// handlers never call this directly; the subgraphs and the carrier's route
+// resolution do.
 import { createAnthropic, type AnthropicProvider } from "@ai-sdk/anthropic";
 import { createOpenAI, type OpenAIProvider } from "@ai-sdk/openai";
 // `LanguageModelV4` is not re-exported from `ai` (its `LanguageModel` union

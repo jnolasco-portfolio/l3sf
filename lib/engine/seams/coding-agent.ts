@@ -1,9 +1,10 @@
 // CodingAgent seam (spec ID #4, #18; ticket 01). A `CodingAgent` is the
 // per-backend LLM carrier: a typed `run(input) → output` wrapper around a
-// LangGraph subgraph + Vercel AI SDK call (tickets 04-10 build one per role).
-// This seam is the placeholder the Engine depends on today; the only concrete
-// implementation is `VercelAiSdkCodingAgent` (spec Implementation Decision
-// 18) — OpenCode is NOT a CodingAgent.
+// role's dispatch. This seam is the placeholder the Engine depends on today;
+// the only concrete implementation is `VercelAiSdkCodingAgent` (spec
+// Implementation Decision 18), which defers to the dispatch primitive —
+// OpenCode is NOT a CodingAgent (ADR-0011); since ADR-0030 it is the carrier
+// the dispatch primitive hands model-loop roles to.
 //
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI SDK.
 import { z } from "zod";
@@ -41,7 +42,7 @@ export interface CodingAgentRunInput {
 
 // A coding agent's output is intentionally opaque at the seam: the concrete
 // implementations emit the typed `DispatchEnvelope` (spec ADR-0008), and the
-// per-role subgraph types refine this to the role-specific analysis payload.
+// per-role envelope types refine this to the role-specific analysis payload.
 export interface CodingAgentOutput {
   readonly [key: string]: unknown;
 }

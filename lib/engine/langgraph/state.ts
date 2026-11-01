@@ -3,6 +3,10 @@
 // imports — so subgraphs are testable as plain functions and the Engine
 // never imports LangGraph outside `lib/engine/langgraph/`.
 //
+// Since ADR-0030 the remaining subgraphs are the deterministic roles
+// (`ci`, `merge`) plus the `planner` exerciser; the model-loop roles run on
+// the opencode carrier and do not use these state types.
+//
 // `BaseSubgraphState` is the state every role subgraph shares: what the
 // dispatch primitive passes in and what the emit node stamps onto the
 // envelope. Per-role states `.extend()` it with their analysis payloads

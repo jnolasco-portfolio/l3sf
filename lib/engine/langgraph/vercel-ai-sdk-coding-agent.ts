@@ -1,13 +1,16 @@
 // VercelAiSdkCodingAgent (spec Implementation Decision 18; ticket 01 declared
 // the seam, the remediation supplies the only concrete implementation). A
-// thin, typed wrapper over the LangGraph subgraph path: `run` renders nothing
+// thin, typed wrapper over the dispatch path: `run` renders nothing
 // itself — the dispatch primitive owns prompt rendering — it hands the
 // rendered prompt (role prompt + envelope instruction + context block) to
-// `runAgent`, which routes to the role subgraph, drives the Vercel AI SDK
-// model call through the replay/provider seams, and returns the canonical
+// `runAgent`, which routes the role to its host and returns the canonical
 // Dispatch Envelope.
 //
-// Lives in the langgraph layer because it adapts SDK-facing dispatch; the
+// Since ADR-0030 the model-loop roles are hosted by the opencode carrier, so
+// the route through `runAgent` ends at the carrier rather than at a role
+// subgraph; the deterministic roles (`ci`, `merge`) still run as subgraphs.
+//
+// Lives in the langgraph layer because it adapts dispatch; the
 // seam (`lib/engine/seams/coding-agent.ts`) stays framework-free. OpenCode
 // is NOT a CodingAgent (ADR-0011): this class is the only implementation.
 import type {

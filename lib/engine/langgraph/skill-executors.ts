@@ -1,23 +1,27 @@
 // Runtime skill executors (remediation of the ticket-03 `stubExecute` bodies).
 //
-// A skill run is an adapter over the corresponding role subgraph (decision 3
-// of the review remediation: `skill.execute(input, ctx)` = the role's
-// subgraph driven through the dispatch primitive). `ensureRuntimeSkillExecutorsWired`
+// A skill run is an adapter over the corresponding role (decision 3 of the
+// review remediation: `skill.execute(input, ctx)` = the role's dispatch driven
+// through the dispatch primitive). `ensureRuntimeSkillExecutorsWired`
 // swaps the six registered stub executes for these adapters once per process;
 // the swap mutates the registry's `Skill` objects in place (the registry is
 // the single table `skill_run` reads from), and `wiredToolCatalog`'s
 // `skill_run` body resolves `loadSkill(name).execute` after the swap, so a
-// tool-loop calling `skill_run { name: "triage", ... }` executes the triage
-// subgraph over the skill's typed input.
+// tool call to `skill_run { name: "triage", ... }` executes the triage role
+// over the skill's typed input.
 //
 // The skill input (`{ ticket_id, request, ... }`) is rendered into the prompt
-// contract the role subgraphs consume (`ticket_path:` / `current_state:`
-// lines, see subgraphs/triage.ts), then `runAgent({ role, prompt })` takes the
-// normal dispatch path — model resolution, replay seams, checkpointer,
-// workspace tool deps. The adapter returns the role's analysis slot from the
-// typed envelope the subgraph produced (Parse phase: `Output.object`).
+// contract the roles consume (`ticket_path:` / `current_state:` lines), then
+// `runAgent({ role, prompt })` takes the normal dispatch path — model
+// resolution, replay seams, checkpointer, workspace tool deps. The adapter
+// returns the role's analysis slot from the typed envelope the dispatch
+// produced.
 //
-// Runs in the langgraph layer (it adapts SDK-facing dispatch); the dispatch
+// Since ADR-0030 the model-loop roles are hosted by the opencode carrier, so
+// the dispatch path ends at the carrier rather than at a role subgraph; the
+// deterministic roles (`ci`, `merge`) still run as subgraphs.
+//
+// Runs in the langgraph layer (it adapts dispatch); the dispatch
 // module is imported lazily inside `execute` so there is no static import
 // cycle (dispatch imports this module to install the executors).
 import type { Skill, SkillContext } from "../seams/skill.ts";

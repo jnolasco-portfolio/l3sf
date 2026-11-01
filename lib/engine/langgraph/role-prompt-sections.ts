@@ -7,10 +7,11 @@
 //   ## Phase-1 user prompt                → maps to the `user` slot: the
 //                                           role's own task turn.
 //
-// Everything above the first named heading is the `system` slot — it is
-// re-attached in both the tool phase and the parse phase as system instructions
-// (`runTypedToolLoop` re-attaches because `responseMessages` doesn't
-// include the system message).
+// Everything above the first named heading is the `system` slot — the role's
+// procedure, hard rules, and output contract. The carrier (ADR-0030) writes
+// the `system` slot into the agent definition and sends the `user` slot as
+// the turn; when a file declares no user heading, the whole prompt is used
+// for both.
 //
 // Heading detection is `^## ` only (top-of-line, no leading whitespace)
 // so body prose that mentions `## ` mid-line — common inside the triage
@@ -116,7 +117,7 @@ export function parseRolePromptSections(content: string): RolePromptSections {
  * prompt file (`dispatch.ts`), which is right for the planner (no bundled
  * prompt) and wrong for a role reached through `skill_run(...)`: the skill
  * bridge hands the invocation in as `input.prompt`, so the role file — its
- * procedure, hard rules, and output contract — never reaches the loop.
+ * procedure, hard rules, and output contract — never reaches the role.
  * Research is that role (refine's step 4 is the only `skill_run` call site
  * in the pipeline).
  *

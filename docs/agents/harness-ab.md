@@ -3,6 +3,12 @@
 **What it is:** a measurement that compares DSF's own harness against opencode carrying the
 same protocol, on the same task, on the same model route.
 
+**When it was run:** against the pre-carrier harness — the in-process LangGraph role loop that
+ADR-0011 introduced and ADR-0030 retired. The `dsf` arm below is therefore a measurement of
+the harness as it stood before the carrier cut-over, not of the harness that ships today. The
+script and the confound table are kept because the method is reusable, not because the
+numbers still describe the current harness.
+
 **Why it is in the repository:** the measurement that motivated the harness-migration plan was
 confounded four ways, and three of the four were defects in the measuring harness rather than
 in the thing measured. A measurement that cannot be reproduced is an anecdote, and that one

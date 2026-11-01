@@ -4,7 +4,7 @@
 // review-record, verification-record, merge-record, approval, diff,
 // ...). Current scope declares the interface; the concrete store (a directory tree
 // under `<DSF_HOME>/.artifacts/` or the ticket's `.dsf-debug/`) lands with
-// the per-role subgraphs.
+// the role adapters that write it.
 //
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI SDK.
 import { z } from "zod";

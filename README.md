@@ -333,9 +333,9 @@ troubleshooting in `docs/guide.md` (`OPENCODE_BIN_NOT_FOUND`,
 
 DSF ships a partial MCP bridge (`bin/dsf-mcp.ts`) for off-engine harnesses — code that runs without `dsf run` / `dsf tui` reachable. The bridge is deliberately a parallel surface to the canonical state machine:
 
-- It advertises the read-only subset (`READ_ONLY_TOOL_NAMES`: `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`).
+- It advertises the read-only subset (`READ_ONLY_TOOL_NAMES`: `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`, `git_status`).
 - It advertises the spec-workflow subset (`SPEC_WORKFLOW_TOOL_NAMES`, ADR-0028: `dsf_refine`, `dsf_to_tickets`) — these write `.scratch/<feature>/spec.md` and per-ticket files off-engine, then enter the canonical pipeline via `dsf intake`.
-- The state-mutating subset (`STATE_MUTATING_TOOL_NAMES`: `skill_run`, `apply_patch`, `create_commit`, `run_tests`, `run_typecheck`, `inspect_git_diff`, `write_todo`) is deliberately absent. A client that names one gets a typed `ToolNotAvailable` JSON-RPC result; the engine's audit / state-machine path is not reachable off-engine.
+- The state-mutating subset (`STATE_MUTATING_TOOL_NAMES`: `skill_run`, `apply_patch`, `edit_file`, `write_file`, `append_audit`, `create_commit`, `run_tests`, `run_typecheck`, `run_command`, `inspect_git_diff`, `write_todo`) is deliberately absent. A client that names one gets a typed `ToolNotAvailable` JSON-RPC result; the engine's audit / state-machine path is not reachable off-engine.
 - The four chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) continue to refuse the auto-chain off-engine — the bridge is not a back-door.
 
 See [`docs/agents/off-engine-skill-contract.md`](docs/agents/off-engine-skill-contract.md) for the full contract, [ADR-0028](docs/adr/0028-off-engine-spec-workflow-bridge.md) for the design rationale, and [`docs/guide.md` § 11](docs/guide.md) for the adopter walkthrough.

@@ -1,6 +1,6 @@
 // TodoStore seam (ADR-0019; ticket ##). The in-memory task list backing the
 // `write_todo` tool. One fresh store per dispatch — the list lives in the
-// running subgraph's memory and is discarded when the run ends. Per-run
+// running role's memory and is discarded when the run ends. Per-run
 // lifecycle is deliberate: a long-lived list across sessions tends to grow
 // into a junk drawer of stale items, and the model has no memory of why an
 // `in_progress` item was started.

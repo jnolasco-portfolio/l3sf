@@ -21,6 +21,12 @@ export const ENVELOPE_KINDS = [
 
 export type EnvelopeKind = (typeof ENVELOPE_KINDS)[number];
 
+// Deprecated and NOT injected into any prompt. It is kept exported because
+// `tests/engine/envelope.test.ts` pins the deprecation, and because it
+// records the ADR-0012 history. The current path is ADR-0030's: the role
+// calls the bridge's `submit_envelope` tool and the envelope is validated
+// against the role's schema at the call boundary. Do not follow the advice
+// in the string.
 export const ENVELOPE_INSTRUCTION =
   "[DEPRECATED — parse phase] When done, emit your final envelope as typed JSON. " +
   "Use Output.object({ schema: DispatchEnvelopeSchema }) instead of <agent_result> tags.";

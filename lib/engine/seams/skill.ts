@@ -1,8 +1,8 @@
 // Skill seam (spec ID #21, #22; ticket 01). A `Skill<I, O>` is a
 // framework-independent typed contract: input/output Zod schemas plus an
 // `execute` function. The markdown SKILL.md files stay as the human-readable
-// view; these typed contracts are what the LangGraph subgraphs bind (ticket
-// 03 turns each runtime skill into a `Skill` instance).
+// view; these typed contracts are what the runtime skill executors bind
+// (ticket 03 turns each runtime skill into a `Skill` instance).
 //
 // Pure types + Zod only — no dependency on LangGraph, Vercel AI SDK, or any
 // worker runtime. The concrete skill registry (`defineSkill`, `loadSkill`)
@@ -14,8 +14,8 @@ import { z } from "zod";
 // validate). Skills that ship no options validate against an empty object.
 export const SkillConfigSchema = z
   .object({
-    // Bounded retry budget for the skill's own tool-loop (spec ID #9); the
-    // per-subgraph default of 2 applies when unset.
+    // Bounded retry budget for the skill's own run (spec ID #9); the
+    // default of 2 applies when unset.
     retryBudget: z.number().int().min(0).max(10).optional(),
     // Optional per-skill model hint passed to the provider (spec § open
     // question: per-role model config). Absent → provider default.
@@ -65,13 +65,15 @@ export function makeSkill<I, O>(definition: {
 }
 
 // The registrable-but-unwired body every runtime skill ships until its
-// LangGraph subgraph migration (tickets 04-10) binds the real implementation.
+// execute is bound by the runtime skill executors
+// (`lib/engine/langgraph/skill-executors.ts`), which route the call through
+// the dispatch primitive to the role's host.
 // Returns `Promise<never>` so the stub satisfies any `Promise<O>`.
 export function stubExecute(name: string): (input: unknown, ctx: SkillContext) => Promise<never> {
   return async () => {
     throw new Error(
-      `skill '${name}' execute is not wired yet: its LangGraph subgraph migration ` +
-        `(tickets 04-10) supplies the real body`,
+      `skill '${name}' execute is not wired yet: the runtime skill executors ` +
+        `(lib/engine/langgraph/skill-executors.ts) supply the real body`,
     );
   };
 }

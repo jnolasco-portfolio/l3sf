@@ -1,5 +1,7 @@
 // Dispatch Envelope — the wire format the Sub-agents return as typed objects
-// (Parse phase: Output.object() instead of <agent_result> tags) (spec ID #16; ticket 02; ADR-0008).
+// (ADR-0012's typed envelope; since ADR-0030 it is a `submit_envelope` tool
+// input validated at the call boundary, not text parsed from the model's
+// final turn) (spec ID #16; ticket 02; ADR-0008).
 //
 // This module is the public barrel over the envelope implementation, split for
 // reviewability:

@@ -93,10 +93,10 @@ function webSearchFailure(err: unknown): WebSearchToolResult {
 // each execute over the seam instances the dispatch primitive constructs per
 // call — a `Workspace` (Local or Worktree, ticket 12), an `ArtifactStore`
 // (LocalArtifactStore at `<DSF_HOME>/.artifacts/`), and the `SkillRegistry`
-// (`skill_run` composes skills; their `execute` bodies are the role-subgraph
-// adapters installed by `lib/engine/langgraph/skill-executors.ts`). Roles
-// without a `ToolDeps` (tests, subgraph-only callers) keep the contract stubs
-// via `bindTools`.
+// (`skill_run` composes skills; their `execute` bodies are the role adapters
+// installed by `lib/engine/langgraph/skill-executors.ts`). Roles
+// without a `ToolDeps` (tests, callers that need only the contract stubs)
+// keep the stubs via `bindTools`.
 //
 // This seam's one deliberate SDK import is the `tool()` wrapper (bottom of
 // this file): the tool surface is defined by the shape the SDK's ToolLoopAgent
@@ -182,7 +182,7 @@ export interface ToolDeps {
   };
   // The in-memory task list backing the `write_todo` tool (ADR-0019). The
   // dispatch primitive constructs a fresh `TodoStore` per call so the list
-  // lives only for the duration of one subgraph run.
+  // lives only for the duration of one role run.
   readonly todoStore: TodoStore;
   // The context7 client backing the `context7_query` tool (ADR-0017).
   // Optional so a test that builds a partial ToolDeps still gets a wired
@@ -207,9 +207,9 @@ export interface ToolDeps {
   readonly actorId?: string | null;
 }
 
-// Thrown by the contract-only stubs. Tests (and the repair loop) can still
-// distinguish "no ToolDeps supplied for this run" from a real tool error;
-// production dispatches wire every declared tool and never hit this.
+// Thrown by the contract-only stubs. Tests can still distinguish "no
+// ToolDeps supplied for this run" from a real tool error; production
+// dispatches wire every declared tool and never hit this.
 export class ToolNotWiredError extends Error {
   readonly toolName: ToolName;
   constructor(toolName: ToolName) {
@@ -312,9 +312,9 @@ export class ToolCommandRefusedError extends Error {
   }
 }
 
-// The single source of truth the subgraphs bind from. Input schemas are the
-// typed contract the model must fill; the `execute` stubs keep every binding
-// honest until a `ToolDeps`-backed catalog is supplied for the run.
+// The single source of truth the role tool bindings read from. Input schemas
+// are the typed contract the model must fill; the `execute` stubs keep every
+// binding honest until a `ToolDeps`-backed catalog is supplied for the run.
 export const TOOL_CATALOG: Readonly<Record<ToolName, ToolDefinition>> = {
   read_file: {
     name: "read_file",
@@ -875,10 +875,10 @@ export function wiredToolCatalog(
 }
 
 // Wraps a role's declared tool subset with the Vercel AI SDK `tool()` helper,
-// keyed by tool name, so per-role subgraphs bind a uniform `ToolSet`. Every
+// keyed by tool name, so a role binds a uniform `ToolSet`. Every
 // wrapped execute is guarded by the policy gate (ticket 12): a denied call
 // throws `PolicyDeniedError` before the underlying execute runs, surfacing as
-// a recoverable tool error in the subgraph's tool-loop. Defaults to
+// a recoverable tool error in the role's tool loop. Defaults to
 // `allowAllGate` so existing bindings are unchanged until a gate is
 // configured.
 export function bindTools(

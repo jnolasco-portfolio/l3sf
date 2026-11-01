@@ -93,7 +93,7 @@ export function resolveReplayEnvelope(): string | null {
   }
   // Script-based replay: advance the cursor and return the next dispatchable
   // envelope as raw JSON (mirrors `makeScriptReplayModel` but without wrapping
-  // it in `<agent_result>` for the model slot).
+  // it for the model slot).
   const scriptPath = process.env["REPLAY_SCRIPT"];
   if (scriptPath !== undefined && scriptPath.trim().length > 0) {
     return consumeScriptEnvelope(scriptPath);
@@ -153,7 +153,7 @@ function makeScriptReplayModel(scriptPath: string): ResolvedRoleModel {
 }
 
 function makeCassetteModel(json: string): ResolvedRoleModel {
-  // Parse phase: Output.object() expects raw JSON — no <agent_result> wrapper.
+  // The cassette hands the envelope over as raw JSON — no wrapper.
   const text = json;
   const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
   const finishReason = { unified: "stop" as const };

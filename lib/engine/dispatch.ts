@@ -17,8 +17,10 @@
 // Envelope production: on the carrier the role calls the bridge's
 // `submit_envelope` tool, the bridge validates it against the role's schema
 // and writes it to the dispatch's envelope sink, and this module reads it
-// back. There is no `<agent_result>` text extraction and no corrective
-// re-parse.
+// back. There is no `<agent_result>` text extraction and no SDK-level
+// corrective re-parse. The engine's own corrective round is separate: when
+// the decision layer emits `retry_with_corrective`, this module re-dispatches
+// the role once with the corrective prompt appended (see the dispatch verb).
 //
 // Workspace (ticket 12): each workflow-role branch constructs the call's typed
 // working surface — `LocalWorkspace` rooted at the dispatch `cwd` (default),
