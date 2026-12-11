@@ -24,7 +24,8 @@ default model route.
 
 ## 2026-10-24 — Corridor complete: carrier-only path
 
-All six LLM roles (triage, refine, research, implement, review, verify) now run
+All five model-loop roles (triage, refine, implement, review, verify;
+research nested inside refine) now run
 on the opencode carrier. The native LangGraph loop, guard stack, corrective
 re-parse, and context-compaction policy were deleted. A fresh corridor target
 was driven end-to-end `T02 → T06 → T08 → T11 → T13 → T18 → T20 → T26 → T28` in

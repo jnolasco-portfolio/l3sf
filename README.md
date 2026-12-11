@@ -26,11 +26,10 @@
 
 ---
 
-> **A local-first software factory for coding agents.** A ticket moves through 13 states and 32 transitions. Six roles propose the work. One append-only `## Audit` records every move. Two human gates stop the line.
->
+> **A local-first software factory for coding agents.** A ticket moves through 13 states and 32 transitions. Eight workflow roles propose the work. One append-only `## Audit` records every move. Two human gates stop the line.
 > The interesting part is not that agents write code. It is that the *engine*, not the agent, owns the state. Roles emit typed envelopes validated against zod schemas, illegal transitions are refused before a file is touched, and a dispatch that reaches a human gate exits with `TICKET_NOT_DISPATCHABLE` instead of guessing.
 >
-> TypeScript · Node 24 · LangGraph · SQLite · MCP · MIT — and `npm run smoke` drives a full ticket to `done` with no LLM, no network, and no coding agent.
+> TypeScript · Node 24 · LangGraph (deterministic subgraphs, SQLite checkpoints) · MCP · MIT — and `npm run smoke` drives a full ticket to `done` with no LLM, no network, and no coding agent.
 
 <p align="center">
   <img src="docs/assets/demo-smoke.gif" width="900" alt="Terminal: npm run smoke passes three end-to-end tests, then l3sf route prints the active model route" />
@@ -42,11 +41,7 @@ Two recordings. Both are real runs.
 
 ### The smoke run — no model, no network
 
-`npm run smoke` drives one ticket from `needs-triage` to `done` through the CLI, using canned envelopes in place of a model, so it needs no LLM, no network, and no `opencode` binary. `l3sf route` then prints the model route the factory will actually use.
-
-<p align="center">
-  <img src="docs/assets/demo-smoke.gif" width="900" alt="Terminal: npm run smoke passes three end-to-end tests, then l3sf route prints the active model route" />
-</p>
+`npm run smoke` drives one ticket from `needs-triage` to `done` through the CLI, using canned envelopes in place of a model, so it needs no LLM, no network, and no `opencode` binary. `l3sf route` then prints the model route the factory will actually use. The recording is at the top of this page.
 
 <table>
   <tr>
@@ -57,7 +52,7 @@ Two recordings. Both are real runs.
 
 ### The QA sweep — every transition, live
 
-A full sweep against a dummy todo CLI, driven by the `l3sf-qa-e2e` skill: triage's three outcomes, refine and both human gates, implement → CI → review → verify → merge, the forced paths through the deterministic matrix, and the off-engine MCP bridge. 26 of the 26 drivable transitions, 71 minutes, one live model, every line of the recording taken from the sweep's own logs.
+A full sweep against a dummy todo CLI, driven by the `l3sf-qa-e2e` skill: triage's three outcomes, refine and both human gates, implement → CI → review → verify → merge, the forced paths through the deterministic matrix, and the off-engine MCP bridge. 26 of the 26 drivable transitions, 71 minutes, one live model. Every transition in the recording is read back from the sweep's own logs; the commands and captions around them are written for the demo.
 
 <p align="center">
   <img src="docs/assets/demo-e2e.gif" width="900" alt="Terminal: a QA sweep drives a ticket from needs-triage to done, replays the forced transition paths, and exercises the off-engine MCP bridge" />
@@ -65,7 +60,7 @@ A full sweep against a dummy todo CLI, driven by the `l3sf-qa-e2e` skill: triage
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/assets/03-transitions.png" alt="The transition matrix: 26 drivable transitions, replayed through the CLI seam"><br><sub><b>Every transition, or a recorded reason why not</b> — the six `blocked` transitions have no proposing role</sub></td>
+    <td width="50%" valign="top"><img src="docs/assets/03-transitions.png" alt="The transition matrix: 26 drivable transitions, replayed through the CLI seam"><br><sub><b>Every transition, or a recorded reason why not</b> — the `blocked` family is legal, but current scope routes those failures to a human</sub></td>
     <td width="50%" valign="top"><img src="docs/assets/04-bridge.png" alt="The off-engine bridge: 10 tools advertised, typed errors on every failure path"><br><sub><b>The bridge is a parallel surface</b> — it writes specs and tickets, it never transitions state</sub></td>
   </tr>
 </table>
@@ -81,9 +76,9 @@ The sweep's report — coverage matrices, the two findings it filed, and the ben
 | **States** | 13 canonical states, from `needs-triage` to `done` |
 | **Transitions** | 32 (`T01`–`T32`), decided by `lib/orchestrator-decide.ts` |
 | **Human gates** | 2: spec approval (`spec-awaiting-human`, T08) and merge approval (`awaiting-human-decision`, T26) |
-| **Roles** | 5 with a model loop: triage, refine, implement, review, verify. Planner, CI and merge are deterministic subgraphs |
+| **Roles** | 8 workflow roles. 5 with a model loop: triage, refine, implement, review, verify (research nested inside refine). CI and merge are deterministic subgraphs |
 | **Envelopes** | Typed, zod-validated, submitted through the MCP bridge as a tool input |
-| **Audit** | Append-only NDJSON, engine-written. Roles never write it |
+| **Audit** | Append-only, one NDJSON line per event, in the ticket's `## Audit`. Roles never write it |
 | **CLI** | 17 verbs (`status`, `dispatch`, `answer-gate`, `drive`, `audit`, …) |
 | **Tests** | 166 files, 1,986 tests. `npm run smoke` is the end-to-end proof |
 | **QA sweep** | 26 of 26 drivable transitions, live and replayed. [`REPORT.md`](.scratch/qa-e2e-2026-12-11/REPORT.md) |
@@ -130,14 +125,14 @@ The role never edits the ticket. It produces an envelope; the engine decides wha
 
 | Role | Produces | Proposes |
 | --- | --- | --- |
-| **triage** | Classification and the next step | T02, T03, T04 |
-| **refine** | The 18-section spec, grounded in the repo and research | T06 |
+| **triage** | Classification and the next step | T01, T02, T03 |
+| **refine** | The 18-section spec, grounded in the repo and research | T06, T07 |
 | **implement** | One test-first commit and the artifacts that bind it | T11, T12 |
-| **review** | Findings on two axes: standards and spec | T18, T17 |
-| **verify** | Per-criterion evidence against the pinned commit | T20, T21 |
-| **merge** | The merge record (deterministic subgraph, no model loop) | T28 |
+| **review** | Findings on two axes: standards and spec | T17, T18, T19 |
+| **verify** | Per-criterion evidence against the pinned commit | T20, T21, T23 |
+| **merge** | The merge record (deterministic subgraph, no model loop) | T28, T29 |
 
-Research is nested inside refine. Planner, CI and merge run as deterministic subgraphs with no model loop.
+Research is nested inside refine: it is a workflow role with its own prompt and toolset, reached from refine rather than by its own dispatch. CI and merge are deterministic subgraphs with no model loop. Eight workflow roles in total — triage, refine, research, implement, CI, review, verify, merge.
 
 ---
 
@@ -155,7 +150,7 @@ Research is nested inside refine. Planner, CI and merge run as deterministic sub
 | **Approve the merge** | **T26** | **`ready-to-merge`** | **human** |
 | Merge | T28 | `done` | merge |
 
-Every other transition exists for a reason: `T01`/`T05` for missing context, `T09` to send a spec back, `T17`/`T21` to return work to the implementer, `T24`/`T25` to redirect a human decision, `T27` to close, and `T30`–`T32` for blocked work. `blocked` is reachable.
+Every other transition exists for a reason: `T01`/`T05` for missing context, `T09` to send a spec back, `T17`/`T21` to return work to the implementer, `T24`/`T25` to redirect a human decision, `T27` to close. The `blocked` family — `T04`, `T15`, `T22`, `T30`, `T31`, `T32` — is legal in the transition table and owned by the orchestrator, CI, verification and merge; in current scope no role proposes it, so those failures ask a human instead.
 
 ---
 
@@ -206,7 +201,7 @@ The six that shape everything else. The full set is in [`docs/adr/`](docs/adr/).
 
 ## Quick start
 
-**You need** Node 24 and git. No model, no API key, no Docker.
+**You need** Node 24 and git to install and run the smoke test. No model, no API key, no Docker. Dispatching a real role also needs the `opencode` CLI (see [Point it at a repo](#point-it-at-a-repo)).
 
 ```bash
 git clone https://github.com/jnolasco-portfolio/l3sf.git
@@ -243,7 +238,7 @@ l3sf pending          # what is waiting on you
 l3sf tick 01          # one step for ticket 01, stops at a gate
 ```
 
-A ticket has to exist before `tick` can advance it. `l3sf intake --feature=<slug> --identity=ticket.md` adopts a raw body and runs triage, which is the first step that needs a model route.
+A ticket has to exist before `tick` can advance it. `l3sf intake --feature=<slug> --identity=ticket.md` adopts a raw body and runs triage, which is the first step that needs a model route and the `opencode` binary.
 
 A model route is only needed when a role actually runs:
 
@@ -253,6 +248,8 @@ export L3SF_OPENAI_BASE_URL=http://localhost:11434/v1
 export L3SF_OPENAI_API_KEY=sk-no-key-needed
 l3sf route             # confirm the route before dispatching
 ```
+
+Dispatching a model-loop role also needs the `opencode` CLI on `PATH` (or `OPENCODE_BIN` set): the carrier starts a private `opencode serve` for each dispatch. The read verbs, `answer-gate`, and the deterministic CI and merge roles do not need it.
 
 ---
 
@@ -290,7 +287,7 @@ The full contract, every flag and every refusal code is in [`docs/guide.md`](doc
 | `L3SF_OPENAI_TIMEOUT_MS` | provider default | Per-request timeout |
 | `L3SF_POLICY` | — | JSON policy gate, e.g. `{"webSearch":true}` |
 | `L3SF_HOME` | resolved from `bin/l3sf.ts` | Install anchor |
-| `OPENCODE_BIN` | `opencode` on `PATH` | Needed only for the interactive `tui` and `setup` flows |
+| `OPENCODE_BIN` | `opencode` on `PATH` | Required by every model-loop dispatch — the carrier starts a private `opencode serve` per dispatch — and by `tui` and interactive `setup` |
 
 `bin/l3sf.ts` loads `.env` from the repo root, filling only empty variables. `L3SF_MODEL` beats `l3sf.config.json`, which is walked up from the working directory.
 

@@ -100,11 +100,12 @@ succeeds at boot-check).
 
 - Node.js + npm (the Engine runs on `tsx`)
 - git (L3SF requires a git-managed Target)
-- `opencode` CLI on `PATH` (or `OPENCODE_BIN` set) — required for the
-  coding-CLI skills that author specs and tickets
-  (`/l3sf-grill-with-docs`, `/l3sf-to-spec`, `/l3sf-to-tickets`) and for
-  the bare `l3sf tui` verb. The Engine's workflow verbs do not need
-  opencode.
+- `opencode` CLI on `PATH` (or `OPENCODE_BIN` set) — required by every
+  dispatch of a model-loop role (triage, refine, implement, review,
+  verify). The carrier starts a private `opencode serve` for each one
+  (ADR-0030), so a dispatch without it fails with
+  `OPENCODE_BIN_NOT_FOUND`. The read verbs, `answer-gate`, and the
+  deterministic roles (ci, merge) do not need opencode.
 
 ---
 
@@ -278,6 +279,21 @@ Credentials go in `.env` (or shell `export`); model pinning goes in
 `git add`-ing the key to a remote — `l3sf.config.json` ships as a
 commit-friendly file by design.
 
+#### `l3sf route`
+
+Print the model route the factory will actually use — model id, provider,
+base URL, context window, and output-token limit, resolved by the same
+precedence chain as a dispatch:
+
+```sh
+l3sf route [--role=<role>] [--format=json]
+```
+
+An unconfigured endpoint is a refusal (`MODEL_ROUTE_UNAVAILABLE`), not a
+crash. Use it before dispatching a model-loop role, and paste its output
+into a sweep report so a sweep-to-sweep comparison names the route it ran
+against.
+
 ---
 
 ## 4. Intake: getting a ticket into the pipeline
@@ -412,6 +428,32 @@ l3sf drive 01 --feature=hello-world
 - **Dispatch failure mid-loop**: refuses `BUDGET_EXHAUSTED` referencing
   the dispatch's refusal code (`DISPATCH_FAILED`, `DISPATCH_REJECTED`,
   `TICKET_TIMEOUT`); the audit log carries all in-flight transitions.
+
+### Per-ticket policy (`l3sf policy`)
+
+A ticket's `Policy:` field is the per-ticket automation switch
+(ADR-0025): it records whether the ticket skips the merge gate
+(`auto-merge`) and/or the spec gate (`auto-approve-spec`). The `l3sf
+policy` verb is the only writer of `Policy:`; each change appends a
+`policy_write` audit event.
+
+```sh
+l3sf policy show [--json]
+l3sf policy apply  --feature=<slug> [--work-type=<t>] [--status=<s>]
+                   [--urgency=<u>] [--impact=<i>]
+                   [--auto-merge=true|false] [--auto-approve-spec=true|false]
+                   [--yes] [--force]
+l3sf policy remove --feature=<slug> [--work-type=<t>] [--status=<s>]
+                   [--urgency=<u>] [--impact=<i>] [--yes] [--force]
+```
+
+- **`show`**: every ticket in the repo with its current `Policy:` value
+  (or `<unset>`).
+- **`apply` / `remove`**: match tickets on the structured directive and
+  write (or clear) the `Policy:` on each. Refuses to overwrite an
+  existing `Policy:` without `--force`, so a hand-set policy sticks.
+
+---
 
 ### GitHub-path dispatch (`l3sf dispatch --gh-repo=<owner/repo>`)
 
@@ -565,15 +607,16 @@ preserved).
 
 **`OPENCODE_BIN_NOT_FOUND`**
 
-`l3sf tui` and `l3sf setup` (interactive mode) need opencode. Install on `PATH` or set:
+Any dispatch of a model-loop role needs opencode: the carrier starts a
+private `opencode serve` for the dispatch (ADR-0030). Install on `PATH` or set:
 
 ```sh
 export OPENCODE_BIN=/path/to/opencode
 ```
 
-If you don't intend to use `l3sf tui` or `l3sf setup`, drop them from your loop. The
-Engine verbs (`l3sf run`, `l3sf dispatch`, `l3sf resume`, `l3sf tick`, `l3sf drive`,
-`l3sf answer-gate`, `l3sf status`, …) don't need opencode.
+`l3sf tui` and interactive `l3sf setup` need it too. The read verbs
+(`l3sf status`, `l3sf tickets`, `l3sf ticket`, `l3sf audit`, `l3sf pending`),
+`l3sf answer-gate`, and the deterministic roles (ci, merge) do not.
 
 **`not_in_git_repo`**
 
