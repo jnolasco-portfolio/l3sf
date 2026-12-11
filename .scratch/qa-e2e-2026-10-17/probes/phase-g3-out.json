@@ -13,7 +13,7 @@
         "result": {
           "protocolVersion": "2024-11-05",
           "serverInfo": {
-            "name": "dsf-mcp",
+            "name": "l3sf-mcp",
             "version": "0.0.0"
           },
           "capabilities": {
@@ -28,7 +28,7 @@
         "id": 2,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {
             "feature": "g-partial"
           }
@@ -54,7 +54,7 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {
             "feature": "g-brave"
           }
@@ -75,5 +75,5 @@
       }
     }
   ],
-  "stderr": "[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"missing\":[\"rollback_considerations\",\"open_questions\"],\"name\":\"MissingSectionsError\"}\n[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"name\":\"BraveSearchUnavailableError\"}\n"
+  "stderr": "[l3sf-mcp] debug: tools/call 'l3sf_refine' failed {\"missing\":[\"rollback_considerations\",\"open_questions\"],\"name\":\"MissingSectionsError\"}\n[l3sf-mcp] debug: tools/call 'l3sf_refine' failed {\"name\":\"BraveSearchUnavailableError\"}\n"
 }

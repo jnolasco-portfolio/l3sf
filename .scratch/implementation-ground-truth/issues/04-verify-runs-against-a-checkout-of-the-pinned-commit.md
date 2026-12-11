@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
+**Source:** `plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
 **Blocked by:** None
 
@@ -25,12 +25,12 @@ $ cd /tmp/pin-checkout && node --test
 
 Ten, not seventeen. A checkout of the pinned commit makes the false claim structurally impossible: the verification would have seen ten cases, and the seven missing criteria would have been unrun rather than passed.
 
-**Root shape:** the verify role has no git tool (`skills/dsf-verify/schemas.ts`), so it cannot check out the commit it claims to verify. The CI runner executes with `cwd` set to the working tree. The orchestrator's pin check compares the SHA in the audit against the SHA the envelope reports, and nothing observes the tree the commands ran in. The exact-commit pin is a string comparison on a self-report.
+**Root shape:** the verify role has no git tool (`skills/l3sf-verify/schemas.ts`), so it cannot check out the commit it claims to verify. The CI runner executes with `cwd` set to the working tree. The orchestrator's pin check compares the SHA in the audit against the SHA the envelope reports, and nothing observes the tree the commands ran in. The exact-commit pin is a string comparison on a self-report.
 
 **Acceptance criteria:**
 
 1. A workspace rooted at a checkout of a specific commit exists, and it is the tree of exactly that commit. A file the working tree carries and the commit does not is not readable through it.
-2. The checkout's DSF state directory is the current one, so the verify role reads the live ticket with its audit trail and the live spec. The state directory is the only thing overlaid; the implementation is the pinned commit's.
+2. The checkout's L3SF state directory is the current one, so the verify role reads the live ticket with its audit trail and the live spec. The state directory is the only thing overlaid; the implementation is the pinned commit's.
 3. A repository whose dependencies are not tracked gets them. A checkout of a commit in a repository that gitignores its dependency directory has no dependencies, and the verification's commands would fail before they ran. The dependencies are linked from the working tree.
 4. The verify dispatch executes in the checkout. The CI gate's commands execute in the checkout too.
 5. The checkout is removed when the dispatch ends, including when the dispatch fails.

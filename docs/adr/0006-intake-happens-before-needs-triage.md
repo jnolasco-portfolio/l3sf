@@ -15,7 +15,7 @@ The canonical ticket state machine in `lib/state-machine.ts` lists `needs-triage
 **Consequences:**
 
 - The Orchestrator's "On boot" step is unchanged — refusals still happen at boot, before any intake runs.
-- The Orchestrator's "On a request" step 1 is intake, and an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition and without dispatching Triage. The user sees the refusal reason verbatim.
+- The Orchestrator's "On a request" step 1 is intake, and an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_l3sf_ticket`) ends the run without a transition and without dispatching Triage. The user sees the refusal reason verbatim.
 - `docs/spec.md` §"Audit Log Requirements" states that `audit_event.from_state`/`to_state` are populated for every audit event except `note` events emitted before the first transition — specifically intake `intake normalized` events. This ADR is the canonical home for that exception — future readers who wonder why intake events have empty transition fields should land here. The spec reconciliation that produced this wording is recorded in ticket 06 row 17.
 - Deferred-scope work that adds the `blocked`-state persistence YAML (per `docs/spec.md` §"Blocked-State Persistence") must decide whether intake ever emits a `rejection` event that gates the state machine, or whether intake refusals remain strictly outside the state machine. ADR recommends the latter — intake refusals are pre-state-machine and stay that way.
 - This decision does NOT bind Q1 (whether dispatch sequences are themselves `Workflow`s); intake is the entry to the ticket's Workflow, not a Workflow of its own.

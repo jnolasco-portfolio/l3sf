@@ -1,7 +1,7 @@
 [typed-tool-loop] step 0 finish=tool-calls tools=read_file,read_file t=6124ms cum=6124ms model=6122ms tools=0ms in=5673 out=203 text="I'll start by reading the ticket, spec, and the audit context to pin the exact commit and understand the acceptance criteria. "
 [typed-tool-loop] step 1 finish=tool-calls tools=search_files t=1553ms cum=7677ms model=1552ms tools=1ms in=5917 out=99 text="The paths are relative to the workspace root. Let me locate the files. "
 [typed-tool-loop] step 2 finish=tool-calls tools=run_command,run_command t=1180ms cum=8857ms model=1179ms tools=0ms in=5978 out=72 text=""
-[typed-tool-loop] step 3 finish=tool-calls tools=search_files t=1415ms cum=10272ms model=1414ms tools=1ms in=6208 out=104 text="The workspace root is `/tmp/dsf-pinned-fd7ca5df2046-00eb48d4`. Let me find the relevant files. "
+[typed-tool-loop] step 3 finish=tool-calls tools=search_files t=1415ms cum=10272ms model=1414ms tools=1ms in=6208 out=104 text="The workspace root is `/tmp/l3sf-pinned-fd7ca5df2046-00eb48d4`. Let me find the relevant files. "
 [typed-tool-loop] step 4 finish=tool-calls tools=read_file,read_file t=1345ms cum=11617ms model=1344ms tools=1ms in=6375 out=83 text=""
 [typed-tool-loop] step 5 finish=tool-calls tools=search_files t=6353ms cum=17970ms model=6351ms tools=1ms in=12299 out=202 text="Now I have the exact-commit pin: `fd7ca5df204601e74b54328a617d2186cde9a6b1` (T11 event). Let me examine the implementation on disk and the project structure. "
 [typed-tool-loop] step 6 finish=tool-calls tools=run_command t=2831ms cum=20801ms model=2773ms tools=57ms in=12417 out=165 text=""

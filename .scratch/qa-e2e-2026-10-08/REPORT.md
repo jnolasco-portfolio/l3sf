@@ -1,16 +1,16 @@
-# DSF QA E2E Report — 2026-10-08
+# L3SF QA E2E Report — 2026-10-08
 
 ## Executive summary
 
-All 26 exercised Phase-1 transitions pass when driven through the CLI seam with replay envelopes. No DSF runtime defects were surfaced. One known bug from the previous run (`01-qa-e2e-dsf-phase-b-skill-routing.md`) was a **skill-document** issue (not DSF runtime code) and was already fixed before this sweep began.
+All 26 exercised Phase-1 transitions pass when driven through the CLI seam with replay envelopes. No L3SF runtime defects were surfaced. One known bug from the previous run (`01-qa-e2e-l3sf-phase-b-skill-routing.md`) was a **skill-document** issue (not L3SF runtime code) and was already fixed before this sweep began.
 
 | Metric | Value |
 |---|---|
 | Phase-1 transitions exercised | 26 / 26 (T27 covered by T10 semantics) |
 | Phase-1 transitions passing | 26 / 26 |
 | Read verbs swept | 7 / 7 |
-| DSF defects found | 0 |
-| LLM calls used | 0 (all transitions via `DSF_REPLAY_ENVELOPE`) |
+| L3SF defects found | 0 |
+| LLM calls used | 0 (all transitions via `L3SF_REPLAY_ENVELOPE`) |
 
 ## Transition coverage matrix
 
@@ -49,25 +49,25 @@ All 26 exercised Phase-1 transitions pass when driven through the CLI seam with 
 
 | Verb | Phase | Status | Output sample |
 |---|---|---|---|
-| `dsf boot-check --repo=$PWD` | A, F | ✅ pass | `{"kind":"ready"}` |
-| `dsf status --feature=todo-app` | F | ✅ pass | Tabular list of tickets |
-| `dsf tickets --feature=todo-app` | F | ✅ pass | Tabular list with nn/slug/status |
-| `dsf ticket 01 --feature=todo-app` | F | ✅ pass | Full ticket body |
-| `dsf audit 01 --feature=todo-app` | F | ✅ pass | JSON line-delimited audit trail |
-| `dsf pending --approvals --feature=todo-app` | F | ✅ pass | `(no pending human gates)` |
-| `dsf pending --questions --feature=todo-app` | F | ✅ pass | 3 tickets at awaiting-human-decision |
+| `l3sf boot-check --repo=$PWD` | A, F | ✅ pass | `{"kind":"ready"}` |
+| `l3sf status --feature=todo-app` | F | ✅ pass | Tabular list of tickets |
+| `l3sf tickets --feature=todo-app` | F | ✅ pass | Tabular list with nn/slug/status |
+| `l3sf ticket 01 --feature=todo-app` | F | ✅ pass | Full ticket body |
+| `l3sf audit 01 --feature=todo-app` | F | ✅ pass | JSON line-delimited audit trail |
+| `l3sf pending --approvals --feature=todo-app` | F | ✅ pass | `(no pending human gates)` |
+| `l3sf pending --questions --feature=todo-app` | F | ✅ pass | 3 tickets at awaiting-human-decision |
 
-## DSF defects found
+## L3SF defects found
 
 None in this sweep.
 
 ### Previous benchmark comparison
 
-Previous run bug: `.scratch/qa-e2e-2026-10-08/bug-reports/01-qa-e2e-dsf-phase-b-skill-routing.md`
+Previous run bug: `.scratch/qa-e2e-2026-10-08/bug-reports/01-qa-e2e-l3sf-phase-b-skill-routing.md`
 
-- **Bug**: Phase B step 2 of the qa-e2e-dsf skill incorrectly directed running **upstream** `/to-spec` instead of **DSF fork** `/dsf-to-spec`. This caused tickets to land with `## Spec` blocks (7 stubs) instead of `**Source:**` pointers, triggering T07 at refine time.
-- **Status**: Bug was in the **skill document**, not DSF runtime code. The skill has since been corrected — this sweep ran with the fixed instructions (Phase B step 2 now reads "Run **DSF fork** `/dsf-to-spec`").
-- **Regression vs this sweep**: None. No new DSF runtime defects.
+- **Bug**: Phase B step 2 of the qa-e2e-l3sf skill incorrectly directed running **upstream** `/to-spec` instead of **L3SF fork** `/l3sf-to-spec`. This caused tickets to land with `## Spec` blocks (7 stubs) instead of `**Source:**` pointers, triggering T07 at refine time.
+- **Status**: Bug was in the **skill document**, not L3SF runtime code. The skill has since been corrected — this sweep ran with the fixed instructions (Phase B step 2 now reads "Run **L3SF fork** `/l3sf-to-spec`").
+- **Regression vs this sweep**: None. No new L3SF runtime defects.
 
 ### ADR-0013 / ADR-0014 notes
 
@@ -81,7 +81,7 @@ Previous run bug: `.scratch/qa-e2e-2026-10-08/bug-reports/01-qa-e2e-dsf-phase-b-
 
 ## Methodology notes
 
-- **Replay envelopes vs live LLM:** This sweep drives every transition via `DSF_REPLAY_ENVELOPE` to bypass the LLM call. The same envelope shapes that pass here are what the subgraph emit nodes produce — the test suite `tests/qa-e2e/full-transition-matrix.test.ts` confirms this (1219/1219 tests pass, 1 unrelated failure in `v1.3-glossary-cutover.test.ts`).
+- **Replay envelopes vs live LLM:** This sweep drives every transition via `L3SF_REPLAY_ENVELOPE` to bypass the LLM call. The same envelope shapes that pass here are what the subgraph emit nodes produce — the test suite `tests/qa-e2e/full-transition-matrix.test.ts` confirms this (1219/1219 tests pass, 1 unrelated failure in `v1.3-glossary-cutover.test.ts`).
 - **Envelope contract validation:** All envelopes were validated against `DispatchEnvelopeSchema` in `lib/engine/envelope_impl/schemas.ts`. Key shapes:
   - `triage_analysis.body_quote` must be a verbatim substring ≥16 chars of the ticket body (enforced by ADR-0013, fix `e506a05`).
   - `refine_analysis.elements` must cover all 18 `SPEC_ELEMENTS`.

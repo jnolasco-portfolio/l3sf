@@ -6,7 +6,7 @@
 
 ## What happened
 
-Two consecutive implement dispatches refused with `ENVELOPE_PARSE_FAILED — envelope parse failed after 1 corrective round: No object generated: response did not match schema.` The first had already committed the implementation (`a2d0545`), so the work landed and the T11 binding did not. `DSF_TRACE_TOOL_LOOP=1` showed only tool-phase steps; the parse phase's raw output was not traced, so there was no way to see the offending envelope.
+Two consecutive implement dispatches refused with `ENVELOPE_PARSE_FAILED — envelope parse failed after 1 corrective round: No object generated: response did not match schema.` The first had already committed the implementation (`a2d0545`), so the work landed and the T11 binding did not. `L3SF_TRACE_TOOL_LOOP=1` showed only tool-phase steps; the parse phase's raw output was not traced, so there was no way to see the offending envelope.
 
 ## Fix
 

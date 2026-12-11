@@ -28,7 +28,7 @@ The target is a greenfield repo: `git init`, `package.json`, no `docs/adr/`. The
 2. `## Hard rules` — "**Never invent libraries, file paths, or ADR ids.** If a query returns nothing, emit null fields with an empty array entry." "Empty array entry" is not a shape: every `AdrComplianceSchema` field is required and non-nullable, so the only honest form with nothing to report is an empty array.
 3. Step 5 says "For each ADR in `## Applicable ADRs`" — the greenfield feature ticket carries no such section, so the model had nothing to iterate over and no instruction for that case.
 
-**What that costs.** Research runs with `corrective_rounds: 0` (`lib/engine/langgraph/typed-tool-loop.ts:563-574`), so one schema violation ends the research phase, and refine's `skill_run('dsf-research', …)` throws — the whole refine dispatch dies before the spec is written. The schema itself is fine: `adr_compliance: []` validates (`tests/skills/dsf-research/schemas.test.ts:158,168`). The prompt is what is wrong.
+**What that costs.** Research runs with `corrective_rounds: 0` (`lib/engine/langgraph/typed-tool-loop.ts:563-574`), so one schema violation ends the research phase, and refine's `skill_run('l3sf-research', …)` throws — the whole refine dispatch dies before the spec is written. The schema itself is fine: `adr_compliance: []` validates (`tests/skills/l3sf-research/schemas.test.ts:158,168`). The prompt is what is wrong.
 
 **Acceptance criteria:**
 

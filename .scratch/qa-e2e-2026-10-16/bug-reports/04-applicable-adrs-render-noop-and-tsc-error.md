@@ -1,6 +1,6 @@
 # Bug: applicable-ADRs re-render is a silent no-op (and breaks `tsc --noEmit`)
 
-**Found during:** qa-e2e-dsf (Phase E/F), 2026-10-16
+**Found during:** qa-e2e-l3sf (Phase E/F), 2026-10-16
 **Component:** `lib/engine/verbs/dispatch.ts` (line ~1013), `lib/ticket-file.ts` (`computeApplicableAdrsUpdate`, line 722)
 **Severity:** high
 **Environment:** `npm run typecheck` (`tsc --noEmit`) and every T06 dispatch

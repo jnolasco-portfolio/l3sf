@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/harness-evaluation-opencode.md` (harness evaluation, 2026-10-21)
+**Source:** `plan/harness-evaluation-opencode.md` (harness evaluation, 2026-10-21)
 
 **Blocked by:** None
 

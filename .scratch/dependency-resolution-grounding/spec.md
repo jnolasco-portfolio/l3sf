@@ -8,7 +8,7 @@ iter: "1"
 
 ## Problem Statement
 
-DSF's design intends dependency resolution to be a refine-time artifact: the research phase resolves each external dependency to a `name@version (context7_id)` binding plus a one-line `surface` hint, writes it into spec.md `## External Dependencies`, and the implement Sub-agent consumes it. The implement role's prompt makes library grounding a precondition, instructs the agent to query context7 per library, and provides a `node_modules` read as the fallback.
+L3SF's design intends dependency resolution to be a refine-time artifact: the research phase resolves each external dependency to a `name@version (context7_id)` binding plus a one-line `surface` hint, writes it into spec.md `## External Dependencies`, and the implement Sub-agent consumes it. The implement role's prompt makes library grounding a precondition, instructs the agent to query context7 per library, and provides a `node_modules` read as the fallback.
 
 On the engine path, none of that happens. Six independent breaks stack on top of each other, and every one of them is invisible to the operator.
 
@@ -149,8 +149,8 @@ Prior art: the existing seam tests under `tests/engine/seams/`, the wired-tool t
 - `lib/engine/langgraph/subgraphs/research.ts` — the research subgraph and the role it binds.
 - `lib/spec-workflow/refine.ts` — the research phase, the context7 query loop, and the provenance counter.
 - `lib/refine-spec.ts` — the spec section rendering, including the external dependencies section.
-- `skills/dsf-research/schemas.ts` — the external dependency schema.
-- `lib/engine/langgraph/prompts/dsf-implement.md` — the implement role's library grounding section and its scope-change triggers.
+- `skills/l3sf-research/schemas.ts` — the external dependency schema.
+- `lib/engine/langgraph/prompts/l3sf-implement.md` — the implement role's library grounding section and its scope-change triggers.
 - `docs/adr/0017-research-phase-sub-skill.md` — the research phase contract.
 
 ## Data and Migration Considerations

@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**What to build:** one fold-in in the Library grounding section of `lib/engine/langgraph/prompts/dsf-implement.md` (step 3, the `node_modules/<name>/` fallback), plus a source pin in `tests/agent-frontmatter-audit.test.ts`.
+**What to build:** one fold-in in the Library grounding section of `lib/engine/langgraph/prompts/l3sf-implement.md` (step 3, the `node_modules/<name>/` fallback), plus a source pin in `tests/agent-frontmatter-audit.test.ts`.
 
 **Live evidence (sweep qa-e2e-quick-2026-10-20-ling, ticket 04 implement dispatch, 2026-10-20):** the dispatch spent its entire 40-step budget on grounding and never wrote a line of code. Steps 6-12: "context7 isn't wired in this environment… fall back to reading the installed `node_modules` types directly" → "node_modules isn't present yet" (false) → "Let me install dependencies" (it ran an install through the test tool) → "express@5.3.0 and zod@4.6.7 are installed". Steps 29-39: hunting for express's type definitions — "Let me find the actual .d.ts file", "Express 5.3.0 doesn't bundle its own types — they come from `@types/express` which I just installed", "Let me check the express-serve-static-core router's 405 behavior", repeated `search_files` calls that returned nothing, ending at the 40-step ceiling with no commit.
 
@@ -17,7 +17,7 @@
 
 **Constraint:** heavy-scope site (prompt file) — upstream implement flow (this ticket, per-ticket branch off `main`, two-axis review, ticket-cited commit). One insertion site; prune adjacent text that contradicts it.
 
-**Residual to record (not in scope):** the same dispatch installed `@types/express` — a dependency the spec's `## External Dependencies` does not name — through the test tool, and kept going instead of stopping at T12 under "New dep not vetted by dsf-research". The engine has no guard on dependency additions; that is a design question, not a prompt fix.
+**Residual to record (not in scope):** the same dispatch installed `@types/express` — a dependency the spec's `## External Dependencies` does not name — through the test tool, and kept going instead of stopping at T12 under "New dep not vetted by l3sf-research". The engine has no guard on dependency additions; that is a design question, not a prompt fix.
 
 ## Audit
 

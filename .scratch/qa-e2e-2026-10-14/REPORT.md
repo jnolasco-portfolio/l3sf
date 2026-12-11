@@ -1,4 +1,4 @@
-# DSF QA E2E Report — 2026-10-14
+# L3SF QA E2E Report — 2026-10-14
 
 ## Executive Summary
 
@@ -14,22 +14,22 @@ Follow-up to the 2026-10-13 sweep. Focus: make the `implement` agent land T11 (`
 | MCP bridge tests | 17 / 17 ✓ |
 | LangGraph + workspace tests | 165 / 165 ✓ |
 | Frontmatter audit + ADR-0011 | 10 / 10 ✓ |
-| New DSF defects | 0 |
+| New L3SF defects | 0 |
 | Regressions | 0 |
 
 ## Environment
 
 | Var | Value |
 |---|---|
-| `DSF_HOME` | `/home/jnolasco/code/jnolasco/dark-factory` |
+| `L3SF_HOME` | `/path/to/l3sf` |
 | `QA_TARGET` | `/tmp/qa-todo-app` |
 | `FEATURE` | `todo-app` |
-| `DSF_MODEL` | `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` |
-| `DSF_OPENAI_BASE_URL` | `http://lemonade:13305/v1` |
-| `DSF_OPENAI_API_KEY` | `sk-dummy` |
-| `DSF_OPENAI_MAX_OUTPUT_TOKENS` | `4096` |
-| `DSF_OPENAI_CONTEXT_WINDOW` | `131072` |
-| `DSF_TRACE_TOOL_LOOP` | `1` (for diagnosis) |
+| `L3SF_MODEL` | `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` |
+| `L3SF_OPENAI_BASE_URL` | `http://lemonade:13305/v1` |
+| `L3SF_OPENAI_API_KEY` | `sk-dummy` |
+| `L3SF_OPENAI_MAX_OUTPUT_TOKENS` | `4096` |
+| `L3SF_OPENAI_CONTEXT_WINDOW` | `131072` |
+| `L3SF_TRACE_TOOL_LOOP` | `1` (for diagnosis) |
 
 ## T11 verification
 
@@ -45,7 +45,7 @@ All three produced real commits with valid SHAs and `T11` transitions. The audit
 
 ## End-to-end drive (ticket 06)
 
-Drove ticket 06 (`06-invalid-input.md`) through the full happy path with `dsf drive --budget=12`:
+Drove ticket 06 (`06-invalid-input.md`) through the full happy path with `l3sf drive --budget=12`:
 
 | Transition | Result |
 |---|---|
@@ -72,10 +72,10 @@ After T20 (verify passed), the ticket proceeds to `awaiting-human-decision`. A h
 4cd3ab0 fix(run_typecheck): skip when no scripts.typecheck in package.json
 41689c3 fix(implement): walk content[] for create_commit; scope commit paths
 5a4c4c6 feat(implement): add write_file tool for new file creation
-5a9fc6f refactor(implement): move TOOL_LOOP_PROMPT to prompts/dsf-implement.md
+5a9fc6f refactor(implement): move TOOL_LOOP_PROMPT to prompts/l3sf-implement.md
 7ecd5d3 chore(typed-tool-loop): include text preview in step trace
 18ac2ed fix(implement): sequence TDD as numbered tool calls; bump stopWhen to 40
-7b1e16d chore(typed-tool-loop): add DSF_TRACE_TOOL_LOOP step trace for T11 diagnosis
+7b1e16d chore(typed-tool-loop): add L3SF_TRACE_TOOL_LOOP step trace for T11 diagnosis
 5613be2 fix(implement): guide model to set human_decision_required on scope change
 ```
 
@@ -86,7 +86,7 @@ After T20 (verify passed), the ticket proceeds to `awaiting-human-decision`. A h
 1. **First trace** (`/tmp/trace.log`): Ornith hit the AI SDK default `isStepCount(20)` ceiling with 0 `apply_patch` calls and 16 `write_todo` calls. Planning-itis, not a step-count problem.
 2. **Second trace** (`/tmp/trace2.log`): After applying the numbered TDD sequence prompt and bumping `stopWhen` to 40, the model used 7 steps then truncated on `finish=length`. Same planning behavior — no `apply_patch` calls.
 3. **Third trace** (`/tmp/trace3.log`): With text-preview logging, the model's reasoning became visible. It planned extensively, said "Now let me write the failing test" 14 times, and never crossed into execution.
-4. **Fourth trace** (`/tmp/trace4.log`): After moving the directive into `prompts/dsf-implement.md` (single source of truth) and bumping step ceiling to 40, the model called `apply_patch` once on step 9, then realized it needed to write `src/storage.ts` (a new file). `apply_patch` cannot create new files; the model had no `write_file` tool.
+4. **Fourth trace** (`/tmp/trace4.log`): After moving the directive into `prompts/l3sf-implement.md` (single source of truth) and bumping step ceiling to 40, the model called `apply_patch` once on step 9, then realized it needed to write `src/storage.ts` (a new file). `apply_patch` cannot create new files; the model had no `write_file` tool.
 5. **Fifth trace** (`/tmp/trace5.log`): After adding the `write_file` tool across the seam stack, T11 landed in 40 steps with a real commit at `4afc766`.
 6. **Sixth trace** (`/tmp/trace6.log`): After the four critical fixes (B1-B4), T11 landed in **10 steps**.
 7. **Seventh trace** (`/tmp/trace8.log`): After the run_typecheck skip fix (B5), T11 landed in **14 steps** on a fresh ticket with no audit confusion. The commit only touched the two implementation files; `.scratch/` was correctly excluded via the new `paths` parameter.
@@ -102,7 +102,7 @@ After T20 (verify passed), the ticket proceeds to `awaiting-human-decision`. A h
 ### Architecture change
 
 - **`write_file` tool** — bound across `Workspace`, `LocalWorkspace`, `WorktreeWorkspace`, `TOOL_CATALOG`, `wiredToolCatalog`, `STATE_MUTATING_TOOL_NAMES`, and `RoleTooling`. Closes the new-file gap that `apply_patch` cannot bridge.
-- **Single source of truth** — `prompts/dsf-implement.md` is now loaded by `dispatch.ts:readRolePrompt` and passed as both system instructions and phase-1 user prompt. The hardcoded `TOOL_LOOP_PROMPT` TS string constant is gone. Dead `agents/implement-agent.ts` deleted.
+- **Single source of truth** — `prompts/l3sf-implement.md` is now loaded by `dispatch.ts:readRolePrompt` and passed as both system instructions and phase-1 user prompt. The hardcoded `TOOL_LOOP_PROMPT` TS string constant is gone. Dead `agents/implement-agent.ts` deleted.
 
 ## T19 Fix: Verify-agent contract violation
 
@@ -119,7 +119,7 @@ if (result === "passed") {
 }
 ```
 
-The prompt at `lib/engine/langgraph/prompts/dsf-verify.md` already states this rule explicitly (line 47): "**Never pass with any criterion failed, unverified, or blocked.** `result: "passed"` requires every criterion `passed` — this is a hard contract (ticket 08), not a judgement call."
+The prompt at `lib/engine/langgraph/prompts/l3sf-verify.md` already states this rule explicitly (line 47): "**Never pass with any criterion failed, unverified, or blocked.** `result: "passed"` requires every criterion `passed` — this is a hard contract (ticket 08), not a judgement call."
 
 **Root cause:** The Ornith-1.5 model occasionally failed to maintain consistency between the top-level `result` and the per-criterion verdicts. The fix is already in place via the schema validation — no prompt changes needed. The model simply needs to respect the existing contract.
 

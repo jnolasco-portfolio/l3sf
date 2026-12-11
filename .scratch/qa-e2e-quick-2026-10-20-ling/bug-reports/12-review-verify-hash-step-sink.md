@@ -12,8 +12,8 @@ The review agent hit the same wall with `content_sha256` and handled it honestly
 
 ## Fix
 
-- `dsf-verify.md` step 4: `dependency_lock_hash` is `null` when the environment cannot compute it, and the write-up artifact's `content_sha256` is omitted (the artifact schema accepts a digest only as a non-empty string, so the write-up ships inline as `content`).
-- `dsf-review.md`: the same inline-content shape for the review artifact, with the digest included only when actually computed.
+- `l3sf-verify.md` step 4: `dependency_lock_hash` is `null` when the environment cannot compute it, and the write-up artifact's `content_sha256` is omitted (the artifact schema accepts a digest only as a non-empty string, so the write-up ships inline as `content`).
+- `l3sf-review.md`: the same inline-content shape for the review artifact, with the digest included only when actually computed.
 - Both output-contract examples show the hash-free form.
 
 Review caught that the first draft of the review wording sanctioned `content_sha256: null`, which the artifact schema rejects — the fix names schema-valid shapes instead.

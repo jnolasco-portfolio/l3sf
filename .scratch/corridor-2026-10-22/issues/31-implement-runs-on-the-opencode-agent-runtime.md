@@ -6,13 +6,13 @@
 
 **Blocked by:** None
 
-**What to build:** Cut the implement role over to the opencode carrier behind `DSF_HARNESS=opencode`, and give the bridge the three tools implement needs and the bridge does not have: `edit_file`, `create_commit` and `append_audit`.
+**What to build:** Cut the implement role over to the opencode carrier behind `L3SF_HARNESS=opencode`, and give the bridge the three tools implement needs and the bridge does not have: `edit_file`, `create_commit` and `append_audit`.
 
 **Why.** Implement is the last role with a model loop that writes the tree, and the one the native path is worst at: the corridor recorded 18–75 step runs, one that needed 1840 s of an 1800 s budget, and two attempts refused by the T11 guard for commits that did not carry the implementation. It is also the role with the largest context, which is where the carrier's prompt cache should pay off most.
 
 **Acceptance criteria:**
 
-1. `DSF_HARNESS=opencode` routes the implement dispatch through `runOpencodeDispatch`; unset or `native` takes `buildImplementSubgraph` with no behaviour change.
+1. `L3SF_HARNESS=opencode` routes the implement dispatch through `runOpencodeDispatch`; unset or `native` takes `buildImplementSubgraph` with no behaviour change.
 2. The bridge serves `edit_file` and `create_commit` with the same bodies the in-process catalog uses, confined to the role's workspace, and `append_audit` through the engine's own ticket writer. A path outside the workspace is refused by the workspace seam.
 3. `OPENCODE_STEP_CEILING.implement` is set from the measured native runs at ≥2× the longest legitimate observation (75 steps, so 150).
 4. The carrier passes the role prompt's message to the opencode CLI so that a prompt beginning with a dash cannot be parsed as a flag, and the role prompt's YAML frontmatter is not repeated in the agent body.

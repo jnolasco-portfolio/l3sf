@@ -54,5 +54,5 @@ T28 can only ever graduate tickets whose verify returned `pass` (T20).
    sliced spec): verify marks the other tickets' ACs `not_run`; result is
    `blocked` (the envelope contract forces this — `pass` requires no not_run
    criteria).
-2. `dsf answer-gate <NN> --decision=ship` → T26 recorded with rationale.
-3. `dsf dispatch <NN>` → the refusal above.
+2. `l3sf answer-gate <NN> --decision=ship` → T26 recorded with rationale.
+3. `l3sf dispatch <NN>` → the refusal above.

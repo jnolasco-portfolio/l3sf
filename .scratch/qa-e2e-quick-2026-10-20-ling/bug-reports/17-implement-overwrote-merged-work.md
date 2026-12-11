@@ -22,7 +22,7 @@ The dispatch was saved by two things: the model caught the destruction before co
 
 ## Root cause
 
-- The implement tool surface offers `write_file` ("create or overwrite files with UTF-8 content") alongside `apply_patch` ("modify an existing file with exact-match hunks"). `dsf-implement.md` says "For NEW files … use `write_file`" but never says that overwriting an existing committed file with `write_file` destroys the merged work of earlier tickets. The model chose `write_file` for the red-green cycle and lost the implementations.
+- The implement tool surface offers `write_file` ("create or overwrite files with UTF-8 content") alongside `apply_patch` ("modify an existing file with exact-match hunks"). `l3sf-implement.md` says "For NEW files … use `write_file`" but never says that overwriting an existing committed file with `write_file` destroys the merged work of earlier tickets. The model chose `write_file` for the red-green cycle and lost the implementations.
 - The implement role's tool surface has no way to restore a file (`git checkout` is not in the tool list, and the role has no generic `run` tool), so the recovery costs an `inspect_git_diff` + inverse `apply_patch` pass — the sweep had to steer it explicitly.
 - No guard detects a destructive commit. The review role is advisory; the verify step re-runs the acceptance criteria and would catch it (AC-1..AC-7 fail → T21), but only after a full implement → CI → review → verify cycle.
 
@@ -30,7 +30,7 @@ The dispatch was saved by two things: the model caught the destruction before co
 
 Routed upstream as `implement-no-destructive-overwrite/01`:
 
-1. **Prompt** — `dsf-implement.md`'s Per-call directive states the target: `apply_patch` for an existing file, `write_file` only for a file that does not exist yet, because a whole-file overwrite of a committed file destroys the merged work of earlier tickets. Folded into the existing tool-choice bullet, not a new rule.
+1. **Prompt** — `l3sf-implement.md`'s Per-call directive states the target: `apply_patch` for an existing file, `write_file` only for a file that does not exist yet, because a whole-file overwrite of a committed file destroys the merged work of earlier tickets. Folded into the existing tool-choice bullet, not a new rule.
 2. **Recorded, not fixed here** — an engine guard that refuses an implement commit whose diff deletes previously committed behavior is a design question (a ticket may legitimately delete code), not a prompt fix. The verify step is the safety net.
 
 ## Scope

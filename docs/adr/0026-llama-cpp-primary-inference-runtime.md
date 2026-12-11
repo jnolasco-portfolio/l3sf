@@ -13,7 +13,7 @@ The shared helper lives at `lib/engine/langgraph/typed-tool-loop.ts`. Each subgr
 
 ## Context
 
-`dsf run --prompt="Add a greeting endpoint..." --feature=hello-world` failed end-to-end against local llama.cpp (Lemonade, `localhost:13305`) because every tool-loop turn sent `tools` + `response_format` together. Probes (probe A/B in `.scratch/qa-e2e-2026-10-09/`):
+`l3sf run --prompt="Add a greeting endpoint..." --feature=hello-world` failed end-to-end against local llama.cpp (Lemonade, `localhost:13305`) because every tool-loop turn sent `tools` + `response_format` together. Probes (probe A/B in `.scratch/qa-e2e-2026-10-09/`):
 
 | Wire shape | Qwen3.6-35B (Lemonade) | Gemma-4-12B (Lemonade) |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ ADR-0012 (accepted) rejected per-role schemas, citing the union as a single pars
 
 ### 1. llama.cpp (Lemonade, OpenAI-compatible wire) is the primary inference runtime
 
-The provider routing is unchanged (`openai/` via `DSF_OPENAI_BASE_URL` at `lib/ai/provider.ts:111`). What changes is the contract every subgraph's wire shape must satisfy:
+The provider routing is unchanged (`openai/` via `L3SF_OPENAI_BASE_URL` at `lib/ai/provider.ts:111`). What changes is the contract every subgraph's wire shape must satisfy:
 
 - One request = `tools` **or** `response_format`, never both.
 - Model-facing structured output is always a single flat object schema, never a union.
@@ -56,7 +56,7 @@ A shared helper `runTypedToolLoop({ model, tools, instructions, prompt, schema, 
 - `export const RoleEnvelopeSchema: Record<EnvelopeKind, ZodType>` keyed by `triage | refine | implement | ci | review | verify | merge | human_gate`.
 - The 8 arm consts (`TriageEnvelopeSchema` … `HumanGateEnvelopeSchema`) become exports. The union (`DispatchEnvelopeSchema`) is unchanged; it is composed from the same exported arms.
 
-The union stays authoritative at `bin/dsf-cassette.ts:158/200`, `lib/engine/seams/refine-github-path.ts:429`, `lib/engine/seams/implement-github-path.ts:410`, and `lib/engine/envelope.ts:13` (the public barrel re-exports both schemas and transformers). Per-subgraph state types keep `envelope: DispatchEnvelopeSchema.nullable()` — a flat arm `z.infer<RoleEnvelopeSchema[role]>` is assignable to the union, so no state shape change is required downstream.
+The union stays authoritative at `bin/l3sf-cassette.ts:158/200`, `lib/engine/seams/refine-github-path.ts:429`, `lib/engine/seams/implement-github-path.ts:410`, and `lib/engine/envelope.ts:13` (the public barrel re-exports both schemas and transformers). Per-subgraph state types keep `envelope: DispatchEnvelopeSchema.nullable()` — a flat arm `z.infer<RoleEnvelopeSchema[role]>` is assignable to the union, so no state shape change is required downstream.
 
 ### 4. Six subgraphs in scope
 
@@ -84,13 +84,13 @@ The change is verified end-to-end against local llama.cpp before sign-off:
 
 - Lemonade Gemma-4-12B: the tool phase emits a real tool call; the parse phase compiles and parses a clean flat envelope.
 - Lemonade Qwen3.6-35B: both phases compile (probe A already proves the parse-phase wire = 200); the tool phase must now show tool calls instead of the 400 grammar failure.
-- A `dsf run --feature=hello-world --prompt=...` smoke reaches the parse phase on at least one of the two models without grammar 400.
+- A `l3sf run --feature=hello-world --prompt=...` smoke reaches the parse phase on at least one of the two models without grammar 400.
 
 ## Consequences
 
 - **Union remains the single parse boundary** for downstream consumers. The per-role arms are inputs to that union, not a parallel definition.
 - **Two model calls per subgraph run** (one in the tool phase, one in the parse phase) instead of one. Net: ≈2× model-call cost per role, accepted in exchange for local-inference compatibility.
-- **`research.ts`** is in scope. The handoff's plan omitted it; it is the first step `dsf-refine` runs via `skill_run('dsf-research', ...)`, so without it the end-to-end `dsf run` flow is still broken on Lemonade.
+- **`research.ts`** is in scope. The handoff's plan omitted it; it is the first step `l3sf-refine` runs via `skill_run('l3sf-research', ...)`, so without it the end-to-end `l3sf run` flow is still broken on Lemonade.
 - **Test re-sequencing.** Queue models go from one entry to two phases. The existing single-entry queue still works (the stub repeats the last entry), but `calls.length` assertions move from 1 → 2, and `makeSpecWritingModel` (refine) moves from 2 → 3. Wrong-kind envelopes (verify:310, review:285, refine:638) become parse-rejection assertions against the flat arm (the kind literal is "verify"/"review"/"refine"; a triage-kind JSON fails the arm's `kind` literal at parse).
 - **No union duplication.** The arms are exported from `envelope_impl/schemas.ts` once and reused; the union is composed from those same arms.
 - **No changes** to cassette, replay, dispatch wiring, or any consumer that reads the envelope as a union. The `envelope.ts` barrel re-exports both the union and the per-role arms.
@@ -98,7 +98,7 @@ The change is verified end-to-end against local llama.cpp before sign-off:
 ## Out of scope (deferred to a future ADR)
 
 - **O3c — ticket body in the prompt.** Needed to make freellmapi `auto` route (`dots-studio/dots-3-note-preview:free`) stop hallucinating `body_quote`. O3a+O3b does not fix that route.
-  - **Resolved 2026-10-10.** O3c was deliberately not adopted. The hallucination was addressed in place by (a) a read-first precondition + verbatim rule in the role prompt (`lib/engine/langgraph/prompts/dsf-triage.md`, `lib/engine/langgraph/agents/triage-agent.ts`, `lib/engine/langgraph/subgraphs/triage.ts` `TOOL_LOOP_USER_PROMPT`), and (b) turning the orchestrator's body_quote guard into a recoverable `retry_with_corrective` decision variant (`lib/orchestrator-decide.ts` step 9a → `kind: "retry_with_corrective"`, dispatched via `lib/engine/verbs/dispatch.ts`). The `read_file` tool stays the source of truth for the body content. A hallucinated `body_quote` triggers a corrective re-dispatch instead of a terminal refusal; that corrective prompt inlines the body (≤4096 chars) so a weak route can quote without a tool call. O3c (inline body in the *initial* prompt) remains unnecessary.
+  - **Resolved 2026-10-10.** O3c was deliberately not adopted. The hallucination was addressed in place by (a) a read-first precondition + verbatim rule in the role prompt (`lib/engine/langgraph/prompts/l3sf-triage.md`, `lib/engine/langgraph/agents/triage-agent.ts`, `lib/engine/langgraph/subgraphs/triage.ts` `TOOL_LOOP_USER_PROMPT`), and (b) turning the orchestrator's body_quote guard into a recoverable `retry_with_corrective` decision variant (`lib/orchestrator-decide.ts` step 9a → `kind: "retry_with_corrective"`, dispatched via `lib/engine/verbs/dispatch.ts`). The `read_file` tool stays the source of truth for the body content. A hallucinated `body_quote` triggers a corrective re-dispatch instead of a terminal refusal; that corrective prompt inlines the body (≤4096 chars) so a weak route can quote without a tool call. O3c (inline body in the *initial* prompt) remains unnecessary.
   - **`requireToolCall` is not enabled on triage.** The `requireToolCall` option exists in `lib/engine/langgraph/typed-tool-loop.ts` (with a `NoToolCallError`), but forcing it on triage caused terminal refusals on weak routes; it stays opt-in and is currently off. The safety net is the corrective retry, not a hard precondition failure.
   - **Model-route compatibility (2026-10-10).** With the 8 KB triage role prompt and the four-tool set (`read_file`, `search_files`, `search_content`, `write_todo`), structured `tool_calls` are emitted reliably by `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` via Lemonade, and by Anthropic/OpenAI routes. The `Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS` quantization degrades to text-form tool invocations on the same prompt. Library updates (`@ai-sdk/openai` 4.0.91, `@ai-sdk/anthropic` 4.0.78, `@langchain/langgraph` 1.4.21) did not change this; the constraint is the model route, not the AI SDK. Triage's tool surface is the full four; weak routes are served by the corrective retry.
 - **Schema-enforcing free routes.** `gemini-2.5-flash` on freellmapi makes tool calls and verbatim quotes but the gateway does not enforce schema, so it emits partial envelopes. Different fix; not part of this ADR.
@@ -106,4 +106,4 @@ The change is verified end-to-end against local llama.cpp before sign-off:
 
 ## Design record
 
-The implementation brief (acceptance criteria, file list, per-test changes) is in `/home/jnolasco/.opencode/plan/dsf-o3a-o3b-two-phase-tool-loop.md`. The empirical probes are in `.scratch/qa-e2e-2026-10-09/`. The compatibility bug report is `.scratch/qa-e2e-2026-10-10/bug-reports/01-llm-grammar-compatibility.md` (closed; the constraint is server-side, not a DSF defect).
+The implementation brief (acceptance criteria, file list, per-test changes) is in `plan/l3sf-o3a-o3b-two-phase-tool-loop.md`. The empirical probes are in `.scratch/qa-e2e-2026-10-09/`. The compatibility bug report is `.scratch/qa-e2e-2026-10-10/bug-reports/01-llm-grammar-compatibility.md` (closed; the constraint is server-side, not a L3SF defect).

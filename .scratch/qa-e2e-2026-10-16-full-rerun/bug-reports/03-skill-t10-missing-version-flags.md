@@ -1,16 +1,16 @@
-# Bug: qa-e2e-dsf skill's T10 command omits the required version flags
+# Bug: qa-e2e-l3sf skill's T10 command omits the required version flags
 
-**Found during:** qa-e2e-dsf rerun (Phase C2, forcing T10), 2026-10-16
-**Component:** `/home/jnolasco/.agents/skills/qa-e2e-dsf/SKILL.md` (Phase C2 driver command)
+**Found during:** qa-e2e-l3sf rerun (Phase C2, forcing T10), 2026-10-16
+**Component:** `~/.agents/skills/qa-e2e-l3sf/SKILL.md` (Phase C2 driver command)
 **Severity:** low (documentation; the engine refuses safely and says what is missing)
-**Environment:** `/tmp/qa-todo-app`, `dsf answer-gate 03 --feature=todo-app --decision=reject`
+**Environment:** `/tmp/qa-todo-app`, `l3sf answer-gate 03 --feature=todo-app --decision=reject`
 
 ## Symptom
 
 Following the skill's Phase C2 verbatim:
 
 ```sh
-dsf answer-gate <NN> --feature=<FEATURE> \
+l3sf answer-gate <NN> --feature=<FEATURE> \
   --decision=reject  # T10 → wontfix
 ```
 

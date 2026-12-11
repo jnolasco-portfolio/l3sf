@@ -8,7 +8,7 @@ status: accepted
 
 ## Context
 
-The DSF engine has exactly one acceptance-criteria list — `spec.md ## Testable Acceptance Criteria` — and every ticket receives a byte-identical projection of it. No layer scopes criteria per ticket.
+The L3SF engine has exactly one acceptance-criteria list — `spec.md ## Testable Acceptance Criteria` — and every ticket receives a byte-identical projection of it. No layer scopes criteria per ticket.
 
 The measured consequence, from the 2026-10-27 QA sweep against `todo-app` (14 tickets cut from a 13-criterion spec):
 
@@ -27,7 +27,7 @@ Three structural blockers, all confirmed in the current code:
 
 1. **The data model has nowhere to put the scope.** `ParsedAcceptanceCriterion` (`lib/ticket-file.ts:1090-1105`) carries four fields — `text`, `cleanText`, `marker`, `dropped`. None names a requirement. `CandidateItem` (`lib/spec-workflow/to-tickets.ts:59-64`) carries the requirement identity; the two are never joined.
 2. **The render has no scope parameter.** `renderAcceptanceChecklist` (`lib/ticket-file.ts:1346-1382`) takes `{ specActive, specDropped, existingBody, mode }`. `mode` is `"replace" | "append"` — a merge strategy, not a selection. `replace` writes the spec's full active list by construction (`lib/ticket-file.ts:1359-1362`).
-3. **The verify role's contract is the spec's full list, and nothing cross-checks it.** `lib/engine/langgraph/prompts/dsf-verify.md:24` instructs the role to "list every **Testable Acceptance Criterion**"; the hard rules at `:43-44` require "every spec acceptance criterion" to get an entry, and the role's criteria are "the ones in the spec's `## Testable Acceptance Criteria` section — every one of them, and nothing else". The ticket's body checklist does not feed the role's scope. The engine never compares `criterion_id` against the ticket's checklist or against the spec (`lib/orchestrator-decide.ts:1573-1582`; `criterion_id` is a free-form string in `lib/verify-analysis.ts:87-97`).
+3. **The verify role's contract is the spec's full list, and nothing cross-checks it.** `lib/engine/langgraph/prompts/l3sf-verify.md:24` instructs the role to "list every **Testable Acceptance Criterion**"; the hard rules at `:43-44` require "every spec acceptance criterion" to get an entry, and the role's criteria are "the ones in the spec's `## Testable Acceptance Criteria` section — every one of them, and nothing else". The ticket's body checklist does not feed the role's scope. The engine never compares `criterion_id` against the ticket's checklist or against the spec (`lib/orchestrator-decide.ts:1573-1582`; `criterion_id` is a free-form string in `lib/verify-analysis.ts:87-97`).
 
 This is a known gap, recorded in the repo before this ADR:
 
@@ -71,7 +71,7 @@ The grouping is authored once, by the spec author, as the groups the criteria na
 
 ### 2. A ticket's checklist is its own group's criteria
 
-A ticket carries the id of the group it owns, and its `- [ ]` checklist is the render of that group's active criteria. The ticket producer (the `dsf-to-tickets` fork and the `dsf_to_tickets` bridge) writes the group id as a pointer in the Y-shape preamble:
+A ticket carries the id of the group it owns, and its `- [ ]` checklist is the render of that group's active criteria. The ticket producer (the `l3sf-to-tickets` fork and the `l3sf_to_tickets` bridge) writes the group id as a pointer in the Y-shape preamble:
 
 ```markdown
 **Acceptance criteria:** FR-2
@@ -151,7 +151,7 @@ Current code, cited above:
 - `lib/engine/verbs/dispatch.ts:1398-1403` — replace-vs-append keyed on a prior render note; `:1464-1470` the T06 call; `:674-688` the slice-level refusal.
 - `lib/spec-workflow/to-tickets.ts:59-64,69-116,147-205` — candidate items, slicing, and the checklist render that lifts the full active list.
 - `lib/spec-workflow/refine.ts:207-230` — `normaliseAcceptanceCriteria`; the AC section is lifted independently of the FR section, so no link is ever written.
-- `lib/engine/langgraph/prompts/dsf-verify.md:24,43,44` — the verify role's contract.
+- `lib/engine/langgraph/prompts/l3sf-verify.md:24,43,44` — the verify role's contract.
 - `lib/verify-analysis.ts:87-97,165-171` — `criterion_id` is free-form; `allCriteriaPassed` requires every returned row to be `passed`.
 - `lib/orchestrator-decide.ts:1562-1592` — T20's guard.
 - `docs/adr/0014-single-ac-source-of-truth.md:51-53` — the render table this ADR amends.

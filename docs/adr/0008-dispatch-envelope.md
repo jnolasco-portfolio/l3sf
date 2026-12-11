@@ -8,7 +8,7 @@ A Worker's final result travels to the engine as a typed JSON document on stdout
 
 ## Context
 
-With opencode demoted to a CLI worker (ADR-0007, `opencode run --agent dsf-<role> --prompt <rendered>`), the engine needs a wire format for a Worker's final result that is **independent of opencode's internal event stream** (spec ID #12): a crash, a log line, or an opencode version change must not corrupt what the engine reads, and the same carrier must work for any future provider (spec IDs #18–#20). The engine also needs to type-check the role-specific analysis block at the parse boundary rather than trust upstream prose (spec ID #13).
+With opencode demoted to a CLI worker (ADR-0007, `opencode run --agent l3sf-<role> --prompt <rendered>`), the engine needs a wire format for a Worker's final result that is **independent of opencode's internal event stream** (spec ID #12): a crash, a log line, or an opencode version change must not corrupt what the engine reads, and the same carrier must work for any future provider (spec IDs #18–#20). The engine also needs to type-check the role-specific analysis block at the parse boundary rather than trust upstream prose (spec ID #13).
 
 ## Decision
 
@@ -26,9 +26,9 @@ The envelope has a shared **frame** every variant carries: `operation_id`, `tick
 | `review` | `review_analysis` | Review Worker — T17/T18/T19 verdict |
 | `verify` | `verification_analysis` | Verify Worker — T20/T21/T23 |
 | `merge` | `merge_analysis` | Merge Worker — T28/T29 |
-| `human_gate` | `refine_approval` | `dsf answer-gate` — a human decision answering one of the four gates (T08–T10, T24–T27) |
+| `human_gate` | `refine_approval` | `l3sf answer-gate` — a human decision answering one of the four gates (T08–T10, T24–T27) |
 
-**Deviation from the spec (recorded per the "update the ADR if the implementation diverged" rule):** spec decision 9 names the seven variants above and leaves the CI slot null because inline CI was assumed to run through the engine shell (`lib/ci-runner.ts`). In the shipped engine there is an **eighth `kind`: `ci`**, carrying `ci_analysis`, whose audit actor is `dsf-orchestrator` (an engine-shell concern). It is required by spec decision 23 — the smoke/replay harness drives canned envelopes end-to-end deterministically, without an LLM, a network, or a real opencode — and an engine-shell CI would re-execute the project's real test commands inside the harness, which is neither deterministic nor hermetic. T13 (pass) / T14 (retry) / T16 (human decision) still resolve the same transitions; the CI Worker (`agents/dsf-ci.md`) is a first-class dispatch role bound to a provider like any worker.
+**Deviation from the spec (recorded per the "update the ADR if the implementation diverged" rule):** spec decision 9 names the seven variants above and leaves the CI slot null because inline CI was assumed to run through the engine shell (`lib/ci-runner.ts`). In the shipped engine there is an **eighth `kind`: `ci`**, carrying `ci_analysis`, whose audit actor is `l3sf-orchestrator` (an engine-shell concern). It is required by spec decision 23 — the smoke/replay harness drives canned envelopes end-to-end deterministically, without an LLM, a network, or a real opencode — and an engine-shell CI would re-execute the project's real test commands inside the harness, which is neither deterministic nor hermetic. T13 (pass) / T14 (retry) / T16 (human decision) still resolve the same transitions; the CI Worker (`agents/l3sf-ci.md`) is a first-class dispatch role bound to a provider like any worker.
 
 **Per-role auto-injected instruction.** The dispatch primitive appends a one-line envelope instruction to every rendered worker prompt at dispatch time (`lib/engine/envelope.ts:ENVELOPE_INSTRUCTION`): "When done, emit your final agent_result envelope as JSON inside `<agent_result>...</agent_result>` tags and exit." The worker prompt files themselves are unchanged; the envelope contract lives in the engine, and role-specific procedure lives in the prompt.
 

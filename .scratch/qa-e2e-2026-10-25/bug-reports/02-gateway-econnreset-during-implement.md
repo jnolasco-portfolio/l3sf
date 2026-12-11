@@ -1,7 +1,7 @@
 # Bug: Gateway ECONNRESET during implement dispatch
 
 **Found during:** qa-e2e-2026-10-25 (Phase C3 implement), 2026-10-25
-**Component:** lemonade gateway + DSF carrier
+**Component:** lemonade gateway + L3SF carrier
 **Severity:** high
 **Status:** Reported
 
@@ -17,9 +17,9 @@ The implement role starts successfully (bridge connects), makes 2-4 tool calls, 
 
 ## Root cause
 
-The lemonade gateway (llamacpp with `-np 1`) processes only one request at a time. When multiple DSF dispatches run concurrently or when the implement role makes rapid sequential tool calls, the gateway becomes overloaded and drops connections.
+The lemonade gateway (llamacpp with `-np 1`) processes only one request at a time. When multiple L3SF dispatches run concurrently or when the implement role makes rapid sequential tool calls, the gateway becomes overloaded and drops connections.
 
-Additionally, accumulated stale `dsf-mcp.ts` and `opencode serve` processes from previous sweeps consume resources and interfere with new bridge connections.
+Additionally, accumulated stale `l3sf-mcp.ts` and `opencode serve` processes from previous sweeps consume resources and interfere with new bridge connections.
 
 ## Impact
 
@@ -31,15 +31,15 @@ Additionally, accumulated stale `dsf-mcp.ts` and `opencode serve` processes from
 
 1. Clear all stale processes before each dispatch:
    ```bash
-   pkill -9 -f "dsf-mcp" 2>/dev/null
+   pkill -9 -f "l3sf-mcp" 2>/dev/null
    pkill -9 -f "opencode serve" 2>/dev/null
-   pkill -9 -f "dsf dispatch" 2>/dev/null
+   pkill -9 -f "l3sf dispatch" 2>/dev/null
    sleep 3
    ```
 2. Increase timeouts:
    ```bash
-   export DSF_BRIDGE_READY_TIMEOUT_MS=600000
-   export DSF_OPENAI_TIMEOUT_MS=600000
+   export L3SF_BRIDGE_READY_TIMEOUT_MS=600000
+   export L3SF_OPENAI_TIMEOUT_MS=600000
    ```
 3. Run dispatches sequentially with long delays between them
 

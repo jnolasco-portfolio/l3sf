@@ -8,7 +8,7 @@
 
 **Status:** done
 
-- [x] `lib/engine/langgraph/prompts/dsf-refine.md` step 4 states the marker placement rule (first body line under the heading, never on the heading line)
+- [x] `lib/engine/langgraph/prompts/l3sf-refine.md` step 4 states the marker placement rule (first body line under the heading, never on the heading line)
 - [x] The `_(researched)_` legend entry carries the same placement rule and adjacent stale phrasing is pruned in the same lines
 - [x] Live verify: refine T06 on a spec-less feature with research recommendations applies (`spec-awaiting-human`), spec headings match `SPEC_SECTION_HEADINGS` exactly
 - [x] `tests/agent-frontmatter-audit.test.ts` still passes

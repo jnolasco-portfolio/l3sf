@@ -1,9 +1,9 @@
 # Bug: on-engine Implement can self-identify as off-engine and refuse (T11 → T12)
 
-**Found during:** qa-e2e-dsf rerun (Phase C3, first live implement dispatch), 2026-10-16
-**Component:** `lib/engine/langgraph/prompts/dsf-implement.md` (Preconditions / precondition-refusal bullet)
+**Found during:** qa-e2e-l3sf rerun (Phase C3, first live implement dispatch), 2026-10-16
+**Component:** `lib/engine/langgraph/prompts/l3sf-implement.md` (Preconditions / precondition-refusal bullet)
 **Severity:** high (blocks the whole implement → CI → review → verify → merge chain live)
-**Environment:** `/tmp/qa-todo-app`, `dsf dispatch 01 --feature=todo-app`, model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
+**Environment:** `/tmp/qa-todo-app`, `l3sf dispatch 01 --feature=todo-app`, model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
 
 ## Symptom
 
@@ -13,26 +13,26 @@ Dispatch of a `ready-to-implement` ticket through the engine produced T12
 
 ```
 Refused: this invocation is missing the `skill_run` tool and is not running under
-the DSF engine, so an audit-attested, CI-gated commit cannot be produced. An
+the L3SF engine, so an audit-attested, CI-gated commit cannot be produced. An
 un-attested commit is a security failure. Re-dispatch through the engine
-invocation path (`dsf run --prompt <text>` or `dsf tui`).
+invocation path (`l3sf run --prompt <text>` or `l3sf tui`).
 [scope_change: Cannot execute: the `skill_run` engine-attestation tool is missing
 from this invocation, so no audit-attested, CI-gated commit can be produced. …]
 ```
 
-The refusal fired from *inside* the engine (`dsf dispatch`), which always has the
+The refusal fired from *inside* the engine (`l3sf dispatch`), which always has the
 engine surface. The same prompt, dispatched minutes later on ticket 12, ran a
 full 40-step TDD loop without refusing — the check is a false-positive that
 depends on the model's read of an ambiguous precondition.
 
 ## Root cause
 
-`dsf-implement.md` contains two statements that cannot both be satisfied:
+`l3sf-implement.md` contains two statements that cannot both be satisfied:
 
 - The tool allowlist (line 11): `read_file`, `search_files`, `search_content`,
   `apply_patch`, `write_file`, `run_tests`, `run_typecheck`, `inspect_git_diff`,
   `create_commit`, `write_todo` — and "Everything else is denied". `skill_run` is
-  **not** in the implement surface (`skills/dsf-implement/schemas.ts`
+  **not** in the implement surface (`skills/l3sf-implement/schemas.ts`
   `RoleTooling.tools` confirms it).
 - The precondition (lines 94-96): "If `skill_run` is absent — i.e. an off-engine
   harness is invoking this prompt directly — refuse …".
@@ -52,7 +52,7 @@ literally, must refuse. Whether it refuses depends on the model's interpretation
 
 ## Repro
 
-1. `dsf dispatch 01 --feature=todo-app` on a `ready-to-implement` ticket (ticket
+1. `l3sf dispatch 01 --feature=todo-app` on a `ready-to-implement` ticket (ticket
    01 in the rerun).
 2. Observe T12 plus the audit reason above.
 3. Re-dispatch the same prompt on another ticket: no refusal (nondeterministic).
@@ -61,7 +61,7 @@ literally, must refuse. Whether it refuses depends on the model's interpretation
 
 - The implement precondition is evaluated against the harness, not against the
   presence of a tool that the implement allowlist deliberately excludes.
-- Under `dsf run` / `dsf tui` / `dsf dispatch` / `dsf resume`, the precondition
+- Under `l3sf run` / `l3sf tui` / `l3sf dispatch` / `l3sf resume`, the precondition
   can never fire — an engine-path carve-out sentence mirrors the refine one.
 - Tool absence in the dispatcher's tool-less finalize turn is explicitly stated
   not to be a precondition failure.

@@ -8,7 +8,7 @@
 
 **What to build:** The engine's wired tool catalog binds `context7_query` and `web_search` to working clients instead of to the not-wired stub. A role that calls `context7_query` gets a resolved library record back. A role that calls `context7_query` on a machine with no credential configured gets a typed, actionable result naming the missing credential, not an opaque thrown error. The web search client honours its configured base URL instead of ignoring it.
 
-**Live evidence (2026-10-20, DSF repo `lib/engine/seams/tools.ts:478-485`):**
+**Live evidence (2026-10-20, L3SF repo `lib/engine/seams/tools.ts:478-485`):**
 
 ```ts
 context7_query: {

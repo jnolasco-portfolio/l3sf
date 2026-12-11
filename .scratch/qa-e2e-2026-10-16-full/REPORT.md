@@ -1,13 +1,13 @@
-# qa-e2e-dsf — Sweep Report (2026-10-16, full run)
+# qa-e2e-l3sf — Sweep Report (2026-10-16, full run)
 
 ## Overview
 
 | Item | Value |
 |---|---|
-| Target repo | `/tmp/qa-todo-app` (git initialized; `dsf boot-check` → `{"kind":"ready"}`) |
+| Target repo | `/tmp/qa-todo-app` (git initialized; `l3sf boot-check` → `{"kind":"ready"}`) |
 | Bridge workspace | `/tmp/qa-bridge-g` (git initialized; `g-bridge` + `g-bridge-two` fixtures) |
-| DSF_HOME | `/home/jnolasco/code/jnolasco/dark-factory` |
-| Model env | `DSF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M` `DSF_OPENAI_BASE_URL=http://lemonade:13305/v1` `DSF_OPENAI_API_KEY=sk-dummy` |
+| L3SF_HOME | `/path/to/l3sf` |
+| Model env | `L3SF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M` `L3SF_OPENAI_BASE_URL=http://lemonade:13305/v1` `L3SF_OPENAI_API_KEY=sk-dummy` |
 | Base commit | `ecb153c` |
 | Head after sweep | `6e2b54e` |
 | Audit dir | `.scratch/qa-e2e-2026-10-16-full/` |
@@ -21,7 +21,7 @@
   but no Phase-1 role proposes `blocked`, so a live sweep cannot drive them. See
   the Exclusions table and bug report 07.
 - **Live model run reached T06** (`ready-to-spec → spec-awaiting-human`) for the
-  first time in three attempts: `dsf resume 01` wrote `spec_version 3.0.0` with
+  first time in three attempts: `l3sf resume 01` wrote `spec_version 3.0.0` with
   the research phase grounded. This verifies bug 01's and bug 04's fixes on real
   hardware.
 - **7 defects** found. 6 fixed and committed; bug 06's deterministic guard landed
@@ -32,7 +32,7 @@
 
 ## Phase A — environment
 
-`/tmp/qa-todo-app` scaffolded and committed (`4ab8698`). `dsf boot-check
+`/tmp/qa-todo-app` scaffolded and committed (`4ab8698`). `l3sf boot-check
 --repo=/tmp/qa-todo-app` → `{"kind":"ready"}` exit 0. Bridge workspace
 `/tmp/qa-bridge-g` initialized with the same intent.md, plus `g-partial` (3
 sections) and `g-empty` fixtures for the G3/G5 error paths.
@@ -41,13 +41,13 @@ sections) and `g-empty` fixtures for the G3/G5 error paths.
 
 Chain skills refuse the auto-chain off-engine (by design, ADR-0028 /
 `docs/agents/off-engine-skill-contract.md`), so `spec.md` and the ticket set
-were authored with the bridge (`dsf_refine` → `dsf_to_tickets`). Same deviation
+were authored with the bridge (`l3sf_refine` → `l3sf_to_tickets`). Same deviation
 as the 2026-10-16 run; recorded under Deviations.
 
-- `dsf_refine`: 18-section `spec.md` written; frontmatter
+- `l3sf_refine`: 18-section `spec.md` written; frontmatter
   `spec_version 2.0.0`, `acceptance_criteria_version 1.0.1`, `iter 2`; research
   stamp `context7=1, web_search=0, anchors=3`.
-- `dsf_to_tickets`: 12 tickets (US1–US5, FR1–FR7), numbered `01`–`12`,
+- `l3sf_to_tickets`: 12 tickets (US1–US5, FR1–FR7), numbered `01`–`12`,
   idempotent (a second call produced identical paths and content).
 
 Control tickets 13–16 were hand-authored to exercise the T01/T02/T03 branches:
@@ -59,7 +59,7 @@ Control tickets 13–16 were hand-authored to exercise the T01/T02/T03 branches:
 ### Deterministic matrix
 
 `tests/qa-e2e/full-transition-matrix.test.ts` drives each transition through the
-real CLI seam (`tsx bin/dsf.ts`) with the replay-envelope shortcut. No LLM, no
+real CLI seam (`tsx bin/l3sf.ts`) with the replay-envelope shortcut. No LLM, no
 network. Result: **26/26 rows PASS**.
 
 | Phase | Transitions covered |
@@ -107,7 +107,7 @@ Final target ticket states: `01 spec-awaiting-human`, `06/13/14/16 needs-info`,
 
 | ID | Title | Severity | Status | Commit |
 |---|---|---|---|---|
-| 01 | `dsf-research` registered but unbound — every live refine degraded to T07 | high | FIXED, verified live | `a49ec5b` |
+| 01 | `l3sf-research` registered but unbound — every live refine degraded to T07 | high | FIXED, verified live | `a49ec5b` |
 | 02 | T06 render `note` events counted as refine rounds — ADR-0020 fast-forward silently skipped | med | FIXED | `5e14cc6` |
 | 03 | Bridge changelog listed all 18 sections including `lifted` | low | FIXED, verified live | `6d61790` |
 | 04 | `applyPatch` forwarded the model diff verbatim — unterminated diff = `corrupt patch` | med-high | FIXED, verified live | `498a6fe` |
@@ -123,18 +123,18 @@ the `blocked` transitions (T04/T15/T22/T30/T31/T32) were Phase-2 deferred and
 refused, but `ac63f71` activated them and the `phase1` flag is now uniformly
 `true`, so `findLegalTransition(..., phase1Only)` excludes nothing. Corrected in
 `lib/state-machine.ts`, `docs/spec.md`, and ADR-0005 (amended), plus the
-`qa-e2e-dsf` skill outside DSF_HOME.
+`qa-e2e-l3sf` skill outside L3SF_HOME.
 
 ### Bug 01 — the highest-value find
 
-`lib/engine/langgraph/skill-executors.ts` never mapped `"dsf-research"` in
-`SKILL_ROLES`, so `skill_run('dsf-research')` hit the stub
-(`skill dsf-research execute is not wired yet`) and every live refine refused at
+`lib/engine/langgraph/skill-executors.ts` never mapped `"l3sf-research"` in
+`SKILL_ROLES`, so `skill_run('l3sf-research')` hit the stub
+(`skill l3sf-research execute is not wired yet`) and every live refine refused at
 T07. Fixed by binding the research subgraph adapter; `registeredSkillNames()` in
 `lib/engine/seams/skill-registry.ts` gives the registry a single source.
 
 Live proof after the fix — the tool-loop trace
-(`DSF_TRACE_TOOL_LOOP=1`) shows the call succeeding and the model confirming it:
+(`L3SF_TRACE_TOOL_LOOP=1`) shows the call succeeding and the model confirming it:
 
 ```
 [typed-tool-loop] step 2 finish=tool-calls tools=skill_run
@@ -172,7 +172,7 @@ All 7 read verbs exit 0 against `/tmp/qa-todo-app`. Outputs:
 ## Phase G — off-engine bridge matrix
 
 Driven by a **sequential** MCP client (`/tmp/opencode/mcp-seq.mjs`). The first
-driver pipelined requests and produced a false `SpecNotFound`: `bin/dsf-mcp.ts`
+driver pipelined requests and produced a false `SpecNotFound`: `bin/l3sf-mcp.ts`
 handles lines with `rl.on("line", …)` calling `server.handleLine(line)` without
 awaiting, so two in-flight requests race. JSON-RPC allows out-of-order
 responses, so this is a robustness note, not a defect — but any client that
@@ -180,12 +180,12 @@ pipelines must not assume ordering.
 
 | Scenario | Result | Evidence |
 |---|---|---|
-| G1 tools/list partition | PASS — 7 read-only + `dsf_refine` + `dsf_to_tickets` = 9; no state-mutating tool | `phase-g-seq-out.json` id 2 |
-| G2 `dsf_refine` happy path | PASS — writes `spec.md`; `1.0.0/iter1 → 1.0.1/iter2` monotonic; stamp `context7=1, web_search=0, anchors=3` | id 3, 4 |
+| G1 tools/list partition | PASS — 7 read-only + `l3sf_refine` + `l3sf_to_tickets` = 9; no state-mutating tool | `phase-g-seq-out.json` id 2 |
+| G2 `l3sf_refine` happy path | PASS — writes `spec.md`; `1.0.0/iter1 → 1.0.1/iter2` monotonic; stamp `context7=1, web_search=0, anchors=3` | id 3, 4 |
 | G3 error paths | PASS — missing feature → `InvalidParams` (−32602); missing intent → `MissingIntent`; missing sections → `MissingSections` (15 names) | id 7, 8 |
-| G4 `dsf_to_tickets` | PASS — 12 tickets `01`–`12`; idempotent (identical paths on re-call) | id 5, 6 |
+| G4 `l3sf_to_tickets` | PASS — 12 tickets `01`–`12`; idempotent (identical paths on re-call) | id 5, 6 |
 | G5 spec-not-found | PASS — `g-empty` (dir, no spec) → `SpecNotFound`; absent dir → `SpecNotFound`; `{}` → `InvalidParams` | id 9–11 |
-| G6 bridge tickets intake | PASS — `dsf intake` → `{"kind":"intaked", "nn":"13", T03, needs-triage → wontfix}` | mirror `13-12-fr7-*.md` |
+| G6 bridge tickets intake | PASS — `l3sf intake` → `{"kind":"intaked", "nn":"13", T03, needs-triage → wontfix}` | mirror `13-12-fr7-*.md` |
 | G7 state-mutating tools | PASS — `skill_run`, `apply_patch`, `create_commit` → `ToolNotAvailable` | id 12–14 |
 | G8 bridge contract tests | PASS — `tests/mcp/server.test.ts`, 47 tests | test run |
 
@@ -204,19 +204,19 @@ Notes:
 
 | ID | Observation |
 |---|---|
-| O1 | `bin/dsf-mcp.ts` dispatches lines without awaiting (`rl.on("line", …)` + `handleLine`). Legal per JSON-RPC; a pipelining client races. Worth an explicit "requests may complete out of order" line in the bridge docs. |
+| O1 | `bin/l3sf-mcp.ts` dispatches lines without awaiting (`rl.on("line", …)` + `handleLine`). Legal per JSON-RPC; a pipelining client races. Worth an explicit "requests may complete out of order" line in the bridge docs. |
 | O2 | The on-disk spec's frontmatter version can advance past its newest `## Changelog` entry. Final state: `spec_version 3.0.0` with the newest entry `[1.0.1]`. `mergePriorChangelog` (`lib/refine-spec.ts:483`) merges prior entries with whatever the new body carries; it does not synthesise the current round's entry. Whether the engine should synthesise or reject is an open design question. |
 | O3 | `runTypedToolLoop`'s `requireToolCall` option is documented as required for triage but **no caller sets it** (`grep -rn requireToolCall lib/` matches only the implementation). The comment and the code disagree. |
-| O4 | The qa-e2e-dsf skill describes the matrix as "T01–T32". `docs/spec.md` lists T01–T32, and the engine resolves all 32: `TRANSITIONS` holds 30 (T01–T30) and `findTransitionById`/`findTransitionByFromTo`/`legalTransitionsFrom` build T31/T32 synthetically. The skill was corrected (outside DSF_HOME) to say the six `blocked` transitions are legal but not drivable live, not Phase-2 deferred. See bug report 07. |
-| O5 | `dsf pending --questions` returns the same "no pending human gates" line as `--approvals` and does not surface tickets sitting at `needs-info` (06, 13, 14, 16) — those are the tickets actually awaiting a human answer. |
+| O4 | The qa-e2e-l3sf skill describes the matrix as "T01–T32". `docs/spec.md` lists T01–T32, and the engine resolves all 32: `TRANSITIONS` holds 30 (T01–T30) and `findTransitionById`/`findTransitionByFromTo`/`legalTransitionsFrom` build T31/T32 synthetically. The skill was corrected (outside L3SF_HOME) to say the six `blocked` transitions are legal but not drivable live, not Phase-2 deferred. See bug report 07. |
+| O5 | `l3sf pending --questions` returns the same "no pending human gates" line as `--approvals` and does not surface tickets sitting at `needs-info` (06, 13, 14, 16) — those are the tickets actually awaiting a human answer. |
 | O6 | Ticket 13's body carries the todo-app AC1–AC6 rather than the greeting's ACs. This is bug 02's pre-fix render residual (render at 21:40:20 overwrote the body after the 21:17:34 T07). The fix stops new occurrences; the already-written ticket is fixture damage. |
 
 ## Deviations from the skill script
 
 | ID | Deviation | Why |
 |---|---|---|
-| D1 | `spec.md` + tickets authored via the ADR-0028 bridge, not `dsf-to-spec`/`dsf-refine`/`dsf-to-tickets` in a harness | Chain skills refuse the auto-chain off-engine by design. Same as the 2026-10-16 run. |
-| D2 | Phase E defects fixed by commit in DSF_HOME (5 commits) rather than routed through upstream `/to-spec` + `/to-tickets` + `/implement` | The upstream opencode skills are not registered in this session. Precedent: the 2026-10-16 run did the same. |
+| D1 | `spec.md` + tickets authored via the ADR-0028 bridge, not `l3sf-to-spec`/`l3sf-refine`/`l3sf-to-tickets` in a harness | Chain skills refuse the auto-chain off-engine by design. Same as the 2026-10-16 run. |
+| D2 | Phase E defects fixed by commit in L3SF_HOME (5 commits) rather than routed through upstream `/to-spec` + `/to-tickets` + `/implement` | The upstream opencode skills are not registered in this session. Precedent: the 2026-10-16 run did the same. |
 | D3 | Ticket 01 flipped `needs-info → ready-to-spec` by hand to re-test the T06 path after run B | Fixture setup for a defect re-test. T05 has no engine implementation; the skill authorises manual flips only for recovery paths, and this is documented rather than claimed as a transition. |
 | D4 | Phase G driven by a hand-written sequential MCP client, not the pipelining one | The pipelining client races the bridge (O1). |
 | D5 | Bug 06 landed as a prompt-scoping mitigation; the deterministic engine-side guard is reported, not landed | The guard changes T07 decision handling — the same region as bug 02 — and needs its own acceptance criteria plus matrix coverage. |
@@ -228,19 +228,19 @@ Notes:
 | G1 | Bugs 01 and 04 are verified live at T06, but the *intermittency* of bug 06 means the mitigation is not proven eliminated (the trigger is model-dependent). |
 | G2 | The six `blocked` transitions (T04/T15/T22/T30/T31/T32) are legal in the engine (activated in `ac63f71`) but no Phase-1 role proposes `blocked`, so they were not exercised. The matrix's header comment names the same exclusion set, but its 26 rows cover only the main path — T31/T32 appear nowhere in the matrix. See bug report 07. |
 | G3 | Live implementation (`T11` onward) was not spot-checked on the model; replay + matrix coverage was judged sufficient. |
-| G4 | `dsf intake` needs the model env (it dispatches triage); without it, `INTAKE_DISPATCH_REFUSED` / `SPAWN_FAILED`. |
+| G4 | `l3sf intake` needs the model env (it dispatches triage); without it, `INTAKE_DISPATCH_REFUSED` / `SPAWN_FAILED`. |
 | G5 | The model's raw emitted diffs are not persisted anywhere, so bug 04's byte-exact emit is inferred, not captured. |
 
 ## Comparison
 
 | Run | Transitions | Bridge | Bugs | Fixes |
 |---|---|---|---|---|
-| `.scratch/dsf-e2e-audit-2026-09-19/` (benchmark) | — | — | 27 | — |
+| `.scratch/l3sf-e2e-audit-2026-09-19/` (benchmark) | — | — | 27 | — |
 | `.scratch/qa-e2e-2026-10-16/` (prior same-day) | 26/26 matrix | G1–G8 PASS | 6 | 3 commits (`ad5f088`, `2fc65d9`, `191eb8b`) |
 | `.scratch/qa-e2e-2026-10-16-full/` (this run) | 26/30 engine (26/26 matrix rows) | G1–G8 PASS | 6 | 6 commits |
 
-The benchmark dir named in the skill (`.scratch/dsf-e2e-audit-2026-09-19/`) is
-**not present** in DSF_HOME, so no direct diff against it was possible. The
+The benchmark dir named in the skill (`.scratch/l3sf-e2e-audit-2026-09-19/`) is
+**not present** in L3SF_HOME, so no direct diff against it was possible. The
 prior same-day run is the meaningful baseline.
 
 Notable: this run's bug 06 is a **recurrence** of the precondition-refusal family
@@ -255,13 +255,13 @@ than rewording it, and why a deterministic guard is recommended.
 # target + bridge
 mkdir -p /tmp/qa-todo-app && cd /tmp/qa-todo-app && git init && git commit --allow-empty -m init
 # (write .scratch/todo-app/intent.md, then) bootstrap:
-dsf boot-check --repo=/tmp/qa-todo-app
+l3sf boot-check --repo=/tmp/qa-todo-app
 
 # live refine (model env required)
-export DSF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M
-export DSF_OPENAI_BASE_URL=http://lemonade:13305/v1
-export DSF_OPENAI_API_KEY=sk-dummy
-dsf resume <NN> --feature=todo-app --repo=/tmp/qa-todo-app
+export L3SF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M
+export L3SF_OPENAI_BASE_URL=http://lemonade:13305/v1
+export L3SF_OPENAI_API_KEY=sk-dummy
+l3sf resume <NN> --feature=todo-app --repo=/tmp/qa-todo-app
 
 # deterministic matrix
 node_modules/.bin/tsx --test tests/qa-e2e/full-transition-matrix.test.ts

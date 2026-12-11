@@ -1,7 +1,7 @@
-# DSF QA — quick sweep, Ling rerun (2026-10-20)
+# L3SF QA — quick sweep, Ling rerun (2026-10-20)
 
 - **Target:** `/tmp/qa-todo-app` (rebuilt after a host restart wiped `/tmp` mid-sweep), feature `todo-app`, ticket `03` (FR-1 CLI)
-- **Model route:** `Ling-3.0-tiny-GGUF-Q8_0` for the first three dispatches, then `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` after Ling's verdict; `DSF_OPENAI_TIMEOUT_MS=1800000`
+- **Model route:** `Ling-3.0-tiny-GGUF-Q8_0` for the first three dispatches, then `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` after Ling's verdict; `L3SF_OPENAI_TIMEOUT_MS=1800000`
 - **Mode:** `QA_MODE=quick` — happy-path corridor only, fail-fast
 - **Engine fixes in force at start:** `8f683be`, `008a8ff` (10-19 merges); eight more landed during this sweep (below)
 - **Total:** ~9 h wall clock (one host restart, 21 implement/verify dispatches, 11 upstream fixes)
@@ -30,7 +30,7 @@ Also driven: **T03** (`wontfix`) on ticket 01 — the triage agent judged the CL
 
 | # | Defect | Fix / merge |
 |---|---|---|
-| 05 | `bin/dsf-mcp.ts` exited on stdin EOF, killing in-flight `dsf_refine` responses | `ad14eb7` / `2859a12` |
+| 05 | `bin/l3sf-mcp.ts` exited on stdin EOF, killing in-flight `l3sf_refine` responses | `ad14eb7` / `2859a12` |
 | 06 | implement envelopes re-quoted prior dispatches' findings as their own state | `948a49f` / `b737b10` |
 | 07 | implement subgraph fabricated `commit-abc1234` evidence refs on commit-less envelopes | `3cf856b` / `e2788b9` |
 | 08 | "honest no-changes" let implement exit before writing code | `1d2d383` / `3346c3b` |
@@ -81,4 +81,4 @@ The second round started from a non-greenfield tree (the CLI implementation from
 ## Residual (recorded, not fixed)
 
 - A transient (non-reproducible) blocker sits outside the no-changes definition (bounded worst case: a mis-routed T12).
-- Under `DSF_TRACE_TOOL_LOOP=1` the trace lines precede the refusal JSON, so the drive verb's first-stderr-line parse only holds with the flag off (pre-existing).
+- Under `L3SF_TRACE_TOOL_LOOP=1` the trace lines precede the refusal JSON, so the drive verb's first-stderr-line parse only holds with the flag off (pre-existing).

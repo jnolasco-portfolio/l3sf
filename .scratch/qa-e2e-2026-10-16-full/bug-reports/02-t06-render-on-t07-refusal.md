@@ -1,6 +1,6 @@
 # Bug: T06 artifact renderers run on T07 refine refusals
 
-**Found during:** qa-e2e-dsf (Phase C2/D), 2026-10-16
+**Found during:** qa-e2e-l3sf (Phase C2/D), 2026-10-16
 **Component:** `lib/engine/verbs/dispatch.ts` (`dispatchUnderLock`, refine-envelope block ~line 797)
 **Severity:** low
 **Environment:** engine dispatch on `/tmp/qa-todo-app`, ticket had a durable `.scratch/todo-app/spec.md`
@@ -13,7 +13,7 @@ When a refine dispatch returns the T07 refusal outcome (`ready-to-spec` →
 rewritten from the on-disk `spec.md`:
 
 ```
-T07 | ...skill_run('dsf-research') returned 'skill dsf-research execute is not wired yet'...
+T07 | ...skill_run('l3sf-research') returned 'skill l3sf-research execute is not wired yet'...
 T06 | acceptance-criteria checklist replaced from spec.md (spec_version=1.0.1, ..., active=6, dropped=0)
 T06 | research provenance re-rendered from spec.md changelog (provenance=context7=1 queries, web_search=0 queries, anchors=3)
 ```
@@ -55,7 +55,7 @@ ADR-0028 bridge, or a prior T06), the file exists and the render fires.
 ## Links
 
 - `lib/engine/verbs/dispatch.ts:794-860`
-- `.scratch/qa-e2e-2026-10-16-full/bug-reports/01-dsf-research-executor-not-wired.md` (trigger)
+- `.scratch/qa-e2e-2026-10-16-full/bug-reports/01-l3sf-research-executor-not-wired.md` (trigger)
 
 ## Resolution
 

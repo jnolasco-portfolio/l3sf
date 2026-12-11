@@ -8,7 +8,7 @@
 
 **What to build:** The research sub-skill runs against the tools it documents. Today it does not. `research` is not a workflow role, so it has no tooling entry, so its subgraph cannot bind its own toolset, so it borrows the refine role's toolset, which declares neither the context7 tool nor the web search tool. The research role becomes a first-class workflow role with its own tooling entry, and its subgraph binds that entry.
 
-**Live evidence (2026-10-20, DSF repo `lib/engine/langgraph/roles.ts:7-15`):**
+**Live evidence (2026-10-20, L3SF repo `lib/engine/langgraph/roles.ts:7-15`):**
 
 ```ts
 export const ROLES = [
@@ -24,7 +24,7 @@ The consequence is at `lib/engine/langgraph/subgraphs/research.ts:80`:
 bindRoleTools("refine", options.toolDeps, options.policyGate)
 ```
 
-The research subgraph binds the refine role's declared tools, which are `read_file`, `search_files`, `search_content`, `apply_patch`, `write_file`, `skill_run`, `write_todo` (`skills/dsf-refine/schemas.ts:35`). Neither `context7_query` nor `web_search` is among them. The research role's own tooling entry declares both, and the research role prompt instructs the model to call them, but that entry is only reachable when the subgraph is built without tool dependencies, which is the subgraph-only test path, not production.
+The research subgraph binds the refine role's declared tools, which are `read_file`, `search_files`, `search_content`, `apply_patch`, `write_file`, `skill_run`, `write_todo` (`skills/l3sf-refine/schemas.ts:35`). Neither `context7_query` nor `web_search` is among them. The research role's own tooling entry declares both, and the research role prompt instructs the model to call them, but that entry is only reachable when the subgraph is built without tool dependencies, which is the subgraph-only test path, not production.
 
 **Root shape:** the research role was added to the workflow as a skill invoked through `skill_run` rather than as a workflow role, so it never got a role slot. Its subgraph needed a toolset, so it borrowed the nearest one. The borrow was silent: nothing asserted that the bound toolset matched the role's declared tooling.
 

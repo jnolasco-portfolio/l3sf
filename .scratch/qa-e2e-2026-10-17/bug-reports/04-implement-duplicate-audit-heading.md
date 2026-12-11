@@ -8,7 +8,7 @@ after the T14 rework dispatch round
 ## Repro
 
 1. Live implement (Ornith route), T14 rework round on ticket 04. The prompt
-   (`lib/engine/langgraph/prompts/dsf-implement.md` step 4, "Commit once")
+   (`lib/engine/langgraph/prompts/l3sf-implement.md` step 4, "Commit once")
    says to stage "the ticket body at
    `.scratch/<feature>/issues/<NN>-<slug>.md` (initial state + **this commit's
    `## Audit` appendix**)".
@@ -45,7 +45,7 @@ is expected to touch the ticket body as part of the commit convention).
 
 Prompt-file edit (writing-for-agents gate):
 
-1. In `dsf-implement.md` step 4 ("Commit once"), state the target: append this
+1. In `l3sf-implement.md` step 4 ("Commit once"), state the target: append this
    commit's audit note as **event rows inside the ticket's existing single
    `## Audit` block**; never add a second `## Audit` heading — the ticket
    parser refuses any ticket file with more than one, which bricks the ticket

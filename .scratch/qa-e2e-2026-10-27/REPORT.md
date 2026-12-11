@@ -1,4 +1,4 @@
-# DSF QA E2E Report — 2026-10-27 (post-fix verification)
+# L3SF QA E2E Report — 2026-10-27 (post-fix verification)
 
 ## Summary
 
@@ -43,9 +43,9 @@ The full happy path now completes with no manual status edit:
 | Scenario | Phase | Status |
 |---|---|---|
 | G1 — tools/list partition invariant | G | **PASS** |
-| G2 — dsf_refine happy path | G | **PASS** |
-| G3 — dsf_refine error paths | G | **PASS** |
-| G4 — dsf_to_tickets happy path | G | **PASS** — AC checklist present |
+| G2 — l3sf_refine happy path | G | **PASS** |
+| G3 — l3sf_refine error paths | G | **PASS** |
+| G4 — l3sf_to_tickets happy path | G | **PASS** — AC checklist present |
 | G7 — Precondition guard preservation | G | **PASS** |
 | G8 — Three-set union property test | G | **PASS** |
 
@@ -53,13 +53,13 @@ The full happy path now completes with no manual status edit:
 
 | Verb | Status |
 |---|---|
-| `dsf status` | PASS |
-| `dsf tickets` | PASS |
-| `dsf ticket` | PASS |
-| `dsf audit` | PASS |
-| `dsf pending --approvals` | PASS |
-| `dsf pending --questions` | PASS |
-| `dsf boot-check` | PASS |
+| `l3sf status` | PASS |
+| `l3sf tickets` | PASS |
+| `l3sf ticket` | PASS |
+| `l3sf audit` | PASS |
+| `l3sf pending --approvals` | PASS |
+| `l3sf pending --questions` | PASS |
+| `l3sf boot-check` | PASS |
 
 ## Key Findings
 

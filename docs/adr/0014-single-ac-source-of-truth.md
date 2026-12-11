@@ -19,7 +19,7 @@ with a `## Source notes` entry.
 Before this ADR, the acceptance-criteria list lived in three places:
 
 1. The ticket body's `- [ ]` checklist at the top of the file.
-2. The `## DSF Supplement` `### Acceptance Criteria` block in the ticket body.
+2. The `## L3SF Supplement` `### Acceptance Criteria` block in the ticket body.
 3. `spec.md ## Testable Acceptance Criteria`.
 
 ADR-0013 closed (2) → (3) with a structural lift, but the body checklist (1)
@@ -78,7 +78,7 @@ checklist render strips markers; spec.md and `## Source notes` keep them.
 
 Marker meanings:
 
-- `lifted` — verbatim from the `## DSF Supplement` `### Acceptance Criteria` block.
+- `lifted` — verbatim from the `## L3SF Supplement` `### Acceptance Criteria` block.
 - `refined` — refine tightened wording. The original lives in `## Source notes`.
 - `appended` — added by the human during a T09 request_changes round.
 - `dropped` — moved to the body checklist's `### Dropped` subsection. The
@@ -117,7 +117,7 @@ The Engine writes one `note` audit event per render (per T06 or T09):
   "event_type": "note",
   "transition_id": "T06",
   "actor_type": "orchestrator",
-  "actor_id": "dsf-orchestrator",
+  "actor_id": "l3sf-orchestrator",
   "reason": "acceptance-criteria checklist replaced from spec.md (spec_version=1.0.0, acceptance_criteria_version=1.0.0, active=3, dropped=1)"
 }
 ```

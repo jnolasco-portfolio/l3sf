@@ -1,6 +1,6 @@
-# Dark Software Factory Specification
+# Local LLM Software Factory Specification
 
-> **Post-inversion, post-LangGraph, post-carrier.** The DSF Engine (`dsf` CLI at `bin/dsf.ts`
+> **Post-inversion, post-LangGraph, post-carrier.** The L3SF Engine (`l3sf` CLI at `bin/l3sf.ts`
 > + `lib/`) owns the canonical state machine and the audit log. ADR-0007 records
 > the TypeScript workflow engine; ADR-0008 records the dispatch envelope;
 > ADR-0011 superseded the opencode-as-CLI-worker carrier in favour of an
@@ -18,7 +18,7 @@
 > Decision Procedure" sections describe the Engine — the procedure the opencode
 > Orchestrator prompt once played is now a pure function in `lib/orchestrator-decide.ts`.
 
-This document is the **authoritative specification** for the Dark Software Factory (DSF). It supersedes the prior `spec-draft.md` at the repo root (reconciled per ticket 06; the prior draft is preserved at `.scratch/conversational/spec-draft.md` for historical reference). Per-ticket implementation details live in `agents/`, `lib/`, `skills/`, and `tests/`; per-decision rationale lives in `docs/adr/`. This document states what DSF is, not why each decision was made — for rationale, follow the cross-references.
+This document is the **authoritative specification** for the Local LLM Software Factory (L3SF). It supersedes the prior `spec-draft.md` at the repo root (reconciled per ticket 06; the prior draft is preserved at `.scratch/conversational/spec-draft.md` for historical reference). Per-ticket implementation details live in `agents/`, `lib/`, `skills/`, and `tests/`; per-decision rationale lives in `docs/adr/`. This document states what L3SF is, not why each decision was made — for rationale, follow the cross-references.
 
 **Versioning:** changes to this document are themselves recorded as ADR candidates in `docs/adr/`. Scope boundaries are marked inline.
 
@@ -26,16 +26,16 @@ This document is the **authoritative specification** for the Dark Software Facto
 
 # Role
 
-The DSF Engine — the `dsf` CLI (`bin/dsf.ts` + `lib/`) — is the component
+The L3SF Engine — the `l3sf` CLI (`bin/l3sf.ts` + `lib/`) — is the component
 authorized to change the canonical ticket state, acting under the audit actor
-`dsf-orchestrator` (ADR-0007).
+`l3sf-orchestrator` (ADR-0007).
 
 Until the engine-inverted cut-over (ticket 06), this Role was played by an
-opencode primary agent prompt (retired to `agents/dsf-orchestrator.md`).
+opencode primary agent prompt (retired to `agents/l3sf-orchestrator.md`).
 The Engine executes the same procedure in TypeScript (`lib/orchestrator-decide.ts`).
 The system-actor sections below name the conceptual roles; each role is shipped
-as a Worker (a role card at `agents/dsf-<role>.md`, whose instructions live in
-the bundled prompt `lib/engine/langgraph/prompts/dsf-<role>.md`), dispatched by
+as a Worker (a role card at `agents/l3sf-<role>.md`, whose instructions live in
+the bundled prompt `lib/engine/langgraph/prompts/l3sf-<role>.md`), dispatched by
 the Engine through the Dispatch Primitive — `runAgent({ role, ... })` in
 `lib/engine/dispatch.ts`, which routes the role to the opencode carrier
 (`lib/engine/opencode-carrier.ts`) and reads a typed Dispatch Envelope the role
@@ -78,7 +78,7 @@ Provides explicit decisions at the refinement gate, merge gate, and other human-
 
 Builds the implementation and runs required static checks, automated tests, security checks, and other configured validation. The CI System may propose transitions but may not change the canonical ticket state.
 
-**Current-scope note (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over, ADR-0011 and ADR-0030):** DSF does not ship the CI System as a peer Worker entry above; per ADR-0005, CI runs inline through the Engine at the `ready-for-ci` gate. The `dsf` Engine routes the ticket to the `ci` role (`roleForState`); the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe — whose steps `lib/ci-runner.ts` pins and `lib/ci-classification.ts` classifies — against the T11 implementation commit, and returns a `ci_analysis` envelope routing T13 (pass) / T14 (retry) / T16 (human decision). The `ci` role's audit actor is `dsf-orchestrator` (an engine-shell concern; ADR-0008). The CI System is the one Worker the carrier does not host: it has no model loop, so it stays a subgraph. External CI integration is deferred scope. The CI System described above is the conceptual actor; in current scope the Engine is its carrier.
+**Current-scope note (reconciled per ticket 06 row 2; updated for the engine-inverted cut-over, ADR-0011 and ADR-0030):** L3SF does not ship the CI System as a peer Worker entry above; per ADR-0005, CI runs inline through the Engine at the `ready-for-ci` gate. The `l3sf` Engine routes the ticket to the `ci` role (`roleForState`); the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe — whose steps `lib/ci-runner.ts` pins and `lib/ci-classification.ts` classifies — against the T11 implementation commit, and returns a `ci_analysis` envelope routing T13 (pass) / T14 (retry) / T16 (human decision). The `ci` role's audit actor is `l3sf-orchestrator` (an engine-shell concern; ADR-0008). The CI System is the one Worker the carrier does not host: it has no model loop, so it stays a subgraph. External CI integration is deferred scope. The CI System described above is the conceptual actor; in current scope the Engine is its carrier.
 
 ---
 
@@ -179,7 +179,7 @@ The lifecycle below is a human-readable summary. The formal state names and tran
 
 # Canonical State Machine
 
-**State Machine:** Dark Software Factory (DSF)
+**State Machine:** Local LLM Software Factory (L3SF)
 **Work item:** User story, feature, change request, or defect
 **Version:** 0.5
 **Process owner:** Software Factory / Engineering Operations
@@ -238,7 +238,7 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 | T03 | `needs-triage` | Item rejected | Request is a duplicate, invalid, or out of scope | `wontfix` | Triage Agent proposes; Orchestrator records | current scope |
 | T04 | `needs-triage` | External blocker identified | Progress depends on an external condition | `blocked` | Orchestrator after Maintainer recommendation | current scope |
 | T05 | `needs-info` | Required information received | Information is sufficient to reassess the request | `needs-triage` | Orchestrator | current scope |
-| T06 | `ready-to-spec` | Specification session completed | Durable specification, testable acceptance criteria, and applicable ADRs are documented | `spec-awaiting-human` | Ticket Refinement Agent proposes; Orchestrator records | current scope (fast-forward via `dsf-spec-probe` on durable spec — local: `probeLocalSpec`; GH: `probeGhPrA` + `buildGhProbeEnvelope`) |
+| T06 | `ready-to-spec` | Specification session completed | Durable specification, testable acceptance criteria, and applicable ADRs are documented | `spec-awaiting-human` | Ticket Refinement Agent proposes; Orchestrator records | current scope (fast-forward via `l3sf-spec-probe` on durable spec — local: `probeLocalSpec`; GH: `probeGhPrA` + `buildGhProbeEnvelope`) |
 | T07 | `ready-to-spec` | More context required | Specification cannot be completed safely | `needs-info` | Ticket Refinement Agent proposes; Orchestrator records | current scope (reachable only when no durable, iter-matched `.scratch/<feature>/spec.md` exists — see note) |
 | T08 | `spec-awaiting-human` | Refinement approved | Explicit human approval references the exact specification version and evidence | `ready-to-implement` | Human Approver proposes; Orchestrator records | current scope |
 | T09 | `spec-awaiting-human` | Changes requested | Specification is incomplete, ambiguous, or incorrect | `ready-to-spec` | Human Approver proposes; Orchestrator records | current scope |
@@ -268,7 +268,7 @@ Terminal states are `done` and `wontfix`. The `blocked` state is resumable but i
 
 **T20 vs T23 routing note (reconciled per QA E2E 2026-09-26).** Both T20 and T23 map `ready-for-verify → awaiting-human-decision`. The from-to lookup returns T20 first; the engine resolves the correct ID from `verification_analysis.result`: `passed` → T20, `blocked` → T23. A `failed` result routes T21 (back to `ready-to-implement`). The `status` field on the envelope also matters: T20 requires `succeeded`, T21 requires `failed`, T23 requires `human_decision_required`.
 
-**T06 vs T07 routing note (reconciled per QA E2E 2026-10-13, ADR-0020).** T07 (refine returns `needs-info`) is reachable **only when no durable, iter-matched `.scratch/<feature>/spec.md` exists** — i.e. when the spec-probe returns `absent` (no spec file, unparseable frontmatter, a missing template section, or a stale `iter`), so the Refine Sub-agent actually runs and can propose `needs-info`. For a feature that already has a durable spec at the dispatch's current `iter`, the ADR-0020 fast-forward applies T06 directly with a `dsf-spec-probe` envelope and **skips the Sub-agent**, so T07 cannot fire there. The QA sweep must therefore exercise the T07 triggers on a spec-less feature. This closes the divergence between ADR-0020's fast-forward and the QA matrix's T07 rows (see `.scratch/qa-e2e-2026-10-13-bugs/issues/03-spec-probe-preempts-t07.md`).
+**T06 vs T07 routing note (reconciled per QA E2E 2026-10-13, ADR-0020).** T07 (refine returns `needs-info`) is reachable **only when no durable, iter-matched `.scratch/<feature>/spec.md` exists** — i.e. when the spec-probe returns `absent` (no spec file, unparseable frontmatter, a missing template section, or a stale `iter`), so the Refine Sub-agent actually runs and can propose `needs-info`. For a feature that already has a durable spec at the dispatch's current `iter`, the ADR-0020 fast-forward applies T06 directly with a `l3sf-spec-probe` envelope and **skips the Sub-agent**, so T07 cannot fire there. The QA sweep must therefore exercise the T07 triggers on a spec-less feature. This closes the divergence between ADR-0020's fast-forward and the QA matrix's T07 rows (see `.scratch/qa-e2e-2026-10-13-bugs/issues/03-spec-probe-preempts-t07.md`).
 
 **Scope column.** Every one of the 32 transitions is current scope. `lib/state-machine.ts` carries 30 of them in the `TRANSITIONS` array, with the per-transition `scope` flag set to `true` for every definition, so the flag excludes nothing today; T31 and T32 are synthetic (any-active → `blocked`, `blocked` → any-active) and are generated inside `findLegalTransition` rather than in the array. The flag is retained so a deferred transition can be marked without a table edit (ADR-0029 §1). The `blocked` family (T04, T15, T22, T30, T31, T32) was activated in `ac63f71` and is legal in `findLegalTransition`; no current-scope Sub-agent proposes `blocked`, so the state is reachable through the API but not through a role.
 
@@ -343,17 +343,17 @@ envelope:                          # the role's Dispatch Envelope (ADR-0008)
 
 > **The `agent_result` name is retired.** The block above was named `agent_result` while the envelope was text the Engine parsed out of the model's final message. ADR-0012 made it a typed parse; ADR-0030 made it a **tool input**: the role calls `submit_envelope` with the object above, the MCP bridge validates it against the role's schema at the call boundary, and the Engine reads the validated JSON from the dispatch's envelope sink. The field names and their meanings are unchanged; only the name and the delivery mechanism moved.
 
-**Reconciled per ticket 06 row 11.** DSF extends this contract with nine typed analysis blocks, one per Worker (plus the inline CI carrier). Each block is `null` on envelopes where it does not apply; the Worker that produced the envelope populates exactly one block. The wire format is identical to the YAML above; the typed blocks live alongside it:
+**Reconciled per ticket 06 row 11.** L3SF extends this contract with nine typed analysis blocks, one per Worker (plus the inline CI carrier). Each block is `null` on envelopes where it does not apply; the Worker that produced the envelope populates exactly one block. The wire format is identical to the YAML above; the typed blocks live alongside it:
 
-- `triage_analysis` — populated by `agent === "dsf-triage"` on every T01/T02/T03 proposal (`lib/triage-analysis.ts:TriageAnalysis`).
-- `refine_analysis` — populated by `agent === "dsf-refine"` on every T06 proposal; names the spec file the agent wrote, its version, the acceptance-criteria version, and the 15 template sections it covers (`lib/refine-analysis.ts:RefineAnalysis`).
-- `refine_approval` — populated by the human approval gate (`dsf answer-gate`) at T08/T09/T10; carries the human decision and the exact spec and acceptance-criteria versions it refers to (`lib/refine-analysis.ts:RefineApproval`).
-- `implement_analysis` — populated by `agent === "dsf-implement"` on every T11/T12 attempt; reports the implementation commit or the scope-change rationale (`lib/implement-analysis.ts:ImplementAnalysis`).
-- `review_analysis` — populated by `agent === "dsf-review"` on every T17/T18/T19 proposal; carries the review verdict, the commit under review, and the `review_finding` records (`lib/review-analysis.ts:ReviewAnalysis`).
-- `verification_analysis` — populated by `agent === "dsf-verify"` on every T20/T21/T23 proposal; carries the verdict (`passed | failed | blocked`), the exact commit validated, and the per-criterion status mix (`lib/verify-analysis.ts:VerificationAnalysis`).
-- `merge_analysis` — populated by `agent === "dsf-merge"` on every T28/T29 proposal; carries the merge outcome, the guard-validated branch / commit / strategy, and the full `merge_record` when a merge happened (`lib/merge-analysis.ts:MergeAnalysis`).
+- `triage_analysis` — populated by `agent === "l3sf-triage"` on every T01/T02/T03 proposal (`lib/triage-analysis.ts:TriageAnalysis`).
+- `refine_analysis` — populated by `agent === "l3sf-refine"` on every T06 proposal; names the spec file the agent wrote, its version, the acceptance-criteria version, and the 15 template sections it covers (`lib/refine-analysis.ts:RefineAnalysis`).
+- `refine_approval` — populated by the human approval gate (`l3sf answer-gate`) at T08/T09/T10; carries the human decision and the exact spec and acceptance-criteria versions it refers to (`lib/refine-analysis.ts:RefineApproval`).
+- `implement_analysis` — populated by `agent === "l3sf-implement"` on every T11/T12 attempt; reports the implementation commit or the scope-change rationale (`lib/implement-analysis.ts:ImplementAnalysis`).
+- `review_analysis` — populated by `agent === "l3sf-review"` on every T17/T18/T19 proposal; carries the review verdict, the commit under review, and the `review_finding` records (`lib/review-analysis.ts:ReviewAnalysis`).
+- `verification_analysis` — populated by `agent === "l3sf-verify"` on every T20/T21/T23 proposal; carries the verdict (`passed | failed | blocked`), the exact commit validated, and the per-criterion status mix (`lib/verify-analysis.ts:VerificationAnalysis`).
+- `merge_analysis` — populated by `agent === "l3sf-merge"` on every T28/T29 proposal; carries the merge outcome, the guard-validated branch / commit / strategy, and the full `merge_record` when a merge happened (`lib/merge-analysis.ts:MergeAnalysis`).
 - `ci_analysis` — populated by the Orchestrator after running CI inline at T13/T14/T16; carries the classified result of the inline recipe (`lib/ci-classification.ts:CiAnalysis`).
-- `duplicate_analysis` — populated by `agent === "dsf-triage"` on T03 (wontfix-as-duplicate) proposals; carries the candidate ticket ids and similarity reason (`lib/triage-duplicate-detection.ts`).
+- `duplicate_analysis` — populated by `agent === "l3sf-triage"` on T03 (wontfix-as-duplicate) proposals; carries the candidate ticket ids and similarity reason (`lib/triage-duplicate-detection.ts`).
 
 The Orchestrator must validate the result before recording a transition.
 
@@ -369,7 +369,7 @@ The Orchestrator must validate the result before recording a transition.
 
 ### Dispatch primitive — internal shape (ADR-0011, ADR-0012, ADR-0030)
 
-The external contract is unchanged: `dsf <verb>` and `runAgent({ role, ... })`
+The external contract is unchanged: `l3sf <verb>` and `runAgent({ role, ... })`
 → a typed `Envelope` (or a refused transition with no state change). The
 internal shape has two hosts (ADR-0030): a **subprocess** for the model-loop
 roles, and an in-process **subgraph** for the deterministic ones. There is no
@@ -380,24 +380,24 @@ runAgent({ role, cwd, prompt?, promptArgs?, ticketScope?, ... })
   → role === "planner"        → planner subgraph → FlattenedEnvelope
   → role ∈ {ci, merge}        → deterministic subgraph, no model loop
   → role ∈ {triage, refine, implement, review, verify}
-      → resolveDispatchWorkerCwd(input)   // dsf.config.json → policy gate →
+      → resolveDispatchWorkerCwd(input)   // l3sf.config.json → policy gate →
       //   LocalWorkspace (Target) or WorktreeWorkspace at
-      //   <DSF_HOME>/.worktrees/<feature>/<NN>/
-      → renderPrompt(...)                 // bundled dsf-<role>.md + envelope
+      //   <L3SF_HOME>/.worktrees/<feature>/<NN>/
+      → renderPrompt(...)                 // bundled l3sf-<role>.md + envelope
       //   instruction + promptArgs
       → carrier dispatch (lib/engine/opencode-carrier.ts)
           → buildDispatchProject(...)     // throwaway git project at
-          //   /tmp/dsf-opencode-<role>-<session>; agent file + private config
+          //   /tmp/l3sf-opencode-<role>-<session>; agent file + private config
           → launchBridge(...)             // private `opencode serve`, then poll
           //   GET /api/mcp until the MCP bridge reports `connected`
-          → opencode run --server <url> --agent dsf-<role> --format json
+          → opencode run --server <url> --agent l3sf-<role> --format json
           //   --model <route>   (route resolved by
           //   lib/engine/opencode-carrier-route.ts — the same resolution
-          //   `dsf route` reports)
+          //   `l3sf route` reports)
           → the role reaches the Engine's tools through the bridge, and
           //   produces its envelope by calling `submit_envelope`
           → the bridge validates the envelope against the role's zod schema
-          //   at the call boundary and writes it to DSF_ENVELOPE_OUT
+          //   at the call boundary and writes it to L3SF_ENVELOPE_OUT
           → the Engine reads the validated JSON back and re-validates it
       → canonical Dispatch Envelope
   → any other role → SPAWN_FAILED refusal: "no carrier registered for role
@@ -409,8 +409,8 @@ an envelope the bridge rejects raises `ENVELOPE_PARSE_FAILED`. Both surface
 verbatim in the verb's refusal. There is no corrective re-parse: a malformed
 envelope is refused in the tool result, so the model corrects it in its own loop.
 
-Role prompts are bundled at `lib/engine/langgraph/prompts/dsf-<role>.md`
-(bundle-first lookup from `DSF_HOME`). The `ci` subgraph is deterministic —
+Role prompts are bundled at `lib/engine/langgraph/prompts/l3sf-<role>.md`
+(bundle-first lookup from `L3SF_HOME`). The `ci` subgraph is deterministic —
 it runs the inline CI recipe against the implementation commit with no LLM in
 the loop (ticket 10). The tools on either host call plain TypeScript services
 (`Repository`, `ArtifactStore`, `Workspace`, policy gate) — see the glossary.
@@ -453,7 +453,7 @@ approval_scope:
   target_branch: main
 ```
 
-**Reconciled per ticket 06 row 12.** DSF materialises `approval_scope` only at the gate it lives at. The refinement gate carries `refine_approval.spec_version` + `refine_approval.acceptance_criteria_version` (`lib/refine-analysis.ts:RefineApproval`). The merge gate records `human_approval_id` as a string artifact id on the `merge_record` (`lib/merge-analysis.ts:MergeAnalysis.merge_record`) and resolves the full approval back through the audit trail (`mergeApprovalFromAudit`). The merge-agent's gate enforces the no-stale-evidence rule (spec ID #18) by re-reading the audit log and rejecting any approval whose target commit differs from the implementation commit recorded in the last T11 event.
+**Reconciled per ticket 06 row 12.** L3SF materialises `approval_scope` only at the gate it lives at. The refinement gate carries `refine_approval.spec_version` + `refine_approval.acceptance_criteria_version` (`lib/refine-analysis.ts:RefineApproval`). The merge gate records `human_approval_id` as a string artifact id on the `merge_record` (`lib/merge-analysis.ts:MergeAnalysis.merge_record`) and resolves the full approval back through the audit trail (`mergeApprovalFromAudit`). The merge-agent's gate enforces the no-stale-evidence rule (spec ID #18) by re-reading the audit log and rejecting any approval whose target commit differs from the implementation commit recorded in the last T11 event.
 
 An approval becomes invalid if:
 
@@ -489,7 +489,7 @@ human_decision:
   timestamp: timestamp
 ```
 
-**Reconciled per ticket 06 row 13.** DSF only fully materialises this contract at the refinement gate (as `refine_approval`, populated by the Orchestrator when recording the user's T08/T09/T10 decision). The merge gate records a string `human_approval_id` and resolves it back to a full block through the audit trail (`mergeApprovalFromAudit`). Other decision points (`clarify`, `approve_exception`, scope change at T25) record an audit `note` event with the rationale; they do not carry a typed envelope.
+**Reconciled per ticket 06 row 13.** L3SF only fully materialises this contract at the refinement gate (as `refine_approval`, populated by the Orchestrator when recording the user's T08/T09/T10 decision). The merge gate records a string `human_approval_id` and resolves it back to a full block through the audit trail (`mergeApprovalFromAudit`). Other decision points (`clarify`, `approve_exception`, scope change at T25) record an audit `note` event with the rationale; they do not carry a typed envelope.
 
 A human approval is not valid if it lacks:
 
@@ -585,7 +585,7 @@ The CI System must:
 - Associate results with the exact implementation commit
 - Produce reproducible logs and reports
 
-**Current-scope carrier (reconciled per ticket 06 row 2; updated for ADR-0011 and ADR-0030):** CI runs through the same dispatch seam as every other transition: the `dsf` Engine hands the `ready-for-ci` ticket to the `ci` role, and the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe (the `lib/ci-runner.ts` steps) against the exact T11 commit, recording `test-report` + `build-log` artifacts. The result is a `ci_analysis` block on a `ci` dispatch envelope (ADR-0008) routed to T13/T14/T16 under the audit actor `dsf-orchestrator`. The CI role has no model loop, so it is the one Worker the opencode carrier does not host. External CI integration is deferred scope.
+**Current-scope carrier (reconciled per ticket 06 row 2; updated for ADR-0011 and ADR-0030):** CI runs through the same dispatch seam as every other transition: the `l3sf` Engine hands the `ready-for-ci` ticket to the `ci` role, and the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) executes the deterministic inline recipe (the `lib/ci-runner.ts` steps) against the exact T11 commit, recording `test-report` + `build-log` artifacts. The result is a `ci_analysis` block on a `ci` dispatch envelope (ADR-0008) routed to T13/T14/T16 under the audit actor `l3sf-orchestrator`. The CI role has no model loop, so it is the one Worker the opencode carrier does not host. External CI integration is deferred scope.
 
 CI failures must be classified as:
 
@@ -785,7 +785,7 @@ audit_event:
 
 **Reconciled per ticket 06 row 17 (see ADR-0006).** For `note` events emitted before the first transition — specifically, intake `intake normalized` audit events (`lib/orchestrator-intake.ts:intakeAuditEvent`) — `transition_id`, `from_state`, and `to_state` are empty strings by design. Intake is pre-state-machine; the ticket has no prior or next canonical state at the moment intake runs. The validator (`lib/audit-log.ts:validateAuditEvent`) permits the empty-string spelling (`isStringOrEmpty` checks on `transition_id`, `from_state`, `to_state`). For every other audit event, the three fields are populated. This is the canonical exception to the "always populated" rule.
 
-**Reconciled per ticket 11.** For `rejection` events emitted by intake refusals (`lib/orchestrator-intake.ts:intakeRefusalEvent`, written by `lib/intake-runtime.ts:runProductionIntake`), the same empty-string exception applies — `transition_id`, `from_state`, and `to_state` are all empty because no transition happened; the rejection is recorded to mark that intake was attempted and refused. The runtime carrier records the rejection best-effort: when the body has a parseable `## Audit` heading (`intake.already_in_flight`), the rejection is appended as a `rejection` audit event. When the body has no `## Audit` heading but is otherwise a parseable DSF ticket (`intake.audit_heading_missing`), the carrier materialises the `## Audit` heading and appends the rejection — the refusal IS recorded. Only when the body is not a parseable DSF ticket (`intake.not_a_dsf_ticket`) does `appendAuditEventToTicket` throw, and the runtime catches the error; the refusal is returned to the caller without an audit record. `classifyIntake` guarantees the boundary: the two recorded reasons are emitted only for bodies that parse as a DSF ticket, so the silent-skip path is exactly `intake.not_a_dsf_ticket`. The known partial deviation is documented at `.scratch/dsf-dev-tooling/issues/11-record-intake-refusals.md`.
+**Reconciled per ticket 11.** For `rejection` events emitted by intake refusals (`lib/orchestrator-intake.ts:intakeRefusalEvent`, written by `lib/intake-runtime.ts:runProductionIntake`), the same empty-string exception applies — `transition_id`, `from_state`, and `to_state` are all empty because no transition happened; the rejection is recorded to mark that intake was attempted and refused. The runtime carrier records the rejection best-effort: when the body has a parseable `## Audit` heading (`intake.already_in_flight`), the rejection is appended as a `rejection` audit event. When the body has no `## Audit` heading but is otherwise a parseable L3SF ticket (`intake.audit_heading_missing`), the carrier materialises the `## Audit` heading and appends the rejection — the refusal IS recorded. Only when the body is not a parseable L3SF ticket (`intake.not_a_l3sf_ticket`) does `appendAuditEventToTicket` throw, and the runtime catches the error; the refusal is returned to the caller without an audit record. `classifyIntake` guarantees the boundary: the two recorded reasons are emitted only for bodies that parse as a L3SF ticket, so the silent-skip path is exactly `intake.not_a_l3sf_ticket`. The known partial deviation is documented at `.scratch/l3sf-dev-tooling/issues/11-record-intake-refusals.md`.
 
 The audit log must be append-only. Existing events may not be edited or deleted. Corrections must be recorded as new events.
 
@@ -819,7 +819,7 @@ An item may transition to `done` only when all applicable conditions are satisfi
 
 > **Superseded as a prompt, retained as a contract.** The 13-step procedure
 > below is now the pure function `decide()` in `lib/orchestrator-decide.ts`
-> (implementing `DecideTransition`), which the `dsf` write verbs invoke under
+> (implementing `DecideTransition`), which the `l3sf` write verbs invoke under
 > `lib/engine/dispatch.ts` and the per-ticket `flock` (ADR-0003, ADR-0007).
 > The Engine reads the current state, validates guards and artifacts, and
 > applies or rejects the transition exactly as enumerated here.
@@ -846,19 +846,19 @@ The Orchestrator must prefer pausing in `awaiting-human-decision` or `blocked` o
 
 # Bridge surface
 
-A partial MCP bridge ships with DSF for off-engine callers. The bridge is deliberately a parallel surface to the canonical state machine: it writes artifacts (`.scratch/<feature>/spec.md`, per-ticket files) but does not transition state, does not append to `## Audit`, and does not relax the precondition guard landed in `f7e72b8`.
+A partial MCP bridge ships with L3SF for off-engine callers. The bridge is deliberately a parallel surface to the canonical state machine: it writes artifacts (`.scratch/<feature>/spec.md`, per-ticket files) but does not transition state, does not append to `## Audit`, and does not relax the precondition guard landed in `f7e72b8`.
 
-The bridge (`bin/dsf-mcp.ts`, ADR-0001 ticket 03 + ADR-0028) exposes exactly the tools in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES` over the MCP stdio transport. `STATE_MUTATING_TOOL_NAMES` is deliberately absent.
+The bridge (`bin/l3sf-mcp.ts`, ADR-0001 ticket 03 + ADR-0028) exposes exactly the tools in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES` over the MCP stdio transport. `STATE_MUTATING_TOOL_NAMES` is deliberately absent.
 
 | Set | Members | Off-engine contract |
 |---|---|---|
 | `READ_ONLY_TOOL_NAMES` | `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`, `git_status` | Read-only. No state changes. `web_search` is gated by the policy gate's `webSearch` opt-in (ADR-0017), same as the engine. |
-| `SPEC_WORKFLOW_TOOL_NAMES` | `dsf_refine`, `dsf_to_tickets` (ADR-0028) | Writes `.scratch/<feature>/spec.md` and per-ticket files off-engine. Tickets arrive at `needs-triage` and enter the canonical pipeline via `dsf intake` unchanged. |
+| `SPEC_WORKFLOW_TOOL_NAMES` | `l3sf_refine`, `l3sf_to_tickets` (ADR-0028) | Writes `.scratch/<feature>/spec.md` and per-ticket files off-engine. Tickets arrive at `needs-triage` and enter the canonical pipeline via `l3sf intake` unchanged. |
 | `STATE_MUTATING_TOOL_NAMES` | `skill_run`, `apply_patch`, `edit_file`, `write_file`, `append_audit`, `create_commit`, `run_tests`, `run_typecheck`, `run_command`, `inspect_git_diff`, `write_todo` | **Deliberately absent.** Naming one returns a typed `ToolNotAvailable` JSON-RPC result. The engine's CI / Implement / Verify subgraphs do not run. |
 
 A tool in `TOOL_NAMES` that escapes all three lists is a contract bug. `tests/mcp/server.test.ts` asserts the union property; the test is the regression pin for ADR-0028.
 
-The bridge maps each spec-workflow failure mode to a JSON-RPC error envelope with a stable `error` discriminator: `MissingIntent`, `MissingSections`, `SpecNotFound`, `BraveSearchUnavailable`, `NotYetImplemented`. The chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) carry their own off-engine refusal — the bridge is a parallel surface, not a back-door. The full contract is at `docs/agents/off-engine-skill-contract.md`; the load-bearing tests are at `tests/skills/off-engine-guard.test.ts` and `tests/mcp/server.test.ts` (three-set union).
+The bridge maps each spec-workflow failure mode to a JSON-RPC error envelope with a stable `error` discriminator: `MissingIntent`, `MissingSections`, `SpecNotFound`, `BraveSearchUnavailable`, `NotYetImplemented`. The chain skills (`l3sf-to-spec`, `l3sf-refine`, `l3sf-research`, `l3sf-to-tickets`) carry their own off-engine refusal — the bridge is a parallel surface, not a back-door. The full contract is at `docs/agents/off-engine-skill-contract.md`; the load-bearing tests are at `tests/skills/off-engine-guard.test.ts` and `tests/mcp/server.test.ts` (three-set union).
 
 ---
 
@@ -866,8 +866,8 @@ The bridge maps each spec-workflow failure mode to a JSON-RPC error envelope wit
 
 - **v0.7 (this file, 2026-10-31)** — carrier reconciliation pass (ADR-0030). Top banner adds ADR-0030 and corrects the ADR-0011 / ADR-0012 description. Role section now describes the opencode carrier rather than an in-process LangGraph role loop. The dispatch-primitive box is rewritten as the two-host shape (carrier for the five model-loop roles, subgraph for the deterministic ones), including the `submit_envelope` boundary, the bridge readiness gate, and the `ENVELOPE_NOT_SUBMITTED` / `ENVELOPE_PARSE_FAILED` codes. The Agent Execution Contract block is renamed from `agent_result` to `envelope`, with a note on the delivery change. The transition table's "Phase" column becomes "Scope" and reads **current scope** on every row — the `scope` flag is `true` for every definition and the `blocked` family was activated in `ac63f71`. Blocked-State Persistence is marked partially implemented (three frontmatter fields exist; the decision layer does not populate them). Triage's outcome list drops `blocked`. The bridge-surface table is corrected to the current tool sets (8 read-only, 11 state-mutating). No semantic change to the workflow, state machine, audit log, or invariants.
 - **v0.6 (this file, 2026-09-28)** — doc alignment pass. Top banner adds ADR-0012 (typed envelopes via Output.object); dispatch-primitive box updated to reflect the ADR-0012 in-process `Output.object` parse boundary and removal of the text-extraction/repair-loop layers. No semantic changes to the workflow, state machine, audit log, or invariants.
-- **v0.5 (this file, 2026-09-26)** — QA E2E reconciliation pass. Corrected T03 owner from "Orchestrator after Maintainer recommendation" to "Triage Agent proposes; Orchestrator records" (T03 is dispatched by `dsf-triage` per `lib/orchestrator-decide.ts`). Added T20-vs-T23 routing note documenting that the from-to lookup returns T20 first and the engine resolves the correct ID from `verification_analysis.result` (`passed` → T20, `blocked` → T23). Added the `agent_result.status` constraint table documenting that T12, T14, T16, T17, and T29 require specific `status` values alongside `proposed_state`.
-- **v0.4 (this file, 2026-09-24)** — consolidation pass: engine-inversion spec retired as historical reference. Banner and Role section updated to reflect the in-process LangGraph subgraph carrier (ADR-0011). Current-scope CI notes updated to point at the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) instead of the retired `agents/dsf-ci.md` worker file. No semantic changes to the workflow, state machine, audit log, or invariants.
+- **v0.5 (this file, 2026-09-26)** — QA E2E reconciliation pass. Corrected T03 owner from "Orchestrator after Maintainer recommendation" to "Triage Agent proposes; Orchestrator records" (T03 is dispatched by `l3sf-triage` per `lib/orchestrator-decide.ts`). Added T20-vs-T23 routing note documenting that the from-to lookup returns T20 first and the engine resolves the correct ID from `verification_analysis.result` (`passed` → T20, `blocked` → T23). Added the `agent_result.status` constraint table documenting that T12, T14, T16, T17, and T29 require specific `status` values alongside `proposed_state`.
+- **v0.4 (this file, 2026-09-24)** — consolidation pass: engine-inversion spec retired as historical reference. Banner and Role section updated to reflect the in-process LangGraph subgraph carrier (ADR-0011). Current-scope CI notes updated to point at the `ci` subgraph (`lib/engine/langgraph/subgraphs/ci.ts`) instead of the retired `agents/l3sf-ci.md` worker file. No semantic changes to the workflow, state machine, audit log, or invariants.
 - **v0.3 (this file, 2026-09-18)** — cut-over supersession (ticket 06). Top banner
   marks the post-inversion truth (`.scratch/engine-inversion/spec.md`, ADR-0007/0008).
   Role section rewritten for the engine-inverted architecture; current-scope CI notes

@@ -2,23 +2,23 @@
 status: proposed
 ---
 
-# `dsf-ci` role card surfaces the policy invariants the Engine enforces
+# `l3sf-ci` role card surfaces the policy invariants the Engine enforces
 
-The `dsf-ci` role card (`agents/dsf-ci.md`) is currently a 7-line pointer to the Engine code that runs inline CI. The Engine is the agent: `lib/ci-runner.ts` executes the recipe, `lib/ci-classification.ts` classifies the result, `lib/engine/langgraph/subgraphs/ci.ts` is a deterministic three-node StateGraph with no LLM call. The role card was thin because the behavior lives in typed code, not in a prompt the LLM re-interprets each run.
+The `l3sf-ci` role card (`agents/l3sf-ci.md`) is currently a 7-line pointer to the Engine code that runs inline CI. The Engine is the agent: `lib/ci-runner.ts` executes the recipe, `lib/ci-classification.ts` classifies the result, `lib/engine/langgraph/subgraphs/ci.ts` is a deterministic three-node StateGraph with no LLM call. The role card was thin because the behavior lives in typed code, not in a prompt the LLM re-interprets each run.
 
 That thinness hides the policy surface. A reviewer auditing the CI gate from the doc layer cannot tell whether a 10-minute timeout is enforced, whether untrusted diffs are blocked, or whether secret detection runs — every one of those policies is in the upstream `factory-ci-gate.md` as a named bullet, and the absence here looks like an oversight rather than a deliberate gap.
 
 ## Context
 
-The upstream reference at `agents/factory/.opencode/agents/factory-ci-gate.md` is a 353-line procedural document with eight named checks (AC validation, syntax/types, tests, lint, format, secret detection, change-scope, spec-conformance), a five-status vocabulary (PASS / FAIL / BLOCKED / NOT_AVAILABLE / NOT_APPLICABLE), a command-execution guardrail section (timeout cap, untrusted-diff handling, no file mutation), and a batch feedback channel. A side-by-side comparison against `dsf-ci` (the proposed comparison is in this ADR's commit message) found six gaps (G1–G6 below).
+The upstream reference at `agents/factory/.opencode/agents/factory-ci-gate.md` is a 353-line procedural document with eight named checks (AC validation, syntax/types, tests, lint, format, secret detection, change-scope, spec-conformance), a five-status vocabulary (PASS / FAIL / BLOCKED / NOT_AVAILABLE / NOT_APPLICABLE), a command-execution guardrail section (timeout cap, untrusted-diff handling, no file mutation), and a batch feedback channel. A side-by-side comparison against `l3sf-ci` (the proposed comparison is in this ADR's commit message) found six gaps (G1–G6 below).
 
-DSF inverts the upstream's shape: the LLM is not the gate, the Engine is. That is the right call — the deterministic classifier with a typed transition table is more reliable than an LLM re-reading a 350-line prompt — but it shifts the doc obligation. The role card is the only surface a non-code reviewer can audit, so it must surface the policies the code enforces without re-implementing them.
+L3SF inverts the upstream's shape: the LLM is not the gate, the Engine is. That is the right call — the deterministic classifier with a typed transition table is more reliable than an LLM re-reading a 350-line prompt — but it shifts the doc obligation. The role card is the only surface a non-code reviewer can audit, so it must surface the policies the code enforces without re-implementing them.
 
 ## Decision
 
 ### Role card = pointer + policy surface
 
-`agents/dsf-ci.md` stays a role card (heading + Role + Subgraph + Prompt + Audit actor + Key behaviors, matching the other role cards in `agents/`). The new addition is a **Policy invariants** section that:
+`agents/l3sf-ci.md` stays a role card (heading + Role + Subgraph + Prompt + Audit actor + Key behaviors, matching the other role cards in `agents/`). The new addition is a **Policy invariants** section that:
 
 1. Names the policy.
 2. Names the code module that enforces it.
@@ -31,8 +31,8 @@ The card does **not** re-implement the policy in prose. If a future reader wants
 
 G1. No per-step timeout. The card names it; fixing it is a follow-up ticket against `lib/ci-runner.ts`.
 G2. No untrusted-diff policy. Same pattern.
-G3. No secret detection. Owned by `dsf-review` / `dsf-verify`; a recipe change (add a `gitleaks` step) is the only honest way to add it inside `dsf-ci`.
-G4. No change-scope or spec-conformance check. Owned by `dsf-review` and `dsf-verify`; not a `dsf-ci` concern.
+G3. No secret detection. Owned by `l3sf-review` / `l3sf-verify`; a recipe change (add a `gitleaks` step) is the only honest way to add it inside `l3sf-ci`.
+G4. No change-scope or spec-conformance check. Owned by `l3sf-review` and `l3sf-verify`; not a `l3sf-ci` concern.
 G5. No qualitative feedback channel. The `ci_analysis` envelope carries the routing decision; a feedback field is a future envelope change.
 G6. T15 (infrastructure → `blocked`) is a legal transition (activated in `ac63f71`). Current scope routes to `awaiting-human-decision` via T16. The card names both the classifier output and the current-scope routing so the blocked transition is on the record.
 
@@ -46,7 +46,7 @@ Any future change that lifts, splits, or adds a CI policy must update both the r
 
 ## Consequences
 
-- **Updated role card** at `agents/dsf-ci.md`. Same heading style as the other eight role cards; adds a "Policy invariants" section, a "Routing" table, an "Artifacts" section, an expanded "Key behaviors" list, and a "Gaps" section.
+- **Updated role card** at `agents/l3sf-ci.md`. Same heading style as the other eight role cards; adds a "Policy invariants" section, a "Routing" table, an "Artifacts" section, an expanded "Key behaviors" list, and a "Gaps" section.
 - **No code change.** Every policy named in the role card is already enforced (or deliberately not enforced) by `lib/ci-runner.ts` and `lib/ci-classification.ts` as of this commit. The card documents existing behavior.
 - **No new transition, no new state, no new dispatch entry.** The four CI transitions (T13/T14/T15/T16) are unchanged; the role card documents the current-scope routing rule for T15, not a new state.
 - **Six candidate tickets** named in the Gaps section, each addressing a known limitation. None of them is in scope for this ADR; each is a future implement pass.
@@ -54,7 +54,7 @@ Any future change that lifts, splits, or adds a CI policy must update both the r
 
 ## Considered alternatives
 
-- **Re-implement the upstream `factory-ci-gate.md` shape inside DSF.** Rejected: the upstream's eight checks include several (secret detection, change-scope, spec-conformance) that are owned by other DSF sub-agents by design. Forcing `dsf-ci` to own them creates a second opinion in the gate, with the classifier's deterministic output and the LLM's check disagreeing on the same input. The Engine-as-agent shape is correct; only the doc surface was thin.
+- **Re-implement the upstream `factory-ci-gate.md` shape inside L3SF.** Rejected: the upstream's eight checks include several (secret detection, change-scope, spec-conformance) that are owned by other L3SF sub-agents by design. Forcing `l3sf-ci` to own them creates a second opinion in the gate, with the classifier's deterministic output and the LLM's check disagreeing on the same input. The Engine-as-agent shape is correct; only the doc surface was thin.
 - **Make the role card a link to a long-form CI policy doc.** Rejected: introduces a second doc to drift. The role card is the audit surface; expanding it inline keeps the policy surface reviewable in one read.
 - **Promote the four-transition table to a sixth state-machine section.** Rejected: T13/T14/T15/T16 are transitions, not states. The state machine already names them; the role card documents the current-scope routing rule for T15, which the state machine also documents in its T16 guard language. Two places say the same thing on purpose; a sixth section would be a third.
 - **Add the G1–G6 gaps as in-line TODOs in the code.** Rejected: drift between code TODOs and the role card. The card's "Gaps" section is the single source of truth for known limitations; any future ticket that closes a gap edits the card in the same commit.
@@ -69,4 +69,4 @@ Any future change that lifts, splits, or adds a CI policy must update both the r
 
 ## Supersedes
 
-None. The earlier `dsf-ci.md` (7 lines) was a pointer; this ADR records the decision to keep the pointer shape and surface the policies inline rather than to expand into a procedural doc.
+None. The earlier `l3sf-ci.md` (7 lines) was a pointer; this ADR records the decision to keep the pointer shape and surface the policies inline rather than to expand into a procedural doc.

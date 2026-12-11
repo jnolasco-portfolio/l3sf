@@ -8,7 +8,7 @@
 
 **Status:** done
 
-- [x] `dsf-implement.md` "Commit once" / "Never make more than one commit" carry the per-dispatch boundary and the binding-refresh carve-out (stage + amend with the audit note)
+- [x] `l3sf-implement.md` "Commit once" / "Never make more than one commit" carry the per-dispatch boundary and the binding-refresh carve-out (stage + amend with the audit note)
 - [x] The `scope_change` description no longer implies the no-changes answer is the only honest answer
 - [x] `npm test` passes (no schema/pin changes)
 - [x] Live verify: a ticket deadlocked at `awaiting-human-decision` loops T24 → implement → a fresh T11 binding equal to HEAD → review runs

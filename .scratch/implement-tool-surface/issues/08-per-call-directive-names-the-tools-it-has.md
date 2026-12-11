@@ -2,13 +2,13 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/harness-evaluation-opencode.md` (harness evaluation, 2026-10-21)
+**Source:** `plan/harness-evaluation-opencode.md` (harness evaluation, 2026-10-21)
 
 **Blocked by:** None
 
 **What to build:** The implement role's per-call directive names the tools the role has, and stops describing a tool that does not exist.
 
-**Live evidence (2026-10-21, the harness A/B, arm A — DSF's own harness on a one-line task):** eight runs, none of which landed a commit. One signature is forty consecutive `write_file` steps:
+**Live evidence (2026-10-21, the harness A/B, arm A — L3SF's own harness on a one-line task):** eight runs, none of which landed a commit. One signature is forty consecutive `write_file` steps:
 
 ```
 [typed-tool-loop] step 39 finish=tool-calls tools=write_file text="Let me run the script I created."

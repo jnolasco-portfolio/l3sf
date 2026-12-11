@@ -15,7 +15,7 @@
 # Usage: seed-review-target.sh <new-target-dir> [source-target]
 set -euo pipefail
 
-DSF_HOME="${DSF_HOME:-/home/jnolasco/code/jnolasco/dark-factory}"
+L3SF_HOME="${L3SF_HOME:-/path/to/l3sf}"
 DEST="${1:?usage: seed-review-target.sh <new-target-dir> [source]}"
 SRC="${2:-/tmp/qa-todo-app}"
 TICKET=".scratch/todo-app/issues/01-static-assets.md"
@@ -30,15 +30,15 @@ cp -a "$SRC" "$DEST"
 cd "$DEST"
 
 # Rewrite the driver: the copy would otherwise drive the source target.
-cat > dsf.sh <<DRIVER
+cat > l3sf.sh <<DRIVER
 #!/usr/bin/env bash
 set -euo pipefail
 set -a
-. "$DSF_HOME/.env"
+. "$L3SF_HOME/.env"
 set +a
-exec node --experimental-strip-types "$DSF_HOME/bin/dsf.ts" "\$@" --repo="$DEST"
+exec node --experimental-strip-types "$L3SF_HOME/bin/l3sf.ts" "\$@" --repo="$DEST"
 DRIVER
-chmod +x dsf.sh
+chmod +x l3sf.sh
 
 # Keep the events up to and including T13, drop the rest, and set the status.
 node --experimental-strip-types - "$TICKET" <<'NODE'

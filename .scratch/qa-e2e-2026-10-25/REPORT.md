@@ -1,4 +1,4 @@
-# DSF QA E2E Report — 2026-10-25
+# L3SF QA E2E Report — 2026-10-25
 
 ## Summary
 
@@ -49,12 +49,12 @@
 
 | Scenario | Phase | Status |
 |---|---|---|
-| G1 — tools/list partition invariant | G | **PASS** — 10 tools advertised: read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact, git_status, dsf_refine, dsf_to_tickets |
-| G2 — dsf_refine happy path | G | **PASS** — spec.md written, parsed, research stamp present |
-| G3 — dsf_refine error paths | G | **PASS** — MissingSections error with full list of 18 missing sections |
-| G4 — dsf_to_tickets happy path | G | **PASS** — 14 tickets written, all with `Status: needs-triage`, `Source: .scratch/todo-app/spec.md` |
-| G5 — dsf_to_tickets error paths | G | Not tested (covered by unit tests) |
-| G6 — Bridge tickets parseable by dsf intake | G | Not tested |
+| G1 — tools/list partition invariant | G | **PASS** — 10 tools advertised: read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact, git_status, l3sf_refine, l3sf_to_tickets |
+| G2 — l3sf_refine happy path | G | **PASS** — spec.md written, parsed, research stamp present |
+| G3 — l3sf_refine error paths | G | **PASS** — MissingSections error with full list of 18 missing sections |
+| G4 — l3sf_to_tickets happy path | G | **PASS** — 14 tickets written, all with `Status: needs-triage`, `Source: .scratch/todo-app/spec.md` |
+| G5 — l3sf_to_tickets error paths | G | Not tested (covered by unit tests) |
+| G6 — Bridge tickets parseable by l3sf intake | G | Not tested |
 | G7 — Precondition guard preservation | G | **PASS** — state-mutating tools return ToolNotAvailable |
 | G8 — Three-set union property test | G | **PASS** — unit tests pass |
 
@@ -72,7 +72,7 @@
 
 ### Benchmark comparison
 
-No benchmark directory found at `.scratch/dsf-e2e-audit-2026-09-19/`. This appears to be a new audit path.
+No benchmark directory found at `.scratch/l3sf-e2e-audit-2026-09-19/`. This appears to be a new audit path.
 
 ## Execution Mode Coverage
 
@@ -92,13 +92,13 @@ No benchmark directory found at `.scratch/dsf-e2e-audit-2026-09-19/`. This appea
 
 | Verb | Status |
 |---|---|
-| `dsf status` | PASS |
-| `dsf tickets` | PASS |
-| `dsf ticket 01` | PASS |
-| `dsf audit 01` | PASS |
-| `dsf pending --approvals` | PASS |
-| `dsf pending --questions` | PASS |
-| `dsf boot-check` | PASS |
+| `l3sf status` | PASS |
+| `l3sf tickets` | PASS |
+| `l3sf ticket 01` | PASS |
+| `l3sf audit 01` | PASS |
+| `l3sf pending --approvals` | PASS |
+| `l3sf pending --questions` | PASS |
+| `l3sf boot-check` | PASS |
 
 ## Key Findings
 
@@ -106,7 +106,7 @@ No benchmark directory found at `.scratch/dsf-e2e-audit-2026-09-19/`. This appea
 
 2. **Commit SHA mismatch (Critical):** Even when manual transitions are used, the merge step (T28) fails because the T11 commit SHA is recorded as '(none)' in the audit log.
 
-3. **Bridge works correctly (PASS):** The off-engine MCP bridge (dsf_refine, dsf_to_tickets) functions correctly per ADR-0028.
+3. **Bridge works correctly (PASS):** The off-engine MCP bridge (l3sf_refine, l3sf_to_tickets) functions correctly per ADR-0028.
 
 4. **Gateway timeouts (Low):** Multiple dispatch timeouts observed, likely due to gateway slowness or intermittent connectivity.
 

@@ -40,4 +40,4 @@
 [typed-tool-loop] step 39 finish=tool-calls tools=write_file t=4601ms cum=554182ms model=4601ms tools=0ms in=52157 out=287 text="The heredoc keeps getting mangled. Let me write the verify file via a different approach — a compact single-line version. "
 [typed-tool-loop] loop ended: steps=40 commit_calls=0
 {"kind":"transition","transition_id":"T12","from_state":"ready-to-implement","to_state":"awaiting-human-decision","event_id":"evt-dispatch-0003"}
-{"kind":"awaiting_human_decision","state":"awaiting-human-decision","gate":"recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)","next_command":"dsf answer-gate 04 --decision=<decision> --feature=todo-app"}
+{"kind":"awaiting_human_decision","state":"awaiting-human-decision","gate":"recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)","next_command":"l3sf answer-gate 04 --decision=<decision> --feature=todo-app"}

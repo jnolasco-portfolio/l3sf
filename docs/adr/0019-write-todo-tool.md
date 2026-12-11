@@ -4,13 +4,13 @@ status: accepted
 
 # `write_todo` tool for multi-step work tracking
 
-DSF's agent-visible tool surface (`lib/engine/seams/tools.ts`, spec ID #16) gains a `write_todo` tool that lets a sub-agent plan and track multi-step work inside a single tool-loop run. The tool owns an in-memory list with a single-`in_progress` invariant enforced in the seam, not the model. Five role subgraphs (`implement`, `refine`, `review`, `verify`, `research`) bind it. Triage and the deterministic roles (`merge`, `ci`) do not.
+L3SF's agent-visible tool surface (`lib/engine/seams/tools.ts`, spec ID #16) gains a `write_todo` tool that lets a sub-agent plan and track multi-step work inside a single tool-loop run. The tool owns an in-memory list with a single-`in_progress` invariant enforced in the seam, not the model. Five role subgraphs (`implement`, `refine`, `review`, `verify`, `research`) bind it. Triage and the deterministic roles (`merge`, `ci`) do not.
 
 ## Context
 
 When a sub-agent receives a multi-step task, it tends to start several things, finish none, and explain what it was about to do. The model needs a structured task list with a rule it cannot argue with: only one item is in progress at a time. The existing tool surface (read/search/patch/commit/skill_run) has no such tool.
 
-`write_todo` mirrors the Vercel AI Academy's `createTodoTool` lesson (`add` / `start` / `complete` / `list`) and Anthropic's `TodoWrite`. DSF targets multiple LLM providers (Anthropic, OpenAI, local), so a custom in-DSF tool is the right shape: provider-agnostic, fits the existing `TOOL_CATALOG` contract, and is wired through the same `wiredToolCatalog` path the other tools use.
+`write_todo` mirrors the Vercel AI Academy's `createTodoTool` lesson (`add` / `start` / `complete` / `list`) and Anthropic's `TodoWrite`. L3SF targets multiple LLM providers (Anthropic, OpenAI, local), so a custom in-L3SF tool is the right shape: provider-agnostic, fits the existing `TOOL_CATALOG` contract, and is wired through the same `wiredToolCatalog` path the other tools use.
 
 ## Decision
 
@@ -42,7 +42,7 @@ When a sub-agent receives a multi-step task, it tends to start several things, f
 | `triage` | no | single-step decision; the WHEN-NOT-TO-USE guidance covers it. |
 | `merge`, `ci` | no | deterministic subgraphs, no model call. |
 
-The wiring is a one-line addition to each `RoleTooling` (`skills/dsf-<role>/schemas.ts`). `role-tools.ts` reads from each `RoleTooling` and needs no change.
+The wiring is a one-line addition to each `RoleTooling` (`skills/l3sf-<role>/schemas.ts`). `role-tools.ts` reads from each `RoleTooling` and needs no change.
 
 ### No new state, no new dispatch entry, no new transition
 
@@ -57,14 +57,14 @@ The tool's description (WHEN TO USE / WHEN NOT TO USE) is the steer. The role su
 - **New seam** at `lib/engine/seams/todo-store.ts` (`TodoStore` + `TodoAlreadyInProgressError` + `TodoNotFoundError` + `TodoMissingDescriptionError`).
 - **New `TOOL_NAMES` entry** in `lib/engine/seams/tools.ts`: `write_todo`. `TOOL_CATALOG.write_todo` carries the description and Zod schema. `wiredToolCatalog.write_todo` closes over `deps.todoStore`.
 - **New `ToolDeps` field** `todoStore: TodoStore`. `resolveDispatchSurface` constructs a fresh one per dispatch.
-- **Five `RoleTooling` updates**: `dsf-implement`, `dsf-refine`, `dsf-review`, `dsf-verify`, `dsf-research` each gain `write_todo` in their declared tool subset. `dsf-triage` and `dsf-merge` unchanged.
+- **Five `RoleTooling` updates**: `l3sf-implement`, `l3sf-refine`, `l3sf-review`, `l3sf-verify`, `l3sf-research` each gain `write_todo` in their declared tool subset. `l3sf-triage` and `l3sf-merge` unchanged.
 - **New tests** at `tests/engine/seams/todo-store.test.ts` and additions to `tests/engine/seams/tools.test.ts` and `tests/engine/langgraph/wired-tools.test.ts`.
 - **No new state, no new transition, no new dispatch table entry.**
 - **No persistence** — `ArtifactStore` is not touched.
 
 ## Considered alternatives
 
-- **Provider-bundled `TodoWrite` (Anthropic's built-in).** Rejected: only available on Claude 3.x / Opus 4 / Sonnet 4-4.6 / Haiku 4.5 (off by default on newer Claude). DSF targets multiple providers. A custom in-DSF tool is provider-agnostic and fits the existing `TOOL_CATALOG` contract.
+- **Provider-bundled `TodoWrite` (Anthropic's built-in).** Rejected: only available on Claude 3.x / Opus 4 / Sonnet 4-4.6 / Haiku 4.5 (off by default on newer Claude). L3SF targets multiple providers. A custom in-L3SF tool is provider-agnostic and fits the existing `TOOL_CATALOG` contract.
 - **Sub-agent `TaskCreate` / `TaskUpdate` / `TaskList`.** Rejected: same provider-scope concern. Also: spawning a sub-agent for a todo list is over-engineering — the list is for the *current* agent's planning, not a sub-task graph.
 - **Persistent todo list (snapshot to `ArtifactStore` on run end).** Rejected: the Vercel academy lesson calls this out as a junk-drawer risk. The list is for the current run; the audit log already records the final envelope. If we later want a `todo_log` artifact, the `TodoStore.list()` snapshot is one method call away.
 - **Single tool for all 6 roles + ci.** Rejected: triage is single-step (no value); merge/ci are deterministic (no model call). Binding a tool the model never uses dilutes the WHEN-NOT-TO-USE guidance.

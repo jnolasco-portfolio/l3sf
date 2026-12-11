@@ -4,7 +4,7 @@
 
 **What to build:** a deterministic guard at the T11 gate that refuses an implement proposal whose worker tree still carries files the proposed commit does not contain, plus the prompt fold-in that tells the implement role the commit carries every file the implementation needs.
 
-**Live evidence (sweep qa-e2e-quick-2026-10-20-ling, ticket 04, dispatch 3):** the dispatch's T11 reason reads "FR-2 HTTP API was already implemented in src/server.ts, src/todos.ts, src/storage.ts, and tests/server.test.ts … Fix applied, all 17 tests green, single commit made [commit: 4c51018]". The commit `4c51018` contains exactly one file: `src/server.ts`. `tests/server.test.ts` was never committed — it sat untracked in the working tree for the rest of the sweep. The verify step then reported "17/17 node --test green against commit 4c51018" and passed every criterion AC-8..AC-12, but 7 of those 17 cases came from the uncommitted file. The exact-commit pin (`dsf-verify.md` § Envelope rules) asserts the commit under test; nothing checked that the tree under test matched that commit, so the pin described a tree the commit could not reproduce.
+**Live evidence (sweep qa-e2e-quick-2026-10-20-ling, ticket 04, dispatch 3):** the dispatch's T11 reason reads "FR-2 HTTP API was already implemented in src/server.ts, src/todos.ts, src/storage.ts, and tests/server.test.ts … Fix applied, all 17 tests green, single commit made [commit: 4c51018]". The commit `4c51018` contains exactly one file: `src/server.ts`. `tests/server.test.ts` was never committed — it sat untracked in the working tree for the rest of the sweep. The verify step then reported "17/17 node --test green against commit 4c51018" and passed every criterion AC-8..AC-12, but 7 of those 17 cases came from the uncommitted file. The exact-commit pin (`l3sf-verify.md` § Envelope rules) asserts the commit under test; nothing checked that the tree under test matched that commit, so the pin described a tree the commit could not reproduce.
 
 **Root shape:** the T11 newness guard (`t11-commit-newness-guard` in `lib/engine/verbs/dispatch.ts`) checks that the commit is new, descends from the spawn-time HEAD, and resolves to a commit object. It does not check that the commit *contains* the implementation. The implement role is told to scope staging with `paths: [...]` "when the working tree has noise" — and the sweep's dispatch read the ticket's own test file as noise and left it out. The pin then described a tree the commit did not carry.
 
@@ -14,7 +14,7 @@
    - noise wins: any path with a dot segment (`.git/`, `.scratch/`, dotfiles) and the dependency/build directories `node_modules/`, `dist/`, `build/`, `coverage/`, `out/`, `vendor/`;
    - a modification to a tracked file is drift;
    - an untracked file under a subdirectory whose extension is a source extension is drift.
-2. **Prompt fold-in.** `dsf-implement.md`'s commit rule states that the commit carries every file the implementation needs, tests included, and that `paths:` scoping excludes the noise the dispatch did not write. One insertion site per rule; no new section.
+2. **Prompt fold-in.** `l3sf-implement.md`'s commit rule states that the commit carries every file the implementation needs, tests included, and that `paths:` scoping excludes the noise the dispatch did not write. One insertion site per rule; no new section.
 3. **Vocabulary.** `GLOSSARY.md` gains the **Commit-completeness guard** entry (the repo's convention is that each engine guard is defined there).
 
 **Acceptance criteria:**
@@ -23,7 +23,7 @@
 2. The `Workspace` seam gains `workingTreeStatus(base?)`; `LocalWorkspace` implements it with two git reads (the untracked paths from `git status --porcelain -z`, the tracked ones from `git diff --name-only <base>`), expanding a collapsed untracked directory only when it is not noise; `WorktreeWorkspace` delegates to the worktree-rooted workspace. An empty list means the tree matches the base; `null` means the engine cannot evaluate (a non-git tree, a denied command, a non-zero exit) — the guard records a note in that case instead of passing silently.
 3. The dispatch refuses a T11 proposal whose worker tree carries drift **relative to the proposed commit**: the refusal names the files, the ticket stays at `ready-to-implement`, no T11 event is recorded, and the rejection is audited with `operation_id: "t11-commit-completeness-guard"`.
 4. Under a replay cassette the guard is skipped and the skip is visible as its own note event in the ticket's audit (one skip note per skipped implement guard).
-5. `dsf-implement.md` states at the existing commit rule that the commit carries every file the implementation needs — including the tests — and that `paths:` scoping excludes the noise the dispatch did not write. One source-pin test in `tests/agent-frontmatter-audit.test.ts` (sibling pin style).
+5. `l3sf-implement.md` states at the existing commit rule that the commit carries every file the implementation needs — including the tests — and that `paths:` scoping excludes the noise the dispatch did not write. One source-pin test in `tests/agent-frontmatter-audit.test.ts` (sibling pin style).
 6. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.
 
 **Known limitations (stated, not fixed here):**

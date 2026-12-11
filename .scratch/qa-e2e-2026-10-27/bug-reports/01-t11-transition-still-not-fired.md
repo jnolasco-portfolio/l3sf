@@ -31,7 +31,7 @@ The newness guard compounded it. A proposed SHA equal to the spawn-time HEAD was
 - `lib/engine/seams/tools.ts` — `create_commit` accepts `amend: true`.
 - `lib/engine/seams/repository/local.ts` — `commitFiles(sha)` added, so a guard can read a commit's own file list.
 - `lib/engine/verbs/dispatch.ts` — the completeness guard now distinguishes a binding refresh (spawn-time HEAD already carries implementation) from a replacement (it does not), and the newness guard accepts a proposed SHA equal to the current HEAD.
-- `lib/engine/langgraph/prompts/dsf-implement.md` — the binding-refresh instruction now names the executable form (`amend: true`).
+- `lib/engine/langgraph/prompts/l3sf-implement.md` — the binding-refresh instruction now names the executable form (`amend: true`).
 
 ## Verification
 

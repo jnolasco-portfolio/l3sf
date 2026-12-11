@@ -32,7 +32,7 @@ missing files never fall through to a stack trace. Wire the static middleware to
 fall through on unmatched paths so the JSON `404` handler runs, and verify that
 the static layer blocks path traversal on encoded sequences (`/%2e%2e/`).
 
-_(researched)_ — grounded by the `dsf-research` sub-skill (ADR-0017); see
+_(researched)_ — grounded by the `l3sf-research` sub-skill (ADR-0017); see
 External Dependencies and the express `app.use(express.static(...))` fallthrough
 contract.
 
@@ -215,7 +215,7 @@ contract.
   functional requirements rather than a `**Source:**` pointer; the spec was
   lifted from the request body.
 - ADR-0017 (research-phase sub-skill) — the external-dependency surfaces and the
-  Express 5 traversal/404 advice were grounded via `dsf-research`.
+  Express 5 traversal/404 advice were grounded via `l3sf-research`.
 - ADR-0014 (refine output formats) — acceptance criteria carry provenance
   markers.
 - ADR-0016 (acceptance criteria format) — every functional requirement has at

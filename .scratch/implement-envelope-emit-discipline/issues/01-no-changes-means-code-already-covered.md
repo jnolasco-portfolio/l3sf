@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**What to build:** one fold-in at the "The envelope carries exactly one of `commit_sha` or `scope_change: true`" bullet in `lib/engine/langgraph/prompts/dsf-implement.md` `## Envelope rules`, plus one source-pin assert in `tests/agent-frontmatter-audit.test.ts`.
+**What to build:** one fold-in at the "The envelope carries exactly one of `commit_sha` or `scope_change: true`" bullet in `lib/engine/langgraph/prompts/l3sf-implement.md` `## Envelope rules`, plus one source-pin assert in `tests/agent-frontmatter-audit.test.ts`.
 
 **Live evidence (sweep qa-e2e-quick-2026-10-19-rerun, Ling corridor 2026-10-20):** four consecutive Ornith dispatches (7-10) completed grounding, then voluntarily emitted an honest no-changes envelope (`[scope_change: No implementation commit was produced in this dispatch...]`) instead of continuing to the Per-call TDD directive in the same run — quoting the prompt's own "honest no-changes answer" rule as the justification. Steps dropped monotonically (18 → 23 → 17 → 16); the loop ends right at the grounding→implementation boundary and the corridor never reaches write-time work. The model reads "no changes" as "nothing changed in this dispatch," not as the prompt's intended "no change is needed."
 

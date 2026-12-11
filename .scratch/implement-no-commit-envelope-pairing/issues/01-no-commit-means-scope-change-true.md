@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**What to build:** one fold-in in the `## Envelope rules` section of `lib/engine/langgraph/prompts/dsf-implement.md`, next to the existing T11 pairing rule, plus a source pin in `tests/agent-frontmatter-audit.test.ts`.
+**What to build:** one fold-in in the `## Envelope rules` section of `lib/engine/langgraph/prompts/l3sf-implement.md`, next to the existing T11 pairing rule, plus a source pin in `tests/agent-frontmatter-audit.test.ts`.
 
 **Live evidence (sweep qa-e2e-quick-2026-10-20-ling, ticket 04, two implement dispatches):** both dispatches ran out of tool-loop budget (40 steps) without landing a commit. Each then emitted an envelope with `scope_change: false` and a null `commit_sha` — a combination the schema's refine forbids (`scope_change === false` requires a non-null git-SHA `commit_sha` and a null `scope_change_reason`). The refusal named it precisely: `implement_analysis must be mutually consistent: commit (scope_change=false) requires a non-null git-SHA commit_sha and a null scope_change_reason`. The model was forced into an unrepresentable shape: "no commit landed and no scope divergence" has no legal envelope, so it guessed the nearest field combination and the parse refused.
 

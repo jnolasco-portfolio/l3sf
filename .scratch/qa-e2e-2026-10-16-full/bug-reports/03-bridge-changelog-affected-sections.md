@@ -1,13 +1,13 @@
-# Bug: bridge `dsf_refine` changelog lists unchanged sections as "affected"
+# Bug: bridge `l3sf_refine` changelog lists unchanged sections as "affected"
 
-**Found during:** qa-e2e-dsf (Phase B), 2026-10-16
+**Found during:** qa-e2e-l3sf (Phase B), 2026-10-16
 **Component:** `lib/spec-workflow/refine.ts` (`formatChangelogEntry`, ~line 446)
 **Severity:** low
-**Environment:** off-engine bridge (`bin/dsf-mcp.ts`), second `dsf_refine` call over an existing `spec.md`
+**Environment:** off-engine bridge (`bin/l3sf-mcp.ts`), second `l3sf_refine` call over an existing `spec.md`
 
 ## Symptom
 
-A re-run of `dsf_refine` (iter 2) writes a changelog entry whose
+A re-run of `l3sf_refine` (iter 2) writes a changelog entry whose
 `**Affected sections:**` line names all 18 template elements, even though the
 entry's own summary reports only `2 refined, 16 lifted`:
 
@@ -22,7 +22,7 @@ entry's own summary reports only `2 refined, 16 lifted`:
 
 `formatChangelogEntry` builds the affected list from `args.diff.map(d => d.element)`
 — every element in the diff, including those marked `lifted` (unchanged) and
-`appended`. `skills/dsf-refine/envelope.md:76` defines the field as
+`appended`. `skills/l3sf-refine/envelope.md:76` defines the field as
 "comma-separated `SPEC_ELEMENTS` keys that changed; empty when no sections
 changed" and the worked example at `envelope.md:70` shows a short subset.
 
@@ -51,7 +51,7 @@ line when all are lifted).
 ## Links
 
 - `lib/spec-workflow/refine.ts:440-450`, `lib/refine-spec.ts:252-280`
-- `skills/dsf-refine/envelope.md:70,76`
+- `skills/l3sf-refine/envelope.md:70,76`
 
 ## Resolution
 

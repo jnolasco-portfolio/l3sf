@@ -1,9 +1,9 @@
 # Bug: `apply_patch` forwards an unterminated diff to `git apply`, so the write is lost
 
-**Found during:** qa-e2e-dsf (Phase C2, live refine re-run), 2026-10-16
+**Found during:** qa-e2e-l3sf (Phase C2, live refine re-run), 2026-10-16
 **Component:** `lib/engine/seams/workspace/local.ts` (`LocalWorkspace.applyPatch`)
 **Severity:** medium-high
-**Environment:** engine dispatch (`dsf dispatch 13 --feature=todo-app`) on `/tmp/qa-todo-app`, `DSF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
+**Environment:** engine dispatch (`l3sf dispatch 13 --feature=todo-app`) on `/tmp/qa-todo-app`, `L3SF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
 
 ## Symptom
 
@@ -33,7 +33,7 @@ frontmatter edit with an explicit trailing newline.
 to `git apply` verbatim:
 
 ```ts
-const tmp = join(tmpdir(), `.dsf-patch-${randomUUID()}.diff`);
+const tmp = join(tmpdir(), `.l3sf-patch-${randomUUID()}.diff`);
 await writeFile(tmp, patch.diff, "utf8");
 const result = await this.run("git", ["apply", "--whitespace=nowarn", tmp]);
 ```
@@ -101,7 +101,7 @@ the fix is verified at the seam level.
 
 ## Live verification (2026-10-16)
 
-The same `dsf resume 01` run that reached T06 wrote the refined spec through
+The same `l3sf resume 01` run that reached T06 wrote the refined spec through
 `apply_patch` — the operation the pre-fix run reported as impossible. The trace
 shows the write succeeding after the model corrected its own hunk arithmetic:
 

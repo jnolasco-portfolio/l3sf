@@ -1,9 +1,9 @@
 # Bug: implement step-budget exhaustion surfaces as a schema-parse failure
 
-**Found during:** qa-e2e-dsf rerun (Phase C3, first live implement dispatch), 2026-10-16
+**Found during:** qa-e2e-l3sf rerun (Phase C3, first live implement dispatch), 2026-10-16
 **Component:** `lib/engine/langgraph/typed-tool-loop.ts` (`stopWhen: stepCountIs(40)`) plus the implement dispatch's error mapping
 **Severity:** medium (misleading diagnostic; the ticket silently stays at `ready-to-implement`)
-**Environment:** `/tmp/qa-todo-app`, `dsf dispatch 12 --feature=todo-app` with `DSF_TRACE_TOOL_LOOP=1`, model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
+**Environment:** `/tmp/qa-todo-app`, `l3sf dispatch 12 --feature=todo-app` with `L3SF_TRACE_TOOL_LOOP=1`, model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
 
 ## Symptom
 
@@ -25,7 +25,7 @@ When it fires, the loop returns whatever the last model turn produced. That turn
 is a mid-plan tool-call turn, not the required flat `implement` envelope, so the
 envelope parse fails and the verb reports the parser's complaint. The trace line
 that names the real cause (`steps=40 commit_calls=0`) is only emitted when
-`DSF_TRACE_TOOL_LOOP=1`.
+`L3SF_TRACE_TOOL_LOOP=1`.
 
 A bare greenfield repo makes this likely: the agent's first ~10 steps went to
 discovering that `run_tests` splits on `;` and `&&`, that `node --test` needs a
@@ -43,7 +43,7 @@ reject `apply_patch`. None of that is the ticket's work.
 
 ## Repro
 
-`DSF_TRACE_TOOL_LOOP=1 dsf dispatch 12 --feature=todo-app` on a greenfield repo →
+`L3SF_TRACE_TOOL_LOOP=1 l3sf dispatch 12 --feature=todo-app` on a greenfield repo →
 40 steps, 0 commit calls, `No object generated` refusal. Re-dispatching the same
 ticket a second time gets further because the exploratory steps are already
 paid.

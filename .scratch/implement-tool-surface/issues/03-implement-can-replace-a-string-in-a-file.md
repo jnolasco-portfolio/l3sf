@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 2)
+**Source:** `plan/implementation-workflow-stability.md` (durable plan, Phase 2)
 
 **Blocked by:** None
 

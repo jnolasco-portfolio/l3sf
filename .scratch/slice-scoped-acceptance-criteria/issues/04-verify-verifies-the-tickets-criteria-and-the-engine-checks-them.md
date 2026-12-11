@@ -4,7 +4,7 @@
 
 **Source:** ADR-0031 § 4.
 
-**Where:** the verify role's prompt in `lib/engine/langgraph/prompts/dsf-verify.md`, the verification envelope's criterion list in `lib/verify-analysis.ts`, the T20/T21/T23 routing guards in `lib/orchestrator-decide.ts`, and the Verification Agent's contract in `docs/spec.md`.
+**Where:** the verify role's prompt in `lib/engine/langgraph/prompts/l3sf-verify.md`, the verification envelope's criterion list in `lib/verify-analysis.ts`, the T20/T21/T23 routing guards in `lib/orchestrator-decide.ts`, and the Verification Agent's contract in `docs/spec.md`.
 
 **Blocked by:** 02
 

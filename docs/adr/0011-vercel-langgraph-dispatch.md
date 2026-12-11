@@ -12,7 +12,7 @@ loop) is deleted. `runAgent({ role, ... })` dispatches by role straight into
 the LangGraph subgraph, which drives its model slot (Vercel AI SDK language
 model), calls typed tools, and returns the canonical Dispatch Envelope.
 **OpenCode is off the runtime**: it survives only as the CLI the human runs
-`dsf tui` through.
+`l3sf tui` through.
 
 This supersedes the "opencode as CLI worker" framing of ADR-0007 and the
 subprocess retry pattern of ADR-0010. ADR-0009's distribution framing is
@@ -21,7 +21,7 @@ rewritten end to end (see Consequences (e)).
 ## Context
 
 ADR-0007 ceded execution to a per-role subprocess (`opencode run --agent
-dsf-<role> --auto`), with the Engine as a typed shell around it. Tickets
+l3sf-<role> --auto`), with the Engine as a typed shell around it. Tickets
 04–10 migrated each role from that carrier to a LangGraph *subgraph* one at a
 time, and ticket 11 added a Sqlite checkpointer, so by ticket 12 the carrier
 survived only as the fallthrough for roles no subgraph covered yet. Each
@@ -47,8 +47,8 @@ exist:
    loop; model selection and extraction live in `lib/ai` / the replay seams.
 4. **Workspace construction happened too late.** Carrier-era workspace
    isolation built the worker cwd *at spawn time*; post-ticket-12 the same
-   construction (read `dsf.config.json` → policy gate → `LocalWorkspace` or
-   `<DSF_HOME>/.worktrees/<feature>/<NN>/`) had to move onto the subgraph path
+   construction (read `l3sf.config.json` → policy gate → `LocalWorkspace` or
+   `<L3SF_HOME>/.worktrees/<feature>/<NN>/`) had to move onto the subgraph path
    so per-role tool loops are rooted in the ticket's working tree.
 
 ## Decision
@@ -67,10 +67,10 @@ exist:
 The layered runtime is:
 
 ```
-Engine (bin/dsf.ts + lib/engine/verbs + lib/engine/dispatch.ts)
+Engine (bin/l3sf.ts + lib/engine/verbs + lib/engine/dispatch.ts)
   → LangGraph subgraph per role (lib/engine/langgraph/subgraphs/<role>.ts)
     → Vercel AI SDK language model (lib/ai/provider.ts getModel(role),
-      resolvable to a replay cassette via DSF_REPLAY_ENVELOPE / REPLAY_SCRIPT)
+      resolvable to a replay cassette via L3SF_REPLAY_ENVELOPE / REPLAY_SCRIPT)
       → typed tools (roleTools from .opencode/skills/<role>/tools-bind.ts)
         → plain TypeScript services (seams: Repository, ArtifactStore,
           Workspace, policy gate)
@@ -92,9 +92,9 @@ Decisions locked in this migration, with rationale:
   it) without an external service.
 - **OpenCode off the runtime.** The production dispatch admits no spawn, no
   provider, no OPENCODE_* env, no `--auto`. OpenCode remains the human-facing
-  CLI: `dsf tui` launches it for the operator, and `.opencode/plugins/
-  dsf-gate.ts` (shipped into human tui configs) enforces the per-role policy
-  tables against `DSF_ROLE`. Rationale: the workflow engine is a TypeScript
+  CLI: `l3sf tui` launches it for the operator, and `.opencode/plugins/
+  l3sf-gate.ts` (shipped into human tui configs) enforces the per-role policy
+  tables against `L3SF_ROLE`. Rationale: the workflow engine is a TypeScript
   program; the human's tool choice is orthogonal to it.
 - **Deterministic CI.** The `ci` subgraph runs the inline CI recipe against
   the ticket's implementation commit with no LLM in the loop — `getModel` is
@@ -106,8 +106,8 @@ Decisions locked in this migration, with rationale:
   abstraction existed to swap backends; there is no backend to swap anymore.
 
 Role prompts move into the engine as the single canonical source:
-`lib/engine/langgraph/prompts/dsf-<role>.md` (git-renamed from `agents/`),
-with `ROLE_PROMPT_SEARCH_DIRS` bundle-first. `agents/dsf-<role>.md` and the
+`lib/engine/langgraph/prompts/l3sf-<role>.md` (git-renamed from `agents/`),
+with `ROLE_PROMPT_SEARCH_DIRS` bundle-first. `agents/l3sf-<role>.md` and the
 `.opencode/agents/` symlink layout are retired to single-line pointers under
 `agents/.retired/`.
 
@@ -148,7 +148,7 @@ with `ROLE_PROMPT_SEARCH_DIRS` bundle-first. `agents/dsf-<role>.md` and the
 - **(b)** Unknown roles get a deterministic typed refusal (`SPAWN_FAILED`)
   instead of a fallthrough to a binary carrier.
 - **(c)** Workspace isolation (ticket 12) is built inside the dispatcher
-  (`resolveDispatchWorkerCwd`) and becomes the subgraph's `cwd` — `dsf.config
+  (`resolveDispatchWorkerCwd`) and becomes the subgraph's `cwd` — `l3sf.config
   .json` `workspace.kind: "local" | "worktree"` governs where every workflow
   role's tool loops run.
 - **(d)** Replay determinism improves: the cassette/env replay seams replace
@@ -163,9 +163,9 @@ with `ROLE_PROMPT_SEARCH_DIRS` bundle-first. `agents/dsf-<role>.md` and the
   `bin/`, `lib/`, `lib/engine/langgraph/{prompts,subgraphs}/`, the seam
   services, `.opencode/skills/` (runtime + forks), and `tui` support — not
   worker agents or an opencode config dir for spawning. Its E1/E2/E4
-  opencode-integration probes are retired observations; E3 (`DSF_HOME`
+  opencode-integration probes are retired observations; E3 (`L3SF_HOME`
   symlink hygiene) remains engine behavior.
 - **(f)** OpenCode is the human's CLI/IDE of choice, with no role in the
-  workflow runtime: humans drive `dsf tui`, `dsf answer-gate`, and read-only
+  workflow runtime: humans drive `l3sf tui`, `l3sf answer-gate`, and read-only
   verbs; every transition a worker proposes still flows through the Engine's
   typed decision procedure (ADR-0007).

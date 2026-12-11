@@ -5,7 +5,7 @@ After implement completes successfully (multiple audit notes showing implementat
 
 ## Reproduction
 1. Create a ticket at `ready-to-implement`
-2. Run `dsf dispatch <NN> --feature=<FEATURE>`
+2. Run `l3sf dispatch <NN> --feature=<FEATURE>`
 3. Implement completes (audit shows implementation notes)
 4. Ticket stays at `ready-to-implement` instead of transitioning to `ready-for-ci`
 

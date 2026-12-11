@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Sequential MCP stdio driver: sends one JSON-RPC request at a time and waits
 // for the matching response before sending the next. This is what a
-// well-behaved MCP client does; `dsf-mcp` handles lines concurrently (it does
+// well-behaved MCP client does; `l3sf-mcp` handles lines concurrently (it does
 // not serialise `tools/call`), so a pipelined client can race two calls that
 // are meant to be ordered.
 //
@@ -11,10 +11,10 @@ import { readFileSync } from "node:fs";
 
 const [cwd, reqPath, timeoutArg] = process.argv.slice(2);
 const perRequestTimeout = Number(timeoutArg ?? 300000);
-const dsfHome = process.env.DSF_HOME ?? "/home/jnolasco/code/jnolasco/dark-factory";
+const l3sfHome = process.env.L3SF_HOME ?? "/path/to/l3sf";
 const requests = JSON.parse(readFileSync(reqPath, "utf8"));
 
-const child = spawn("npx", ["tsx", `${dsfHome}/bin/dsf-mcp.ts`], {
+const child = spawn("npx", ["tsx", `${l3sfHome}/bin/l3sf-mcp.ts`], {
   cwd,
   env: { ...process.env },
   stdio: ["pipe", "pipe", "pipe"],

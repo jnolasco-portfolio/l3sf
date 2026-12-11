@@ -7,7 +7,7 @@ and who reads it.
 
 The verify role's tool allowlist is `read_file`, `search_files`,
 `search_content`, `run_tests`, `run_typecheck`, `run_command`,
-`read_artifact`, `write_todo` (`skills/dsf-verify/schemas.ts`
+`read_artifact`, `write_todo` (`skills/l3sf-verify/schemas.ts`
 `RoleTooling.tools`). It has no `write_file` and no `apply_patch`: a
 verifier that is proving the tree must not mutate the tree it is proving.
 `write_todo` mutates session-local state only.
@@ -85,7 +85,7 @@ environment failure.
 
 ## Related
 
-- `lib/engine/langgraph/prompts/dsf-verify.md` — procedure and hard rules.
+- `lib/engine/langgraph/prompts/l3sf-verify.md` — procedure and hard rules.
 - `lib/verify-analysis.ts` — schema for the envelope; `EvidenceRef` carries
   the `kind` field; `implementationCommitFromAudit` resolves the
   exact-commit pin.

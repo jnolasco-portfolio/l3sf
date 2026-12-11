@@ -8,8 +8,8 @@
 
 **Status:** done
 
-- [x] `RoleTooling.tools` in `skills/dsf-refine/schemas.ts` includes `write_file`
-- [x] `lib/engine/langgraph/prompts/dsf-refine.md` "Tool allowlist" line and the write-surface hard rule state `apply_patch` and `write_file` both writing only the spec path
+- [x] `RoleTooling.tools` in `skills/l3sf-refine/schemas.ts` includes `write_file`
+- [x] `lib/engine/langgraph/prompts/l3sf-refine.md` "Tool allowlist" line and the write-surface hard rule state `apply_patch` and `write_file` both writing only the spec path
 - [x] Tool-surface pins updated so the full test suite passes (`npm test`)
 - [x] Live verify: a drifted spec at `ready-to-spec` refines to `spec-awaiting-human` (T06) on a retry dispatch within one sweep run
 

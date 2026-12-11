@@ -2,14 +2,14 @@
 
 ## Overview
 
-Phase-1 QA sweep executed against Dark Software Factory (DSF) with the following results:
+Phase-1 QA sweep executed against Local LLM Software Factory (L3SF) with the following results:
 
 | Metric | Value |
 |---|---|
 | Phase-1 transitions exercised | 26 / 26 (deterministic replay) |
 | Phase-1 transitions passing | 26 / 26 |
 | Read verbs swept | 6 / 7 |
-| DSF runtime defects found | 0 |
+| L3SF runtime defects found | 0 |
 | LLM compatibility defect found | 1 (documented below) |
 | LLM calls used | 0 (replay envelope for transitions), 2 failed (live LLM) |
 
@@ -17,12 +17,12 @@ Phase-1 QA sweep executed against Dark Software Factory (DSF) with the following
 
 | Var | Value |
 |---|---|
-| `DSF_HOME` | `/home/jnolasco/code/jnolasco/dark-factory` |
+| `L3SF_HOME` | `/path/to/l3sf` |
 | `QA_TARGET` | `/tmp/qa-todo-app` |
 | `FEATURE` | `todo-app` |
-| `DSF_MODEL` | `openai/Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS` |
-| `DSF_OPENAI_BASE_URL` | `http://localhost:13305/v1` |
-| `DSF_OPENAI_API_KEY` | `dummy` |
+| `L3SF_MODEL` | `openai/Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS` |
+| `L3SF_OPENAI_BASE_URL` | `http://localhost:13305/v1` |
+| `L3SF_OPENAI_API_KEY` | `dummy` |
 
 ## Transition Coverage Matrix
 
@@ -73,7 +73,7 @@ Phase-1 QA sweep executed against Dark Software Factory (DSF) with the following
 
 ### Summary
 
-The `Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS` model fails all DSF dispatch attempts with:
+The `Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS` model fails all L3SF dispatch attempts with:
 
 ```
 DISPATCH_FAILED — Failed to initialize samplers: failed to parse grammar
@@ -84,7 +84,7 @@ This occurs because the `@ai-sdk/openai` v7 provider defaults to the OpenAI Resp
 ### Evidence
 
 ```
-$ dsf dispatch 01 --feature=todo-app --cwd=/tmp/qa-todo-app --format=json
+$ l3sf dispatch 01 --feature=todo-app --cwd=/tmp/qa-todo-app --format=json
 {"kind":"refused","refusalCode":"DISPATCH_FAILED","message":"dispatch failed: DISPATCH_FAILED — Failed to initialize samplers: failed to parse grammar"}
 ```
 
@@ -98,7 +98,7 @@ const model = openai.chat('Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS');
 // Works: uses Chat Completions API with strict JSON schema
 ```
 
-However, at the time of this sweep the DSF provider was reported to use
+However, at the time of this sweep the L3SF provider was reported to use
 `openaiProvider(modelId)`. Current `lib/ai/provider.ts:111` already uses
 `openaiProvider.chat(modelId)` (fixed in `fb1d630`), so the reported
 Responses-API path no longer applies. The residual llama.cpp failure is the
@@ -106,11 +106,11 @@ Responses-API path no longer applies. The residual llama.cpp failure is the
 
 ### Severity
 
-**Medium.** The state machine and transition contracts are correct (validated via replay). The defect is in the AI provider configuration, not the DSF engine. It blocks live LLM-driven sweeps on any backend that does not support grammar-guided generation.
+**Medium.** The state machine and transition contracts are correct (validated via replay). The defect is in the AI provider configuration, not the L3SF engine. It blocks live LLM-driven sweeps on any backend that does not support grammar-guided generation.
 
 ### Recommendation
 
-Patch `lib/ai/provider.ts` to use `openai.chat(modelId)` for OpenAI-compatible backends, or add a `DSF_OPENAI_USE_CHAT_API` env var to toggle between Responses API and Chat Completions API.
+Patch `lib/ai/provider.ts` to use `openai.chat(modelId)` for OpenAI-compatible backends, or add a `L3SF_OPENAI_USE_CHAT_API` env var to toggle between Responses API and Chat Completions API.
 
 ## Bug Reports
 
@@ -124,20 +124,20 @@ See `.scratch/qa-e2e-2026-10-10/bug-reports/01-llm-grammar-compatibility.md`.
 
 | Source | Transitions | Defects |
 |---|---|---|
-| `.scratch/dsf-e2e-audit-2026-09-19/` | 26/26 pass | 27 bugs (skill doc + runtime) |
+| `.scratch/l3sf-e2e-audit-2026-09-19/` | 26/26 pass | 27 bugs (skill doc + runtime) |
 | `.scratch/qa-e2e-2026-10-08/` | 26/26 pass | 0 (previous bug fixed) |
 | `.scratch/qa-e2e-2026-10-09/` | 26/26 pass | 0 |
 | `.scratch/qa-e2e-2026-10-10/` | 26/26 pass (replay) | 1 LLM compat |
 
-**New defects:** 1 (LLM grammar compatibility — env-specific, not DSF runtime)
+**New defects:** 1 (LLM grammar compatibility — env-specific, not L3SF runtime)
 **Regressions:** 0
 **Resolved:** 0 (previous bugs already fixed)
 
 ## Methodology
 
-- **Phase A (Scaffold):** `dsf setup` wrote `docs/agents/issue-tracker.md`, `triage-labels.md`, `domain.md`. `dsf boot-check` returned `{"kind":"ready"}`.
-- **Phase B (Spec → Tickets):** Ran `dsf-to-spec` (wrote `intent.md`, auto-chained `dsf-refine` to produce `spec.md`). Ran `dsf-to-tickets` to generate 4 triage test tickets.
-- **Phase C (Transition Sweep):** All 26 Phase-1 transitions exercised via `DSF_REPLAY_ENVELOPE` (deterministic canned envelopes).
+- **Phase A (Scaffold):** `l3sf setup` wrote `docs/agents/issue-tracker.md`, `triage-labels.md`, `domain.md`. `l3sf boot-check` returned `{"kind":"ready"}`.
+- **Phase B (Spec → Tickets):** Ran `l3sf-to-spec` (wrote `intent.md`, auto-chained `l3sf-refine` to produce `spec.md`). Ran `l3sf-to-tickets` to generate 4 triage test tickets.
+- **Phase C (Transition Sweep):** All 26 Phase-1 transitions exercised via `L3SF_REPLAY_ENVELOPE` (deterministic canned envelopes).
 - **Phase D (T05/T07):** Both triggers validated via replay.
 - **Phase E (Bug loop):** 1 defect surfaced — LLM grammar compatibility. Bug report filed.
 - **Phase F (Verb sweep):** 6 of 7 read verbs executed; `pending --questions` skipped (no tickets at human-gate states).

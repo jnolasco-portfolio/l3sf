@@ -14,7 +14,7 @@
 [typed-tool-loop] step 13 finish=tool-calls tools=inspect_git_diff t=2028ms cum=232308ms model=2022ms tools=6ms in=34404 out=92 text="No typecheck script exists (Node 24 type-stripping per NFR-1) — expected, noted as limitation. Let me review my full diff before committing. "
 [typed-tool-loop] step 14 finish=tool-calls tools=search_files,run_command t=3017ms cum=235325ms model=3014ms tools=2ms in=34473 out=169 text="The diff is empty because these are untracked files. Let me check the .gitignore to understand what's tracked before staging. "
 [typed-tool-loop] step 15 finish=tool-calls tools=read_file t=1254ms cum=236579ms model=1253ms tools=0ms in=34686 out=49 text=""
-[typed-tool-loop] step 16 finish=tool-calls tools=git_status t=5829ms cum=242408ms model=5802ms tools=27ms in=34742 out=334 text="`.gitignore` only ignores `node_modules/` and `.todo.json`. The untracked files include noise (corridor logs, dsf.sh, package-lock.json). Per the hard rules, I stage only the files this ticket's commi"
+[typed-tool-loop] step 16 finish=tool-calls tools=git_status t=5829ms cum=242408ms model=5802ms tools=27ms in=34742 out=334 text="`.gitignore` only ignores `node_modules/` and `.todo.json`. The untracked files include noise (corridor logs, l3sf.sh, package-lock.json). Per the hard rules, I stage only the files this ticket's commi"
 [typed-tool-loop] step 17 finish=tool-calls tools=create_commit t=5957ms cum=248365ms model=5932ms tools=24ms in=35113 out=353 text="I'll stage only the ticket's deliverables: the three source files, the test, spec.md, and the ticket body. "
 [typed-tool-loop] loop ended: steps=18 commit_calls=1
 {"kind":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","event_id":"evt-dispatch-0007"}

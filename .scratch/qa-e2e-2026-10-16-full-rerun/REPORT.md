@@ -1,12 +1,12 @@
-# qa-e2e-dsf — Sweep Report (2026-10-16 rerun, completed 2026-10-17)
+# qa-e2e-l3sf — Sweep Report (2026-10-16 rerun, completed 2026-10-17)
 
 ## Overview
 
 | Item | Value |
 |---|---|
-| Target repo | `/tmp/qa-todo-app` (rebuilt post-reboot; `dsf boot-check` → `{"kind":"ready"}`) |
-| DSF_HOME | `/home/jnolasco/code/jnolasco/dark-factory` |
-| Model env | `DSF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M` `DSF_OPENAI_BASE_URL=http://lemonade:13305/v1` `DSF_OPENAI_API_KEY=sk-dummy` `DSF_OPENAI_TIMEOUT_MS=1800000` |
+| Target repo | `/tmp/qa-todo-app` (rebuilt post-reboot; `l3sf boot-check` → `{"kind":"ready"}`) |
+| L3SF_HOME | `/path/to/l3sf` |
+| Model env | `L3SF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M` `L3SF_OPENAI_BASE_URL=http://lemonade:13305/v1` `L3SF_OPENAI_API_KEY=sk-dummy` `L3SF_OPENAI_TIMEOUT_MS=1800000` |
 | Audit dir | `.scratch/qa-e2e-2026-10-16-full-rerun/` |
 | Companion run | `.scratch/qa-e2e-2026-10-16-full/REPORT.md` (pre-reboot; preserved) |
 
@@ -15,11 +15,11 @@
 The reboot erased the QA target mid-sweep (ticket 12 parked at
 `ready-to-implement`, implementation committed as `64444cd`). Recovery:
 
-1. Phase A rebuilt (git init + DSF-fork setup defaults) — boot-check `ready`.
-2. Phase B rebuilt through the **ADR-0028 bridge** (`dsf_refine` →
-   `dsf_to_tickets`): durable spec (`spec_version 1.0.0`, research stamp
+1. Phase A rebuilt (git init + L3SF-fork setup defaults) — boot-check `ready`.
+2. Phase B rebuilt through the **ADR-0028 bridge** (`l3sf_refine` →
+   `l3sf_to_tickets`): durable spec (`spec_version 1.0.0`, research stamp
    `context7=1 queries, web_search=0, anchors=3`) + 12 tickets at `needs-triage`.
-3. Ticket 12 (FR-7) replayed through the live chain end-to-end; four new DSF
+3. Ticket 12 (FR-7) replayed through the live chain end-to-end; four new L3SF
    defects (06–09) surfaced **because** of the replay, not despite it.
 4. T07 double-trigger probes re-run (Phase D) — both pass.
 5. All pre-reboot artifacts for Phases A–G (bugs 01–05, bridge probes under
@@ -40,7 +40,7 @@ Legend: **R2** = driven live after the reboot (this session, real model);
 | T03 | needs-triage → wontfix | R1 + det. | pre-reboot; matrix pinned |
 | T05 | needs-info → needs-triage | R1 + det. | pre-reboot legal recovery path; matrix pinned |
 | T06 | ready-to-spec → spec-awaiting-human | **R2** | evt-dispatch-0002 `16:17:53Z`; spec written + body checklist re-rendered, research note evt `16:17:53.095Z` |
-| T07 | ready-to-spec → needs-info | **R2 (both triggers)** | t07-probe 01 (source-absent: reason names missing `## Spec`/`## DSF Supplement`/`**Source:**`) + 02 (conversation-insufficient) — both → needs-info, complete audit |
+| T07 | ready-to-spec → needs-info | **R2 (both triggers)** | t07-probe 01 (source-absent: reason names missing `## Spec`/`## L3SF Supplement`/`**Source:**`) + 02 (conversation-insufficient) — both → needs-info, complete audit |
 | T08 | spec-awaiting-human → ready-to-implement | **R2** | evt-answer-gate-0001 `16:17:59Z` |
 | T09 | spec-awaiting-human → ready-to-spec | R1 + det. | pre-reboot; matrix pinned |
 | T10 | spec-awaiting-human → wontfix | R1 + det. | pre-reboot; command requires `--spec-version`/`--acceptance-criteria-version` (bug 03) |
@@ -76,7 +76,7 @@ G1–G8 **all PASS** — captured pre-reboot in
 `probes/mcp-seq.mjs` (sequential stdio driver), `probes/phase-g-scratch/`.
 Phase G is independent of the target-repo state; the reboot did not invalidate
 it. Re-run post-reboot through the bridge: `tools/list` partition invariant
-held, `dsf_refine` + `dsf_to_tickets` drove the rebuilt Phase B (G2/G4 happy
+held, `l3sf_refine` + `l3sf_to_tickets` drove the rebuilt Phase B (G2/G4 happy
 paths effectively re-exercised live during recovery).
 
 ## Verb sweep (Phase F, post-reboot)
@@ -90,9 +90,9 @@ paths effectively re-exercised live during recovery).
 | `audit 12 --feature todo-app` | OK (line-delimited JSON) |
 | `pending --approvals` | OK (surfaces ticket 12 ready-to-merge) |
 | `pending --questions` | OK |
-| `dsf-mcp` bridge transport | G1–G8 pass (see above) |
+| `l3sf-mcp` bridge transport | G1–G8 pass (see above) |
 
-Quirk: `dsf status --feature todo-app` (space-separated) mis-parses `todo-app`
+Quirk: `l3sf status --feature todo-app` (space-separated) mis-parses `todo-app`
 as the ticket positional (TICKET_NOT_FOUND); the `--feature=` form works.
 Arg-parser inconsistency only; filed as observation, not a bug report.
 
@@ -115,8 +115,8 @@ Full evidence in `probes/phase-implement-context7.md`. Summary:
 |---|---|---|---|
 | 01 | T06 render drops lift provenance from body | Med | fixed pre-reboot (`lib/ticket-file.ts`); upstream ticket landed |
 | 02 | research preamble re-render not idempotent | Med | fixed pre-reboot; upstream ticket landed |
-| 03 | skill T10 command missing version flags | Low | fixed in `qa-e2e-dsf/SKILL.md` |
-| 04 | implement self-refuses as off-engine when `skill_run` absent | High | fixed: prompt carve-out (`prompts/dsf-implement.md`) |
+| 03 | skill T10 command missing version flags | Low | fixed in `qa-e2e-l3sf/SKILL.md` |
+| 04 | implement self-refuses as off-engine when `skill_run` absent | High | fixed: prompt carve-out (`prompts/l3sf-implement.md`) |
 | 05 | budget exhaustion misreported (`ToolLoopBudgetExhaustedError`) | High | fixed: `typed-tool-loop.ts` step/commit accounting |
 | 06 | T11 accepted with zero `create_commit` calls (fabricated/parent SHA passes shape check, no newness check) | High | fixed `d1927b4` (fix pass below) |
 | 07 | review pins `reviewed_commit_sha` to the T11 envelope binding; a stale binding steers the review at a dead commit | High | fixed `c41849c` (fix pass below) |
@@ -135,7 +135,7 @@ Upstream routing for 06–10: bug reports + upstream `/to-spec`/`/to-tickets`/
   26-row T01–T29 matrix at ~25.6 s).
 - Full suite: **1660/1660 PASS**, 0 fail, ~50 s (`npm test`, 2026-10-17).
 
-## Comparison vs benchmark (`.scratch/dsf-e2e-audit-2026-09-19/issues/`)
+## Comparison vs benchmark (`.scratch/l3sf-e2e-audit-2026-09-19/issues/`)
 
 - Previous-audit commits remain surfaced here: 27-bug benchmark categories
   (boot/stdout, transition wiring) are all closed in `-full`.
@@ -157,7 +157,7 @@ Upstream routing for 06–10: bug reports + upstream `/to-spec`/`/to-tickets`/
    and restored from reflog. Content retained is byte-identical (diff-verified).
 4. **T20 not live** — verify's honest `blocked` (scoped not_run criteria) can
    only route T23; T20 stays deterministic-only (bug 09).
-5. `DSF_OPENAI_TIMEOUT_MS=1800000` was set per the network-resilience fix; no
+5. `L3SF_OPENAI_TIMEOUT_MS=1800000` was set per the network-resilience fix; no
    Lemonade disconnects/timeouts recurred during R2, so the retry path was not
    exercised live this session (unit-covered by `lib/ai/provider.test.ts`).
 
@@ -180,7 +180,7 @@ Suite after ticket 13: **1685/1685 PASS**, 0 fail.
 | 10 | Budget-exhausted corrective rejections print `decision.reason` ("corrective budget exhausted; …"), and both conversion sites rewrite the persisted audit event's text | `f22e3c8` | `tests/engine/verbs/dispatch-corrective.test.ts` (2) |
 
 Guard scope notes: since ticket 13 the **newness** guard (06) skips only the
-replay seams `REPLAY_SCRIPT` / `DSF_REPLAY_ENVELOPE`, where a real agent turn
+replay seams `REPLAY_SCRIPT` / `L3SF_REPLAY_ENVELOPE`, where a real agent turn
 has no commit window (recorded as a guard-skip note per ticket 11), and the
 **staleness** guard (07) has no skip causes: since ticket 12 it is enforced
 live *and* under replay, and since ticket 13 it is enforced under worktree
@@ -193,10 +193,10 @@ Follow-up hardening tickets (same session, upstream shape, test-first):
 | --- | --- | --- | --- |
 | 11 | Guard skips are recorded: a `guard-skip` note event (guard id + cause) lands in the ticket audit whenever the T11-newness or staleness guard is bypassed for replay/worktree runs; rerun verb test files added to the `npm test` manifest | `d64ecae` | `dispatch-t11-newness`/`-review-stale` (+5), replay + smoke walk assertions hardened |
 | 12 | The review-commit **staleness** guard is now live under replay cassettes (it needs no agent turn — only the newness guard keeps the replay skip); the transition-matrix fixture binds its audit SHAs and envelope pins to the target repo's real HEAD instead of the canned `abc1234` | `1390ab3` | `dispatch-review-stale` (+3 net, replay refusal now covered), matrix T01–T29 all green with the guard enforced |
-| 13 | Both T11 guards evaluate against the tree the worker commits in: `Workspace.workingHeadSha()` (LocalWorkspace → dispatch cwd HEAD; WorktreeWorkspace → `<DSF_HOME>/.worktrees/<feature>/<NN>/` HEAD via the idempotent `buildDispatchWorkspace` factory, opened pre-agent); worktree routing no longer skips either guard (bug 06's fabricated/pinned-SHA class closed in that configuration); the newness guard's only remaining skip is replay, the staleness guard skips never. `dispatchUnderLock` threads a `dsfHomeOverride` test seam | (this pass) | `workspace.test.ts` (+2 seam tests), `dispatch-t11-newness` (worktree apply + refusal) and `dispatch-review-stale` (worktree stale refusal + fresh apply) rewritten from skip-assertions to guard-live assertions; suite 1685/1685 |
+| 13 | Both T11 guards evaluate against the tree the worker commits in: `Workspace.workingHeadSha()` (LocalWorkspace → dispatch cwd HEAD; WorktreeWorkspace → `<L3SF_HOME>/.worktrees/<feature>/<NN>/` HEAD via the idempotent `buildDispatchWorkspace` factory, opened pre-agent); worktree routing no longer skips either guard (bug 06's fabricated/pinned-SHA class closed in that configuration); the newness guard's only remaining skip is replay, the staleness guard skips never. `dispatchUnderLock` threads a `l3sfHomeOverride` test seam | (this pass) | `workspace.test.ts` (+2 seam tests), `dispatch-t11-newness` (worktree apply + refusal) and `dispatch-review-stale` (worktree stale refusal + fresh apply) rewritten from skip-assertions to guard-live assertions; suite 1685/1685 |
 
 **Chain closure.** ticket-12 #12 (FR-7) — parked at `ready-to-merge` on bug 09
-— resumed after the fix: `dsf dispatch --feature=todo-app 12` fired **T28
+— resumed after the fix: `l3sf dispatch --feature=todo-app 12` fired **T28
 live** (`ready-to-merge → done`, `evt-dispatch-0013`), merge_record resolving
 the human-approved T23 route with `approved_commit 4dfc04e`. Every T02→T28
 step of ticket 12 is now live-driven; the corridor that produced bugs 06–10

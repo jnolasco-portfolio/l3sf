@@ -1,9 +1,9 @@
 # Bug: AC-checklist audit note says "appendd" in append mode
 
-**Found during:** qa-e2e-dsf (Phase C2, live T06 re-run), 2026-10-16
+**Found during:** qa-e2e-l3sf (Phase C2, live T06 re-run), 2026-10-16
 **Component:** `lib/ticket-file.ts` (`regenerateAcceptanceChecklist`)
 **Severity:** low (cosmetic, audit-trail text only)
-**Environment:** `dsf dispatch 01 --feature=todo-app` on `/tmp/qa-todo-app`
+**Environment:** `l3sf dispatch 01 --feature=todo-app` on `/tmp/qa-todo-app`
 
 ## Symptom
 

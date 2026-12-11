@@ -8,7 +8,7 @@
 
 **Status:** done
 
-- [x] `dsf-implement.md` step 4 states: append audit note as event rows inside the existing single `## Audit` block; never create a second heading
+- [x] `l3sf-implement.md` step 4 states: append audit note as event rows inside the existing single `## Audit` block; never create a second heading
 - [x] The "(initial state + this commit's `## Audit` appendix)" phrasing is folded into the new rule
 - [x] `npm test` passes (no schema/pin changes)
 - [x] Live verify: the repaired ticket re-runs a dispatch round (CI/review) without the malformed-audit refusal

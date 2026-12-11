@@ -13,11 +13,11 @@ Fixed in `corridor-2026-10-22/23` — contract paths are now rendered relative t
 
 **What to build:** The dispatch context block renders `ticket_path` and `spec_path` relative to the workspace root the role runs in, and says so, instead of emitting absolute paths under the target repository.
 
-**The observation.** Verify ran in the exact-commit checkout `/tmp/dsf-pinned-1e5bb518abac-10b1b18b`. Its prompt carried `- ticket_path: /tmp/qa-todo-app/.scratch/todo-app/issues/01-static-assets.md`, and both `read_file` calls on absolute target paths were refused:
+**The observation.** Verify ran in the exact-commit checkout `/tmp/l3sf-pinned-1e5bb518abac-10b1b18b`. Its prompt carried `- ticket_path: /tmp/qa-todo-app/.scratch/todo-app/issues/01-static-assets.md`, and both `read_file` calls on absolute target paths were refused:
 
 ```
 workspace escape denied: '/tmp/qa-todo-app/.scratch/todo-app/issues/01-static-assets.md'
-resolves outside workspace root '/tmp/dsf-pinned-1e5bb518abac-10b1b18b'
+resolves outside workspace root '/tmp/l3sf-pinned-1e5bb518abac-10b1b18b'
 ```
 
 The role recovered by searching the checkout for the files it had just been told to read, which cost steps and taught it to distrust the prompt.

@@ -1,6 +1,6 @@
 # Bug: three test-file type errors break `npm run typecheck` on main
 
-**Found during:** qa-e2e-dsf (Phase E/F), 2026-10-16
+**Found during:** qa-e2e-l3sf (Phase E/F), 2026-10-16
 **Severity:** medium
 **Environment:** `npm run typecheck` (`tsc --noEmit`)
 

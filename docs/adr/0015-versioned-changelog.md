@@ -65,9 +65,9 @@ written; the approval just advances state. Only refine writes changelog entries.
 |---|---|
 | `lib/refine-analysis.ts` | `ChangelogEntry` interface; `CHANGELOG_HEADING`, `CHANGELOG_ENTRY_PATTERN`, `CHANGELOG_FIELD_PATTERN` constants |
 | `lib/refine-spec.ts` | `parseChangelog(content)` — reads entries from spec.md; `appendChangelogEntry(args)` — writes a new entry to spec.md |
-| `skills/dsf-refine/SKILL.md` | Step 6: write changelog entry after writing spec.md |
-| `skills/dsf-to-spec/SKILL.md` | Note: changelog is written by refine, not to-spec |
-| `skills/dsf-to-tickets/SKILL.md` | Same note |
+| `skills/l3sf-refine/SKILL.md` | Step 6: write changelog entry after writing spec.md |
+| `skills/l3sf-to-spec/SKILL.md` | Note: changelog is written by refine, not to-spec |
+| `skills/l3sf-to-tickets/SKILL.md` | Same note |
 | `docs/adr/0013-spec-ticket-chain-coherence.md` | Update §Future — mark G3 as landed |
 | `tests/refine-spec.test.ts` | Tests for `parseChangelog` and `appendChangelogEntry` |
 
@@ -79,7 +79,7 @@ written; the approval just advances state. Only refine writes changelog entries.
   spec evolves. This is intentional — the history is the source of truth.
 - **Parse error tolerance.** `parseChangelog` skips malformed entries rather
   than refusing the spec. A broken changelog entry doesn't block refinement.
-- **Refine owns the changelog.** `dsf-to-spec` and `dsf-to-tickets` do not
+- **Refine owns the changelog.** `l3sf-to-spec` and `l3sf-to-tickets` do not
   write entries; they produce tickets, not specs. Refine writes spec.md and
   the changelog in the same pass.
 
@@ -96,7 +96,7 @@ written; the approval just advances state. Only refine writes changelog entries.
 
 ## Out of scope / Future
 
-- **`dsf spec-diff` CLI command.** A command that diffs two spec versions could
+- **`l3sf spec-diff` CLI command.** A command that diffs two spec versions could
   read the changelog and compute the diff. Not built yet.
 - **Machine-comparable diff format.** The current format is human-readable. A
   machine-readable variant (JSON) could be added later.

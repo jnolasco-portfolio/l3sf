@@ -13,10 +13,10 @@
 **Acceptance criteria:**
 
 1. `lib/triage-quote.ts` owns the check: `ticketNarrativeText`, `normalizeQuoteText`, `isVerbatimQuote`. `lib/orchestrator-decide.ts` imports them instead of keeping a private copy, so the bridge and the engine cannot drift.
-2. When `DSF_DISPATCH_ROLE=triage` and `DSF_TICKET_PATH` are both set, `submit_envelope` rejects an envelope whose `triage_analysis.body_quote` is not a verbatim substring of the ticket's narrative region. The result is an `isError` whose text names `triage_analysis.body_quote`, the normalized quote length, and says to copy one sentence exactly without adding quotation marks.
-3. A verbatim quote passes and is written to `DSF_ENVELOPE_OUT` unchanged.
-4. Without `DSF_TICKET_PATH`, or with a ticket that cannot be read or parsed, the check is skipped and the engine's own check remains the authority. A bridge that cannot read the ticket must not block a dispatch.
-5. The carrier passes the dispatch's ticket path to the bridge as `DSF_TICKET_PATH`.
+2. When `L3SF_DISPATCH_ROLE=triage` and `L3SF_TICKET_PATH` are both set, `submit_envelope` rejects an envelope whose `triage_analysis.body_quote` is not a verbatim substring of the ticket's narrative region. The result is an `isError` whose text names `triage_analysis.body_quote`, the normalized quote length, and says to copy one sentence exactly without adding quotation marks.
+3. A verbatim quote passes and is written to `L3SF_ENVELOPE_OUT` unchanged.
+4. Without `L3SF_TICKET_PATH`, or with a ticket that cannot be read or parsed, the check is skipped and the engine's own check remains the authority. A bridge that cannot read the ticket must not block a dispatch.
+5. The carrier passes the dispatch's ticket path to the bridge as `L3SF_TICKET_PATH`.
 6. Tests cover: the wrapping-quotes failure, a verbatim quote, whitespace normalization, the no-ticket-path skip, and the carrier config carrying the path.
 7. Corridor: triage on the opencode carrier reaches T02 in one dispatch where the previous run needed two, with the corrected quote visible in the trace as a rejected `submit_envelope` followed by an accepted one. Report steps, tokens and wall for the run.
 8. Gates green: `npx tsc --noEmit` zero errors; `npm test` zero failures.
@@ -26,7 +26,7 @@
 ## Outcome
 
 Landed as `lib/triage-quote.ts` (shared check), the triage branch in `submit_envelope`, and
-`DSF_TICKET_PATH` through the carrier's MCP environment. `orchestrator-decide.ts` imports the same
+`L3SF_TICKET_PATH` through the carrier's MCP environment. `orchestrator-decide.ts` imports the same
 helpers, so the bridge and the engine cannot drift.
 
 Corridor evidence (AC 7): three carrier runs on fresh rebuilds of the same ticket. Run 3 rejected a

@@ -4,7 +4,7 @@ status: accepted
 
 # Vocabulary disambiguation: scope, roadmap, and execution phases
 
-DSF's documentation and codebase use three overlapping vocabularies that share
+L3SF's documentation and codebase use three overlapping vocabularies that share
 the word "Phase" but describe different concepts. This collision caused real
 drift in the `blocked`-transition documentation (bug 07,
 .scratch/qa-e2e-2026-10-16-full/bug-reports/07-blocked-transitions-doc-drift.md)
@@ -34,7 +34,7 @@ Three distinct notions currently all get called "Phase 1" / "Phase 2":
 
 The current state of the docs conflates these. Examples:
 
-- `agents/dsf-orchestrator.md:28` said "Phase 1: 12-state main path
+- `agents/l3sf-orchestrator.md:28` said "Phase 1: 12-state main path
   (`blocked` deferred)" — wrong on both counts after `ac63f71` (blocked is
   legal, and "Phase 1" refers to the tool loop's phase-1, not feature scope).
 - `lib/state-machine.ts:115` has a `phase1` field whose comment says
@@ -52,7 +52,7 @@ always-true, but the field and the surrounding prose remain.
 ### 1. Rename "Phase 1" / "Phase 2" for feature scope → "current scope" /
    "deferred scope"
 
-When we mean "this transition / state / invariant is part of what DSF ships
+When we mean "this transition / state / invariant is part of what L3SF ships
 today", say **current scope**. When we mean "this was planned but not yet
 shipped", say **deferred scope**.
 
@@ -142,7 +142,7 @@ should flag cases where the surrounding prose is unclear.
   across `TRANSITIONS`, tests, and any downstream consumers. Retain as
   `scope` with a `@deprecated`-style comment pointing at the new vocabulary.
 - **Use "v1" / "v2" for scope.** Rejected: implies version numbers that
-  don't exist (DSF has no v1 release yet; "v1" would be ambiguous with
+  don't exist (L3SF has no v1 release yet; "v1" would be ambiguous with
   "v1 of the state machine" vs. "v1 of the tool loop"). "Current scope" /
   "deferred scope" is version-agnostic.
 

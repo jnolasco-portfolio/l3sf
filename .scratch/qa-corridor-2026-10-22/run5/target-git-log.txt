@@ -10,7 +10,7 @@
  .scratch/todo-app/issues/01-static-assets.md       |  19 +
  .../todo-app/issues/02-slice-with-no-criterion.md  |  13 +
  README.md                                          |   7 +
- dsf.sh                                             |   6 +
+ l3sf.sh                                             |   6 +
  package-lock.json                                  | 992 +++++++++++++++++++++
  package.json                                       |  19 +
  public/app.js                                      |  10 +

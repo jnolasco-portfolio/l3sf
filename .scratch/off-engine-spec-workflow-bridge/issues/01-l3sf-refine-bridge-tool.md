@@ -1,8 +1,8 @@
-# 01: `dsf_refine` bridge tool
+# 01: `l3sf_refine` bridge tool
 
-**What to build:** A new module `lib/spec-workflow/refine.ts` exports `runRefine({ feature, workspace, context7Client, braveClient, policyGate })` that reads `.scratch/<feature>/intent.md`, parses the 18 section headings from `SPEC_SECTION_HEADINGS`, runs the research phase (calling `Context7Client.query` per `external_dependencies` entry and `BraveSearchClient.search` when `policyGate.allowsWebSearch()`), and writes `.scratch/<feature>/spec.md` with the 18 sections, the `**Research:**` provenance stamp, the `**Source:**` chain pointer, and the `## Changelog` entry. `lib/mcp/server.ts` exposes this as the `dsf_refine` MCP tool with a Zod schema `{ feature: string }`. The tool is added to a new `SPEC_WORKFLOW_TOOL_NAMES` exported set alongside `READ_ONLY_TOOL_NAMES` and `STATE_MUTATING_TOOL_NAMES`. From the user's perspective: an opencode session against a target repo can run `dsf_refine` on a hand-written or dsf-to-spec-written `intent.md` and get a durable `spec.md` on disk with grounded research, without leaving the opencode session.
+**What to build:** A new module `lib/spec-workflow/refine.ts` exports `runRefine({ feature, workspace, context7Client, braveClient, policyGate })` that reads `.scratch/<feature>/intent.md`, parses the 18 section headings from `SPEC_SECTION_HEADINGS`, runs the research phase (calling `Context7Client.query` per `external_dependencies` entry and `BraveSearchClient.search` when `policyGate.allowsWebSearch()`), and writes `.scratch/<feature>/spec.md` with the 18 sections, the `**Research:**` provenance stamp, the `**Source:**` chain pointer, and the `## Changelog` entry. `lib/mcp/server.ts` exposes this as the `l3sf_refine` MCP tool with a Zod schema `{ feature: string }`. The tool is added to a new `SPEC_WORKFLOW_TOOL_NAMES` exported set alongside `READ_ONLY_TOOL_NAMES` and `STATE_MUTATING_TOOL_NAMES`. From the user's perspective: an opencode session against a target repo can run `l3sf_refine` on a hand-written or l3sf-to-spec-written `intent.md` and get a durable `spec.md` on disk with grounded research, without leaving the opencode session.
 
-**Source:** /home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md
+**Source:** plan/off-engine-spec-workflow-bridge.md
 **Research:** context7=0, web_search=0, anchors=lib/mcp/server.ts, lib/refine-analysis.ts, lib/refine-spec.ts, lib/engine/seams/{context7,web-search,workspace/local,artifact-store/local,policy-gate}.ts, tests/mcp/server.test.ts, tests/skills/off-engine-guard.test.ts
 **Resolved Libraries:** none
 **Applicable ADRs:** ADR-0001, ADR-0017, ADR-0018, ADR-0020
@@ -14,14 +14,14 @@
 - [x] The written `spec.md` parses cleanly under `lib/refine-spec.ts:parseLocalSpec` (the same parser the engine's T06 fast-forward uses).
 - [x] The `**Research:**` provenance line is populated from the bridge's own context7 and web_search call counts (`context7_queries`, `web_searches`, `codebase_anchors`).
 - [x] The `**Source:**` chain pointer in `spec.md` references the durable source (the plan or `intent.md` per ADR-0018).
-- [x] The `## Changelog` section in `spec.md` carries one entry per `dsf_refine` call (`spec_version: "1.0.0"`, `trigger: "off-engine bridge"`).
-- [x] `lib/mcp/server.ts` exports a new `SPEC_WORKFLOW_TOOL_NAMES` constant containing `dsf_refine` (and `dsf_to_tickets` in ticket 02).
-- [x] The `dsf_refine` tool's input schema is `{ feature: string }` (Zod). Missing `feature` is a typed `INVALID_PARAMS` JSON-RPC error.
-- [x] The `callTool` switch in `lib/mcp/server.ts` handles the `dsf_refine` case, calling `runRefine` with seam dependencies constructed in the same shape as the read-only tools.
+- [x] The `## Changelog` section in `spec.md` carries one entry per `l3sf_refine` call (`spec_version: "1.0.0"`, `trigger: "off-engine bridge"`).
+- [x] `lib/mcp/server.ts` exports a new `SPEC_WORKFLOW_TOOL_NAMES` constant containing `l3sf_refine` (and `l3sf_to_tickets` in ticket 02).
+- [x] The `l3sf_refine` tool's input schema is `{ feature: string }` (Zod). Missing `feature` is a typed `INVALID_PARAMS` JSON-RPC error.
+- [x] The `callTool` switch in `lib/mcp/server.ts` handles the `l3sf_refine` case, calling `runRefine` with seam dependencies constructed in the same shape as the read-only tools.
 - [x] Error mapping: `MissingSectionsError` → `INVALID_PARAMS` with the missing section list; `Context7Error` and `BraveSearchUnavailableError` → `INTERNAL_ERROR` with the underlying message; `WorkspaceEscapeError` → typed error with the escaped path.
 - [x] `tests/spec-workflow/refine.test.ts` (new) covers the happy path, missing-sections path, research-disabled path (no web_search calls), workspace-escape path, and typed-error paths.
-- [x] `tests/mcp/server.test.ts` adds: the three-set union assertion (`READ_ONLY` ∪ `SPEC_WORKFLOW` ∪ `STATE_MUTATING`) covers every `TOOL_NAMES` entry; `dsf_refine` happy-path test (typed `RefineResult` shape); `dsf_refine` missing-`feature` refusal test.
-- [x] The `**Status:**` line stays at `needs-triage` after the implementation lands (this ticket is upstream-shape; the engine re-shapes via `dsf intake` on next dispatch).
+- [x] `tests/mcp/server.test.ts` adds: the three-set union assertion (`READ_ONLY` ∪ `SPEC_WORKFLOW` ∪ `STATE_MUTATING`) covers every `TOOL_NAMES` entry; `l3sf_refine` happy-path test (typed `RefineResult` shape); `l3sf_refine` missing-`feature` refusal test.
+- [x] The `**Status:**` line stays at `needs-triage` after the implementation lands (this ticket is upstream-shape; the engine re-shapes via `l3sf intake` on next dispatch).
 
 ## Comments
 
@@ -38,10 +38,10 @@
 - Dependencies: `lib/mcp/server.ts` (read-only MCP bridge), `lib/refine-spec.ts` (parser), `lib/refine-analysis.ts` (template headings), seam clients (`Context7Client`, `BraveSearchClient`), `PolicyGate`
 - Risks: research phase depends on policy-gate-controlled `web_search`; off-engine callers without web search see `context7=0, web_search=0` provenance; workspace-escape errors must surface typed `WorkspaceEscapeError`
 
-**Rationale:** Valid, in scope, and complete enough to implement. The ticket body is a detailed implementation spec: `lib/spec-workflow/refine.ts` shape, MCP tool exposure via `SPEC_WORKFLOW_TOOL_NAMES`, error mapping, and full acceptance criteria. No clarification questions; no related ticket to dedupe against. Ticket carries `**Source:** /home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md` for provenance.
+**Rationale:** Valid, in scope, and complete enough to implement. The ticket body is a detailed implementation spec: `lib/spec-workflow/refine.ts` shape, MCP tool exposure via `SPEC_WORKFLOW_TOOL_NAMES`, error mapping, and full acceptance criteria. No clarification questions; no related ticket to dedupe against. Ticket carries `**Source:** plan/off-engine-spec-workflow-bridge.md` for provenance.
 
 ## Audit
 
 ### Reconcile (2026-10-29)
 
-Implemented. `lib/spec-workflow/refine.ts` provides the `dsf_refine` bridge (the `## Preconditions` / `## Standalone contract` carve-out is honoured per ADR-0028), and `lib/mcp/server.ts` serves it over JSON-RPC.
+Implemented. `lib/spec-workflow/refine.ts` provides the `l3sf_refine` bridge (the `## Preconditions` / `## Standalone contract` carve-out is honoured per ADR-0028), and `lib/mcp/server.ts` serves it over JSON-RPC.

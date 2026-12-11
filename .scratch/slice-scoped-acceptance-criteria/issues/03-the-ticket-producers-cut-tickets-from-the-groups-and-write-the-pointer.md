@@ -4,7 +4,7 @@
 
 **Source:** ADR-0031 § 5.
 
-**Where:** the off-engine bridge's slicer and writer in `lib/spec-workflow/to-tickets.ts`, and the `dsf-to-tickets` skill's contract in `skills/dsf-to-tickets/SKILL.md`.
+**Where:** the off-engine bridge's slicer and writer in `lib/spec-workflow/to-tickets.ts`, and the `l3sf-to-tickets` skill's contract in `skills/l3sf-to-tickets/SKILL.md`.
 
 **Blocked by:** 01, 02
 

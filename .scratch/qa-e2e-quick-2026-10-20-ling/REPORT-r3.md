@@ -1,6 +1,6 @@
-# DSF QA — quick sweep, round 3 (tickets 05, 06, 07), 2026-10-20
+# L3SF QA — quick sweep, round 3 (tickets 05, 06, 07), 2026-10-20
 
-Continuation of `.scratch/qa-e2e-quick-2026-10-20-ling/REPORT.md` (rounds 1 and 2: ticket 03 / FR-1 CLI, ticket 04 / FR-2 HTTP API). Same target (`/tmp/qa-todo-app`), same route (Ornith-1.5-35B-A3B-GGUF-Q4_K_M @ `http://lemonade:13305/v1`, `DSF_OPENAI_TIMEOUT_MS=1800000`), same quick-mode corridor.
+Continuation of `.scratch/qa-e2e-quick-2026-10-20-ling/REPORT.md` (rounds 1 and 2: ticket 03 / FR-1 CLI, ticket 04 / FR-2 HTTP API). Same target (`/tmp/qa-todo-app`), same route (Ornith-1.5-35B-A3B-GGUF-Q4_K_M @ `http://lemonade:13305/v1`, `L3SF_OPENAI_TIMEOUT_MS=1800000`), same quick-mode corridor.
 
 ## Before the round
 

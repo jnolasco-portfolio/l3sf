@@ -8,7 +8,7 @@
 
 **Status:** done
 
-- [x] `dsf-refine.md` step 4 states the render shape: one bullet per resolved entry as `- <name>@<version> (<context7_id>)`, exactly the shape the resolved-library reader parses; unresolved/note content stays as prose that the reader ignores
+- [x] `l3sf-refine.md` step 4 states the render shape: one bullet per resolved entry as `- <name>@<version> (<context7_id>)`, exactly the shape the resolved-library reader parses; unresolved/note content stays as prose that the reader ignores
 - [x] `npm test` passes (no schema/pin changes)
 - [x] Live verify: a re-refined spec whose research resolves a library carries the `- name@version (...)` bullet and the ticket preamble renders `**Resolved Libraries:**` non-empty
 

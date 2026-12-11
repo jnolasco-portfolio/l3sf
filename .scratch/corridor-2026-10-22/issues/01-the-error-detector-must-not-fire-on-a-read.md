@@ -15,7 +15,7 @@ Fixed in `corridor-2026-10-22/22` — the error detector now counts only write/c
 
 **Live evidence (2026-10-22, the corridor's T06 refine dispatch):** the refine role's research sub-skill failed twice and the refine role reported both failures honestly in its envelope:
 
-> "Research phase was not completed — dsf-research failed twice this run (engine tool-loop budget exhausted on repeated read_file failures, then missing tool results), so no context7/web_search grounding is present and no AC is marked (researched)"
+> "Research phase was not completed — l3sf-research failed twice this run (engine tool-loop budget exhausted on repeated read_file failures, then missing tool results), so no context7/web_search grounding is present and no AC is marked (researched)"
 
 The first failure was the detector, and the detector's own message named the cause: "a `read_file` tool failing in 3 consecutive steps".
 

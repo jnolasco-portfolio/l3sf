@@ -13,7 +13,7 @@
         "result": {
           "protocolVersion": "2024-11-05",
           "serverInfo": {
-            "name": "dsf-mcp",
+            "name": "l3sf-mcp",
             "version": "0.0.0"
           },
           "capabilities": {
@@ -171,7 +171,7 @@
               }
             },
             {
-              "name": "dsf_refine",
+              "name": "l3sf_refine",
               "description": "Refine an intent.md into a durable spec.md on disk (off-engine bridge). Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections, runs the research phase (context7 per external_dependency, brave_search when policy allows), writes `.scratch/<feature>/spec.md` with a `**Research:**` provenance stamp, a `**Source:**` chain pointer, and a `## Changelog` entry.",
               "inputSchema": {
                 "$schema": "http://json-schema.org/draft-07/schema#",
@@ -189,8 +189,8 @@
               }
             },
             {
-              "name": "dsf_to_tickets",
-              "description": "Slice a refined spec.md into per-ticket files (off-engine bridge). Reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` and `## User Stories` sections, and writes one upstream-shape ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`. Tickets are parseable by `dsf intake` on the next `dsf run --prompt`.",
+              "name": "l3sf_to_tickets",
+              "description": "Slice a refined spec.md into per-ticket files (off-engine bridge). Reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` and `## User Stories` sections, and writes one upstream-shape ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`. Tickets are parseable by `l3sf intake` on the next `l3sf run --prompt`.",
               "inputSchema": {
                 "$schema": "http://json-schema.org/draft-07/schema#",
                 "type": "object",
@@ -216,7 +216,7 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {
             "feature": "g-bridge"
           }
@@ -241,7 +241,7 @@
         "id": 4,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {
             "feature": "g-bridge"
           }
@@ -266,7 +266,7 @@
         "id": 5,
         "method": "tools/call",
         "params": {
-          "name": "dsf_to_tickets",
+          "name": "l3sf_to_tickets",
           "arguments": {
             "feature": "g-bridge"
           }
@@ -291,7 +291,7 @@
         "id": 6,
         "method": "tools/call",
         "params": {
-          "name": "dsf_to_tickets",
+          "name": "l3sf_to_tickets",
           "arguments": {
             "feature": "g-bridge"
           }
@@ -316,7 +316,7 @@
         "id": 7,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {}
         }
       },
@@ -340,7 +340,7 @@
         "id": 8,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {
             "feature": "does-not-exist"
           }
@@ -353,7 +353,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\n  \"error\": \"MissingIntent\",\n  \"message\": \"intent.md not found at '.scratch/does-not-exist/intent.md'. Write the intent first (hand-authored, or via /dsf-to-spec in dsf tui / dsf run --prompt), then re-run dsf_refine.\",\n  \"path\": \".scratch/does-not-exist/intent.md\"\n}"
+              "text": "{\n  \"error\": \"MissingIntent\",\n  \"message\": \"intent.md not found at '.scratch/does-not-exist/intent.md'. Write the intent first (hand-authored, or via /l3sf-to-spec in l3sf tui / l3sf run --prompt), then re-run l3sf_refine.\",\n  \"path\": \".scratch/does-not-exist/intent.md\"\n}"
             }
           ],
           "isError": true
@@ -366,7 +366,7 @@
         "id": 9,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {
             "feature": "g-partial"
           }
@@ -391,7 +391,7 @@
         "id": 10,
         "method": "tools/call",
         "params": {
-          "name": "dsf_refine",
+          "name": "l3sf_refine",
           "arguments": {
             "feature": "g-brave"
           }
@@ -404,7 +404,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\n  \"error\": \"MissingIntent\",\n  \"message\": \"intent.md not found at '.scratch/g-brave/intent.md'. Write the intent first (hand-authored, or via /dsf-to-spec in dsf tui / dsf run --prompt), then re-run dsf_refine.\",\n  \"path\": \".scratch/g-brave/intent.md\"\n}"
+              "text": "{\n  \"error\": \"MissingIntent\",\n  \"message\": \"intent.md not found at '.scratch/g-brave/intent.md'. Write the intent first (hand-authored, or via /l3sf-to-spec in l3sf tui / l3sf run --prompt), then re-run l3sf_refine.\",\n  \"path\": \".scratch/g-brave/intent.md\"\n}"
             }
           ],
           "isError": true
@@ -417,7 +417,7 @@
         "id": 11,
         "method": "tools/call",
         "params": {
-          "name": "dsf_to_tickets",
+          "name": "l3sf_to_tickets",
           "arguments": {}
         }
       },
@@ -441,7 +441,7 @@
         "id": 12,
         "method": "tools/call",
         "params": {
-          "name": "dsf_to_tickets",
+          "name": "l3sf_to_tickets",
           "arguments": {
             "feature": "does-not-exist"
           }
@@ -454,7 +454,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\n  \"error\": \"SpecNotFound\",\n  \"message\": \"spec.md not found at '.scratch/does-not-exist/spec.md'. Run dsf_refine first to produce the durable spec, then re-run dsf_to_tickets.\",\n  \"path\": \".scratch/does-not-exist/spec.md\"\n}"
+              "text": "{\n  \"error\": \"SpecNotFound\",\n  \"message\": \"spec.md not found at '.scratch/does-not-exist/spec.md'. Run l3sf_refine first to produce the durable spec, then re-run l3sf_to_tickets.\",\n  \"path\": \".scratch/does-not-exist/spec.md\"\n}"
             }
           ],
           "isError": true
@@ -469,7 +469,7 @@
         "params": {
           "name": "skill_run",
           "arguments": {
-            "skill": "dsf-implement"
+            "skill": "l3sf-implement"
           }
         }
       },
@@ -480,7 +480,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'skill_run' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and dsf_refine, dsf_to_tickets (the spec-workflow tool set). Use dsf run --prompt or dsf tui for state-mutating tools.\",\n  \"tool\": \"skill_run\"\n}"
+              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'skill_run' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and l3sf_refine, l3sf_to_tickets (the spec-workflow tool set). Use l3sf run --prompt or l3sf tui for state-mutating tools.\",\n  \"tool\": \"skill_run\"\n}"
             }
           ],
           "isError": true
@@ -506,7 +506,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'apply_patch' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and dsf_refine, dsf_to_tickets (the spec-workflow tool set). Use dsf run --prompt or dsf tui for state-mutating tools.\",\n  \"tool\": \"apply_patch\"\n}"
+              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'apply_patch' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and l3sf_refine, l3sf_to_tickets (the spec-workflow tool set). Use l3sf run --prompt or l3sf tui for state-mutating tools.\",\n  \"tool\": \"apply_patch\"\n}"
             }
           ],
           "isError": true
@@ -532,7 +532,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'create_commit' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and dsf_refine, dsf_to_tickets (the spec-workflow tool set). Use dsf run --prompt or dsf tui for state-mutating tools.\",\n  \"tool\": \"create_commit\"\n}"
+              "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'create_commit' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_files, search_content, context7_query, web_search, list_artifacts, read_artifact and l3sf_refine, l3sf_to_tickets (the spec-workflow tool set). Use l3sf run --prompt or l3sf tui for state-mutating tools.\",\n  \"tool\": \"create_commit\"\n}"
             }
           ],
           "isError": true
@@ -558,12 +558,12 @@
           "content": [
             {
               "type": "text",
-              "text": "---\nspec_version: \"1.0.1\"\nacceptance_criteria_version: \"1.0.1\"\niter: \"2\"\n---\n\n# g-bridge — Off-engine refined spec\n\n> Refined by the off-engine `dsf_refine` bridge on 2026-10-18. Intent lifted from .scratch/g-bridge/intent.md. Research phase counts: context7=1 queries, web_search=0 queries, anchors=1.\n\n## Problem Statement\n\nThe todo CLI's `list` output is plain text; users cannot distinguish done from open items at a glance in long lists.\n\n## Proposed Solution\n\nUse the `chalk` package (declared external dependency) to style `list` output: done rows use `chalk.dim(...)`, and each todo title is wrapped with `chalk.bold(...)` when the todo is open. Keep a `.level` check so output degrades to plain text when not a TTY.\n\n## Out of Scope\n\n- Changing the storage schema or subcommand set.\n- Handling other output surfaces (`add`, `done`, `rm`) colors are irrelevant outside `list`.\n\n## User Stories\n\n- As a terminal user, I want done todos dimmed in `list` so I can find open tasks quickly.\n- As a terminal user, I want open todo titles bold so they stand out.\n\n## Functional Requirements\n\n- FR-1: `list` output renders done rows dim via `chalk.dim` and open titles bold via `chalk.bold`.\n- FR-2: When stdout is not a TTY, `chalk` auto-disables colors and `list` output is plain text.\n\n## Non-Functional Requirements\n\n- Adds no runtime beyond the single `chalk` dependency.\n- No change to exit codes or stderr behavior.\n\n## Testing Strategy\n\n- Extend `tests/todo.test.js` with a color-mode test forcing `chalk.level = 3` and asserting ANSI codes wrap done/open rows.\n\n## Testable Acceptance Criteria\n\n- [ ] `list` wraps open todo titles ANSI bold and done rows ANSI dim when color is enabled.\n- [ ] `list` emits no ANSI escapes when `chalk.level` is 0 (piped output).\n\n## Edge Cases\n\n- Empty list → no output, no styling calls needed.\n- Mixed open/done list → each row styled per its own state.\n\n## Error-Handling Requirements\n\n- Styling failures must not change exit codes; errors only from existing CLI paths.\n\n## External Dependencies\n\n- `chalk` npm package (latest stable) for ANSI styling; verify `dim`, `bold`, `level`, `strip-ansi`-free usage against its current API surface before writing code.\n\n## Codebase Anchors\n\n- `.scratch/todo-app/` is the sibling feature; this feature's code lives at target root `bin/todo.js` and `tests/todo.test.js` when adopted into the dummy app.\n\n## Data and Migration Considerations\n\n- None; `.todo.json` schema untouched.\n\n## Security and Privacy Considerations\n\n- None; no network calls, no data leaves disk.\n\n## Observability Requirements\n\n- None beyond existing CLI behavior.\n\n## Rollback Considerations\n\n- Reverting the single styling change restores plain output; `chalk` can be dropped cleanly.\n\n## Applicable ADRs\n\n- None for this standalone probe feature.\n\n## Open Questions\n\n- None blocking; pick the chalk API surface from resolved documentation during refine.\n\n## Source notes\n\nProse from intent.md that did not match a canonical 18-section heading. Kept here verbatim so a refine round never silently drops human prose.\n\n### Further Notes\n\nThis feature exists to exercise the context7 research path: External Dependencies is non-empty by design so refine resolves the `chalk` library and stamps `**Resolved Libraries:**` in spec.md.\n\n## Changelog\n\n### [1.0.1] 2026-10-18\n\n**Summary:** Re-refined via the off-engine bridge: 1 refined, 17 lifted.\n**Affected sections:** open_questions\n**Trigger:** off-engine bridge (iter 2)\n**Research:** context7=1 queries, web_search=0 queries, anchors=1\n\n### [1.0.0] 2026-10-18\n\n**Summary:** Initial spec refined from intent.md via the off-engine `dsf_refine` bridge.\n**Affected sections:** problem_statement, proposed_solution, out_of_scope, user_stories, functional_requirements, non_functional_requirements, testing_strategy, testable_acceptance_criteria, edge_cases, error_handling_requirements, external_dependencies, codebase_anchors, data_and_migration_considerations, security_and_privacy_considerations, observability_requirements, rollback_considerations, applicable_adrs, open_questions\n**Trigger:** off-engine bridge (iter 1)\n**Research:** context7=1 queries, web_search=0 queries, anchors=1\n"
+              "text": "---\nspec_version: \"1.0.1\"\nacceptance_criteria_version: \"1.0.1\"\niter: \"2\"\n---\n\n# g-bridge — Off-engine refined spec\n\n> Refined by the off-engine `l3sf_refine` bridge on 2026-10-18. Intent lifted from .scratch/g-bridge/intent.md. Research phase counts: context7=1 queries, web_search=0 queries, anchors=1.\n\n## Problem Statement\n\nThe todo CLI's `list` output is plain text; users cannot distinguish done from open items at a glance in long lists.\n\n## Proposed Solution\n\nUse the `chalk` package (declared external dependency) to style `list` output: done rows use `chalk.dim(...)`, and each todo title is wrapped with `chalk.bold(...)` when the todo is open. Keep a `.level` check so output degrades to plain text when not a TTY.\n\n## Out of Scope\n\n- Changing the storage schema or subcommand set.\n- Handling other output surfaces (`add`, `done`, `rm`) colors are irrelevant outside `list`.\n\n## User Stories\n\n- As a terminal user, I want done todos dimmed in `list` so I can find open tasks quickly.\n- As a terminal user, I want open todo titles bold so they stand out.\n\n## Functional Requirements\n\n- FR-1: `list` output renders done rows dim via `chalk.dim` and open titles bold via `chalk.bold`.\n- FR-2: When stdout is not a TTY, `chalk` auto-disables colors and `list` output is plain text.\n\n## Non-Functional Requirements\n\n- Adds no runtime beyond the single `chalk` dependency.\n- No change to exit codes or stderr behavior.\n\n## Testing Strategy\n\n- Extend `tests/todo.test.js` with a color-mode test forcing `chalk.level = 3` and asserting ANSI codes wrap done/open rows.\n\n## Testable Acceptance Criteria\n\n- [ ] `list` wraps open todo titles ANSI bold and done rows ANSI dim when color is enabled.\n- [ ] `list` emits no ANSI escapes when `chalk.level` is 0 (piped output).\n\n## Edge Cases\n\n- Empty list → no output, no styling calls needed.\n- Mixed open/done list → each row styled per its own state.\n\n## Error-Handling Requirements\n\n- Styling failures must not change exit codes; errors only from existing CLI paths.\n\n## External Dependencies\n\n- `chalk` npm package (latest stable) for ANSI styling; verify `dim`, `bold`, `level`, `strip-ansi`-free usage against its current API surface before writing code.\n\n## Codebase Anchors\n\n- `.scratch/todo-app/` is the sibling feature; this feature's code lives at target root `bin/todo.js` and `tests/todo.test.js` when adopted into the dummy app.\n\n## Data and Migration Considerations\n\n- None; `.todo.json` schema untouched.\n\n## Security and Privacy Considerations\n\n- None; no network calls, no data leaves disk.\n\n## Observability Requirements\n\n- None beyond existing CLI behavior.\n\n## Rollback Considerations\n\n- Reverting the single styling change restores plain output; `chalk` can be dropped cleanly.\n\n## Applicable ADRs\n\n- None for this standalone probe feature.\n\n## Open Questions\n\n- None blocking; pick the chalk API surface from resolved documentation during refine.\n\n## Source notes\n\nProse from intent.md that did not match a canonical 18-section heading. Kept here verbatim so a refine round never silently drops human prose.\n\n### Further Notes\n\nThis feature exists to exercise the context7 research path: External Dependencies is non-empty by design so refine resolves the `chalk` library and stamps `**Resolved Libraries:**` in spec.md.\n\n## Changelog\n\n### [1.0.1] 2026-10-18\n\n**Summary:** Re-refined via the off-engine bridge: 1 refined, 17 lifted.\n**Affected sections:** open_questions\n**Trigger:** off-engine bridge (iter 2)\n**Research:** context7=1 queries, web_search=0 queries, anchors=1\n\n### [1.0.0] 2026-10-18\n\n**Summary:** Initial spec refined from intent.md via the off-engine `l3sf_refine` bridge.\n**Affected sections:** problem_statement, proposed_solution, out_of_scope, user_stories, functional_requirements, non_functional_requirements, testing_strategy, testable_acceptance_criteria, edge_cases, error_handling_requirements, external_dependencies, codebase_anchors, data_and_migration_considerations, security_and_privacy_considerations, observability_requirements, rollback_considerations, applicable_adrs, open_questions\n**Trigger:** off-engine bridge (iter 1)\n**Research:** context7=1 queries, web_search=0 queries, anchors=1\n"
             }
           ]
         }
       }
     }
   ],
-  "stderr": "[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"code\":-32602,\"paramName\":\"feature\",\"name\":\"InvalidParamsError\"}\n[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"intentPath\":\".scratch/does-not-exist/intent.md\",\"name\":\"MissingIntentError\"}\n[dsf-mcp] debug: tools/call 'dsf_refine' failed {\"intentPath\":\".scratch/g-brave/intent.md\",\"name\":\"MissingIntentError\"}\n[dsf-mcp] debug: tools/call 'dsf_to_tickets' failed {\"code\":-32602,\"paramName\":\"feature\",\"name\":\"InvalidParamsError\"}\n[dsf-mcp] debug: tools/call 'dsf_to_tickets' failed {\"specPath\":\".scratch/does-not-exist/spec.md\",\"name\":\"SpecNotFoundError\"}\n[dsf-mcp] debug: tools/call 'skill_run' failed {\"toolName\":\"skill_run\",\"name\":\"ToolNotAvailableError\"}\n[dsf-mcp] debug: tools/call 'apply_patch' failed {\"toolName\":\"apply_patch\",\"name\":\"ToolNotAvailableError\"}\n[dsf-mcp] debug: tools/call 'create_commit' failed {\"toolName\":\"create_commit\",\"name\":\"ToolNotAvailableError\"}\n"
+  "stderr": "[l3sf-mcp] debug: tools/call 'l3sf_refine' failed {\"code\":-32602,\"paramName\":\"feature\",\"name\":\"InvalidParamsError\"}\n[l3sf-mcp] debug: tools/call 'l3sf_refine' failed {\"intentPath\":\".scratch/does-not-exist/intent.md\",\"name\":\"MissingIntentError\"}\n[l3sf-mcp] debug: tools/call 'l3sf_refine' failed {\"intentPath\":\".scratch/g-brave/intent.md\",\"name\":\"MissingIntentError\"}\n[l3sf-mcp] debug: tools/call 'l3sf_to_tickets' failed {\"code\":-32602,\"paramName\":\"feature\",\"name\":\"InvalidParamsError\"}\n[l3sf-mcp] debug: tools/call 'l3sf_to_tickets' failed {\"specPath\":\".scratch/does-not-exist/spec.md\",\"name\":\"SpecNotFoundError\"}\n[l3sf-mcp] debug: tools/call 'skill_run' failed {\"toolName\":\"skill_run\",\"name\":\"ToolNotAvailableError\"}\n[l3sf-mcp] debug: tools/call 'apply_patch' failed {\"toolName\":\"apply_patch\",\"name\":\"ToolNotAvailableError\"}\n[l3sf-mcp] debug: tools/call 'create_commit' failed {\"toolName\":\"create_commit\",\"name\":\"ToolNotAvailableError\"}\n"
 }

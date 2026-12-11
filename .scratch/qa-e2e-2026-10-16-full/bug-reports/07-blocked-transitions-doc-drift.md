@@ -1,9 +1,9 @@
 # Bug: the docs still describe the `blocked` transitions as Phase-1 deferred, but `ac63f71` activated them
 
-**Found during:** qa-e2e-dsf (post-sweep review of the transition matrix exclusions), 2026-10-16
+**Found during:** qa-e2e-l3sf (post-sweep review of the transition matrix exclusions), 2026-10-16
 **Component:** `lib/state-machine.ts` (header comment + `phase1` flag), `docs/spec.md` § Blocked-State Persistence, `docs/adr/0005-phase-1-main-path-only.md`
 **Severity:** low (documentation only; no reachable misbehaviour today)
-**Environment:** DSF_HOME at `ecb153c` (base), any model
+**Environment:** L3SF_HOME at `ecb153c` (base), any model
 **Status:** FIXED (docs corrected alongside this report; `lib/state-machine.ts` comment and `phase1` field doc, `docs/spec.md`, ADR-0005 amendment)
 
 ## Symptom
@@ -19,7 +19,7 @@ docs.
 | `lib/state-machine.ts:1-4` (header) | "Phase 1 excludes every transition involving it (T04, T15, T22, T30, T31, T32) — see ADR-0005 and the per-transition `phase1` flag below" |
 | `docs/spec.md:280` | "Phase 1 refuses every transition to or from `blocked`" |
 | `docs/adr/0005-phase-1-main-path-only.md:7` (status: accepted) | `blocked` and T15/T22/T30/T31/T32 "are deferred to Phase 2" |
-| `skills/qa-e2e-dsf/SKILL.md:57,310` | "Deferred to Phase 2 (do NOT exercise)" / "excluding T04/T15/T22/T30/T31/T32" |
+| `skills/qa-e2e-l3sf/SKILL.md:57,310` | "Deferred to Phase 2 (do NOT exercise)" / "excluding T04/T15/T22/T30/T31/T32" |
 
 ## Why it is stale
 
@@ -77,7 +77,7 @@ Corrected:
   \`ac63f71\`)**`), and the two reconciliation notes now record the activation.
 - `docs/adr/0005-phase-1-main-path-only.md` — appended a dated **Amendment**
   section pointing at `ac63f71`; the original decision text is retained.
-- `qa-e2e-dsf` skill (outside DSF_HOME, no DSF commit covers it) — the exclusion
+- `qa-e2e-l3sf` skill (outside L3SF_HOME, no L3SF commit covers it) — the exclusion
   list now says the six are legal but not drivable live (no role proposes
   `blocked`), instead of Phase-2 deferred.
 
@@ -90,14 +90,14 @@ tests and should move in a reviewed change of their own:
 | File | Line | Text |
 |---|---|---|
 | `lib/engine/seams/dispatch-t13.ts` | 137 | "the deferred-blocked substitute" |
-| `lib/engine/langgraph/prompts/dsf-ci.md` | 85 | "T15 … is deferred per ADR-0005" |
+| `lib/engine/langgraph/prompts/l3sf-ci.md` | 85 | "T15 … is deferred per ADR-0005" |
 | `lib/ci-classification.ts` | 52 | "stand-in for the deferred `blocked` transition" |
 | `docs/agents/triage-labels.md` | 35 | "`blocked` (T04) is deferred to Phase 2" |
-| `docs/adr/0023-dsf-ci-policy-surface.md` | 37 (G6) | "T15 … is a Phase 2 transition" |
+| `docs/adr/0023-l3sf-ci-policy-surface.md` | 37 (G6) | "T15 … is a Phase 2 transition" |
 | `docs/guide.md` | 443 | "canonical-but-Phase-1-deferred `blocked`" |
-| `skills/dsf-setup-matt-pocock-skills/triage-labels.md` | 35 | same as `docs/agents/triage-labels.md` |
-| `agents/dsf-ci.md` | 15, 45 | "T15 (Phase 2) → `blocked`" |
-| `agents/dsf-orchestrator.md` | 28 | "Phase 1: 12-state main path (`blocked` deferred)" |
+| `skills/l3sf-setup-matt-pocock-skills/triage-labels.md` | 35 | same as `docs/agents/triage-labels.md` |
+| `agents/l3sf-ci.md` | 15, 45 | "T15 (Phase 2) → `blocked`" |
+| `agents/l3sf-orchestrator.md` | 28 | "Phase 1: 12-state main path (`blocked` deferred)" |
 
 `docs/spec.md:697` (invariant phase markers), `docs/spec.md:767` (merge closure
 checklist), `docs/spec.md:848` (v0.2 changelog), and the ADR-0005 amendment

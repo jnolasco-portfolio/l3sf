@@ -2,7 +2,7 @@
 
 **Severity:** Medium-High
 
-**Discovered in:** live C5 drift-probe setup (`dsf dispatch 03 --feature=list-ux`, 2026-10-17, `/tmp/qa-todo-app`), after the bug-01 prompt fix landed
+**Discovered in:** live C5 drift-probe setup (`l3sf dispatch 03 --feature=list-ux`, 2026-10-17, `/tmp/qa-todo-app`), after the bug-01 prompt fix landed
 
 ## Repro
 
@@ -30,7 +30,7 @@ subsequent apply_patch against this file fails with git apply errors
 
 ## Root cause
 
-The refine role's tool surface (`skills/dsf-refine/schemas.ts` `RoleTooling.tools`:
+The refine role's tool surface (`skills/l3sf-refine/schemas.ts` `RoleTooling.tools`:
 `read_file`, `search_files`, `search_content`, `apply_patch`, `skill_run`,
 `write_todo`) lacks `write_file`, while the prompt already references a `write`
 call ("Your terminal action is exactly one `write` call to `{{SPEC_PATH}}`").
@@ -46,7 +46,7 @@ rewrite drifted content reliably — `write_file` exists for exactly this class.
 
 ## Suggested fix
 
-1. Add `write_file` to `RoleTooling.tools` in `skills/dsf-refine/schemas.ts`
+1. Add `write_file` to `RoleTooling.tools` in `skills/l3sf-refine/schemas.ts`
    (spec path only).
 2. Fold the same truth into the prompt: the "single write surface" sentence and
    the terminal-action hard rule state `apply_patch` *and* `write_file` writing

@@ -1,13 +1,13 @@
 # Bug: T06 AC render deletes the ticket's lifted-provenance block
 
-**Found during:** qa-e2e-dsf rerun (Phase C2, live T06 on a bridge-authored ticket), 2026-10-16
+**Found during:** qa-e2e-l3sf rerun (Phase C2, live T06 on a bridge-authored ticket), 2026-10-16
 **Component:** `lib/ticket-file.ts` (`splitBodyChecklist` → `computeAcceptanceChecklistUpdate`)
 **Severity:** low–medium (ticket traceability lost; no state corruption)
-**Environment:** `/tmp/qa-todo-app`, `dsf resume 01 --feature=todo-app` (T06 fast-forward), model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
+**Environment:** `/tmp/qa-todo-app`, `l3sf resume 01 --feature=todo-app` (T06 fast-forward), model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
 
 ## Symptom
 
-`dsf_to_tickets` (ADR-0028 bridge) writes each ticket with a provenance block
+`l3sf_to_tickets` (ADR-0028 bridge) writes each ticket with a provenance block
 below the checklist:
 
 ```

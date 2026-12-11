@@ -18,11 +18,11 @@ The second verify dispatch passed (`T20 → awaiting-human-decision`, FR-3 verif
 
 ## Root cause
 
-`dsf-implement.md`'s Inputs section states that the audit's prior events are history, not current state (the fix for bug 06, "implement envelopes re-quoted prior dispatches' findings as their own state"). `dsf-verify.md` has no equivalent clause: its Inputs bullet says only "Read it for the Status, the request body, and the audit context", and the Hard rule ("Never cite a non-produced artifact as evidence") states the rule without telling the role that the ids it can see in the audit are exactly the ones it must not cite. The verify role reads the audit, sees artifact ids, and cites one.
+`l3sf-implement.md`'s Inputs section states that the audit's prior events are history, not current state (the fix for bug 06, "implement envelopes re-quoted prior dispatches' findings as their own state"). `l3sf-verify.md` has no equivalent clause: its Inputs bullet says only "Read it for the Status, the request body, and the audit context", and the Hard rule ("Never cite a non-produced artifact as evidence") states the rule without telling the role that the ids it can see in the audit are exactly the ones it must not cite. The verify role reads the audit, sees artifact ids, and cites one.
 
 ## Fix
 
-Routed upstream as `verify-audit-evidence-ids/01`: one clause in `dsf-verify.md`'s Inputs section that names the inherited ids as history, pointing at the existing Hard rule. No new rule, no new section.
+Routed upstream as `verify-audit-evidence-ids/01`: one clause in `l3sf-verify.md`'s Inputs section that names the inherited ids as history, pointing at the existing Hard rule. No new rule, no new section.
 
 ## Scope
 

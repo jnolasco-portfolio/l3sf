@@ -28,7 +28,7 @@ Fixed in `corridor-2026-10-22/20` — old tool results are elided from the conte
 - Retain tool results from the newest steps until a character budget is reached; keep the newest four tool-result messages verbatim regardless.
 - Budget **24,000 characters**: at least twice the longest legitimate observation for this role (a 10 KB source file read), per the sizing rule.
 - Elide by replacing the result's `output` with a text marker naming the tool, the character count, and that re-running the same call restores it. `toolCallId` and `toolName` stay, so the call/result pairing is untouched.
-- `DSF_CONTEXT_BUDGET_CHARS` overrides the budget; `0` disables compaction (the A/B switch).
+- `L3SF_CONTEXT_BUDGET_CHARS` overrides the budget; `0` disables compaction (the A/B switch).
 - Tool-call arguments stay verbatim. They are 20.7% of the growth and eliding them would remove the record of what was written.
 
 **Acceptance criteria:**
@@ -37,6 +37,6 @@ Fixed in `corridor-2026-10-22/20` — old tool results are elided from the conte
 2. Under the budget, the message array comes back with zero elisions and the same message objects.
 3. Beyond the budget, the oldest tool results are elided first; the newest `keepRecentSteps` tool-result messages are never elided.
 4. An elided part keeps `type`, `toolCallId` and `toolName`, and its `output` is `{ type: "text", value }` naming the tool, the original character count, and how to restore it.
-5. `lib/engine/langgraph/typed-tool-loop.ts` applies the policy through `prepareStep` and returns the compacted messages only when something was elided; the trace (`DSF_TRACE_TOOL_LOOP=1`) prints `ctx_elided=<chars>` on each step.
+5. `lib/engine/langgraph/typed-tool-loop.ts` applies the policy through `prepareStep` and returns the compacted messages only when something was elided; the trace (`L3SF_TRACE_TOOL_LOOP=1`) prints `ctx_elided=<chars>` on each step.
 6. Unit tests cover: no-op under budget, oldest-first elision, recent-set protection, marker content, non-mutation, JSON output measured by payload, and the env override including `0` disabling.
 7. Gates green: `npx tsc --noEmit` zero errors; `npm test` zero failures.

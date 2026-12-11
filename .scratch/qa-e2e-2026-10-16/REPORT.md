@@ -1,19 +1,19 @@
-# qa-e2e-dsf — Sweep Report (2026-10-16)
+# qa-e2e-l3sf — Sweep Report (2026-10-16)
 
 ## Overview
 
 - Target repo: /tmp/qa-todo-app (git initialized; boot-check ready)
 - Bridge workspace: /tmp/qa-bridge-g (git initialized)
-- DSF_HOME: /home/jnolasco/code/jnolasco/dark-factory
-- Model: DSF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M, DSF_OPENAI_BASE_URL=http://lemonade:13305/v1, DSF_OPENAI_API_KEY=sk-dummy
+- L3SF_HOME: /path/to/l3sf
+- Model: L3SF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M, L3SF_OPENAI_BASE_URL=http://lemonade:13305/v1, L3SF_OPENAI_API_KEY=sk-dummy
 - Branch: main; HEAD: 191eb8b
 
 ## Phases completed
 
 | Phase | Notes |
 |---|---|
-| A | /tmp/qa-todo-app initialized; dsf setup (non-interactive) written; boot-check → ready. |
-| B | Off-engine bridge (ADR-0028) used: `dsf_refine` → spec.md; `dsf_to_tickets` → 12 tickets (US+FR). Deviation documented below. |
+| A | /tmp/qa-todo-app initialized; l3sf setup (non-interactive) written; boot-check → ready. |
+| B | Off-engine bridge (ADR-0028) used: `l3sf_refine` → spec.md; `l3sf_to_tickets` → 12 tickets (US+FR). Deviation documented below. |
 | C | Live T02/T01/T03 transitions exercised on /tmp/qa-todo-app; T05 manual flip to resume needs-info; T06 fast-forward path verified. |
 | D | T07 source-absent exercised (probe → needs-info); spec-bearing T06 fast-forward covered by deterministic matrix. |
 | E | Bugs 01-06 addressed. Fixes committed: ad5f088 (prompts), 2fc65d9 (applicable-adrs + tsc), 191eb8b (BraveSearchUnavailable propagation). |
@@ -23,7 +23,7 @@
 
 ## Off-engine bridge deviation (B)
 
-Spec/tickets authored via ADR-0028 MCP bridge (`dsf_refine`/`dsf_to_tickets`) rather than engine-only `/dsf-to-spec`+`/dsf-to-tickets`. Rationale: mirrors canonical section/changelog shape and allows off-engine artifact generation consistent with the bridge contract.
+Spec/tickets authored via ADR-0028 MCP bridge (`l3sf_refine`/`l3sf_to_tickets`) rather than engine-only `/l3sf-to-spec`+`/l3sf-to-tickets`. Rationale: mirrors canonical section/changelog shape and allows off-engine artifact generation consistent with the bridge contract.
 
 ## Transition coverage
 
@@ -63,15 +63,15 @@ Deterministic: `tests/qa-e2e/full-transition-matrix.test.ts` — 26/26 PASS afte
 | Scenario | Status | Evidence |
 |---|---|---|
 | G1 tools/list partition invariant | PASS | /tmp/opencode/g4-g7.stderr + server.test.ts |
-| G2 dsf_refine happy path | PASS | /tmp/qa-bridge-g/.scratch/g-bridge/spec.md written; tests/spec-workflow/refine.test.ts |
+| G2 l3sf_refine happy path | PASS | /tmp/qa-bridge-g/.scratch/g-bridge/spec.md written; tests/spec-workflow/refine.test.ts |
 | G3a missing feature → INVALID_PARAMS | PASS | bridge output id4 INVALID_PARAMS |
 | G3b missing intent → MissingIntent | PASS | tests/spec-workflow/refine.test.ts + mcp tests |
 | G3c missing sections → MissingSections | PASS | thin-intent probe / tests |
 | G3d brave unavailable → BraveSearchUnavailable | PASS | g3d-fixed output: BraveSearchUnavailable, no spec.md (bug 06 fixed) |
-| G4 dsf_to_tickets happy path (numbered + idempotent) | PASS | 12 tickets 01-12; id2==id3 outputs identical |
+| G4 l3sf_to_tickets happy path (numbered + idempotent) | PASS | 12 tickets 01-12; id2==id3 outputs identical |
 | G5a missing feature → INVALID_PARAMS | PASS | id4 INVALID_PARAMS |
 | G5b missing spec → SpecNotFound | PASS | spec-less feature → SpecNotFound, no issues written |
-| G6 bridge tickets parseable by dsf intake | PASS | intake of bridge ticket adopted; audit records normalized + dispatch |
+| G6 bridge tickets parseable by l3sf intake | PASS | intake of bridge ticket adopted; audit records normalized + dispatch |
 | G7 state-mutating tool → ToolNotAvailable | PASS | skill_run call returns ToolNotAvailable |
 | G8 three-set union property | PASS | tests/mcp/server.test.ts (union + partition) |
 
@@ -84,7 +84,7 @@ Deterministic: `tests/qa-e2e/full-transition-matrix.test.ts` — 26/26 PASS afte
 | 03 | ADR0028 regression | med | FIXED (committed) | direct | ad5f088 |
 | 04 | applicable-adrs render noop + tsc | high | FIXED (committed) | direct | 2fc65d9 (computeApplicableAdrsUpdate → preamble, fixed tsc/test types) |
 | 05 | test-file typecheck errors | med | FIXED (committed) | direct | 2fc65d9 (refine-prompt-context, repository stubs) |
-| 06 | dsf_refine swallows BraveSearchUnavailable | high | FIXED (committed) | direct | 191eb8b (rethrow; tests added; G3d confirmed) |
+| 06 | l3sf_refine swallows BraveSearchUnavailable | high | FIXED (committed) | direct | 191eb8b (rethrow; tests added; G3d confirmed) |
 
 Bug reports: .scratch/qa-e2e-2026-10-16/bug-reports/01-06. Issues: .scratch/qa-e2e-2026-10-16/issues/01-04.
 
@@ -98,7 +98,7 @@ All read verbs return valid output against /tmp/qa-todo-app: status, tickets, ti
 
 ## Comparison vs benchmark
 
-Benchmark `.scratch/dsf-e2e-audit-2026-09-19/` does not exist in DSF_HOME; comparison not performed (no previous audit dir found).
+Benchmark `.scratch/l3sf-e2e-audit-2026-09-19/` does not exist in L3SF_HOME; comparison not performed (no previous audit dir found).
 
 ## Notes
 

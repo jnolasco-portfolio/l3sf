@@ -121,7 +121,7 @@ This is greenfield with no production traffic; a rollback is a git revert of the
 - ADR-0014 (Refine output formats) — AC provenance markers on the criteria.
 - ADR-0015 (Spec elements) — the 18-section template is fully populated.
 - ADR-0016 (Acceptance criteria format) — every functional requirement has a criterion.
-- ADR-0017 (Research phase sub-skill) — the `dsf-research` artifact grounds the external-dependency surfaces and implementation recommendations.
+- ADR-0017 (Research phase sub-skill) — the `l3sf-research` artifact grounds the external-dependency surfaces and implementation recommendations.
 - ADR-0018 (Thin ticket / source pointer) — this ticket is a substantive request body (no `**Source:**` parent); the spec is lifted from the request body, not a thin ticket.
 - ADR-0019 (Spec changelog) — versioning of `spec_version` / `acceptance_criteria_version`.
 - ADR-0020 (Spec metadata and validation) — frontmatter versions and `refine_analysis` elements.

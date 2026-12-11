@@ -1,24 +1,24 @@
-# qa-e2e-dsf — Sweep Report (2026-10-17, kickoff "dsf-qa-e2e full")
+# qa-e2e-l3sf — Sweep Report (2026-10-17, kickoff "l3sf-qa-e2e full")
 
 ## Overview
 
 | Item | Value |
 |---|---|
-| Target repo | `/tmp/qa-todo-app` (fresh rebuild per operator: prior bridge artifacts were wiped; Phase A re-scaffolded, `dsf boot-check` → `{"kind":"ready"}` at every check) |
-| DSF_HOME | `/home/jnolasco/code/jnolasco/dark-factory` |
+| Target repo | `/tmp/qa-todo-app` (fresh rebuild per operator: prior bridge artifacts were wiped; Phase A re-scaffolded, `l3sf boot-check` → `{"kind":"ready"}` at every check) |
+| L3SF_HOME | `/path/to/l3sf` |
 | Model env | `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` @ `http://lemonade:13305/v1`, key `sk-dummy`, timeout default 30 min |
 | Audit dir | `.scratch/qa-e2e-2026-10-17/` |
-| Benchmark (substituted) | `.scratch/qa-e2e-2026-10-16-full-rerun/` — the 2026-09-19 benchmark dir is absent at DSF_HOME; operator approved the substitution |
+| Benchmark (substituted) | `.scratch/qa-e2e-2026-10-16-full-rerun/` — the 2026-09-19 benchmark dir is absent at L3SF_HOME; operator approved the substitution |
 | AFK contract | Held — no mid-run operator input; all ambiguities resolved by record (deviations listed at the bottom) |
 
 ## Phase narrative (one line each)
 
-1. **A** — fresh scaffold + DSF-fork setup (`dsf setup --non-interactive --tracker=local --labels=keep --layout=single`), boot-check `ready`.
-2. **B** — intent fixture hand-authored from the sweep's dummy spec; Phase B driven through the **ADR-0028 bridge** (`dsf_refine` → `dsf_to_tickets`): durable spec + 11 tickets at `needs-triage`. A TAC-convention miss in the fixture was corrected (checkbox-shaped ACs, spec re-refined to 1.0.1/iter 2 — simultaneously proving the G2 monotonic re-run live).
-3. **C1** — triage live: T01 (after one flaky envelope, see F1), T02 ×3, T03 via `dsf intake`, T05 manual round-trip.
+1. **A** — fresh scaffold + L3SF-fork setup (`l3sf setup --non-interactive --tracker=local --labels=keep --layout=single`), boot-check `ready`.
+2. **B** — intent fixture hand-authored from the sweep's dummy spec; Phase B driven through the **ADR-0028 bridge** (`l3sf_refine` → `l3sf_to_tickets`): durable spec + 11 tickets at `needs-triage`. A TAC-convention miss in the fixture was corrected (checkbox-shaped ACs, spec re-refined to 1.0.1/iter 2 — simultaneously proving the G2 monotonic re-run live).
+3. **C1** — triage live: T01 (after one flaky envelope, see F1), T02 ×3, T03 via `l3sf intake`, T05 manual round-trip.
 4. **C2–C7** — full live corridor ticket 13 (`todo-app`): T06 fast-forward → T08 → T11 (real commit, 9 tests green) → T13 → T18 → T20 → T26 → T28 → **done**. Second live corridor on ticket 04 (`list-ux`) after the bug-fix loop: T11 (twice, incl. a T14 reset), T13, T18, T20, T26, T28 → **done**.
 5. **Forced paths** — deterministic matrix slice (`tests/qa-e2e/full-transition-matrix.test.ts`): pass (1 suite, 0 fail, ~24 s; 26-row T01–T29 matrix internally asserted) — replay evidence for T07/T09/T10/T14/T16/T17/T19/T21/T23/T29. Deviation: T07's double-trigger required a live spot-check (see Deviations 3) — both triggers **passed live** in feature `qa-probes`.
-6. **Phase E bug loop** — 5 DSF defects found live, all routed upstream (`/to-spec` + `/to-tickets` → upstream `/implement`) and all fixes **landed** in DSF_HOME working tree with full suite green (1685/1685 after the last fix).
+6. **Phase E bug loop** — 5 L3SF defects found live, all routed upstream (`/to-spec` + `/to-tickets` → upstream `/implement`) and all fixes **landed** in L3SF_HOME working tree with full suite green (1685/1685 after the last fix).
 7. **F** — verb sweep: all read verbs non-error (below).
 8. **G** — ADR-0028 bridge matrix G1–G8: **all PASS** (probe artifacts saved under `probes/phase-g-*.json`).
 9. **H** — benchmark comparison vs the substituted 2026-10-16-full-rerun (below).
@@ -31,10 +31,10 @@ Legend: **live** = driven by the sweep on a real model this run; **det.** = dete
 |---|---|---|---|---|---|
 | T01 | needs-triage | needs-info | C1 | live | ticket 12 (`make-it-better`); 1st dispatch refused on unpopulated `body_quote`, re-dispatch passed |
 | T02 | needs-triage | ready-to-spec | C1 | live | tickets 12 (post-T05), 13, 14; plus triage inside live refines |
-| T03 | needs-triage | wontfix | C1 | live | `dsf intake` of hard duplicate → `nn=16` mirror, wontfix (triage named ticket 06) |
+| T03 | needs-triage | wontfix | C1 | live | `l3sf intake` of hard duplicate → `nn=16` mirror, wontfix (triage named ticket 06) |
 | T05 | needs-info | needs-triage | C1/D | live (manual, sanctioned) | comments + status reset on 12; dispatch resumed → T02 |
 | T06 | ready-to-spec | spec-awaiting-human | C2 | live | ticket 13 (ADR-0020 fast-forward, probe envelope, research note evt), ticket 03/04 (`list-ux`, sub-agent path post-fix) |
-| T07 | ready-to-spec | needs-info | D | live (deviation) + det. | both triggers: source-absent (reason names `## Spec`/`## DSF Supplement`/`**Source:**`) and conversation-insufficient → needs-info, complete audits |
+| T07 | ready-to-spec | needs-info | D | live (deviation) + det. | both triggers: source-absent (reason names `## Spec`/`## L3SF Supplement`/`**Source:**`) and conversation-insufficient → needs-info, complete audits |
 | T08 | spec-awaiting-human | ready-to-implement | C2 | live | answer-gate approve on 13 (spec 1.0.1) and 04 (spec 4.0.0) |
 | T09 | spec-awaiting-human | ready-to-spec | C2 | live + det. | request_changes on 04 (Resolved Libraries id shape) — replay split satisfied by matrix besides |
 | T10 | spec-awaiting-human | wontfix | C2 | det. | matrix row (rejected proposal lane) |
@@ -75,15 +75,15 @@ Live-driven count: **25 transition events** across two completed corridors + pro
 
 | Bridge scenario | Status | Evidence |
 |---|---|---|
-| G1 `tools/list` partition invariant (9 tools = read-only ∪ `dsf_refine`/`dsf_to_tickets`; no state-mutating leak) | PASS | `probes/phase-g-out.json` |
-| G2 `dsf_refine` happy path + monotonic re-run (1.0.0/iter1 → 1.0.1/iter2, research stamp, changelog entry per call) | PASS | same (and practice-run during Phase B) |
+| G1 `tools/list` partition invariant (9 tools = read-only ∪ `l3sf_refine`/`l3sf_to_tickets`; no state-mutating leak) | PASS | `probes/phase-g-out.json` |
+| G2 `l3sf_refine` happy path + monotonic re-run (1.0.0/iter1 → 1.0.1/iter2, research stamp, changelog entry per call) | PASS | same (and practice-run during Phase B) |
 | G3 missing feature → `INVALID_PARAMS` (-32602, names `feature`) | PASS | same |
 | G3 missing intent → `MissingIntent` | PASS | same |
 | G3 missing sections → `MissingSections` listing both (`Rollback Considerations`, `Open Questions`), file NOT written | PASS | `probes/phase-g3-out.json` |
-| G3 brave unavailable → `BraveSearchUnavailable` (`DSF_POLICY='{"webSearch":true}'`, no key), spec NOT written | PASS | same |
-| G4 `dsf_to_tickets` happy path (numbered 01..04, `needs-triage`, `**Source:**`, empty `## Audit`) + idempotent re-run (same paths) | PASS | `probes/phase-g-out.json` |
+| G3 brave unavailable → `BraveSearchUnavailable` (`L3SF_POLICY='{"webSearch":true}'`, no key), spec NOT written | PASS | same |
+| G4 `l3sf_to_tickets` happy path (numbered 01..04, `needs-triage`, `**Source:**`, empty `## Audit`) + idempotent re-run (same paths) | PASS | `probes/phase-g-out.json` |
 | G5 missing feature → `INVALID_PARAMS`; missing spec → `SpecNotFound` (both cases) | PASS | `probes/phase-g-out.json` |
-| G6 bridge tickets parseable by `dsf intake` (adopted nn=05, canonical pipeline, triage honest duplicate → wontfix) | PASS | `/tmp/opencode/g-scratch/.scratch/g-bridge/` + `dsf status --feature=g-bridge` |
+| G6 bridge tickets parseable by `l3sf intake` (adopted nn=05, canonical pipeline, triage honest duplicate → wontfix) | PASS | `/tmp/opencode/g-scratch/.scratch/g-bridge/` + `l3sf status --feature=g-bridge` |
 | G7 state-mutating tools (`skill_run`, `apply_patch`, `create_commit`) → typed `ToolNotAvailable` (engine subgraphs did not run) | PASS | `probes/phase-g-out.json` |
 | G8 three-set union property test (`tests/mcp/server.test.ts` directly) | PASS | 47/47; off-engine guard slice 16/16 |
 
@@ -98,7 +98,7 @@ Live-driven count: **25 transition events** across two completed corridors + pro
 | `audit <NN>` | OK (line-delimited JSON) |
 | `pending --approvals` | OK (surfaces list-ux 03 at spec-awaiting-human) |
 | `pending --questions` | OK ("no pending human gates") |
-| `dsf-mcp` bridge transport | G1–G8 pass (above) |
+| `l3sf-mcp` bridge transport | G1–G8 pass (above) |
 
 ## Bugs (this sweep's track — all upstream-routed and landed)
 
@@ -147,9 +147,9 @@ The C5 drift-probe file is a report input, deliberately not bucketed.
 
 - F1: first triage dispatch on ticket 12 refused (`triage_analysis.body_quote` unpopulated); re-dispatch passed. Corrective machinery exists (`corrective-triage-body-quote.md`); single-envelope flake. Watch for recurrence.
 - F2: transition audit events carry the **dispatch-start** timestamp by design (comment at `lib/engine/verbs/dispatch.ts:` ~503) — a T11 event's wall-time can predate the commit it references. Ordering vs note events is preserved; evidence consumers should not read it as completion time.
-- F3: `dsf status --feature todo-app` (space form) mis-parses the slug as the ticket positional (TICKET_NOT_FOUND); `--feature=` works. Arg-parser inconsistency only.
+- F3: `l3sf status --feature todo-app` (space form) mis-parses the slug as the ticket positional (TICKET_NOT_FOUND); `--feature=` works. Arg-parser inconsistency only.
 - F4: implement leaves untracked probe scratch files (`.chalk_probe.js`, `chalk-probe.js`, `probe.cjs`) in the workspace; git hygiene gap in the implement commit convention (they should be cleaned or .gitignored by the role).
-- F5: `dsf intake` renumbers an adopted bridge ticket (`nn=05` mirror path in g-bridge; `nn=16` in todo-app) — behavior is consistent (mirror path returned); note for consumers joining on original identities.
+- F5: `l3sf intake` renumbers an adopted bridge ticket (`nn=05` mirror path in g-bridge; `nn=16` in todo-app) — behavior is consistent (mirror path returned); note for consumers joining on original identities.
 - F6: gateway context window is 131072 tokens; a role request temporarily exceeded it (170930) after my own surgery commit tracked 34 node_modules files — operator hygiene fault, untracked after recovery. No engine defect, but a size guard on workspace reads would have failed softer.
 
 ## Deviations (record-not-question resolutions under the AFK contract)

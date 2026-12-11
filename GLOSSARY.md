@@ -1,43 +1,43 @@
-# Dark Software Factory
+# Local LLM Software Factory
 
-The local-LLM agentic software factory this repo defines; a single-install Engine (the `dsf` CLI: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `skills/`) that drives one or more Target repos whose per-target docs surface was written by the vendored `setup-matt-pocock-skills` skill. A human (or another agent) drives tickets with `dsf` verbs through a canonical state machine from `needs-triage` to `done`.
+The local-LLM agentic software factory this repo defines; a single-install Engine (the `l3sf` CLI: `L3SF_HOME` + `bin/l3sf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `skills/`) that drives one or more Target repos whose per-target docs surface was written by the vendored `setup-matt-pocock-skills` skill. A human (or another agent) drives tickets with `l3sf` verbs through a canonical state machine from `needs-triage` to `done`.
 
 ## Core entities
 
 **Factory**:
-The Dark Software Factory — under the single-install flow (ADR-0009, revised by ADR-0011 and ADR-0030), the umbrella name for "the Engine pointed at a Target repo". The single-install Engine ships the role prompts, the opencode carrier, the seam services, the runtime skills, and the `dsf` CLI; the Target repo only carries the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill.
+The Local LLM Software Factory — under the single-install flow (ADR-0009, revised by ADR-0011 and ADR-0030), the umbrella name for "the Engine pointed at a Target repo". The single-install Engine ships the role prompts, the opencode carrier, the seam services, the runtime skills, and the `l3sf` CLI; the Target repo only carries the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill.
 _Avoid_: pipeline, CI system, copy-pasted bundle.
 
 **Harness**:
-The single-machine DSF install: `DSF_HOME` + `bin/dsf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `skills/`. `skills/` is the only source of runtime skills; `<DSF_HOME>/.opencode/skills` is a symlink to it (created by the `postinstall` script) so opencode's project-level walk finds them. The install is the only thing that ships DSF's implementation files; Targets carry only the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill. The Engine resolves the install root from `bin/dsf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.dsf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
+The single-machine L3SF install: `L3SF_HOME` + `bin/l3sf.ts` + `lib/` + `lib/engine/langgraph/{prompts,subgraphs}/` + `skills/`. `skills/` is the only source of runtime skills; `<L3SF_HOME>/.opencode/skills` is a symlink to it (created by the `postinstall` script) so opencode's project-level walk finds them. The install is the only thing that ships L3SF's implementation files; Targets carry only the per-target docs surface written by the vendored `setup-matt-pocock-skills` skill. The Engine resolves the install root from `bin/l3sf.ts`'s `import.meta.url` once at startup (T07); symlinked installs (e.g. a shared `~/.l3sf` symlink or `npm link`-style setups) resolve cleanly via `realpathSync` (E3).
 _Avoid_: bundle, package, distribution.
 
 **Target repo**:
-The repository the Engine works against; the `--repo=<path>` argument. Workflow roles run in-process at the per-ticket Workspace path (ticket 12): a `LocalWorkspace` rooted at the Target, or a `WorktreeWorkspace` under `<DSF_HOME>/.worktrees/<feature>/<NN>/` when `dsf.config.json` says `workspace.kind: "worktree"`. Subdirectory invocation within a Target's git worktree resolves to the worktree toplevel so `.scratch/` lives at the toplevel (T08).
+The repository the Engine works against; the `--repo=<path>` argument. Workflow roles run in-process at the per-ticket Workspace path (ticket 12): a `LocalWorkspace` rooted at the Target, or a `WorktreeWorkspace` under `<L3SF_HOME>/.worktrees/<feature>/<NN>/` when `l3sf.config.json` says `workspace.kind: "worktree"`. Subdirectory invocation within a Target's git worktree resolves to the worktree toplevel so `.scratch/` lives at the toplevel (T08).
 _Avoid_: project (overloaded), consumer, downstream.
 
-**DSF_HOME**:
-The resolved install root of the Engine, derived from `bin/dsf.ts`'s `import.meta.url` after `realpathSync` (T07). `DSF_HOME` is the single anchor the Engine uses for every path that depends on the install's own layout (bundled role-prompt lookup, the workspaces directory, the skills directory). `process.cwd()` retains no role in Engine internals; it survives only as the default value of `--repo` for verbs that accept it. Symlinked installs (E3) and a symlinked `DSF_HOME` (e.g. `~/.dsf`) produce the same resolved path as a canonical install.
+**L3SF_HOME**:
+The resolved install root of the Engine, derived from `bin/l3sf.ts`'s `import.meta.url` after `realpathSync` (T07). `L3SF_HOME` is the single anchor the Engine uses for every path that depends on the install's own layout (bundled role-prompt lookup, the workspaces directory, the skills directory). `process.cwd()` retains no role in Engine internals; it survives only as the default value of `--repo` for verbs that accept it. Symlinked installs (E3) and a symlinked `L3SF_HOME` (e.g. `~/.l3sf`) produce the same resolved path as a canonical install.
 _Avoid_: project root (overloaded), CWD, install location.
 
-**DSF Engine**:
-The TypeScript runtime this repo ships (`bin/dsf.ts` + `lib/`) that owns the Canonical state machine, the ticket model, envelope validation, and the audit log. The Engine acts under the actor identity `dsf-orchestrator`; it is not an AI agent. The Engine reads `DSF_HOME` once at startup and threads it through every path lookup; `process.cwd()` is only the default value of `--repo` (T07, T08).
+**L3SF Engine**:
+The TypeScript runtime this repo ships (`bin/l3sf.ts` + `lib/`) that owns the Canonical state machine, the ticket model, envelope validation, and the audit log. The Engine acts under the actor identity `l3sf-orchestrator`; it is not an AI agent. The Engine reads `L3SF_HOME` once at startup and threads it through every path lookup; `process.cwd()` is only the default value of `--repo` (T07, T08).
 _Avoid_: runtime, CLI, orchestrator-as-prompt.
 
 **Orchestrator**:
-The identity under which the DSF Engine changes Canonical ticket state and records audit events. The pre-cut-over opencode primary agent that used to play this role is retired and archived at `agents/dsf-orchestrator.md (active agent definition)` (ADR-0007).
+The identity under which the L3SF Engine changes Canonical ticket state and records audit events. The pre-cut-over opencode primary agent that used to play this role is retired and archived at `agents/l3sf-orchestrator.md (active agent definition)` (ADR-0007).
 _Avoid_: coordinator, dispatcher, primary agent.
 
 **Provider**:
-The typed `CodingAgent` implementation the Engine's seams run against (`lib/engine/seams/coding-agent.ts`). There is exactly one implementation — `VercelAiSdkCodingAgent` (`lib/engine/langgraph/vercel-ai-sdk-coding-agent.ts`) — and it defers to the Dispatch Primitive rather than driving a model itself. `opencode` is not a Provider (ADR-0011) and is not mentioned in the runtime as one; since ADR-0030 it is the carrier the Dispatch Primitive hands model-loop roles to. OpenCode also survives as the CLI/IDE the human runs `dsf tui` through.
+The typed `CodingAgent` implementation the Engine's seams run against (`lib/engine/seams/coding-agent.ts`). There is exactly one implementation — `VercelAiSdkCodingAgent` (`lib/engine/langgraph/vercel-ai-sdk-coding-agent.ts`) — and it defers to the Dispatch Primitive rather than driving a model itself. `opencode` is not a Provider (ADR-0011) and is not mentioned in the runtime as one; since ADR-0030 it is the carrier the Dispatch Primitive hands model-loop roles to. OpenCode also survives as the CLI/IDE the human runs `l3sf tui` through.
 _Avoid_: model, backend, opencode-as-provider.
 
 **OpenCode carrier**:
-The runtime that hosts a model-loop role (ADR-0030; `lib/engine/opencode-carrier.ts`). The Engine builds a throwaway opencode project per dispatch (`/tmp/dsf-opencode-<role>-<session>`), writes the role's agent definition and a private config into it, starts a private `opencode serve` for that directory, waits until the MCP bridge reports `connected`, then runs `opencode run --server <url> --agent dsf-<role> --format json --model <route>`. The role reaches the Engine's tools through the bridge, produces its envelope by calling `submit_envelope`, and the bridge validates it against the role's schema and writes it to `DSF_ENVELOPE_OUT` for the Engine to read back. The carrier owns the step ceiling (`OPENCODE_STEP_CEILING`, written into the per-dispatch permission config) and the harness denial list (`DENIED_BUILTINS`); the Engine keeps the state machine, the audit trail, the envelope schemas, and the pinned checkout.
+The runtime that hosts a model-loop role (ADR-0030; `lib/engine/opencode-carrier.ts`). The Engine builds a throwaway opencode project per dispatch (`/tmp/l3sf-opencode-<role>-<session>`), writes the role's agent definition and a private config into it, starts a private `opencode serve` for that directory, waits until the MCP bridge reports `connected`, then runs `opencode run --server <url> --agent l3sf-<role> --format json --model <route>`. The role reaches the Engine's tools through the bridge, produces its envelope by calling `submit_envelope`, and the bridge validates it against the role's schema and writes it to `L3SF_ENVELOPE_OUT` for the Engine to read back. The carrier owns the step ceiling (`OPENCODE_STEP_CEILING`, written into the per-dispatch permission config) and the harness denial list (`DENIED_BUILTINS`); the Engine keeps the state machine, the audit trail, the envelope schemas, and the pinned checkout.
 _Avoid_: provider, worker binary, subprocess carrier (the pre-ADR-0011 carrier).
 
 **Worker (Sub-agent)**:
-A workflow role (Triage, Refine, Research, Implement, Review, Verify, Merge, CI). A model-loop role (Triage, Refine, Implement, Review, Verify; Research nested inside Refine) runs on the opencode carrier under the role's bundled prompt (`lib/engine/langgraph/prompts/dsf-<role>.md`) and its typed tool bindings (`skills/dsf-<role>/tools-bind.ts`). The deterministic roles (CI, Merge) run as LangGraph subgraphs with no model loop. A Worker proposes a transition via its Dispatch Envelope; it is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
+A workflow role (Triage, Refine, Research, Implement, Review, Verify, Merge, CI). A model-loop role (Triage, Refine, Implement, Review, Verify; Research nested inside Refine) runs on the opencode carrier under the role's bundled prompt (`lib/engine/langgraph/prompts/l3sf-<role>.md`) and its typed tool bindings (`skills/l3sf-<role>/tools-bind.ts`). The deterministic roles (CI, Merge) run as LangGraph subgraphs with no model loop. A Worker proposes a transition via its Dispatch Envelope; it is invoked by the Engine through the Dispatch Primitive and never starts a workflow or changes state on its own.
 _Avoid_: helper, agent (overloaded), opencode subagent.
 
 **Coding Agent**:
@@ -49,7 +49,7 @@ For non-`local` trackers, the local markdown file in this repo that mirrors a re
 _Avoid_: copy, replica, shadow.
 
 **Scaffold**:
-The per-target docs surface written by the vendored `dsf-setup-matt-pocock-skills` skill (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy DSF's `bin/`, `lib/`, `agents/`, `.opencode/`, or modify `package.json`. The Scaffold is the only DSF-related surface the Target carries.
+The per-target docs surface written by the vendored `l3sf-setup-matt-pocock-skills` skill (T10): the `## Agent skills` block in `AGENTS.md` (or `CLAUDE.md` if it already exists), and the four `docs/agents/{issue-tracker,triage-labels,domain}.md` files. The Scaffold does NOT copy L3SF's `bin/`, `lib/`, `agents/`, `.opencode/`, or modify `package.json`. The Scaffold is the only L3SF-related surface the Target carries.
 _Avoid_: bundle, copy, install.
 
 ## Workflow concepts
@@ -83,7 +83,7 @@ _Avoid_: envelope parsing (implies success), JSON extraction (misses the repair 
 _Avoid_: model exhausted (too specific to openrouter), API error (too vague).
 
 **Dispatch Primitive**:
-The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): a role → carrier router. `dsf dispatch <NN>` renders the bundled role prompt (plus envelope instruction + context block), builds the per-ticket Workspace (ticket 12), and routes the role to its host — the opencode carrier for every model-loop role, a LangGraph subgraph for the deterministic roles (ADR-0030). Unknown roles are refused with `SPAWN_FAILED`. Transition-specific dispatch handlers (`lib/engine/seams/dispatch-t08.ts`, `dispatch-t13.ts`, `dispatch-t17.ts`, `dispatch-t18.ts`, `dispatch-t19.ts`) implement the typed handshake for individual state-machine transitions; the primitive orchestrates their invocation.
+The Engine's single seam for running a Worker (`lib/engine/dispatch.ts:runAgent`): a role → carrier router. `l3sf dispatch <NN>` renders the bundled role prompt (plus envelope instruction + context block), builds the per-ticket Workspace (ticket 12), and routes the role to its host — the opencode carrier for every model-loop role, a LangGraph subgraph for the deterministic roles (ADR-0030). Unknown roles are refused with `SPAWN_FAILED`. Transition-specific dispatch handlers (`lib/engine/seams/dispatch-t08.ts`, `dispatch-t13.ts`, `dispatch-t17.ts`, `dispatch-t18.ts`, `dispatch-t19.ts`) implement the typed handshake for individual state-machine transitions; the primitive orchestrates their invocation.
 _Avoid_: spawn, driver (overloaded with the test replay driver).
 
 **Skill Registry**:
@@ -95,15 +95,15 @@ A per-role state graph (`lib/engine/langgraph/subgraphs/<role>.ts`: plan → too
 _Avoid_: graph (overloaded), workflow (the ticket's state-machine path).
 
 **Vercel AI SDK Agent**:
-The model-driving layer under a subgraph (`lib/ai/provider.ts:getModel(role)`): the typed language-model slot that generates a turn and emits the role's envelope. Replay cassettes (`DSF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) stand in for the model in tests and CI. Since ADR-0030 the model-loop roles do not use this layer — the carrier hands the model id to the opencode harness instead — but the seam still resolves the route the carrier passes as `--model` (`lib/engine/opencode-carrier-route.ts`; the same resolution `dsf route` reports).
+The model-driving layer under a subgraph (`lib/ai/provider.ts:getModel(role)`): the typed language-model slot that generates a turn and emits the role's envelope. Replay cassettes (`L3SF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) stand in for the model in tests and CI. Since ADR-0030 the model-loop roles do not use this layer — the carrier hands the model id to the opencode harness instead — but the seam still resolves the route the carrier passes as `--model` (`lib/engine/opencode-carrier-route.ts`; the same resolution `l3sf route` reports).
 _Avoid_: LLM, model provider (overloaded with the retired Provider term).
 
 **Replay Cassette**:
-The canned-envelope source (`lib/engine/replay-cassette.ts`) the Engine feeds to a role's subgraph model slot in tests and CI. Activated by `DSF_REPLAY_ENVELOPE` (inline JSON or file path) and `REPLAY_SCRIPT`; otherwise the live model slot is used. The cassette type is derived by inference from `lib/ai/provider.ts:getModel`'s return type, so this module never names a Vercel AI SDK package directly.
+The canned-envelope source (`lib/engine/replay-cassette.ts`) the Engine feeds to a role's subgraph model slot in tests and CI. Activated by `L3SF_REPLAY_ENVELOPE` (inline JSON or file path) and `REPLAY_SCRIPT`; otherwise the live model slot is used. The cassette type is derived by inference from `lib/ai/provider.ts:getModel`'s return type, so this module never names a Vercel AI SDK package directly.
 _Avoid_: mock worker, replay harness (legacy; the pre-ADR-0011 subprocess driver).
 
 **Policy Gate**:
-The pure per-role permission evaluation (`lib/engine/harness-gate.ts` + `harness-permissions.ts`): given a role's permission block, whether a tool/command is allowed/denied. Enforced by the Engine's policy-checking seams and shipped as `.opencode/plugins/dsf-gate.ts` into human-facing `dsf tui` sessions. Since ADR-0011 there is no per-spawn `OPENCODE_CONFIG_CONTENT` — the gate is the only enforcement surface. On the carrier the gate is complemented by the harness's own denial list (`DENIED_BUILTINS` in `lib/engine/opencode-carrier.ts`), which keeps the role from touching the tree except through the bridge.
+The pure per-role permission evaluation (`lib/engine/harness-gate.ts` + `harness-permissions.ts`): given a role's permission block, whether a tool/command is allowed/denied. Enforced by the Engine's policy-checking seams and shipped as `.opencode/plugins/l3sf-gate.ts` into human-facing `l3sf tui` sessions. Since ADR-0011 there is no per-spawn `OPENCODE_CONFIG_CONTENT` — the gate is the only enforcement surface. On the carrier the gate is complemented by the harness's own denial list (`DENIED_BUILTINS` in `lib/engine/opencode-carrier.ts`), which keeps the role from touching the tree except through the bridge.
 _Avoid_: permission check (too narrow), ACL.
 
 **Coding Seam**:
@@ -111,7 +111,7 @@ The typed surface a workflow role's tools operate against (`lib/engine/seams/`):
 _Avoid_: integration boundary, IO layer.
 
 **Workspace**:
-The typed working surface a workflow role's tools operate on (`lib/engine/seams/workspace/`): a `LocalWorkspace` rooted at the Target, or (when `dsf.config.json` says `workspace.kind: "worktree"` with a per-ticket scope) a `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/`. The Dispatch Primitive builds it and passes its path as the role's working root (ticket 12) — the carrier's dispatch directory is separate from the workspace.
+The typed working surface a workflow role's tools operate on (`lib/engine/seams/workspace/`): a `LocalWorkspace` rooted at the Target, or (when `l3sf.config.json` says `workspace.kind: "worktree"` with a per-ticket scope) a `WorktreeWorkspace` at `<L3SF_HOME>/.worktrees/<feature>/<NN>/`. The Dispatch Primitive builds it and passes its path as the role's working root (ticket 12) — the carrier's dispatch directory is separate from the workspace.
 _Avoid_: cwd, directory (both under-specified).
 
 **Repository**:
@@ -123,15 +123,15 @@ The typed seam for reading and writing execution artifacts (`lib/engine/seams/ar
 _Avoid_: filesystem, disk.
 
 **Verb**:
-One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `route`, `dispatch`, `answer-gate`, `resume`, `tick`, `drive`, `intake`, `boot-check`, `setup`, `tui`, `run`, `policy`; `bin/dsf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite. The retired `scaffold` verb was removed in the ADR-0009 amendment.
+One of the Engine's CLI commands (`status`, `pending`, `tickets`, `ticket`, `audit`, `route`, `dispatch`, `answer-gate`, `resume`, `tick`, `drive`, `intake`, `boot-check`, `setup`, `tui`, `run`, `policy`; `bin/l3sf.ts` + `lib/engine/verbs/`). Each verb is read-only (state queries, audit) or a write that validates before transitioning. The router-level `--repo=<path>` flag (T08) is the harness flow's primary target path; the legacy `--cwd=<path>` alias is kept for backward compatibility with the v0 acceptance suite. The retired `scaffold` verb was removed in the ADR-0009 amendment.
 _Avoid_: command (overloaded), action.
 
 **TUI Runtime**:
-The runtime backing the `tui` verb (`lib/engine/verbs/tui.ts` + `lib/engine/tui-runtime.ts`): spawns `opencode` in the target repo with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` so the human-facing session sees the DSF-runtime skills and the `dsf-gate` permission plugin. The binary is resolved by `OPENCODE_BIN` first, then `which opencode` on `PATH`. The TUI never writes `.scratch/` or the audit log; the canonical state remains engine-only. Refuses with `not_in_git_repo` when `process.cwd()` is not in a git worktree and `--repo` is omitted.
+The runtime backing the `tui` verb (`lib/engine/verbs/tui.ts` + `lib/engine/tui-runtime.ts`): spawns `opencode` in the target repo with `OPENCODE_CONFIG_DIR=<L3SF_HOME>/.opencode` so the human-facing session sees the L3SF-runtime skills and the `l3sf-gate` permission plugin. The binary is resolved by `OPENCODE_BIN` first, then `which opencode` on `PATH`. The TUI never writes `.scratch/` or the audit log; the canonical state remains engine-only. Refuses with `not_in_git_repo` when `process.cwd()` is not in a git worktree and `--repo` is omitted.
 _Avoid_: tui handler, command runner.
 
 **Canonical ticket state**:
-The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the DSF Engine. Set on Intake to `needs-triage`, and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T32.
+The durable record of a ticket's current state, held in the ticket's `Status:` line and `## Audit` section, owned exclusively by the L3SF Engine. Set on Intake to `needs-triage`, and updated only by the Engine's 13-step decision procedure (`lib/orchestrator-decide.ts`) as the ticket advances through T01–T32.
 _Avoid_: current state, ticket status.
 
 **Exact-commit pin**:
@@ -167,11 +167,11 @@ One of the two evaluation axes the review path scores a diff against. Checks the
 _Avoid_: acceptance test, requirements coverage.
 
 **Intake**:
-The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical DSF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage role. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_dsf_ticket`) ends the run without a transition. The Triage dispatch funnels through the Dispatch Primitive. The `dsf run --prompt` verb (T12) drives intake through the same path on a one-shot prompt.
+The pre-state-machine procedure that adopts a ticket from any configured tracker into the canonical L3SF shape, appends an `intake normalized` audit `note` event (with empty `transition_id`/`from_state`/`to_state` by design — see ADR-0006), and dispatches the Triage role. Intake runs before the ticket enters the canonical state machine; an intake refusal (`intake.audit_heading_missing`, `intake.already_in_flight`, `intake.not_a_l3sf_ticket`) ends the run without a transition. The Triage dispatch funnels through the Dispatch Primitive. The `l3sf run --prompt` verb (T12) drives intake through the same path on a one-shot prompt.
 _Avoid_: ingestion, onboarding, sync.
 
 **Intake refusal**:
-A refusal emitted by `classifyIntake` when the canonical `## Audit` heading is absent but the body contains an audit-shaped JSON line on an otherwise parseable DSF ticket (`intake.audit_heading_missing`), when `## Audit` is present and non-empty on an otherwise parseable DSF ticket (`intake.already_in_flight` — the ticket is mid-workflow), or when the body is not a parseable DSF ticket (`intake.not_a_dsf_ticket` — a wayfinder signature, or any unparseable audit-bearing body such as a bare audit-event JSON object). The two recorded reasons are emitted only for bodies `parseTicketContent` accepts, so the runtime can always append to them. Attempted as a `rejection` audit event with no transition; the canonical state is left unchanged. The recording is best-effort: when the refusal body itself is not a parseable DSF ticket (`intake.not_a_dsf_ticket`), the write is silently skipped and the refusal is returned to the caller without an audit record (the runtime's only silent-skip). `intake.audit_heading_missing` and `intake.already_in_flight` refusals are recorded — the carrier materialises the `## Audit` heading when absent and appends the `rejection`, preserving any orphan audit-shaped JSON line as body text.
+A refusal emitted by `classifyIntake` when the canonical `## Audit` heading is absent but the body contains an audit-shaped JSON line on an otherwise parseable L3SF ticket (`intake.audit_heading_missing`), when `## Audit` is present and non-empty on an otherwise parseable L3SF ticket (`intake.already_in_flight` — the ticket is mid-workflow), or when the body is not a parseable L3SF ticket (`intake.not_a_l3sf_ticket` — a wayfinder signature, or any unparseable audit-bearing body such as a bare audit-event JSON object). The two recorded reasons are emitted only for bodies `parseTicketContent` accepts, so the runtime can always append to them. Attempted as a `rejection` audit event with no transition; the canonical state is left unchanged. The recording is best-effort: when the refusal body itself is not a parseable L3SF ticket (`intake.not_a_l3sf_ticket`), the write is silently skipped and the refusal is returned to the caller without an audit record (the runtime's only silent-skip). `intake.audit_heading_missing` and `intake.already_in_flight` refusals are recorded — the carrier materialises the `## Audit` heading when absent and appends the `rejection`, preserving any orphan audit-shaped JSON line as body text.
 _Avoid_: intake error (overloaded), rejection (overloaded with state-machine rejections).
 
 **Scope boundary**:
@@ -189,7 +189,7 @@ _Avoid_: Phase 2 (collides with feature scope), emit phase.
 ## Refinement concepts
 
 **Research artifact**:
-The typed envelope `dsf-research` returns to `dsf-refine` via `skill_run` (ADR-0017). Contains four parts: external dependencies (with context7 IDs and API surfaces), codebase anchors (files / modules / patterns in the target repo), implementation recommendations (with optional web source URLs), and ADR-compliance notes (compliant / violation / ambiguous per applicable ADR).
+The typed envelope `l3sf-research` returns to `l3sf-refine` via `skill_run` (ADR-0017). Contains four parts: external dependencies (with context7 IDs and API surfaces), codebase anchors (files / modules / patterns in the target repo), implementation recommendations (with optional web source URLs), and ADR-compliance notes (compliant / violation / ambiguous per applicable ADR).
 _Avoid_: spec.md, ticket body, research notes (free-form).
 
 **Codebase anchors**:
@@ -201,19 +201,19 @@ One of the 18 sections in the durable spec template (ADR-0016): how the feature 
 _Avoid_: test plan, AC (overloaded), testing.
 
 **Research phase**:
-The first phase of `dsf-refine`'s procedure (ADR-0017). Calls `skill_run('dsf-research')` to produce a Research artifact before the lift step. Default-on; opt-out via ticket frontmatter `**Research: false**`. Runs in-process; no new state.
+The first phase of `l3sf-refine`'s procedure (ADR-0017). Calls `skill_run('l3sf-research')` to produce a Research artifact before the lift step. Default-on; opt-out via ticket frontmatter `**Research: false**`. Runs in-process; no new state.
 _Avoid_: research step, pre-flight.
 
 **Source pointer**:
-The `**Source:** <parent-spec-path>` field on a `dsf-to-tickets`-origin ticket (ADR-0018). Tells refine where to lift the 18 sections from at lift time. Parent spec is the single source of truth; ticket body is a navigation index. Triage may read the parent via this field to inform classification.
+The `**Source:** <parent-spec-path>` field on a `l3sf-to-tickets`-origin ticket (ADR-0018). Tells refine where to lift the 18 sections from at lift time. Parent spec is the single source of truth; ticket body is a navigation index. Triage may read the parent via this field to inform classification.
 _Avoid_: source (overloaded), parent link.
 
 **Intent**:
-The file `.scratch/<feature>/intent.md` written by `dsf-to-spec` as the user's interview-derived spec draft (ADR-0020). Read by `dsf-refine` when auto-invoked from `dsf-to-spec`; `dsf-refine` writes the durable `.scratch/<feature>/spec.md` from this draft. The two files coexist: `intent.md` is the user's voice, `spec.md` is the durable, research-augmented, repo-grounded version. The `**Source:**` field on tickets points at `spec.md` (the durable version), not at `intent.md`.
+The file `.scratch/<feature>/intent.md` written by `l3sf-to-spec` as the user's interview-derived spec draft (ADR-0020). Read by `l3sf-refine` when auto-invoked from `l3sf-to-spec`; `l3sf-refine` writes the durable `.scratch/<feature>/spec.md` from this draft. The two files coexist: `intent.md` is the user's voice, `spec.md` is the durable, research-augmented, repo-grounded version. The `**Source:**` field on tickets points at `spec.md` (the durable version), not at `intent.md`.
 _Avoid_: spec.md (the durable version), draft (overloaded), interview.
 
 **Lift path**:
-One of two ways `dsf-refine`'s lift step acquires the 18 sections for spec.md (ADR-0018): `body-lift` (read from the ticket body's `## Spec` block, for to-spec-origin tickets) or `source-pointer-lift` (read from the `**Source:**` parent spec, for to-tickets-origin tickets). Neither surface present → T07 (`needs-info`).
+One of two ways `l3sf-refine`'s lift step acquires the 18 sections for spec.md (ADR-0018): `body-lift` (read from the ticket body's `## Spec` block, for to-spec-origin tickets) or `source-pointer-lift` (read from the `**Source:**` parent spec, for to-tickets-origin tickets). Neither surface present → T07 (`needs-info`).
 _Avoid_: lift mode, source path.
 
 
@@ -247,19 +247,19 @@ The GitHub-path counterpart of `probeLocalSpec` (`lib/engine/seams/spec-probe.ts
 **SpecProbeResult**:
 The discriminated union returned by spec probes: `{ kind: "absent" }` or `{ kind: "durable", spec_path, spec_version, acceptance_criteria_version, iter, elements, spec_content, pr_url?, head_sha? }`. The durable shape carries the raw spec bytes (`spec_content`) so the dispatch can write them to disk without re-fetching.
 
-**dsf-spec-probe**:
-The `agent` value on a T06 envelope produced by a spec-probe fast-forward (as opposed to `agent: "dsf-refine"` which names a Sub-agent run, including the GH-path fallthrough). `grep "dsf-spec-probe"` against the audit log finds fast-forwards; `grep "proposeT06FromGhPath"` (or `grep "PR-A opened"`) finds GH-path fallthroughs.
+**l3sf-spec-probe**:
+The `agent` value on a T06 envelope produced by a spec-probe fast-forward (as opposed to `agent: "l3sf-refine"` which names a Sub-agent run, including the GH-path fallthrough). `grep "l3sf-spec-probe"` against the audit log finds fast-forwards; `grep "proposeT06FromGhPath"` (or `grep "PR-A opened"`) finds GH-path fallthroughs.
 
 **proposeT06FromGhPath**:
 The GitHub-path T06 seam (`lib/engine/seams/refine-github-path.ts:225`). Takes spec file content as input (produced by the Sub-agent), opens PR-A via the seven-step pipeline (`git rev-parse main`, `git checkout -b spec/<NN>-<slug> main`, `git add`, `git commit`, `git push -u`, `gh pr create --base main --head spec/<NN>-<slug>`, `gh issue comment <n>`), and returns the T06 `RefineEnvelope`. Pure-typed: no LLM dependency, tests use a cassette `shellOut`.
 
 **fast-forward**:
-The T06 path that skips the Refine Sub-agent when the durable spec is already in place. The spec-probe seam (`probeLocalSpec` / `probeGhPrA`) reads the existing spec; when durable, the dispatch applies T06 directly with a `dsf-spec-probe` envelope. `regenerateAcceptanceChecklist` still fires.
+The T06 path that skips the Refine Sub-agent when the durable spec is already in place. The spec-probe seam (`probeLocalSpec` / `probeGhPrA`) reads the existing spec; when durable, the dispatch applies T06 directly with a `l3sf-spec-probe` envelope. `regenerateAcceptanceChecklist` still fires.
 
 ## Off-engine tooling
 
 **MCP bridge**:
-The partial stdio transport bridge at `bin/dsf-mcp.ts` that exposes a subset of the engine's tool surface to off-engine callers (ADR-0001 ticket 03 + ADR-0028). The bridge advertises exactly the tools in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES`; `STATE_MUTATING_TOOL_NAMES` is deliberately absent. The bridge writes `.scratch/<feature>/spec.md` and per-ticket files off-engine, does not transition engine state, does not append to `## Audit`, and does not relax the precondition guard landed in `f7e72b8`. Wiring is via an `mcp.dsf` entry in the target repo's `opencode.json`; the entry is written by `dsf tui` / `dsf setup` via `ensureDsfSkillRegistration` / `ensureTargetSkillRegistration` (`lib/engine/verbs/opencode-skill-config.ts`).
+The partial stdio transport bridge at `bin/l3sf-mcp.ts` that exposes a subset of the engine's tool surface to off-engine callers (ADR-0001 ticket 03 + ADR-0028). The bridge advertises exactly the tools in `READ_ONLY_TOOL_NAMES ∪ SPEC_WORKFLOW_TOOL_NAMES`; `STATE_MUTATING_TOOL_NAMES` is deliberately absent. The bridge writes `.scratch/<feature>/spec.md` and per-ticket files off-engine, does not transition engine state, does not append to `## Audit`, and does not relax the precondition guard landed in `f7e72b8`. Wiring is via an `mcp.l3sf` entry in the target repo's `opencode.json`; the entry is written by `l3sf tui` / `l3sf setup` via `ensureL3sfSkillRegistration` / `ensureTargetSkillRegistration` (`lib/engine/verbs/opencode-skill-config.ts`).
 _Avoid_: mcp server, partial bridge, off-engine MCP.
 
 **error registry**:
@@ -274,19 +274,19 @@ The eleven engine tools the bridge deliberately does NOT advertise (`lib/mcp/ser
 _Avoid_: mutating tools, blocked tools.
 
 **SPEC_WORKFLOW_TOOL_NAMES**:
-The two MCP tools the bridge advertises that write spec.md and per-ticket files off-engine (ADR-0028): `dsf_refine`, `dsf_to_tickets`. Distinct from `READ_ONLY_TOOL_NAMES` because the tools write, but the writes are deliberately off the canonical state machine — no transition, no audit entry. Tickets written by `dsf_to_tickets` arrive at `needs-triage` and enter the canonical pipeline via `dsf intake` unchanged.
+The two MCP tools the bridge advertises that write spec.md and per-ticket files off-engine (ADR-0028): `l3sf_refine`, `l3sf_to_tickets`. Distinct from `READ_ONLY_TOOL_NAMES` because the tools write, but the writes are deliberately off the canonical state machine — no transition, no audit entry. Tickets written by `l3sf_to_tickets` arrive at `needs-triage` and enter the canonical pipeline via `l3sf intake` unchanged.
 _Avoid_: spec-workflow tools, bridge write tools.
 
-**dsf_refine**:
+**l3sf_refine**:
 Off-engine bridge tool (ADR-0028, `lib/spec-workflow/refine.ts`). Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections from `SPEC_SECTION_HEADINGS`, runs the research phase (context7 per `external_dependencies` entry, brave_search when `policyGate.allow({ tool: "web_search" })` resolves to allow), and writes `.scratch/<feature>/spec.md` with the 18 sections, the `**Research:**` provenance stamp, the `**Source:**` chain pointer, and a `## Changelog` entry. The written spec parses under `lib/refine-spec.ts:parseRefineSpec` (the same parser the engine's T06 fast-forward uses). Typed errors: `MissingIntent`, `MissingSections`, `BraveSearchUnavailable`.
-_Avoid_: refine, dsf-refine skill (the in-engine skill is distinct; the bridge tool is a parallel surface).
+_Avoid_: refine, l3sf-refine skill (the in-engine skill is distinct; the bridge tool is a parallel surface).
 
-**dsf_to_tickets**:
-Off-engine bridge tool (ADR-0028, `lib/spec-workflow/to-tickets.ts`). Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one DSF Canonical ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**What to build:**`, `**Source:** <spec.md>`, the research provenance lines, `**Blocked by:** None (can start immediately)`, a `Status: needs-triage` line, the `- [ ]` acceptance-criteria checklist, and an empty `## Audit` anchor. When the spec groups its criteria by requirement (ADR-0031) the ticket also carries an `**Acceptance criteria:** <groupId>` pointer and its checklist is that group's criteria, rendered by the engine's own parser — the bridge and the engine cannot disagree. Re-runs are deterministic (same numbering, same content). Typed error: `SpecNotFound`.
+**l3sf_to_tickets**:
+Off-engine bridge tool (ADR-0028, `lib/spec-workflow/to-tickets.ts`). Reads `.scratch/<feature>/spec.md`, parses `## Functional Requirements` and `## User Stories`, and writes one L3SF Canonical ticket per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01` in document order. Each ticket carries `**What to build:**`, `**Source:** <spec.md>`, the research provenance lines, `**Blocked by:** None (can start immediately)`, a `Status: needs-triage` line, the `- [ ]` acceptance-criteria checklist, and an empty `## Audit` anchor. When the spec groups its criteria by requirement (ADR-0031) the ticket also carries an `**Acceptance criteria:** <groupId>` pointer and its checklist is that group's criteria, rendered by the engine's own parser — the bridge and the engine cannot disagree. Re-runs are deterministic (same numbering, same content). Typed error: `SpecNotFound`.
 _Avoid_: to-tickets skill (the in-engine skill is distinct; the bridge tool is a parallel surface), bridge slicer.
 
 **off-engine**:
-Any invocation path that does not have the dsf runtime's tool surface available — a generic agent harness, an alternative IDE plugin, a copy-paste distribution per ADR-0001, or any path that does not expose the engine's `skill_run`. The chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) carry a `## Preconditions` section that names the engine tool they need and a `## Standalone contract` section that documents what they do when the precondition is absent. The MCP bridge is the parallel surface for off-engine callers who want grounded research or spec authoring without re-hosting `skill_run`. The full contract is at `docs/agents/off-engine-skill-contract.md`.
+Any invocation path that does not have the l3sf runtime's tool surface available — a generic agent harness, an alternative IDE plugin, a copy-paste distribution per ADR-0001, or any path that does not expose the engine's `skill_run`. The chain skills (`l3sf-to-spec`, `l3sf-refine`, `l3sf-research`, `l3sf-to-tickets`) carry a `## Preconditions` section that names the engine tool they need and a `## Standalone contract` section that documents what they do when the precondition is absent. The MCP bridge is the parallel surface for off-engine callers who want grounded research or spec authoring without re-hosting `skill_run`. The full contract is at `docs/agents/off-engine-skill-contract.md`.
 _Avoid_: standalone, copy-paste, ADR-0001 mode.
 
 **precondition guard**:
@@ -295,35 +295,35 @@ _Avoid_: silent-degradation guard, off-engine guard.
 
 ## Project quality
 
-**Dark**:
-AFK between defined human gates, and opaque (Workers do not communicate directly; all delegation flows through the DSF Engine).
-_Avoid_: silent, unmonitored.
+**gated autonomy**:
+The engine advances a ticket without human input between the two gates, and every delegation flows through the L3SF Engine rather than worker-to-worker. The work is unattended, not unobserved: each move is an audit event, and two states stop the line for a human.
+_Avoid_: dark, lights-out, silent.
 
 ## Skill taxonomy
 
-**DSF-runtime skill**:
-A runtime role (`triage`, `refine`, `research`, `implement`, `review`, `verify`, `merge`, `ci`) shipped by the Engine under `skills/dsf-<role>/`. The runtime roles keep **no** `SKILL.md`: their instructions live in the bundled prompt at `lib/engine/langgraph/prompts/dsf-<role>.md`, which is the single source of truth, and `skills/dsf-<role>/` holds only `schemas.ts` (the envelope schema) and `tools-bind.ts` (the tool binding). `tests/prompts/runtime-skills.test.ts` pins that contract. `<DSF_HOME>/.opencode/skills` is a symlink to `skills/` so opencode's project-level walk finds the chain and helper skills. The Target never carries these skills; the install ships them once.
+**L3SF-runtime skill**:
+A runtime role (`triage`, `refine`, `research`, `implement`, `review`, `verify`, `merge`, `ci`) shipped by the Engine under `skills/l3sf-<role>/`. The runtime roles keep **no** `SKILL.md`: their instructions live in the bundled prompt at `lib/engine/langgraph/prompts/l3sf-<role>.md`, which is the single source of truth, and `skills/l3sf-<role>/` holds only `schemas.ts` (the envelope schema) and `tools-bind.ts` (the tool binding). `tests/prompts/runtime-skills.test.ts` pins that contract. `<L3SF_HOME>/.opencode/skills` is a symlink to `skills/` so opencode's project-level walk finds the chain and helper skills. The Target never carries these skills; the install ships them once.
 _Avoid_: agent skill (overloaded).
 
-**DSF-shipped skill fork**:
-A vendored, modified fork of a matt-pocock skill shipped alongside the runtime skills (`dsf-setup-matt-pocock-skills`, `dsf-to-spec`, `dsf-to-tickets`, `dsf-grilling`, `dsf-grill-with-docs`, `dsf-domain-modeling`, `dsf-caveman-commit`); DSF-customized in the same way the runtime skills are. Every fork ships a `Provenance:` block; local edits are the source of truth. The `dsf-setup-matt-pocock-skills` fork is the programmatic carrier the Scaffold verb mirrors.
-_Avoid_: upstream skill, DSF-dev skill.
+**L3SF-shipped skill fork**:
+A vendored, modified fork of a matt-pocock skill shipped alongside the runtime skills (`l3sf-setup-matt-pocock-skills`, `l3sf-to-spec`, `l3sf-to-tickets`, `l3sf-grilling`, `l3sf-grill-with-docs`, `l3sf-domain-modeling`, `l3sf-caveman-commit`); L3SF-customized in the same way the runtime skills are. Every fork ships a `Provenance:` block; local edits are the source of truth. The `l3sf-setup-matt-pocock-skills` fork is the programmatic carrier the Scaffold verb mirrors.
+_Avoid_: upstream skill, L3SF-dev skill.
 
-**DSF-dev skill**:
-A skill used in this repo for developing the Harness itself — the `dsf-` forks whose upstream names are the upstream matt-pocock engineering skills (`dsf-grilling`, `dsf-domain-modeling`, `dsf-grill-with-docs`, `dsf-caveman-commit`, `dsf-to-spec`, `dsf-to-tickets`) plus DSF-authored additions (`dsf-vendor-skill`). Never copied to Targets. Distinct from the **DSF-runtime skill**, which ships in the Harness and drives a target repo's workflow.
+**L3SF-dev skill**:
+A skill used in this repo for developing the Harness itself — the `l3sf-` forks whose upstream names are the upstream matt-pocock engineering skills (`l3sf-grilling`, `l3sf-domain-modeling`, `l3sf-grill-with-docs`, `l3sf-caveman-commit`, `l3sf-to-spec`, `l3sf-to-tickets`) plus L3SF-authored additions (`l3sf-vendor-skill`). Never copied to Targets. Distinct from the **L3SF-runtime skill**, which ships in the Harness and drives a target repo's workflow.
 _Avoid_: meta skill.
 
 **Triage role**:
-One of the five canonical role names from the upstream matt pocock `triage` skill (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). The role vocabulary is the upstream skill's; DSF's `TICKET_STATES` is a separate vocabulary for the Orchestrator's canonical state machine. `docs/agents/triage-labels.md` maps each upstream role onto the Canonical state this repo writes — the `**Status:**` line on a tracked issue file under `.scratch/<feature>/issues/` carries a **Canonical state**, never an upstream role string. The Triage Sub-agent proposes exactly three current-scope outcomes: `needs-info`, `ready-to-spec`, `wontfix`.
+One of the five canonical role names from the upstream matt pocock `triage` skill (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). The role vocabulary is the upstream skill's; L3SF's `TICKET_STATES` is a separate vocabulary for the Orchestrator's canonical state machine. `docs/agents/triage-labels.md` maps each upstream role onto the Canonical state this repo writes — the `**Status:**` line on a tracked issue file under `.scratch/<feature>/issues/` carries a **Canonical state**, never an upstream role string. The Triage Sub-agent proposes exactly three current-scope outcomes: `needs-info`, `ready-to-spec`, `wontfix`.
 _Avoid_: triage label (matt-pocock identity claim), status, canonical ticket state.
 
 ## v0 acceptance criterion
 
-The canonical "DSF works end-to-end" proof is the end-to-end smoke test at
+The canonical "L3SF works end-to-end" proof is the end-to-end smoke test at
 `tests/smoke/` (`npm run smoke`): on a fresh `git clone` of an upstream project
 that has just had the per-target docs surface written by the vendored
-`dsf-setup-matt-pocock-skills` skill, with DSF installed once on the factory
-machine (`DSF_HOME`), `dsf run --prompt` drives one ticket from `needs-triage`
+`l3sf-setup-matt-pocock-skills` skill, with L3SF installed once on the factory
+machine (`L3SF_HOME`), `l3sf run --prompt` drives one ticket from `needs-triage`
 to `done` through all six Workers and both human gates using canned envelopes,
 and must produce a `done` ticket with a complete, valid `## Audit` history.
 See `tests/smoke/README.md`.

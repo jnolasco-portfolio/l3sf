@@ -14,27 +14,27 @@
 # WHAT IT BUILDS
 #
 #   /tmp/qa-todo-app — greenfield Node 24 + TypeScript + Express 5 + zod
-#   scaffold, one feature request in `.scratch/todo-app/issues/`, a `dsf.sh`
+#   scaffold, one feature request in `.scratch/todo-app/issues/`, a `l3sf.sh`
 #   driver that carries the model route, and opencode skill registration so
-#   the roles can load their skills from a repo outside DSF_HOME.
+#   the roles can load their skills from a repo outside L3SF_HOME.
 #
 # WHAT IT DOES NOT BUILD
 #
-#   The spec and the slice tickets. `dsf drive` produces the spec from the
+#   The spec and the slice tickets. `l3sf drive` produces the spec from the
 #   feature ticket (T02 -> T06), and the human gate at T08/T26 is the
 #   operator's. This script stops at "the target is ready to be driven".
 set -euo pipefail
 
-DSF_HOME="${DSF_HOME:-/home/jnolasco/code/jnolasco/dark-factory}"
+L3SF_HOME="${L3SF_HOME:-/path/to/l3sf}"
 TARGET="${1:-/tmp/qa-todo-app}"
 FEATURE="todo-app"
 
-if [ ! -f "$DSF_HOME/bin/dsf.ts" ]; then
-  echo "DSF_HOME does not look like a DSF checkout: $DSF_HOME" >&2
+if [ ! -f "$L3SF_HOME/bin/l3sf.ts" ]; then
+  echo "L3SF_HOME does not look like a L3SF checkout: $L3SF_HOME" >&2
   exit 1
 fi
-if [ ! -f "$DSF_HOME/.env" ]; then
-  echo "missing $DSF_HOME/.env — the driver sources it for the model route" >&2
+if [ ! -f "$L3SF_HOME/.env" ]; then
+  echo "missing $L3SF_HOME/.env — the driver sources it for the model route" >&2
   exit 1
 fi
 
@@ -44,8 +44,8 @@ mkdir -p "$TARGET/.scratch/$FEATURE/issues" "$TARGET/.scratch/$FEATURE/corridor"
 cd "$TARGET"
 
 git init -q -b main
-git config user.name "DSF Corridor"
-git config user.email "corridor@dsf.invalid"
+git config user.name "L3SF Corridor"
+git config user.email "corridor@l3sf.invalid"
 
 # ---------------------------------------------------------------------------
 # The scaffold. Greenfield: no src/, no tests/ — the corpus the first ticket
@@ -92,7 +92,7 @@ cat > .gitignore <<'GITIGNORE'
 node_modules/
 dist/
 .todos.json
-# DSF runtime artifact; machine-specific path
+# L3SF runtime artifact; machine-specific path
 .opencode/opencode.json
 GITIGNORE
 
@@ -184,27 +184,27 @@ TICKET
 # The driver. The model route is part of the result: the repository's `.env`
 # is the route the engine is configured to use (reasoning on).
 # ---------------------------------------------------------------------------
-cat > dsf.sh <<DRIVER
+cat > l3sf.sh <<DRIVER
 #!/usr/bin/env bash
 set -euo pipefail
 set -a
-. "$DSF_HOME/.env"
+. "$L3SF_HOME/.env"
 set +a
-exec node --experimental-strip-types "$DSF_HOME/bin/dsf.ts" "\$@" --repo="$TARGET"
+exec node --experimental-strip-types "$L3SF_HOME/bin/l3sf.ts" "\$@" --repo="$TARGET"
 DRIVER
-chmod +x dsf.sh
+chmod +x l3sf.sh
 
 npm install --silent --no-fund --no-audit
 
-# Skill registration: from a repo outside DSF_HOME, opencode's project-level
+# Skill registration: from a repo outside L3SF_HOME, opencode's project-level
 # walk finds no skills, so the roles cannot load them. This is the same call
-# `dsf setup` / `dsf tui` make.
+# `l3sf setup` / `l3sf tui` make.
 cat > /tmp/register-skills.mts <<REGISTER
-import { ensureTargetSkillRegistration } from "$DSF_HOME/lib/engine/verbs/opencode-skill-config.ts";
+import { ensureTargetSkillRegistration } from "$L3SF_HOME/lib/engine/verbs/opencode-skill-config.ts";
 const written = ensureTargetSkillRegistration(process.argv[2]!, "$TARGET");
 console.log("skill registration written:", written);
 REGISTER
-node --experimental-strip-types /tmp/register-skills.mts "$DSF_HOME"
+node --experimental-strip-types /tmp/register-skills.mts "$L3SF_HOME"
 
 git add -A
 git commit -q -m "chore: scaffold the todo app
@@ -216,5 +216,5 @@ work."
 echo "target ready: $TARGET"
 echo "  feature:  $FEATURE"
 echo "  tickets:  01 (the feature), 02 (the guard probe)"
-echo "  route:    $(grep -c DSF_MODEL "$DSF_HOME/.env") DSF_MODEL line(s) in $DSF_HOME/.env"
+echo "  route:    $(grep -c L3SF_MODEL "$L3SF_HOME/.env") L3SF_MODEL line(s) in $L3SF_HOME/.env"
 git -C "$TARGET" log --oneline -1

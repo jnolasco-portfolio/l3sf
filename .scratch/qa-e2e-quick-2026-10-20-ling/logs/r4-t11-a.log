@@ -41,7 +41,7 @@
 [typed-tool-loop] loop ended: steps=40 commit_calls=0
 [typed-tool-loop] envelope parse failed (role=implement): raw output (first 2000 chars):
 {
-  "agent": "dsf-implement",
+  "agent": "l3sf-implement",
   "created_at": "2026-10-20T18:00:00.000Z",
   "current_state_observed": "ready-to-implement",
   "errors": [],
@@ -73,5 +73,5 @@
   "status": "human_decision_required",
   "ticket_id": ".
 [typed-tool-loop] schema issues: implement_analysis: implement_analysis must be mutually consistent: commit (scope_change=false) requires a non-null git-SHA commit_sha and a null scope_change_reason; scope-change 
-{"kind":"refused","refusalCode":"TOOL_LOOP_BUDGET_EXHAUSTED","message":"dispatch failed: TOOL_LOOP_BUDGET_EXHAUSTED — dispatch(implement): TOOL_LOOP_BUDGET_EXHAUSTED — tool-loop budget exhausted at 40 steps; no implement envelope produced (steps=40 commit_calls=0) — raw output excerpt: { \"agent\": \"dsf-implement\", \"created_at\": \"2026-10-20T18:00:00.000Z\", \"current_state_observed\": \"ready-to-implement\", \"errors\": [], \"evidence_refs\": [], \"implement_analysis\": { \"accept — schema issues: implement_analysis: implement_analysis must be mutually consistent: commit (scope_change=false) requires a non-null git-SHA commit_sha and a null scope_change_reason; scope-change "}
+{"kind":"refused","refusalCode":"TOOL_LOOP_BUDGET_EXHAUSTED","message":"dispatch failed: TOOL_LOOP_BUDGET_EXHAUSTED — dispatch(implement): TOOL_LOOP_BUDGET_EXHAUSTED — tool-loop budget exhausted at 40 steps; no implement envelope produced (steps=40 commit_calls=0) — raw output excerpt: { \"agent\": \"l3sf-implement\", \"created_at\": \"2026-10-20T18:00:00.000Z\", \"current_state_observed\": \"ready-to-implement\", \"errors\": [], \"evidence_refs\": [], \"implement_analysis\": { \"accept — schema issues: implement_analysis: implement_analysis must be mutually consistent: commit (scope_change=false) requires a non-null git-SHA commit_sha and a null scope_change_reason; scope-change "}
 EXIT=1

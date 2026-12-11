@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-The QA target repo needs a todo application to exercise the DSF engine's spec-workflow and implement corridors: a todo list with a CLI, an HTTP API, and a small browser UI, persisted to JSON in the working directory.
+The QA target repo needs a todo application to exercise the L3SF engine's spec-workflow and implement corridors: a todo list with a CLI, an HTTP API, and a small browser UI, persisted to JSON in the working directory.
 
 ## Proposed Solution
 

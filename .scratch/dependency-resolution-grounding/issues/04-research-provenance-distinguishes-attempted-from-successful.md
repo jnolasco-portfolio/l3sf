@@ -8,7 +8,7 @@
 
 **What to build:** The research phase reports how many context7 queries it attempted and how many succeeded, as two separate numbers. A reader of the spec's research provenance can tell whether the bindings in the spec came from a live lookup or from a fallback, without running anything.
 
-**Live evidence (2026-10-20, DSF repo `lib/spec-workflow/refine.ts:610-620`):**
+**Live evidence (2026-10-20, L3SF repo `lib/spec-workflow/refine.ts:610-620`):**
 
 ```ts
 for (const dep of externalDeps) {

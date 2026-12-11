@@ -8,7 +8,7 @@
 
 **What to build:** A reader of the spec can see, for every external dependency, which library version was resolved, which context7 id it resolved to, what the library's canonical documentation says about the surface the acceptance criteria depend on, and where that documentation came from. A dependency the research phase could not resolve is marked unresolved, and names the installed-package read as the implement role's documented fallback for it. The implement role reads these facts from the committed spec instead of querying the network.
 
-**Live evidence (2026-10-20, DSF repo `skills/dsf-research/schemas.ts:23-29`):**
+**Live evidence (2026-10-20, L3SF repo `skills/l3sf-research/schemas.ts:23-29`):**
 
 ```ts
 export const ExternalDependencySchema = z.object({

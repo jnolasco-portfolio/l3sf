@@ -19,7 +19,7 @@ The verify step then reported "17/17 node --test green against commit `4c51018`"
 Two gaps, one cause:
 
 - The T11 newness guard (`t11-commit-newness-guard`, `lib/engine/verbs/dispatch.ts`) checks that the commit is new, descends from the spawn-time HEAD, and resolves to a commit object. It never checks that the commit *contains* the implementation.
-- `dsf-implement.md` tells the role to scope staging with `paths: [...]` "when the working tree has noise (`.env`, `.scratch`, scaffold the agent didn't touch)". The dispatch read the ticket's own test file as noise and left it out of the commit. The prompt never says that a file the dispatch wrote belongs in the commit.
+- `l3sf-implement.md` tells the role to scope staging with `paths: [...]` "when the working tree has noise (`.env`, `.scratch`, scaffold the agent didn't touch)". The dispatch read the ticket's own test file as noise and left it out of the commit. The prompt never says that a file the dispatch wrote belongs in the commit.
 
 Nothing downstream could catch it: the review role is read-only, the verify role's contract checks the SHA and the per-criterion verdicts, and the merge guard re-checks the same SHA.
 
@@ -28,7 +28,7 @@ Nothing downstream could catch it: the review role is read-only, the verify role
 Routed upstream as `t11-commit-completeness/01`:
 
 1. **Engine guard** — a new module classifies the worker tree's uncommitted paths into implementation drift and noise, and the dispatch refuses a T11 proposal when drift exists, naming the files and the remedy. The tree is compared against the *proposed* commit, not against HEAD, so a dispatch that made two commits and pinned the earlier one is caught too. The ticket stays at `ready-to-implement`; the rejection is audited as `t11-commit-completeness-guard`.
-2. **Prompt fold-in** — `dsf-implement.md` states that the commit carries every file the implementation needs, including the tests, and that `paths:` scoping excludes the noise the dispatch did not write.
+2. **Prompt fold-in** — `l3sf-implement.md` states that the commit carries every file the implementation needs, including the tests, and that `paths:` scoping excludes the noise the dispatch did not write.
 3. **Vocabulary** — `GLOSSARY.md` gains the **Commit-completeness guard** entry.
 
 Run against the sweep's own target, the guard's drift set for base commit `4c51018` is exactly `['tests/server.test.ts']` — the file the ticket-04 dispatch left uncommitted. Against the target's current HEAD the drift set is empty.

@@ -1,6 +1,6 @@
 # Round 3 — tickets 05, 06, 07 (2026-10-20)
 
-Continuation of `qa-e2e-quick-2026-10-20-ling`. Same target (`/tmp/qa-todo-app`), same route (Ornith-1.5-35B-A3B-GGUF-Q4_K_M @ `http://lemonade:13305/v1`, `DSF_OPENAI_TIMEOUT_MS=1800000`), same quick-mode corridor. Report: `REPORT-r3.md`.
+Continuation of `qa-e2e-quick-2026-10-20-ling`. Same target (`/tmp/qa-todo-app`), same route (Ornith-1.5-35B-A3B-GGUF-Q4_K_M @ `http://lemonade:13305/v1`, `L3SF_OPENAI_TIMEOUT_MS=1800000`), same quick-mode corridor. Report: `REPORT-r3.md`.
 
 ## Before the round
 

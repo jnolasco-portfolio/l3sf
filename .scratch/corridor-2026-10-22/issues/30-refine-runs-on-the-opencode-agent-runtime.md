@@ -6,15 +6,15 @@
 
 **Blocked by:** None
 
-**What to build:** Cut the refine role over to the opencode carrier behind `DSF_HARNESS=opencode`, and make the bridge able to serve refine's three tools it does not have yet: `write_file`, `apply_patch` and `skill_run`.
+**What to build:** Cut the refine role over to the opencode carrier behind `L3SF_HARNESS=opencode`, and make the bridge able to serve refine's three tools it does not have yet: `write_file`, `apply_patch` and `skill_run`.
 
-**Why.** Refine is the first role that writes (`spec.md`) and the first that calls another role (`skill_run('dsf-research')`). Both are the parts of the carrier that no earlier role exercised: the bridge has no mutating tool and no role-calling tool. Research runs nested inside refine, so research cuts over with it — the research role has no other entry point.
+**Why.** Refine is the first role that writes (`spec.md`) and the first that calls another role (`skill_run('l3sf-research')`). Both are the parts of the carrier that no earlier role exercised: the bridge has no mutating tool and no role-calling tool. Research runs nested inside refine, so research cuts over with it — the research role has no other entry point.
 
 **Acceptance criteria:**
 
-1. `DSF_HARNESS=opencode` routes the refine dispatch through `runOpencodeDispatch`; unset or `native` takes `buildRefineSubgraph` with no behaviour change.
+1. `L3SF_HARNESS=opencode` routes the refine dispatch through `runOpencodeDispatch`; unset or `native` takes `buildRefineSubgraph` with no behaviour change.
 2. The bridge serves `write_file` and `apply_patch` with the same bodies the in-process catalog uses (`lib/engine/seams/tools.ts`), confined to the role's workspace. A path outside the workspace is refused by the workspace seam, as it is natively.
-3. The bridge serves `skill_run` for `dsf-research` by running the research role as a nested carrier dispatch in the same workspace, and returns the `ResearchArtifact` the native path returns — the same four arrays, unwrapped from the same synthetic envelope shape.
+3. The bridge serves `skill_run` for `l3sf-research` by running the research role as a nested carrier dispatch in the same workspace, and returns the `ResearchArtifact` the native path returns — the same four arrays, unwrapped from the same synthetic envelope shape.
 4. The research role's submission is validated against `ResearchArtifactSchema` before it is accepted. A malformed artifact is a rejection inside the research agent's own loop, not a failed refine dispatch.
 5. The synthetic research envelope and its unwrapper live in one module (`lib/engine/research-artifact.ts`), used by the native path and the bridge, so the two cannot drift.
 6. `OPENCODE_STEP_CEILING.refine` and `.research` are set from measured native runs at ≥2× the longest legitimate observation.
@@ -27,7 +27,7 @@
 ## Outcome
 
 The bridge now serves the three tools refine needs and did not have: `write_file` and `apply_patch`
-through the same workspace seam the in-process path uses, and `skill_run` for `dsf-research`, which
+through the same workspace seam the in-process path uses, and `skill_run` for `l3sf-research`, which
 runs the research role as a nested carrier dispatch in the same workspace and returns the same
 `ResearchArtifact` the native path returns. The research role has no envelope of its own, so the
 bridge gives it a `submit_research_artifact` sink validated against `ResearchArtifactSchema` inside

@@ -2,13 +2,13 @@
 status: accepted
 ---
 
-# Thin-ticket + source-pointer model for dsf-to-tickets
+# Thin-ticket + source-pointer model for l3sf-to-tickets
 
-`dsf-to-tickets` tickets carry `**Source:** <parent-spec-path>` instead of an inline `## Spec` block. Refine gains a second lift path (`source-pointer-lift`) that follows `**Source:**` to the parent spec and lifts content from there, alongside the existing `body-lift` path. Triage may read the parent spec via `**Source:**` to inform classification. The T07 refusal rule from ADR-0013 is refined: a ticket without `## Spec` and without `## DSF Supplement` no longer auto-fails if it carries `**Source:**`.
+`l3sf-to-tickets` tickets carry `**Source:** <parent-spec-path>` instead of an inline `## Spec` block. Refine gains a second lift path (`source-pointer-lift`) that follows `**Source:**` to the parent spec and lifts content from there, alongside the existing `body-lift` path. Triage may read the parent spec via `**Source:**` to inform classification. The T07 refusal rule from ADR-0013 is refined: a ticket without `## Spec` and without `## L3SF Supplement` no longer auto-fails if it carries `**Source:**`.
 
 ## Context
 
-DSF targets free / local LLMs with 128k context. Slicing a parent plan into N tickets produces duplication when each ticket inlines the parent's 18 sections verbatim:
+L3SF targets free / local LLMs with 128k context. Slicing a parent plan into N tickets produces duplication when each ticket inlines the parent's 18 sections verbatim:
 
 - N tickets × ~6 KB per ticket of duplicated content eats ~32% of the 128k context window for a single feature's worth of tickets.
 - Smaller models lose coherence earlier in long files; the duplicated content buries actionable surface in the middle of each ticket.
@@ -18,11 +18,11 @@ Two failures compound:
 1. **Token waste** on duplicated content.
 2. **Drift risk**: parent changes → N tickets stale.
 
-The current `dsf-to-tickets` template (per ADR-0013) inlines a `## Spec` block with 7 stub sections. With the 18-section template (ADR-0016), that block would grow to 18 stubs, increasing per-ticket size further. The to-spec / to-tickets parity assumption loses to the local-LLM context budget for to-tickets-origin tickets.
+The current `l3sf-to-tickets` template (per ADR-0013) inlines a `## Spec` block with 7 stub sections. With the 18-section template (ADR-0016), that block would grow to 18 stubs, increasing per-ticket size further. The to-spec / to-tickets parity assumption loses to the local-LLM context budget for to-tickets-origin tickets.
 
 ## Decision
 
-`dsf-to-tickets` tickets carry `**Source:** <parent-spec-path>` instead of an inline `## Spec` block.
+`l3sf-to-tickets` tickets carry `**Source:** <parent-spec-path>` instead of an inline `## Spec` block.
 
 ### Y-shape ticket body
 
@@ -51,8 +51,8 @@ Triage contract expanded: triage may read the parent spec via the `**Source:**` 
 
 Local ticket template updated to Y-shape; AC checklist content lifted from parent spec's `## Testable Acceptance Criteria`.
 
-**Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `dsf-to-tickets` template's checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and dropped items move to a `### Dropped` subsection.
-- **Changelog is written by refine, not to-tickets (ADR-0015).** `dsf-to-tickets` does not write `## Changelog` entries; `dsf-refine` appends them when it writes spec.md.
+**Body checklist is a render, not a source (ADR-0014).** The `- [ ]` checklist at the top of the ticket body is a render of `spec.md ## Testable Acceptance Criteria`. The Engine regenerates the checklist on T06 (replace) and T09 (append) via `regenerateAcceptanceChecklist` in `lib/ticket-file.ts`. The `l3sf-to-tickets` template's checklist is the pre-refine draft; once refine writes spec.md and T06 fires, the body checklist is replaced with the spec's active ACs (markers stripped) and dropped items move to a `### Dropped` subsection.
+- **Changelog is written by refine, not to-tickets (ADR-0015).** `l3sf-to-tickets` does not write `## Changelog` entries; `l3sf-refine` appends them when it writes spec.md.
 
 ### Issue template
 
@@ -80,7 +80,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 
 - **Ticket shape**: `Status: needs-triage`. Never any of the upstream triage role labels — triage is the gate.
 - **Y-shape body**: title + what-to-build + `**Source:**` + `**Research:**` + `**Resolved Libraries:**` + `**Applicable ADRs:**` + blocked-by + AC checklist + `## Audit`. No `## Spec` block inline (ADR-0018).
-- **`**Source:**`** is required** unless the source is the conversation itself; in that case use `**Source:** conversation` and let `dsf-to-spec` cover the rest. To-tickets should always have a real source path.
+- **`**Source:**`** is required** unless the source is the conversation itself; in that case use `**Source:** conversation` and let `l3sf-to-spec` cover the rest. To-tickets should always have a real source path.
 - **One ticket per file**: never combine tickets into a single file.
 - **Blockers declared**: every ticket's blocking edges are explicit, never implicit.
 - **AC checklist content**: lifted from the parent spec's `## Testable Acceptance Criteria`. Do not author new criteria; the parent's AC list is the source.
@@ -103,4 +103,4 @@ The conservative narrowing rule produces overlapping ADR lists across tickets �
 
 ### Supersedes
 
-- **ADR-0013** — T07 refusal rule. A `**Source:**` field is now an acceptable source surface alongside `## Spec` and `## DSF Supplement`.
+- **ADR-0013** — T07 refusal rule. A `**Source:**` field is now an acceptable source surface alongside `## Spec` and `## L3SF Supplement`.

@@ -18,7 +18,7 @@ Fixed in `corridor-2026-10-22/19` — the trace now attributes per-step context 
 **Acceptance criteria:**
 
 1. `lib/engine/langgraph/context-accounting.ts` exports `contextSizesOf(step)` returning the character count of the step's text, of every tool call's `input`, and of every tool result's `output`, plus a per-tool-name breakdown of the tool results.
-2. `lib/engine/langgraph/typed-tool-loop.ts` prints the breakdown on each trace step (`DSF_TRACE_TOOL_LOOP=1`) as `ctx=text:<n> tool_args:<n> tool_results:<n> top=<tool>:<n>,…` with at most three tools, and prints the run's totals plus the top three contributors on the loop-end line.
+2. `lib/engine/langgraph/typed-tool-loop.ts` prints the breakdown on each trace step (`L3SF_TRACE_TOOL_LOOP=1`) as `ctx=text:<n> tool_args:<n> tool_results:<n> top=<tool>:<n>,…` with at most three tools, and prints the run's totals plus the top three contributors on the loop-end line.
 3. A step whose tool result is a large object is measured by its JSON payload, not by `[object Object]`.
 4. Unit tests cover: text-only step, tool calls with inputs, tool results with object outputs, the per-tool breakdown, and the top-three formatting.
 5. Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
@@ -26,4 +26,4 @@ Fixed in `corridor-2026-10-22/19` — the trace now attributes per-step context 
 **Known limitations (stated, not fixed here):**
 
 - **Characters are a proxy, not tokens.** The provider tokenizer is not exposed; a character count separates a 9 KB tool result from a 40-character text part, which is the decision this ticket has to support. Token counts stay the provider's `usage.inputTokens`.
-- **The trace is opt-in.** It stays behind `DSF_TRACE_TOOL_LOOP=1`; the accounting adds nothing to a normal dispatch.
+- **The trace is opt-in.** It stays behind `L3SF_TRACE_TOOL_LOOP=1`; the accounting adds nothing to a normal dispatch.

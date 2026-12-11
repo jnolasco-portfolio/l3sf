@@ -2,7 +2,7 @@
 
 **Sweep:** `qa-e2e-2026-10-16-full-rerun` · **Date:** 2026-10-17 · **Ticket:** 12 (FR-7), `/tmp/qa-todo-app`
 
-## Intended contract (from `lib/engine/langgraph/prompts/dsf-implement.md`)
+## Intended contract (from `lib/engine/langgraph/prompts/l3sf-implement.md`)
 
 1. Refine's research phase (ADR-0017) resolves external dependencies via
    context7 and renders them into the ticket preamble as

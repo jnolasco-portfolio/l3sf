@@ -13,5 +13,5 @@ Within `.scratch/<feature>/`, spec files (`spec.md`) are tracked in git. Runtime
 
 **Consequences:**
 - A fresh `git clone` of an upstream project yields specs and a clean `.scratch/` directory but no in-flight ticket state. The Orchestrator discovers active tickets via a Triage pass on resume, not via filesystem state alone.
-- The DSF repo itself uses the same `.scratch/` convention for DSF-dev work; the same git policy applies for symmetry (DSF's own specs tracked; DSF's own ticket state gitignored).
+- The L3SF repo itself uses the same `.scratch/` convention for L3SF-dev work; the same git policy applies for symmetry (L3SF's own specs tracked; L3SF's own ticket state gitignored).
 - A `.gitignore` entry covering ticket `## Audit` sections and transient working files will be added at implementation time; this ADR captures the intent, the implementation handles the exact pattern.

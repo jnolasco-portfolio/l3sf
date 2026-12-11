@@ -2,13 +2,13 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (Phase 5), found while reading the prompt after run 3
+**Source:** `plan/implementation-workflow-stability.md` (Phase 5), found while reading the prompt after run 3
 
 **Blocked by:** None
 
-**What to build:** `lib/engine/langgraph/prompts/dsf-implement.md` is re-sent on every dispatch step. It shipped at 28,634 bytes and stated most of its rules two to four times: the one-commit rule in the Procedure, the Hard rules, the Envelope rules, the Per-call directive and again at the end of the directive; the three analysis states in the Hard rules, the Envelope rules and the Corrective prompt; the ponytail rungs in the Procedure and in a section of their own; the tool list, then the per-tool guidance, then the tool list again. Cut it to what the model cannot be prevented from doing and to what is stated once.
+**What to build:** `lib/engine/langgraph/prompts/l3sf-implement.md` is re-sent on every dispatch step. It shipped at 28,634 bytes and stated most of its rules two to four times: the one-commit rule in the Procedure, the Hard rules, the Envelope rules, the Per-call directive and again at the end of the directive; the three analysis states in the Hard rules, the Envelope rules and the Corrective prompt; the ponytail rungs in the Procedure and in a section of their own; the tool list, then the per-tool guidance, then the tool list again. Cut it to what the model cannot be prevented from doing and to what is stated once.
 
-**Live evidence (2026-10-22):** 28,634 bytes, 159 lines, and a false claim at line 129 — "The canonical tool allowlist (10 tools, bound by `skills/dsf-implement/tools-bind.ts`)" — while the sentence above it enumerated fifteen. The prompt asserted a fact about the tool surface that is not true. That is the same class as `corridor-2026-10-22/05` and `/12`: prose describing a state the codebase does not have.
+**Live evidence (2026-10-22):** 28,634 bytes, 159 lines, and a false claim at line 129 — "The canonical tool allowlist (10 tools, bound by `skills/l3sf-implement/tools-bind.ts`)" — while the sentence above it enumerated fifteen. The prompt asserted a fact about the tool surface that is not true. That is the same class as `corridor-2026-10-22/05` and `/12`: prose describing a state the codebase does not have.
 
 **What was cut, and why each cut is safe:**
 
@@ -41,5 +41,5 @@
 **Known limitations (stated, not fixed here):**
 
 - **Bytes are not tokens, and tokens are not seconds.** The prompt is roughly 43% of step-0 input on the measured route (16,675 tokens). The saving on wall time is a guess until a dispatch is measured; the route's prefill speed is unknown and the output tokens dominate the slow steps.
-- **The other seven role prompts are untouched.** `dsf-refine.md` is 18,837 bytes and carries the same duplication pattern. Cutting them is the same change applied seven more times, and it is not in this ticket.
+- **The other seven role prompts are untouched.** `l3sf-refine.md` is 18,837 bytes and carries the same duplication pattern. Cutting them is the same change applied seven more times, and it is not in this ticket.
 - **The cut deleted maintainer-facing pointers.** Provenance for the ponytail ladder survives as one parenthetical; the ADR list does not survive at all. A reader who wants the rationale now reads the ticket, not the prompt — which is where maintainer material belongs, because the prompt is paid for on every step.

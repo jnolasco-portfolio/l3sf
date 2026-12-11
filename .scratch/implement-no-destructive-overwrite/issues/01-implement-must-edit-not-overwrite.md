@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**What to build:** one clause in `lib/engine/langgraph/prompts/dsf-implement.md`'s Per-call directive that names the cost of a whole-file overwrite, the matching sentence in the `write_file` tool description (`lib/engine/seams/tools.ts`), plus source pins in `tests/agent-frontmatter-audit.test.ts`.
+**What to build:** one clause in `lib/engine/langgraph/prompts/l3sf-implement.md`'s Per-call directive that names the cost of a whole-file overwrite, the matching sentence in the `write_file` tool description (`lib/engine/seams/tools.ts`), plus source pins in `tests/agent-frontmatter-audit.test.ts`.
 
 **Live evidence (sweep qa-e2e-quick-2026-10-20-ling, round 3, ticket 06, implement dispatch 1):** the dispatch rewrote whole files instead of editing them. The working tree after the dispatch:
 
@@ -18,7 +18,7 @@
 
 **Root shape:** two homes, both of which the model reads at dispatch time, sanction the overwrite.
 
-- The implement tool surface offers `write_file` — its description reads "Create or overwrite a file in the workspace with the given UTF-8 content" — next to `apply_patch` ("modify an existing file with exact-match hunks"). `dsf-implement.md` says "For NEW files … use `write_file`" but never states that overwriting an existing committed file destroys the merged work of earlier tickets. The model read the tool's own description and used `write_file` for the red-green cycle.
+- The implement tool surface offers `write_file` — its description reads "Create or overwrite a file in the workspace with the given UTF-8 content" — next to `apply_patch` ("modify an existing file with exact-match hunks"). `l3sf-implement.md` says "For NEW files … use `write_file`" but never states that overwriting an existing committed file destroys the merged work of earlier tickets. The model read the tool's own description and used `write_file` for the red-green cycle.
 - The Per-call directive's step 1 lead-in said "`write_file` (new or full-overwrite files)", naming the full-overwrite mode as a sanctioned choice.
 
 **Fix (one home each):**
@@ -28,7 +28,7 @@
 
 **Acceptance criteria:**
 
-1. `dsf-implement.md`'s Per-call directive pairs `apply_patch` with existing files and `write_file` with new files, names the target for replacing existing content (including content the ticket's scope fully rewrites), and names the cost of a whole-file overwrite.
+1. `l3sf-implement.md`'s Per-call directive pairs `apply_patch` with existing files and `write_file` with new files, names the target for replacing existing content (including content the ticket's scope fully rewrites), and names the cost of a whole-file overwrite.
 2. `write_file`'s tool description in `lib/engine/seams/tools.ts` names the same cost.
 3. Source-pin tests in `tests/agent-frontmatter-audit.test.ts` (sibling pin style, anchored on stable identifiers) cover the prompt clause, the lead-in pairing, and the tool description.
 4. Gates green: `npx tsc --noEmit` → 0 errors; `npm test` → 0 fail.

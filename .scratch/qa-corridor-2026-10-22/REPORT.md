@@ -1,9 +1,9 @@
-# DSF QA — the corridor run, 2026-10-22
+# L3SF QA — the corridor run, 2026-10-22
 
 - **Target:** `/tmp/qa-todo-app`, rebuilt from scratch twice (the 2026-10-20 sweep's target and the first two tickets of this run were each wiped by a host restart), feature `todo-app`
 - **Runs:** tickets `03` (FR-1 — the CLI) and `04` (FR-2 — the HTTP API), then a rebuild and ticket `01` (static assets) with all nine fixes in place — see § Run 3
 - **Engine:** `main`, from `7acdfe0` to `1feccb7` — the anti-thrash guards, the commit-artifact prompt fix, the A/B harness, and the twelve `corridor-2026-10-22/*` fixes these runs produced
-- **Model route:** `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` @ `http://lemonade:13305/v1`, reasoning on, `DSF_OPENAI_TIMEOUT_MS=1800000`
+- **Model route:** `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` @ `http://lemonade:13305/v1`, reasoning on, `L3SF_OPENAI_TIMEOUT_MS=1800000`
 - **Result:** **all three tickets reached `done`.** Three commits, 22 + 7 tests green, a clean tree.
 
 **Why this run exists.** The harness A/B measures one line on one file. The corridor measures the
@@ -244,7 +244,7 @@ it started, and the extra was mostly results the model had already acted on.
 **Compaction (`20`).** `compactToolResults` keeps the newest four tool-result messages verbatim and
 retains older results only while the total stays under 24,000 characters (twice the longest
 legitimate observation for these roles). Older results become a text marker naming the tool, the
-size, and how to re-run it. Tool-call arguments stay verbatim. `DSF_CONTEXT_BUDGET_CHARS` overrides
+size, and how to re-run it. Tool-call arguments stay verbatim. `L3SF_CONTEXT_BUDGET_CHARS` overrides
 the budget and `0` disables it.
 
 | dispatch | compaction | steps | input tokens | mean/step | final prompt | growth | commit |
@@ -274,7 +274,7 @@ passed T20 in **16 steps / 95 s** and the six failures became readable in one lo
 - three `run_command` calls passing a whole command line as the binary — `uname -s`, `node
   --version`, `npm --version` (defect 19);
 - two `read_file` calls on absolute paths in the target repo while verify's workspace is the pinned
-  checkout `/tmp/dsf-pinned-1e5bb518abac-…` (defect 20);
+  checkout `/tmp/l3sf-pinned-1e5bb518abac-…` (defect 20);
 - one `write_todo` completing an id that did not exist.
 
 The human gate shipped it and T28 closed the ticket: run C is `done` end to end with compaction on.
@@ -360,7 +360,7 @@ shape, and the description and refusal message state that `command` is one binar
 
 ### 20. Verify is handed the target's absolute paths but runs in the pinned checkout — `corridor-2026-10-22/23`
 
-Verify's workspace is `/tmp/dsf-pinned-<sha>`, the exact-commit checkout. Its prompt carries the
+Verify's workspace is `/tmp/l3sf-pinned-<sha>`, the exact-commit checkout. Its prompt carries the
 ticket and spec as absolute paths under the target repo, and both `read_file` calls on those paths
 were refused: "workspace escape denied … resolves outside workspace root". The role recovered by
 searching the checkout, which costs steps and teaches nothing. A path the prompt supplies should
@@ -391,7 +391,7 @@ of one tool result instead of one dispatch. That is the next slice, not this one
 
 ## The twelve defects these runs found
 
-Every one of them is a defect in DSF. Eleven blocked a corridor step; the ninth, found while
+Every one of them is a defect in L3SF. Eleven blocked a corridor step; the ninth, found while
 planning the third ticket, let the corridor pass a requirement with nothing to verify it against,
 and the twelfth was a prompt describing a spec shape that does not exist.
 
@@ -590,11 +590,11 @@ prompt asserting a spec shape that does not exist, the same class as `/05`.
 ## Reproducing it
 
 The target is rebuilt by `rebuild-target.sh` in this directory — greenfield Node 24 + Express 5 +
-zod, the feature request, the `dsf.sh` driver carrying the route, and opencode skill registration.
+zod, the feature request, the `l3sf.sh` driver carrying the route, and opencode skill registration.
 It is driven step by step; the per-step logs are in `logs/` (tickets 03 and 04), `run3/` (ticket
 01) and `run5/` (this run's refine, implement, and both verify attempts), with that run's spec,
 implementation, tests and the target's `git log` beside them. The engine's
-own trace (`DSF_TRACE_TOOL_LOOP=1`) carries each step's duration, model/tool split and token counts,
+own trace (`L3SF_TRACE_TOOL_LOOP=1`) carries each step's duration, model/tool split and token counts,
 so the wall-clock columns above are recoverable from the logs. The first dispatch of run 3 ran
 without the trace, which is why its two rows read "not traced".
 
@@ -603,7 +603,7 @@ host restarts, and each time the script that built them was wiped with the targe
 not be reproduced without rewriting it from memory. The measurement's inputs are part of the
 measurement.
 
-**One scaffold defect was ours, not DSF's.** The rebuilt `package.json` ran the suite as
+**One scaffold defect was ours, not L3SF's.** The rebuilt `package.json` ran the suite as
 `node --test tests/`, which on Node 24 treats the directory as a module path and fails before
 running anything; the second implement dispatch spent ten steps discovering that and working around
 it. It is `node --test` now, in the script and in the target.
@@ -615,8 +615,8 @@ configuration is not a comparable run.
 
 ## Run 7: the opencode carrier against the native loop
 
-Ticket `corridor-2026-10-22/25` adds a second carrier: `DSF_HARNESS=opencode` runs triage through
-`opencode run --agent dsf-triage` against a per-dispatch project directory, with the role's tools
+Ticket `corridor-2026-10-22/25` adds a second carrier: `L3SF_HARNESS=opencode` runs triage through
+`opencode run --agent l3sf-triage` against a per-dispatch project directory, with the role's tools
 served by the role-scoped MCP bridge and the envelope submitted by `submit_envelope`. Both carriers
 ran the same ticket (`01-static-assets`, `needs-triage`) on fresh rebuilds, same route
 (`Lemonade (hserver)/Ornith-1.5-35B-A3B-GGUF-Q4_K_M`), same prompt, same tools.
@@ -684,15 +684,15 @@ as cheap as the native loop (run 7: 6 steps, 28 s).
 The trace, not the model, named the waste. Every `execute` call records its code, so the wrong
 shapes are visible:
 
-    step 1  tools["dsf"]["dsf_read_file"]({...})       -> Unknown tool 'dsf.dsf_read_file'
-    step 6  tools["dsf"]["submit_envelope"]({ envelope }) -> 14 missing keys
-    step 8  tools["dsf"]["submit_envelope"]({ envelope }) -> 14 missing keys again
+    step 1  tools["l3sf"]["l3sf_read_file"]({...})       -> Unknown tool 'l3sf.l3sf_read_file'
+    step 6  tools["l3sf"]["submit_envelope"]({ envelope }) -> 14 missing keys
+    step 8  tools["l3sf"]["submit_envelope"]({ envelope }) -> 14 missing keys again
     step 7  search({ query: "submit_envelope" })        -> the model goes looking for the schema
 
-Three causes, all in text DSF writes:
+Three causes, all in text L3SF writes:
 
-1. The guidance listed the tools by their wire names (`dsf_read_file`) and then said "run
-   `tools["dsf"].<tool>({...})`". The model read `<tool>` as the wire name and doubled the prefix.
+1. The guidance listed the tools by their wire names (`l3sf_read_file`) and then said "run
+   `tools["l3sf"].<tool>({...})`". The model read `<tool>` as the wire name and doubled the prefix.
 2. It never said the envelope's fields go at the top level, so the model nested them.
 3. It never listed the envelope's required fields or their enum values, so the model discovered
    them one rejection at a time — 3–4 of every 9–22 steps went to schema rejections naming a
@@ -773,7 +773,7 @@ text as the user turn, frontmatter included. The carrier passes that turn as a p
 argument, and opencode's parser read the leading `---` as an option:
 
     Unrecognized flag: ---
-    description: Implement Sub-agent for the Dark Software Factory — walks the simplest-first …
+    description: Implement Sub-agent for the Local LLM Software Factory — walks the simplest-first …
 
 The dispatch died before the model ran, with zero steps and zero tool calls. Two fixes: the carrier
 strips the role prompt's frontmatter from the agent body (the agent file carries its own
@@ -872,7 +872,7 @@ The native path built it, and the build is part of the result:
 | review | T18 | approved → `ready-for-verify` |
 
 The first implement attempt hit the wall-clock budget: 1840 s of its 1800 s across 62 steps, one
-step short of finishing. The operator override `DSF_TOOL_LOOP_BUDGET_MS_IMPLEMENT=3600000` (the
+step short of finishing. The operator override `L3SF_TOOL_LOOP_BUDGET_MS_IMPLEMENT=3600000` (the
 documented escape hatch for exactly this) let the second attempt land. That the implement role needs
 a 62-step, 30-minute budget to write one file is a fact about the implement role, not about the
 carrier, and it is why implement cuts over last.
@@ -900,16 +900,16 @@ its result back into the context on the next step.
 
 ### 25. The carrier's guidance was still one step short of the call
 
-Refine on the carrier opened with `tools.dsf.read_file` — the server key used as a tool name — and
-the harness answered `Unknown tool 'dsf.read_file'`. The guidance block names every tool's exact
-path (`dsf_read_file` → `tools.dsf.read_file({ ... })`), and the model still wrote the server key as
+Refine on the carrier opened with `tools.l3sf.read_file` — the server key used as a tool name — and
+the harness answered `Unknown tool 'l3sf.read_file'`. The guidance block names every tool's exact
+path (`l3sf_read_file` → `tools.l3sf.read_file({ ... })`), and the model still wrote the server key as
 the tool. One step out of 18, and the same mistake the review run made before the mapping list
 existed, so it is a residual of the model's first guess rather than a gap in the instructions.
 
 ### Run 11: refine on the carrier, with the research phase nested inside it — `corridor-2026-10-22/30`
 
 Refine is the first role that writes (`spec.md`) and the first that calls another role
-(`skill_run('dsf-research')`). Both are things the bridge could not do: it had no mutating tool and
+(`skill_run('l3sf-research')`). Both are things the bridge could not do: it had no mutating tool and
 no role-calling tool. The bridge now serves `write_file` and `apply_patch` through the same
 workspace seam the in-process path uses, and `skill_run` runs the research role as a nested carrier
 dispatch in the same workspace, returning the same `ResearchArtifact` the native path returns.

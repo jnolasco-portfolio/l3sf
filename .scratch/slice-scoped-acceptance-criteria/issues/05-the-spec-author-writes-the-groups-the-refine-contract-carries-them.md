@@ -4,7 +4,7 @@
 
 **Source:** ADR-0031 § 1 and the Consequences section.
 
-**Where:** the refine role's prompt in `lib/engine/langgraph/prompts/dsf-refine.md`, the bridge's refine in `lib/spec-workflow/refine.ts` (`parseIntentSections`, `renderSpec`, `normaliseAcceptanceCriteria`), and the intent contract in `skills/dsf-to-spec/SKILL.md`.
+**Where:** the refine role's prompt in `lib/engine/langgraph/prompts/l3sf-refine.md`, the bridge's refine in `lib/spec-workflow/refine.ts` (`parseIntentSections`, `renderSpec`, `normaliseAcceptanceCriteria`), and the intent contract in `skills/l3sf-to-spec/SKILL.md`.
 
 **Blocked by:** 01
 

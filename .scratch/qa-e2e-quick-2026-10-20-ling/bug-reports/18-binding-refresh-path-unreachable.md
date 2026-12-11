@@ -9,13 +9,13 @@
 Ticket 07 (FR-5: a missing `.todo.json` is treated as an empty list) needed no code — the behaviour is already implemented and covered by AC-2's test. The implement dispatch spent steps 9–23 on git archaeology trying to work out which commit it could bind, then emitted a T11 envelope pinning the spawn-time HEAD:
 
 ```
-implement commit_sha '5a94e15' matches the spawn-time HEAD '5a94e15' — create_commit never produced a new commit in this dispatch. Re-run dsf dispatch to let the implement agent commit.
+implement commit_sha '5a94e15' matches the spawn-time HEAD '5a94e15' — create_commit never produced a new commit in this dispatch. Re-run l3sf dispatch to let the implement agent commit.
 ```
 
 That is the T11 newness guard (`t11-commit-newness-guard`, `lib/engine/verbs/dispatch.ts`), and it is right: the dispatch produced no commit. The prompt's answer to this situation is the **Binding refresh** corridor, in two places:
 
-- `dsf-implement.md` § Hard rules: "A re-dispatch that finds the implementation already in HEAD amends that commit (Binding refresh below) rather than adding another … stage the implementation files and amend that commit with the audit note so its SHA equals HEAD, then emit T11".
-- `dsf-implement.md` § Per-call directive, step 6: "Skip this step on a re-dispatch that finds the implementation already committed: amend that commit (Binding refresh) instead of creating a second one."
+- `l3sf-implement.md` § Hard rules: "A re-dispatch that finds the implementation already in HEAD amends that commit (Binding refresh below) rather than adding another … stage the implementation files and amend that commit with the audit note so its SHA equals HEAD, then emit T11".
+- `l3sf-implement.md` § Per-call directive, step 6: "Skip this step on a re-dispatch that finds the implementation already committed: amend that commit (Binding refresh) instead of creating a second one."
 
 An amended commit does not descend from the spawn-time HEAD (git models an amend as a sibling, not a descendant), so the newness guard refuses it as well:
 
@@ -33,9 +33,9 @@ Two dispatches in this round found it and succeeded: ticket 06's third dispatch 
 
 | Contract | Says | Where |
 |---|---|---|
-| The prompt's binding refresh | amend the commit that is already in HEAD | `dsf-implement.md` § Hard rules, § Per-call directive step 6 |
+| The prompt's binding refresh | amend the commit that is already in HEAD | `l3sf-implement.md` § Hard rules, § Per-call directive step 6 |
 | The T11 newness guard | the pinned commit must be new in this dispatch and descend from the spawn-time HEAD | `lib/engine/verbs/dispatch.ts` (`t11-commit-newness-guard`) |
-| The prompt's one-commit rule | the ticket's implementation lands in exactly one commit | `dsf-implement.md` § Hard rules |
+| The prompt's one-commit rule | the ticket's implementation lands in exactly one commit | `l3sf-implement.md` § Hard rules |
 
 The guard was added deliberately (rerun ticket 06: an implement dispatch pinned the pre-existing spec commit as `commit_sha` and the engine recorded T11, corrupting the audit's binding the review later trusted). The guard is doing its job; the prompt is pointing at a path the guard closed.
 

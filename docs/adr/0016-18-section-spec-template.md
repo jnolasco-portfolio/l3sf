@@ -4,11 +4,11 @@ status: accepted
 
 # 18-section spec template replaces 15-section template
 
-The `lib/refine-analysis.ts` 15-section spec template is replaced by an 18-section template that `dsf-to-spec` writes inline in the ticket body. Two sections are renamed for clarity (`solution` → `proposed_solution`, `dependencies` → `external_dependencies`); three sections are added (`user_stories`, `testing_strategy`, `codebase_anchors`). The 7→15 structural lift documented in ADR-0013 is retired — to-spec writes the 18 sections directly, refine lifts them as a one-pass copy. ADR-0013 is superseded.
+The `lib/refine-analysis.ts` 15-section spec template is replaced by an 18-section template that `l3sf-to-spec` writes inline in the ticket body. Two sections are renamed for clarity (`solution` → `proposed_solution`, `dependencies` → `external_dependencies`); three sections are added (`user_stories`, `testing_strategy`, `codebase_anchors`). The 7→15 structural lift documented in ADR-0013 is retired — to-spec writes the 18 sections directly, refine lifts them as a one-pass copy. ADR-0013 is superseded.
 
 ## Context
 
-DSF targets free / local LLM models operating in 128k contexts. The 7→15 lift (ADR-0013) was designed for frontier-model fluency: it required the model to handle two structural transforms — fan-in (User Stories + Implementation Decisions → Functional Requirements) and fan-out (Testing Decisions → NFR + AC) — that smaller models mangle. Smaller models lose coherence on folds; they produce thinner content when asked to merge two source sections into one durable section.
+L3SF targets free / local LLM models operating in 128k contexts. The 7→15 lift (ADR-0013) was designed for frontier-model fluency: it required the model to handle two structural transforms — fan-in (User Stories + Implementation Decisions → Functional Requirements) and fan-out (Testing Decisions → NFR + AC) — that smaller models mangle. Smaller models lose coherence on folds; they produce thinner content when asked to merge two source sections into one durable section.
 
 Three specific failures drove this ADR:
 
@@ -35,7 +35,7 @@ The ADR-0013 renames (`goals_and_non_goals` → `out_of_scope`, `user_or_system_
 |---|---|
 | `user_stories` | Extracted from `functional_requirements`. Smaller models produce thinner user stories when buried inside system capabilities. |
 | `testing_strategy` | Extracted from the testing-decisions fold (ADR-0013 → NFR + AC). Testing approach is distinct from acceptance criteria. |
-| `codebase_anchors` | New. From `dsf-research` (ADR-0017). Typed home for repo files / modules a ticket touches. |
+| `codebase_anchors` | New. From `l3sf-research` (ADR-0017). Typed home for repo files / modules a ticket touches. |
 
 ### Final 18 sections (template order)
 
@@ -58,9 +58,9 @@ The ADR-0013 renames (`goals_and_non_goals` → `out_of_scope`, `user_or_system_
 17. `applicable_adrs` — Applicable ADRs
 18. `open_questions` — Open Questions
 
-### dsf-to-spec writes 18 inline (Q1-B contract)
+### l3sf-to-spec writes 18 inline (Q1-B contract)
 
-`dsf-to-spec` writes all 18 sections in the ticket body under `## Spec`:
+`l3sf-to-spec` writes all 18 sections in the ticket body under `## Spec`:
 
 - **Content where the conversation grounds the section** — written normally.
 - **`TBD — to be filled by refine: <one-line question>`** where the conversation is silent.
@@ -72,7 +72,7 @@ The fold steps from ADR-0013 vanish. Refine no longer derives 18 sections from a
 - **`SPEC_ELEMENTS` grows from 15 to 18 entries.** `lib/refine-analysis.ts` schema updated.
 - **`SPEC_SECTION_HEADINGS` updates two heading strings** (`solution` → `proposed_solution`, `dependencies` → `external_dependencies`) and adds three new section headings (`user_stories`, `testing_strategy`, `codebase_anchors`).
 - **ADR-0013 retired.** Its 7→15 mapping table is no longer needed; its T07 refusal rule carries forward, refined by ADR-0018 to accept `**Source:**` as a valid source surface.
-- **dsf-refine's procedure simplifies**: lift (one-pass copy of 18 sections) → research (ADR-0017) → write spec.md → emit T06/T07.
+- **l3sf-refine's procedure simplifies**: lift (one-pass copy of 18 sections) → research (ADR-0017) → write spec.md → emit T06/T07.
 - **Ticket body size grows** for to-spec tickets when the conversation is rich (~3-10 KB). to-tickets tickets are unaffected (Y-shape, ADR-0018).
 - **No new state, no new transitions, no new dispatch entries.** State machine is unchanged.
 - **Glossary additions** (light scope, separate commits): `codebase anchors`, `testing strategy`, plus terminology clarifications for `proposed_solution` and `external_dependencies`.

@@ -1,13 +1,13 @@
-# Bug: `dsf_to_tickets` bridge writes tickets without `- [ ]` AC checklist in ticket body
+# Bug: `l3sf_to_tickets` bridge writes tickets without `- [ ]` AC checklist in ticket body
 
 **Found during:** qa-e2e-2026-10-25 (Phase C1/C2), 2026-10-25
 **Component:** `lib/spec-workflow/to-tickets.ts` (off-engine bridge)
 **Severity:** medium
-**Environment:** off-engine bridge (`bin/dsf-mcp.ts`), `feature=todo-app`
+**Environment:** off-engine bridge (`bin/l3sf-mcp.ts`), `feature=todo-app`
 
 ## Symptom
 
-Tickets written by `dsf_to_tickets` lack the `- [ ]` acceptance criterion checklist in the ticket body. When the Engine later dispatches refine or implement, it expects the checklist to be present to generate the spec and verify implementation.
+Tickets written by `l3sf_to_tickets` lack the `- [ ]` acceptance criterion checklist in the ticket body. When the Engine later dispatches refine or implement, it expects the checklist to be present to generate the spec and verify implementation.
 
 Example ticket body from the sweep:
 ```markdown
@@ -37,7 +37,7 @@ The ticket body should contain:
 
 ## Root cause
 
-The bridge's `dsf_to_tickets` tool writes ticket files from the spec.md but does not lift the `## Testable Acceptance Criteria` section into the ticket body as a checklist. The ticket body only contains the lifted FR/US narrative and the `**Source:**` pointer.
+The bridge's `l3sf_to_tickets` tool writes ticket files from the spec.md but does not lift the `## Testable Acceptance Criteria` section into the ticket body as a checklist. The ticket body only contains the lifted FR/US narrative and the `**Source:**` pointer.
 
 When the Engine later processes the ticket, it expects a `- [ ]` checklist to validate that the ticket has testable criteria. The dispatch refuses with:
 ```
@@ -56,7 +56,7 @@ Update `lib/spec-workflow/to-tickets.ts` to lift `## Testable Acceptance Criteri
 
 ## Acceptance criteria
 
-1. `dsf_to_tickets` writes ticket files with a `- [ ]` checklist in the body
+1. `l3sf_to_tickets` writes ticket files with a `- [ ]` checklist in the body
 2. The checklist items correspond to the ACs in the source spec.md
-3. Bridge-written tickets pass `dsf dispatch` triage without `TICKET_NO_ACCEPTANCE_CRITERIA`
+3. Bridge-written tickets pass `l3sf dispatch` triage without `TICKET_NO_ACCEPTANCE_CRITERIA`
 4. Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures

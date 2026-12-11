@@ -2,11 +2,11 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
+**Source:** `plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
 **Blocked by:** None
 
-**What to build:** With `DSF_TRACE_TOOL_LOOP=1`, each traced step reports how long it took, how long the run has taken so far, how much of the step was the model thinking and how much was a tool running, and how many tokens the step consumed. The trace is the only window into a dispatch's cost, and today it reports step numbers and tool names and nothing else.
+**What to build:** With `L3SF_TRACE_TOOL_LOOP=1`, each traced step reports how long it took, how long the run has taken so far, how much of the step was the model thinking and how much was a tool running, and how many tokens the step consumed. The trace is the only window into a dispatch's cost, and today it reports step numbers and tool names and nothing else.
 
 **Live evidence (2026-10-20, the sweep `qa-e2e-quick-2026-10-20-ling`):** the trace lines in `logs/r3-t05-t11c.log` read
 
@@ -26,7 +26,7 @@ The wall clock is the budget that matters on a local model, and the per-step cos
 2. The model time and the tool time come from the SDK's own decomposition (`performance.responseTimeMs` and the sum of `performance.toolExecutionMs`), not from a second measurement.
 3. A step with no tool calls reports zero tool time rather than a missing field.
 4. The trace format stays on one line per step. The drive verb's refusal parser reads the first stderr line, so no extra line may precede it.
-5. The instrumentation is behind the existing `DSF_TRACE_TOOL_LOOP=1` flag. A dispatch without the flag writes no timing output.
+5. The instrumentation is behind the existing `L3SF_TRACE_TOOL_LOOP=1` flag. A dispatch without the flag writes no timing output.
 6. The timing fields are additive: the existing step number, finish reason, tool names, and text preview remain.
 7. A test asserts the trace line's shape: the fields the ticket names are present, and the cumulative figure advances by the step's duration.
 8. Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.

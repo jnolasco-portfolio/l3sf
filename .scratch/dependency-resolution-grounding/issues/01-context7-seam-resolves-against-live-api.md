@@ -6,7 +6,7 @@
 
 **What to build:** The context7 client seam stops talking to a host that does not resolve, and stops asking for response fields the service does not send. A caller that asks the seam to resolve a package name gets back a record that carries the library's context7 id, the library's version, a bounded canonical documentation excerpt for that library, and the source URL that excerpt came from. A caller whose request fails gets a typed failure that distinguishes unauthenticated from not-found from transport failure from unparseable-response, never a record with all-null fields that reads like "this library has no surface".
 
-**Live evidence (2026-10-20, DSF repo `lib/engine/seams/context7.ts`):** the seam's base URL is `https://api.context7.com`. That host does not resolve:
+**Live evidence (2026-10-20, L3SF repo `lib/engine/seams/context7.ts`):** the seam's base URL is `https://api.context7.com`. That host does not resolve:
 
 ```
 $ getent hosts api.context7.com     # no output

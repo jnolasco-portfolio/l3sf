@@ -13,7 +13,7 @@
 
 ## Description
 
-When using an OpenAI-compatible backend that does not support grammar-guided generation (e.g., llama.cpp via lemonade), DSF dispatch fails with:
+When using an OpenAI-compatible backend that does not support grammar-guided generation (e.g., llama.cpp via lemonade), L3SF dispatch fails with:
 
 ```
 DISPATCH_FAILED — Failed to initialize samplers: failed to parse grammar
@@ -24,12 +24,12 @@ The root cause is that `@ai-sdk/openai` v7 defaults to the OpenAI Responses API 
 ## Reproduction
 
 ```bash
-export DSF_MODEL="openai/Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS"
-export DSF_OPENAI_BASE_URL="http://localhost:13305/v1"
-export DSF_OPENAI_API_KEY="dummy"
+export L3SF_MODEL="openai/Qwen3.6-35B-A3B-MTP-GGUF-UD-IQ4_XS"
+export L3SF_OPENAI_BASE_URL="http://localhost:13305/v1"
+export L3SF_OPENAI_API_KEY="dummy"
 
 cd /tmp/qa-todo-app
-dsf dispatch 01 --feature=todo-app --format=json
+l3sf dispatch 01 --feature=todo-app --format=json
 # → {"kind":"refused","refusalCode":"DISPATCH_FAILED","message":"...failed to parse grammar"}
 ```
 
@@ -47,15 +47,15 @@ return openaiProvider.chat(modelId);
 ## Impact
 
 - Blocks live LLM-driven QA sweeps on any non-OpenAI backend
-- Does NOT affect the deterministic replay path (all 26 transitions pass via `DSF_REPLAY_ENVELOPE`)
+- Does NOT affect the deterministic replay path (all 26 transitions pass via `L3SF_REPLAY_ENVELOPE`)
 - Does NOT indicate a state machine or transition contract defect
 
 ## Fix Option
 
-Add a `DSF_OPENAI_USE_CHAT_API` environment variable to `lib/ai/provider.ts`:
+Add a `L3SF_OPENAI_USE_CHAT_API` environment variable to `lib/ai/provider.ts`:
 
 ```typescript
-if (process.env.DSF_OPENAI_USE_CHAT_API === "true") {
+if (process.env.L3SF_OPENAI_USE_CHAT_API === "true") {
   return factory.chat(modelId);
 }
 return factory(modelId);
@@ -66,7 +66,7 @@ Default to `chat()` for better compatibility, or keep the current behavior and d
 ## Verification
 
 After fix, confirm:
-1. `dsf dispatch` works with `DSF_MODEL=openai/<llama-model>` against a llama.cpp backend
+1. `l3sf dispatch` works with `L3SF_MODEL=openai/<llama-model>` against a llama.cpp backend
 2. `npm run qa-sweep` still passes
 3. Existing tests in `tests/engine/langgraph/` still pass
 
@@ -80,7 +80,7 @@ Completions API", 2026-09-26) for the same reason this report gives.
 - The root-cause paragraph above describes the pre-`fb1d630` code. The
   `Fix Option` snippet is not applicable as written: it defaults to
   `factory(modelId)` (Responses API) and only uses `chat()` behind
-  `DSF_OPENAI_USE_CHAT_API`. That would regress the default back to the
+  `L3SF_OPENAI_USE_CHAT_API`. That would regress the default back to the
   Responses API. No change made.
 - Routing is pinned by `tests/ai/provider.test.ts`, which asserts
   `model.provider === "openai.chat"`.
@@ -89,4 +89,4 @@ Completions API", 2026-09-26) for the same reason this report gives.
   `Output.object` is used, and llama.cpp fails to parse that grammar. This
   is the server-side limitation documented in the 2026-09-26 sweep
   (`.scratch/qa-e2e-2026-09-26/bug-reports/02-local-model-integration-failure.md`),
-  not a DSF defect.
+  not a L3SF defect.

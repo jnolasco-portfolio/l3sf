@@ -22,7 +22,7 @@ Fixed in `corridor-2026-10-22/14` — the implement wall-clock budget was increa
 1. `ROLE_TIME_BUDGET_MS.implement` is 1_800_000 (1,800 s).
 2. The comment block that justifies the table records the 854 s / 75-step observation, and the "twice the longest legitimate observation" line reads 1,800 s against 854 s.
 3. The thrash-range sentence stays true: the measured thrash band (991-1,315 s) is still inside the budget, and the comment still says the detectors are the thrash bound.
-4. `DSF_TOOL_LOOP_BUDGET_MS_IMPLEMENT` still overrides the table, and the parse rules for that override are unchanged.
+4. `L3SF_TOOL_LOOP_BUDGET_MS_IMPLEMENT` still overrides the table, and the parse rules for that override are unchanged.
 5. `TOOL_IDLE_TIMEOUT_MS` (120 s) is still below the smallest role budget.
 6. Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.
 

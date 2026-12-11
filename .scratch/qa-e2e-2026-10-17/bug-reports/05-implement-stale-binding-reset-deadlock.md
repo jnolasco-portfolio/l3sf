@@ -20,14 +20,14 @@ twice (`evt-dispatch-0010`, `evt-dispatch-0011`)
    `awaiting-human-decision`.
 4. `answer-gate iterate` (T24) → ready-to-implement → re-dispatch → the SAME
    T12 loop. The corridor dead-ends: review was refused on the stale T11
-   binding ("Re-run dsf dispatch so the implement agent commits the
+   binding ("Re-run l3sf dispatch so the implement agent commits the
    implementation under review") and implement cannot produce a fresh commit
    because the prompt forbids a second commit and gives no guidance for the
    "implementation is already at HEAD" case.
 
 ## Root cause
 
-`lib/engine/langgraph/prompts/dsf-implement.md` conflates two constraints:
+`lib/engine/langgraph/prompts/l3sf-implement.md` conflates two constraints:
 
 - "Never make more than one commit. Everything lands in a single
   implementation commit; the CI gate and the review track a single SHA." — no

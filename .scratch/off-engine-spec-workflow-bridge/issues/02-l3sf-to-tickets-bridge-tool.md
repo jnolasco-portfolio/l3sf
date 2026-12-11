@@ -1,12 +1,12 @@
-# 02: `dsf_to_tickets` bridge tool
+# 02: `l3sf_to_tickets` bridge tool
 
-**What to build:** A new module `lib/spec-workflow/to-tickets.ts` exports `runToTickets({ feature, workspace })` that reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` and `## User Stories` sections (each FR or story becomes a candidate ticket), and writes one ticket file per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01`, with `**Status:** needs-triage`, `**Source:** spec.md`, a body excerpt from the parent spec, and `## Audit` empty. The slicing heuristic mirrors the upstream `dsf-to-tickets` shape. `lib/mcp/server.ts` exposes this as the `dsf_to_tickets` MCP tool with a Zod schema `{ feature: string }`, added to `SPEC_WORKFLOW_TOOL_NAMES`. From the user's perspective: after `dsf_refine` has written `spec.md`, the user runs `dsf_to_tickets` in the same opencode session and gets a populated `issues/` directory; a subsequent `dsf run --prompt` against the target repo intakes the tickets via `dsf intake` at T01.
+**What to build:** A new module `lib/spec-workflow/to-tickets.ts` exports `runToTickets({ feature, workspace })` that reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` and `## User Stories` sections (each FR or story becomes a candidate ticket), and writes one ticket file per item at `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01`, with `**Status:** needs-triage`, `**Source:** spec.md`, a body excerpt from the parent spec, and `## Audit` empty. The slicing heuristic mirrors the upstream `l3sf-to-tickets` shape. `lib/mcp/server.ts` exposes this as the `l3sf_to_tickets` MCP tool with a Zod schema `{ feature: string }`, added to `SPEC_WORKFLOW_TOOL_NAMES`. From the user's perspective: after `l3sf_refine` has written `spec.md`, the user runs `l3sf_to_tickets` in the same opencode session and gets a populated `issues/` directory; a subsequent `l3sf run --prompt` against the target repo intakes the tickets via `l3sf intake` at T01.
 
-**Source:** /home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md
+**Source:** plan/off-engine-spec-workflow-bridge.md
 **Research:** context7=0, web_search=0, anchors=lib/spec-workflow/refine.ts (ticket 01), lib/mcp/server.ts, lib/refine-spec.ts, lib/engine/seams/workspace/local.ts, lib/ticket-file.ts, tests/mcp/server.test.ts
 **Resolved Libraries:** none
 **Applicable ADRs:** ADR-0001, ADR-0018, ADR-0020
-**Blocked by:** 01 (depends on `dsf_refine` having written `spec.md`; the upstream-shape tickets reference the durable `spec.md`)
+**Blocked by:** 01 (depends on `l3sf_refine` having written `spec.md`; the upstream-shape tickets reference the durable `spec.md`)
 
 **Status:** done
 
@@ -17,12 +17,12 @@
 - [x] Each ticket's body is an excerpt from the parent spec's relevant section, with the AC checklist populated from the FR's bulleted requirements.
 - [x] Each ticket has `## Audit` (empty, anchor for future engine audit entries).
 - [x] `runToTickets` returns a typed `ToTicketsResult` envelope (`{ issue_paths: string[], count: number }`).
-- [x] The `dsf_to_tickets` tool's input schema is `{ feature: string }` (Zod). Missing `feature` is a typed `INVALID_PARAMS`; missing `spec.md` is a typed `SpecNotFoundError` mapped to `INVALID_PARAMS`.
-- [x] The `callTool` switch in `lib/mcp/server.ts` handles the `dsf_to_tickets` case, calling `runToTickets`.
+- [x] The `l3sf_to_tickets` tool's input schema is `{ feature: string }` (Zod). Missing `feature` is a typed `INVALID_PARAMS`; missing `spec.md` is a typed `SpecNotFoundError` mapped to `INVALID_PARAMS`.
+- [x] The `callTool` switch in `lib/mcp/server.ts` handles the `l3sf_to_tickets` case, calling `runToTickets`.
 - [x] Re-running the tool over an existing `issues/` is deterministic: same number of tickets, same numbering, same content. No `01-...` becomes `02-...`; numbering is stable.
 - [x] `tests/spec-workflow/to-tickets.test.ts` (new) covers the happy path (fixture `spec.md` with 2 FRs + 2 stories → 4 ticket files, numbered `01`–`04`, with `**Source:**` pointing at `spec.md`), missing-spec path, idempotent re-run path.
-- [x] `tests/mcp/server.test.ts` adds: `dsf_to_tickets` happy-path test (typed `ToTicketsResult` shape); `dsf_to_tickets` missing-`feature` refusal test; three-set union assertion now covers `dsf_to_tickets` too.
-- [x] Tickets written by `dsf_to_tickets` are parseable by `dsf intake` (re-shaped into DSF Canonical at T01 on the next `dsf run --prompt`).
+- [x] `tests/mcp/server.test.ts` adds: `l3sf_to_tickets` happy-path test (typed `ToTicketsResult` shape); `l3sf_to_tickets` missing-`feature` refusal test; three-set union assertion now covers `l3sf_to_tickets` too.
+- [x] Tickets written by `l3sf_to_tickets` are parseable by `l3sf intake` (re-shaped into L3SF Canonical at T01 on the next `l3sf run --prompt`).
 
 ## Comments
 
@@ -37,7 +37,7 @@
 - Urgency: `medium`
 - Impact: `medium` (second tool in the new `SPEC_WORKFLOW_TOOL_NAMES` set; depends on ticket 01's `spec.md` being on disk)
 - Dependencies: ticket 01 (`lib/spec-workflow/refine.ts`), `lib/mcp/server.ts`, `lib/refine-spec.ts`, `lib/ticket-file.ts`, seam `LocalWorkspace`
-- Risks: slicing heuristic must be deterministic so re-runs are idempotent; numbering must stay stable (`01`–`NN`) so the next `dsf intake` matches the upstream-shape tickets
+- Risks: slicing heuristic must be deterministic so re-runs are idempotent; numbering must stay stable (`01`–`NN`) so the next `l3sf intake` matches the upstream-shape tickets
 
 **Rationale:** Valid, in scope, and complete enough to implement after ticket 01 lands. Detailed implementation spec already in the body (slicing heuristic, `**Source:**` pointer, idempotent re-runs, typed errors). Blocked by 01 — implement runs after `lib/spec-workflow/refine.ts` exists.
 
@@ -45,4 +45,4 @@
 
 ### Reconcile (2026-10-29)
 
-Implemented. `lib/spec-workflow/to-tickets.ts` provides the `dsf_to_tickets` bridge, wired into `lib/mcp/server.ts`. ADR-0031 later extended this bridge to cut one ticket per criteria group.
+Implemented. `lib/spec-workflow/to-tickets.ts` provides the `l3sf_to_tickets` bridge, wired into `lib/mcp/server.ts`. ADR-0031 later extended this bridge to cut one ticket per criteria group.

@@ -1,8 +1,8 @@
 # 03: Docs, contract tests, and ADR
 
-**What to build:** A new ADR `docs/adr/0028-off-engine-spec-workflow-bridge.md` records the design decision (parallel off-engine path, third tool set, two tools, no audit log, no state machine change, no precondition relaxation). The ADR follows the template of `0020-spec-md-rename-auto-chain-fast-forward.md` and `0026-llama-cpp-primary-inference-runtime.md`, and lists the considered alternatives (the full-bridge option that re-hosts `skill_run`, and the "no chain skills in target repos" option that abandons the workflow). `docs/agents/off-engine-skill-contract.md` gains a "Spec workflow tool" section explaining the new `dsf_refine` and `dsf_to_tickets` tools, the three-set partition, the chain-skill refusal preservation, and the relationship between the bridge and the engine. `tests/skills/off-engine-guard.test.ts` gains: a regression pin asserting the four chain skills still refuse the auto-chain off-engine, and a new assertion that the bridge's `tools/list` response includes `dsf_refine` and `dsf_to_tickets`. `AGENTS.md` gains a one-line pointer to ADR-0028 in the "Off-Engine skill contract" section. From the user's perspective: the design is documented; the contract tests catch any drift that would silently re-introduce the off-engine silent-degradation bug.
+**What to build:** A new ADR `docs/adr/0028-off-engine-spec-workflow-bridge.md` records the design decision (parallel off-engine path, third tool set, two tools, no audit log, no state machine change, no precondition relaxation). The ADR follows the template of `0020-spec-md-rename-auto-chain-fast-forward.md` and `0026-llama-cpp-primary-inference-runtime.md`, and lists the considered alternatives (the full-bridge option that re-hosts `skill_run`, and the "no chain skills in target repos" option that abandons the workflow). `docs/agents/off-engine-skill-contract.md` gains a "Spec workflow tool" section explaining the new `l3sf_refine` and `l3sf_to_tickets` tools, the three-set partition, the chain-skill refusal preservation, and the relationship between the bridge and the engine. `tests/skills/off-engine-guard.test.ts` gains: a regression pin asserting the four chain skills still refuse the auto-chain off-engine, and a new assertion that the bridge's `tools/list` response includes `l3sf_refine` and `l3sf_to_tickets`. `AGENTS.md` gains a one-line pointer to ADR-0028 in the "Off-Engine skill contract" section. From the user's perspective: the design is documented; the contract tests catch any drift that would silently re-introduce the off-engine silent-degradation bug.
 
-**Source:** /home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md
+**Source:** plan/off-engine-spec-workflow-bridge.md
 **Research:** context7=0, web_search=0, anchors=docs/adr/0001-distribution-copy-paste.md, docs/adr/0017-research-phase-sub-skill.md, docs/adr/0018-thin-ticket-source-pointer.md, docs/adr/0020-spec-md-rename-auto-chain-fast-forward.md, docs/agents/off-engine-skill-contract.md, tests/skills/off-engine-guard.test.ts, .scratch/qa-e2e-2026-10-11/bug-reports/01-engine-tool-surface-missing-off-engine.md
 **Resolved Libraries:** none
 **Applicable ADRs:** ADR-0001, ADR-0017, ADR-0018, ADR-0020
@@ -18,9 +18,9 @@
 - [x] `docs/agents/off-engine-skill-contract.md` gains a "Spec workflow tool" section explaining the new tools, the three-set partition, the chain-skill refusal preservation, and the relationship to the engine.
 - [x] The off-engine contract doc preserves the "bridge is compatible with the precondition guard, not a replacement" line and updates it to acknowledge the bridge does more (it writes `spec.md`).
 - [x] `tests/skills/off-engine-guard.test.ts` adds a regression pin asserting the four chain skills still refuse the auto-chain off-engine (existing tests stay; this is a contract pin).
-- [x] `tests/skills/off-engine-guard.test.ts` adds an assertion that the bridge's `tools/list` response (via `lib/mcp/server.ts:handleToolsList` with stub seam overrides) includes `dsf_refine` and `dsf_to_tickets`.
+- [x] `tests/skills/off-engine-guard.test.ts` adds an assertion that the bridge's `tools/list` response (via `lib/mcp/server.ts:handleToolsList` with stub seam overrides) includes `l3sf_refine` and `l3sf_to_tickets`.
 - [x] `AGENTS.md` gains a one-line pointer to ADR-0028 in the "Off-Engine skill contract" section, mirroring the existing pointer to ADR-0020.
-- [x] `rg -n 'dsf_refine|dsf_to_tickets|SPEC_WORKFLOW_TOOL_NAMES' lib/mcp tests/mcp docs/adr/0028-*.md docs/agents/off-engine-skill-contract.md` returns the expected hits.
+- [x] `rg -n 'l3sf_refine|l3sf_to_tickets|SPEC_WORKFLOW_TOOL_NAMES' lib/mcp tests/mcp docs/adr/0028-*.md docs/agents/off-engine-skill-contract.md` returns the expected hits.
 - [x] `pnpm test` passes including the new contract tests, the new spec-workflow unit tests, the new bridge integration tests, and the existing off-engine-guard tests.
 
 ## Comments
@@ -36,7 +36,7 @@
 - Urgency: `medium`
 - Impact: `low` (documentation + contract tests; no runtime behaviour change)
 - Dependencies: tickets 01 and 02 (the ADR and contract tests reference the tool bodies; must follow the 01-second commit), `docs/adr/0020-spec-md-rename-auto-chain-fast-forward.md` (template), `docs/adr/0026-llama-cpp-primary-inference-runtime.md` (template), `tests/skills/off-engine-guard.test.ts`, `docs/agents/off-engine-skill-contract.md`, `AGENTS.md`
-- Risks: the four chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) must continue to refuse the auto-chain off-engine; the contract pin protects against silent regression
+- Risks: the four chain skills (`l3sf-to-spec`, `l3sf-refine`, `l3sf-research`, `l3sf-to-tickets`) must continue to refuse the auto-chain off-engine; the contract pin protects against silent regression
 
 **Rationale:** Valid, in scope, and complete enough to implement after tickets 01 and 02 land. Detailed implementation spec already in the body (ADR template, considered alternatives, contract pin, `rg` assertion, regression coverage). Blocked by 01 and 02.
 

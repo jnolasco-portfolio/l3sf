@@ -1,343 +1,312 @@
-# Dark Software Factory
+<div align="center">
 
-A local-LLM agentic software factory: a single-install Harness that drives
-tickets through a canonical state machine from `needs-triage` to `done`.
-Six Workers (Triage, Refine, Implement, Review, Verify, Merge) propose
-transitions; the `dsf` CLI Engine records them in an append-only
-`## Audit`; humans make the consequential decisions at two gates.
+# Local LLM Software Factory
 
-- `GLOSSARY.md` — domain glossary
-- `docs/spec.md` — authoritative specification (v0.5; states, transitions T01–T32, audit contract)
-- `docs/guide.md` — adopter guide (install, setup, every verb, every gate, troubleshooting)
-- `docs/adr/0009-single-install-harness.md` — the single-install distribution decision
-- `docs/adr/0012-envelope-output-object.md` — typed envelopes via `submit_envelope` tool call (no text parsing)
-- `docs/adr/0030-opencode-agent-runtime-for-role-loops.md` — all roles run on the opencode agent runtime via the carrier
+**A gated, auditable state machine that drives coding agents from ticket to merge — on your own model.**
 
-This README is the **2-minute quickstart**. The full reference is in
-`docs/guide.md`.
+[![CI](https://github.com/jnolasco-portfolio/l3sf/actions/workflows/ci.yml/badge.svg)](https://github.com/jnolasco-portfolio/l3sf/actions/workflows/ci.yml)
+[![Node](https://img.shields.io/badge/Node-24-339933?logo=node.js&logoColor=white)](#quick-start)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.x-1C3C3C)](https://langchain-ai.github.io/langgraph/)
+[![SQLite](https://img.shields.io/badge/SQLite-checkpoints-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
----
+[Demo](#demo) ·
+[At a glance](#at-a-glance) ·
+[How it works](#how-it-works) ·
+[Life of a ticket](#life-of-a-ticket) ·
+[The two gates](#the-two-gates) ·
+[Audit](#the-audit-is-the-artifact) ·
+[Decisions](#engineering-decisions) ·
+[Quick start](#quick-start) ·
+[CLI](#cli) ·
+[Docs](#documentation-map)
 
-## Recent changes
-
-- **2026-10-24 Corridor complete — carrier-only path.** All six LLM roles (triage, refine, research, implement, review, verify) now run on the opencode carrier. The native LangGraph loop, guard stack, corrective re-parse, and context-compaction policy were deleted. A fresh corridor target was driven end-to-end: T02→T06→T08→T11→T13→T18→T20→T26→T28 in 115 steps across five dispatches, zero `Unknown tool` lines, commit `16a7174`, all 8 acceptance criteria passed. All 33 corridor tickets are closed with `Status: done`. `npm test` 1880/1880, `tsc --noEmit` clean.
-- **2026-10-24 Bridge readiness gate.** The first tool call of every dispatch failed with `Unknown tool 'dsf.<name>'` because the MCP bridge had not finished connecting when the prompt was sent. The carrier now starts a private `opencode serve --port 0`, polls `GET /api/mcp` until the bridge reports `connected`, then sends the prompt with `run --server`. Ticket `/33`.
-- **2026-10-14 QA E2E sweep — T11 + T20 verify fix.** The implement agent now lands T11 (`ready-to-implement` → `ready-for-ci`) reliably with Ornith-1.5-35B (14 steps avg). Ticket 06 drove the full lifecycle T02→T06→T08→T11→T13→T18→T20→T26→T28 (done). The verify dispatch now consistently emits envelopes where `result: "passed"` matches all criterion statuses — enforced by `validateVerificationAnalysis` in `lib/verify-analysis.ts` (lines 360-368). All tests pass: 1880/1880.
-- **v0.6 envelope as tool input (2026-09-28).** `docs/spec.md` updated to reflect ADR-0012: the envelope is now a tool input (`submit_envelope`) validated against the role's schema at call time, not parsed from text at the end of a turn. Malformed envelopes are rejected in the tool result so the model corrects in its own loop. Prompts no longer carry `<agent_result>` wrapping instructions.
-- **Off-engine spec-workflow bridge (ADR-0028).** A third MCP tool set (`SPEC_WORKFLOW_TOOL_NAMES`) ships alongside the read-only and state-mutating sets. `dsf_refine` and `dsf_to_tickets` write `.scratch/<feature>/spec.md` and per-ticket files off-engine; the bridge does not transition state and does not relax the precondition guard.
-- **Skill directory cleanup.** The stale `.opencode/skills/` source tree has been removed; runtime skills live at `skills/<role>/` and are the only location imported from `lib/`, `tests/`, and `bin/`.
+</div>
 
 ---
 
-## 1. Install the Harness (one time per machine)
+> **A local-first software factory for coding agents.** A ticket moves through 13 states and 32 transitions. Six roles propose the work. One append-only `## Audit` records every move. Two human gates stop the line.
+>
+> The interesting part is not that agents write code. It is that the *engine*, not the agent, owns the state. Roles emit typed envelopes validated against zod schemas, illegal transitions are refused before a file is touched, and a dispatch that reaches a human gate exits with `TICKET_NOT_DISPATCHABLE` instead of guessing.
+>
+> TypeScript · Node 24 · LangGraph · SQLite · MCP · MIT — and `npm run smoke` drives a full ticket to `done` with no LLM, no network, and no coding agent.
 
-```sh
-git clone https://github.com/anomalyco/dark-factory.git
-cd dark-factory
-npm install
+<p align="center">
+  <img src="docs/assets/demo-smoke.gif" width="900" alt="Terminal: npm run smoke passes three end-to-end tests, then l3sf route prints the active model route" />
+</p>
+
+## Demo
+
+The recording is a real run. `npm run smoke` drives one ticket from `needs-triage` to `done` through the CLI, using canned envelopes in place of a model, so it needs no LLM, no network, and no `opencode` binary. `l3sf route` then prints the model route the factory will actually use.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/01-smoke.png" alt="npm run smoke: 3 tests pass"><br><sub><b>End-to-end without a model</b> — one ticket, both gates, a valid audit</sub></td>
+    <td width="50%" valign="top"><img src="docs/assets/02-route.png" alt="l3sf route prints model, provider, context window"><br><sub><b>The route is an artifact</b> — model, endpoint and limits, recorded per dispatch</sub></td>
+  </tr>
+</table>
+
+---
+
+## At a glance
+
+| | |
+| --- | --- |
+| **States** | 13 canonical states, from `needs-triage` to `done` |
+| **Transitions** | 32 (`T01`–`T32`), decided by `lib/orchestrator-decide.ts` |
+| **Human gates** | 2: spec approval (`spec-awaiting-human`, T08) and merge approval (`awaiting-human-decision`, T26) |
+| **Roles** | 5 with a model loop: triage, refine, implement, review, verify. Planner, CI and merge are deterministic subgraphs |
+| **Envelopes** | Typed, zod-validated, submitted through the MCP bridge as a tool input |
+| **Audit** | Append-only NDJSON, engine-written. Roles never write it |
+| **CLI** | 17 verbs (`status`, `dispatch`, `answer-gate`, `drive`, `audit`, …) |
+| **Tests** | 166 files, 1,986 tests. `npm run smoke` is the end-to-end proof |
+| **Decisions** | 30 ADRs under `docs/adr/` |
+| **Stack** | TypeScript 5.7 · Node 24 · `@langchain/langgraph` · SQLite checkpoints · MCP |
+| **License** | MIT |
+
+---
+
+## The problem
+
+A coding agent can open a PR. What it cannot do is tell you, six hours later, which step approved the change, which model produced the diff, or why a ticket skipped review.
+
+The usual answer is a chat transcript. Transcripts are not an audit: they are unordered, unbounded, and written by the same process they describe.
+
+This project makes the workflow the artifact:
+
+1. **The engine owns state.** A role can propose a transition. Only `orchestrator-decide` can accept it, and only if the transition table allows it from the ticket's current state.
+2. **The envelope is typed.** A role submits its result through `submit_envelope`; the bridge validates it against the role's zod schema. A malformed envelope is rejected in the tool result, so the model corrects inside its own loop. Nothing is parsed out of prose.
+3. **Humans cross the two gates.** `answer-gate` is the only verb that can move a ticket past `spec-awaiting-human` or `awaiting-human-decision`.
+4. **Every move is recorded.** The engine appends one NDJSON event per transition, rejection, or note, including the model route that produced it.
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+    H(["Human"]) -->|"ticket / intake"| E["<b>Engine</b><br/>state machine<br/>append-only audit"]
+    E -->|"dispatch one role"| C["opencode carrier<br/>private server per dispatch"]
+    C --> R["<b>Role</b><br/>triage · refine · implement<br/>review · verify · merge"]
+    R -->|"tool call: submit_envelope"| B["MCP bridge<br/>zod schema per role"]
+    B -->|"validated envelope"| E
+    E -->|"accepted transition"| T[("Target repo<br/>git + tests")]
+    E -->|"gate state"| G{"Human gate"}
+    G -->|"answer-gate"| E
+    E -.->|"refused: TICKET_NOT_DISPATCHABLE"| C
+
+    classDef gate fill:#fff3d4,stroke:#c80,stroke-width:1px,color:#000
+    class G gate
 ```
 
-The Engine ships the CLI, the six bundled role prompts, the carrier, the seam services, and the DSF-runtime skills (`skills/<role>/`).
-The clone directory is `DSF_HOME`; the Engine resolves it from `bin/dsf.ts`'s
-`import.meta.url` at startup.
+The role never edits the ticket. It produces an envelope; the engine decides what the envelope is allowed to do. A dispatch that reaches a gate is refused before the carrier starts, and writes no audit event.
 
-After install, create the opencode skills symlink so `dsf tui` and
-`dsf setup` can surface the DSF runtime skills inside opencode:
+| Role | Produces | Proposes |
+| --- | --- | --- |
+| **triage** | Classification and the next step | T02, T03, T04 |
+| **refine** | The 18-section spec, grounded in the repo and research | T06 |
+| **implement** | One test-first commit and the artifacts that bind it | T11, T12 |
+| **review** | Findings on two axes: standards and spec | T18, T17 |
+| **verify** | Per-criterion evidence against the pinned commit | T20, T21 |
+| **merge** | The merge record (deterministic subgraph, no model loop) | T28 |
 
-```sh
-ln -sfn ${PWD}/skills ${PWD}/.opencode/skills
+Research is nested inside refine. Planner, CI and merge run as deterministic subgraphs with no model loop.
+
+---
+
+## Life of a ticket
+
+| Step | Transition | State after | Who decides |
+| --- | --- | --- | --- |
+| Classify | T02 | `ready-to-spec` | triage |
+| Write the spec | T06 | `spec-awaiting-human` | refine |
+| **Approve the spec** | **T08** | **`ready-to-implement`** | **human** |
+| Implement | T11 | `ready-for-ci` | implement |
+| CI | T13 | `ready-for-review` | deterministic runner |
+| Review | T18 | `ready-for-verify` | review |
+| Verify | T20 | `awaiting-human-decision` | verify |
+| **Approve the merge** | **T26** | **`ready-to-merge`** | **human** |
+| Merge | T28 | `done` | merge |
+
+Every other transition exists for a reason: `T01`/`T05` for missing context, `T09` to send a spec back, `T17`/`T21` to return work to the implementer, `T24`/`T25` to redirect a human decision, `T27` to close, and `T30`–`T32` for blocked work. `blocked` is reachable.
+
+---
+
+## The two gates
+
+Only `l3sf answer-gate` crosses a gate. Everything else is refused.
+
+| Gate | State | Question | What approval does |
+| --- | --- | --- | --- |
+| Spec | `spec-awaiting-human` | Is this the right spec at the right versions? | T08 → `ready-to-implement` |
+| Merge | `awaiting-human-decision` | Is this diff acceptable to land? | T26 → `ready-to-merge` |
+
+```bash
+$ l3sf dispatch 01
+{"kind":"refused","refusalCode":"TICKET_NOT_DISPATCHABLE","message":"dispatch is not available for state 'spec-awaiting-human'; this state has no dispatchable role (human gates run via `l3sf answer-gate`; needs-info and wontfix are resolved by other verbs)"}
 ```
 
-This is idempotent (`-f` replaces any stale symlink). Repeat it if you ever
-re-clone or reinstall the harness.
+The refusal is deliberate. It is also the cheapest test in the suite: the smoke run asserts that `dispatch` cannot cross either gate.
 
-Expose `dsf` on `PATH` (optional):
+---
 
-```sh
-npm link    # or `npm install -g .` from the Engine directory
+## The audit is the artifact
+
+Each event is one line of JSON. Append-only, engine-written, and replayable.
+
+```json
+{"event_id":"evt-01J...","ticket_id":".scratch/library/issues/01-seed-authors.md","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"l3sf-implement","operation_id":"op-7f3...","reason":"test-first commit abc1234 binds all 4 criteria","evidence_refs":[{"artifact_id":"commit-abc1234"}],"timestamp":"2026-12-11T18:22:04.118Z","model":"openai/agnes-2.5-flash"}
 ```
 
-Verify the install:
+`l3sf audit <ticket>` prints the section as line-delimited JSON. `evidence_refs` are how a later reviewer checks that the criteria were met by an artifact, not by a claim.
 
-```sh
-dsf boot-check --repo=/path/to/dark-factory
+---
+
+## Engineering decisions
+
+The six that shape everything else. The full set is in [`docs/adr/`](docs/adr/).
+
+| Decision | Why | Consequence |
+| --- | --- | --- |
+| **The engine owns the state machine** ([ADR-0007](docs/adr/0007-typescript-workflow-engine.md), [ADR-0030](docs/adr/0030-opencode-agent-runtime-for-role-loops.md)) | A role that can write its own status is not auditable | Roles propose; `orchestrator-decide` accepts or refuses |
+| **The envelope is a tool input** ([ADR-0012](docs/adr/0012-envelope-output-object.md)) | Parsing JSON out of model prose fails at the edges and the failure is silent | Malformed envelopes are rejected in the tool result, and the model retries in-loop |
+| **Single-install harness** ([ADR-0009](docs/adr/0009-single-install-harness.md)) | Copy-pasting the engine into every target drifts immediately | Targets carry docs only; `L3SF_HOME` is the install anchor |
+| **Off-engine bridge is deliberately small** ([ADR-0028](docs/adr/0028-off-engine-spec-workflow-bridge.md)) | A second full surface would become a back door around the gates | Read-only tools plus the spec workflow; state mutation stays on-engine |
+| **Policy is explicit and per-ticket** ([ADR-0025](docs/adr/0025-ticket-policy-auto-merge-and-auto-approve.md)) | Blanket auto-approve hides which ticket skipped the human | `Policy:` is written, scoped, and audited as `policy_write` |
+| **Vocabulary is pinned** ([ADR-0029](docs/adr/0029-vocabulary-disambiguation.md)) | "Phase 1" meant two different things | Current scope / deferred scope; tool phase / parse phase |
+
+---
+
+## Quick start
+
+**You need** Node 24 and git. No model, no API key, no Docker.
+
+```bash
+git clone https://github.com/jnolasco-portfolio/l3sf.git
+cd l3sf
+npm ci
+npm run typecheck
+npm run smoke
+```
+
+Expected: three passing tests. The smoke drives one ticket `needs-triage → done` through the real CLI, both gates included, using canned envelopes instead of a model.
+
+Check the install:
+
+```bash
+npx tsx bin/l3sf.ts boot-check --repo=$PWD
 # {"kind":"ready"}
 ```
 
-The Harness dogfoods against its own source repo (`--repo=<DSF_HOME>`
-succeeds at boot-check).
+### Point it at a repo
 
-## 2. Setup a target
+The `l3sf` verbs drive a *target* repo, not this one. Put the CLI on your path once:
 
-`dsf setup` is the per-target bootstrap. Run it once per Target repo
-inside the directory you want to drive:
-
-```sh
-cd /path/to/target-repo
-dsf setup
+```bash
+npm link
 ```
 
-From a TTY the verb spawns `opencode tui` with a banner naming the
-`setup-matt-pocock-skills` skill — pick your tracker (GitHub / GitLab /
-local / other), triage-label policy, and context layout, and the skill
-authors the per-target docs surface.
+Then bootstrap a target:
 
-For scripted / CI onboarding, run non-interactive:
-
-```sh
-dsf setup --non-interactive \
-  --tracker=github --labels=keep --layout=single
+```bash
+cd /path/to/target
+l3sf setup --non-interactive --tracker=github --labels=keep --layout=single
+l3sf status           # tickets live at .scratch/<feature>/issues/
+l3sf pending          # what is waiting on you
+l3sf tick 01          # one step for ticket 01, stops at a gate
 ```
 
-Required flags in non-interactive mode: `--tracker`, `--labels`,
-`--layout`. `--force` overwrites existing `docs/agents/*.md` files.
-`--dry-run` prints the would-write list as JSON without writing.
-`--agent-file=claude` switches the agent file from the default
-`AGENTS.md` to `CLAUDE.md`.
+A ticket has to exist before `tick` can advance it. `l3sf intake --feature=<slug> --identity=ticket.md` adopts a raw body and runs triage, which is the first step that needs a model route.
 
-`dsf setup` writes (idempotently):
+A model route is only needed when a role actually runs:
 
-- `AGENTS.md` (or `CLAUDE.md`) with the `## Agent skills` block
-- `docs/agents/issue-tracker.md`
-- `docs/agents/triage-labels.md`
-- `docs/agents/domain.md`
-- `.env.example` — provider env-key template (see §3)
-- `/.env` and `/.opencode/opencode.json` appended to `.gitignore`
-
-`dsf setup` auto-inits git if the directory is not a repo
-(`git init`). If the repo has no prior commits, setup makes an
-initial commit (`chore: initial commit with dsf scaffold`) so other
-Engine verbs accept the target.
-
-## 3. Configure provider / model
-
-DSF roles run on the opencode carrier. After `dsf setup`, copy the dropped
-`.env.example` to `.env`, fill in keys for one provider, and source
-the file:
-
-```sh
-cp .env.example .env
-$EDITOR .env            # fill in the keys for one provider; remove the other block
-set -a; source .env; set +a   # or: export $(grep -v '^#' .env | xargs)
+```bash
+export L3SF_MODEL=openai/granite-4.1:8b
+export L3SF_OPENAI_BASE_URL=http://localhost:11434/v1
+export L3SF_OPENAI_API_KEY=sk-no-key-needed
+l3sf route             # confirm the route before dispatching
 ```
-
-DSF resolves the LLM in two layers: a **model id** (with precedence)
-that picks the provider/model, and **provider credentials** (no
-precedence — set the env vars the SDK reads directly).
-
-### Model id resolution (precedence, first match wins)
-
-The model id has the format `provider/<id>` (e.g.
-`anthropic/claude-sonnet-4-5`, `openai/<your-model>`). Resolution:
-
-1. `DSF_MODEL` env var.
-2. `dsf.config.json` `model` field — a `"<provider>/<id>"` string or a
-   `{ "<role>": "<provider>/<id>" }` per-role map, walked up from cwd.
-   Optional team-shared config; `dsf setup` does not create it.
-3. Built-in default (`openai/agnes-2.5-flash`).
-
-### Provider credentials (no precedence)
-
-Once the model id is resolved, the SDK reads its own env vars. There
-is no precedence chain — set the ones that match your provider id:
-
-| Model id | Env vars the SDK reads |
-| --- | --- |
-| `anthropic/<id>` | `ANTHROPIC_API_KEY` (the built-in adapter reads it directly) |
-| `openai/<id>` | `DSF_OPENAI_BASE_URL` (or `OPENAI_BASE_URL`) and `DSF_OPENAI_API_KEY` (or `OPENAI_API_KEY`) |
-
-If `DSF_MODEL` names an unknown provider, or any required env var is
-missing, dispatch refuses with `SPAWN_FAILED — <role> could not resolve
-a model`. Triage steps in `docs/guide.md` §10.
-
-A `.env` file is the credential store. `dsf.config.json` holds
-non-secret model pinning. Putting `apiKey` in `dsf.config.json` would
-risk leaking it via `git add`.
-
-Before you commit a route as the default, vet it against the role probe
-matrix: `npm run eval-model -- --model=<id> --base-url=<url>` (see
-`skills/eval-model/SKILL.md`). Model-route verdicts are
-quantization-specific, not family-wide.
-
-## 4. Drive a Target repo (first ticket, end-to-end)
-
-```sh
-cd /path/to/target-repo
-
-# 1. Produce a ticket Refine can spec, then adopt it into the pipeline.
-# Refine needs a *lift surface* to build a spec from: either a `## Spec`
-# block or a `**Source:**` field pointing at a durable spec. The
-# spec-first chain writes one:
-#   /dsf-grill-with-docs -> sharpen the design; writes GLOSSARY.md + docs/adr/
-#   /dsf-to-spec    -> .scratch/<feature>/intent.md, then auto-chains
-#                      dsf-refine to write .scratch/<feature>/spec.md
-#   /dsf-to-tickets -> .scratch/<feature>/issues/NN-<slug>.md, each with
-#                      a `**Source:** <spec.md>` field
-# All run in your coding CLI. Then adopt the ticket (this runs Triage):
-dsf intake --feature=hello-world \
-  --identity=.scratch/hello-world/issues/01-add-a-greeting-endpoint.md
-
-# 2. Run Refine to build the spec. The ticket carries **Source:**, so Refine
-# lifts the 18 sections and lands the ticket at the spec gate:
-dsf dispatch 01 --feature=hello-world
-# {"kind":"transition","transition_id":"T06","from_state":"ready-to-spec","to_state":"spec-awaiting-human"}
-
-# 3. See what's blocking on you.
-dsf pending --approvals
-# 01  hello-world  spec-awaiting-human  …
-
-# 4. Approve the spec Refine produced (Refine printed the exact versions
-# in the ticket body — pass them back to bind the approval).
-dsf answer-gate 01 --feature=hello-world \
-  --decision=approve_refinement --spec-version=<from-ticket> \
-  --acceptance-criteria-version=<from-ticket>
-
-# 5. Drive the rest of the workers. Use one verb per step:
-#    - `dsf resume <NN>`   : interactive — one step, exits at gates.
-#    - `dsf tick <NN>`     : cron-safe — one step, never blocks on gates.
-#    - `dsf drive <NN>`    : loop — runs until a gate or --until state.
-dsf resume 01 --feature=hello-world
-# … after each worker completes, re-run; the final gate is merge approval.
-
-# 6. Ship.
-dsf answer-gate 01 --feature=hello-world --decision=ship
-
-# 7. Inspect the audit history.
-dsf audit 01 --feature=hello-world
-```
-
-That's the loop: `dsf resume` (interactive), `dsf tick` / `dsf drive`
-(automation) between gates, `dsf answer-gate` at gates, `dsf status` /
-`dsf pending` / `dsf audit` whenever you want to look.
-
-**The raw-prompt shortcut stops one step early.** `dsf run --prompt=`
-intakes, runs Triage, then runs Refine — but a bare prompt is not a
-lift surface, so Refine returns T07 (`needs-info`) and the verb refuses
-with `RUN_NO_GATE` instead of reporting an empty gate:
-
-```sh
-dsf run --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
-        --feature=hello-world
-# {"kind":"refused","refusalCode":"RUN_NO_GATE","message":"ticket 01 did not reach a human gate; …"}
-```
-
-`dsf run --prompt=-` reads the prompt from stdin if you prefer a heredoc.
-
-`--repo` defaults to the git-toplevel of cwd; omit it when running `dsf`
-in the target repo's root.
-
-## 5. The two human gates
-
-| Gate | Ticket state | Who crosses it | Decisions |
-| --- | --- | --- | --- |
-| **Gate 1 — refinement approval** | `spec-awaiting-human` | human, via `dsf answer-gate` | `approve_refinement` / `request_changes` / `reject` |
-| **Gate 2 — merge decision** | `awaiting-human-decision` | human, via `dsf answer-gate` | `ship` / `iterate` / `request_changes` / `approve_scope_change` / `kill` / `roll_back` |
-
-Workers never cross these. `dsf dispatch` at a gate state exits with
-`TICKET_NOT_DISPATCHABLE` and writes no audit event. The only way across
-is `dsf answer-gate`. Full decision semantics in `docs/guide.md`.
-
-## 6. Spec'ing features: `/dsf-grill-with-docs`, `/dsf-to-spec`, `/dsf-to-tickets`
-
-All three skills are DSF-authored and run **by you in your coding CLI**
-before the Engine sees the tickets. They are not Engine verbs.
-
-- **`/dsf-grill-with-docs`** (`skills/dsf-grill-with-docs/`) is the front
-  end when the design isn't settled. It pairs `dsf-grilling` (a relentless
-  interview) with `dsf-domain-modeling`, which records resolved terms in
-  `GLOSSARY.md` and drafts ADR candidates. When you confirm shared
-  understanding it hands off to `/dsf-to-spec`.
-- **`/dsf-to-spec`** (`skills/dsf-to-spec/`) synthesizes the current
-  conversation into a durable spec. It writes the draft
-  `.scratch/<feature-slug>/intent.md`, then auto-chains `dsf-refine`
-  to produce the 18-section `.scratch/<feature-slug>/spec.md`
-  (ADR-0020).
-- **`/dsf-to-tickets`** (`skills/dsf-to-tickets/`) breaks a spec into
-  vertical-slice tickets at
-  `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`,
-  blockers first. Each ticket carries `**Source:** <spec.md>` and
-  `Status: needs-triage`, so it enters the same pipeline as a raw
-  `dsf intake` request.
-
-Refine can only build a spec from a *lift surface*: a `## Spec` block
-in the ticket body, or a `**Source:**` field pointing at a parent spec
-(`skills/dsf-refine/SKILL.md`). Tickets from `/dsf-to-tickets` carry
-`**Source:**`. A ticket with neither surface lands at `needs-info`
-(T07) — that is why the raw-prompt shortcut in § 4 stops at
-Triage + Refine and refuses with `RUN_NO_GATE`.
-
-Start at `/dsf-grill-with-docs` when the design isn't settled; it hands
-off to `/dsf-to-spec`. If you already have a spec from another source,
-jump straight to `/dsf-to-tickets`. Adopting a raw request directly with
-`dsf run --prompt=` or `dsf intake --feature=<slug> --identity=<file>`
-is supported, but the ticket stops at `needs-info` until you supply a
-lift surface (see `docs/guide.md` § 9).
-
-## 7. About opencode
-
-**Opencode is not part of the Harness.** The workflow runtime
-(`dsf run`, `dsf dispatch`, `dsf resume`, `dsf answer-gate`, `dsf status`,
-…) does not require it.
-
-`dsf tui` is an optional convenience that spawns opencode as a
-subprocess for the human's interactive session,
-with `OPENCODE_CONFIG_DIR` pointing at `<DSF_HOME>/.opencode`.
-The harness ships its six runtime skills at `skills/<role>/` (triage,
-refine, implement, review, verify, merge) plus the vendored forks and
-DSF-authored helpers (15 total). Each `dsf tui` (and `dsf setup`)
-writes `<DSF_HOME>/.opencode/opencode.json` with `skills:
-["<DSF_HOME>/skills"]` so opencode's config-dir scan surfaces DSF
-skills in target repos (where the project-level `.opencode/skills`
-walk finds nothing). `dsf setup` and `dsf tui` also write
-`<target>/.opencode/opencode.json` so the long-running opencode
-service picks up DSF skills via its cwd-relative config walk in the
-target repo. `dsf setup` adds the file to the target's `.gitignore`
-(the absolute `$DSF_HOME` path is machine-specific and would pin
-other developers to one install location). A vanilla opencode
-session without `dsf tui` doesn't see the file and stays clean.
-
-```sh
-# Either install on PATH, or point the engine at the binary:
-export OPENCODE_BIN=/path/to/opencode
-```
-
-`dsf setup` is the CLI launcher for the
-`setup-matt-pocock-skills` skill: it spawns opencode's TUI in the
-target repo with the same wiring as `dsf tui`, names the skill in a
-banner, and lets the human walk through the interview. For scripted
-onboarding, pass `--non-interactive` with
-`--tracker=<github|gitlab|local|other> --labels=keep --layout=<single|multi>`
-to write the per-target docs surface without the TUI. The skill
-itself remains the source of truth for what gets written.
-
-Without opencode, drop `dsf tui` from your loop and use the engine
-verbs directly — they cover everything the factory needs. Full
-troubleshooting in `docs/guide.md` (`OPENCODE_BIN_NOT_FOUND`,
-`not_in_git_repo`, etc.).
 
 ---
 
-## More in the guide
+## CLI
 
-`docs/guide.md` covers:
+`l3sf --help` lists all 17 verbs. The ones you will use most:
 
-- Full state machine walkthrough (every transition T01–T32 the Engine accepts)
-- Every verb, every flag (`intake`, `run`, `dispatch`, `resume`, `tick`, `drive`, `answer-gate`, `status`, `tickets`, `ticket`, `audit`, `pending`, `tui`, `setup`, `boot-check`, `policy`)
-- The two gates in full (every `--decision` value and what it does to state)
-- `needs-info` re-entry procedure
-- Intake flow vs `/dsf-grill-with-docs`+`/dsf-to-spec`+`/dsf-to-tickets` flow
-- Audit event format
-- Off-engine tooling (the MCP bridge and the four chain skills; § 11)
+| Verb | What it does |
+| --- | --- |
+| `status` | Every ticket with its current state and last audit timestamp |
+| `pending` | Tickets waiting on a human, split by approvals and questions |
+| `ticket` / `tickets` | Print one ticket, or list paths and states |
+| `audit` | The `## Audit` history as line-delimited JSON |
+| `intake` | Adopt a new ticket and run triage |
+| `dispatch` | Run one role against one ticket, under its lock |
+| `tick` | One step, cron-safe, never blocks on a gate |
+| `drive` | Loop until a target state, a gate, or the budget |
+| `answer-gate` | Record a human decision and resume |
+| `route` | The active model, endpoint, context window and serving recipe |
+| `setup` | Write the per-target docs surface |
+| `boot-check` | Scaffold + tracker configuration check |
+| `policy` | Read, apply or remove a ticket's `Policy:` directive |
 
-## Off-engine tooling
+The full contract, every flag and every refusal code is in [`docs/guide.md`](docs/guide.md).
 
-DSF ships a partial MCP bridge (`bin/dsf-mcp.ts`) for off-engine harnesses — code that runs without `dsf run` / `dsf tui` reachable. The bridge is deliberately a parallel surface to the canonical state machine:
+---
 
-- It advertises the read-only subset (`READ_ONLY_TOOL_NAMES`: `read_file`, `search_files`, `search_content`, `context7_query`, `web_search`, `list_artifacts`, `read_artifact`, `git_status`).
-- It advertises the spec-workflow subset (`SPEC_WORKFLOW_TOOL_NAMES`, ADR-0028: `dsf_refine`, `dsf_to_tickets`) — these write `.scratch/<feature>/spec.md` and per-ticket files off-engine, then enter the canonical pipeline via `dsf intake`.
-- The state-mutating subset (`STATE_MUTATING_TOOL_NAMES`: `skill_run`, `apply_patch`, `edit_file`, `write_file`, `append_audit`, `create_commit`, `run_tests`, `run_typecheck`, `run_command`, `inspect_git_diff`, `write_todo`) is deliberately absent. A client that names one gets a typed `ToolNotAvailable` JSON-RPC result; the engine's audit / state-machine path is not reachable off-engine.
-- The four chain skills (`dsf-to-spec`, `dsf-refine`, `dsf-research`, `dsf-to-tickets`) continue to refuse the auto-chain off-engine — the bridge is not a back-door.
+## Configuration
 
-See [`docs/agents/off-engine-skill-contract.md`](docs/agents/off-engine-skill-contract.md) for the full contract, [ADR-0028](docs/adr/0028-off-engine-spec-workflow-bridge.md) for the design rationale, and [`docs/guide.md` § 11](docs/guide.md) for the adopter walkthrough.
-- Migration from the ADR-0001 per-project copy-paste layout
-- Architecture primer (Worker / Engine / `dsf tui` boundaries; ADR-0011)
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `L3SF_MODEL` | `openai/agnes-2.5-flash` | Model id, `provider/model`. A bare id lands on `openai` |
+| `L3SF_OPENAI_BASE_URL` | — | Any OpenAI-compatible endpoint: Ollama, vLLM, llama.cpp, LM Studio, a hosted API |
+| `L3SF_OPENAI_API_KEY` | — | Credentials for that endpoint |
+| `L3SF_OPENAI_TIMEOUT_MS` | provider default | Per-request timeout |
+| `L3SF_POLICY` | — | JSON policy gate, e.g. `{"webSearch":true}` |
+| `L3SF_HOME` | resolved from `bin/l3sf.ts` | Install anchor |
+| `OPENCODE_BIN` | `opencode` on `PATH` | Needed only for the interactive `tui` and `setup` flows |
+
+`bin/l3sf.ts` loads `.env` from the repo root, filling only empty variables. `L3SF_MODEL` beats `l3sf.config.json`, which is walked up from the working directory.
+
+---
+
+## Testing
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm test            # 166 files, 1,986 tests
+npm run smoke       # one ticket end-to-end, no LLM
+npm run qa-sweep    # the full transition matrix
+```
+
+The suite needs no model and no network. The carrier tests use a replay cassette, and the smoke test substitutes canned envelopes for `opencode`.
+
+CI runs Node 24, `npm ci`, typecheck, the full suite, and the smoke.
+
+---
+
+## Documentation map
+
+| File | What is in it |
+| --- | --- |
+| [`docs/guide.md`](docs/guide.md) | Adopter guide: install, setup, every verb, every gate, troubleshooting |
+| [`docs/spec.md`](docs/spec.md) | Authoritative spec: states, transitions T01–T32, audit contract |
+| [`GLOSSARY.md`](GLOSSARY.md) | Domain vocabulary, used verbatim across the repo |
+| [`docs/adr/`](docs/adr/) | 30 decisions and their rationale |
+| [`AGENTS.md`](AGENTS.md) | How the repo is structured and where each contract lives |
+| [`.scratch/`](.scratch/README.md) | The factory's own tickets and QA sweeps, kept as evidence |
+| [`CHANGELOG.md`](CHANGELOG.md) | Milestones, newest first |
+
+---
+
+## Third-party
+
+The runtime skills under `skills/l3sf-*` include modified forks of [mattpocock/skills](https://github.com/mattpocock/skills) (MIT). Each one carries a `Provenance:` line, and the upstream notice is reproduced in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+---
+
+<div align="center">
+
+**MIT** · built and dogfooded with L3SF itself
+
+</div>

@@ -5,7 +5,7 @@ Type: bug
 
 ## Problem
 
-`dsf run` (and any other path that drives a Refine pass) leaves a stray
+`l3sf run` (and any other path that drives a Refine pass) leaves a stray
 `spec.md` at `<cwd>/<feature>/spec.md` in addition to the canonical
 `<cwd>/.scratch/<feature>/spec.md`. The engine still produces the
 canonical spec correctly — the stray is a side effect that pollutes the
@@ -17,7 +17,7 @@ under `.scratch/`.
 In a target repo at `/tmp/hello-world/` (an empty scaffold), run:
 
 ```bash
-dsf run \
+l3sf run \
   --prompt="Add a greeting endpoint that returns canned hello-world JSON" \
   --feature=hello-worldv2
 ```
@@ -40,7 +40,7 @@ Two files differ in size and timestamp:
 - `.scratch/hello-worldv2/spec.md` — 5774 B at 22:51 (engine emit's
   re-serialization: includes `iter`, `## Changelog`, full 18 sections).
 
-The first `dsf run` (with `--feature=hello-world`, before changing the
+The first `l3sf run` (with `--feature=hello-world`, before changing the
 slug) was reported as `wontfix` and refused dispatch, but its earlier
 output left a stray `hello-world/spec.md` at the same wrong path. The
 bug reproduces regardless of whether dispatch reaches the agent or
@@ -107,11 +107,11 @@ Two complementary changes:
   re-writes the correct path; the stray is never cleaned up.
 - `lib/engine/verbs/dispatch.ts:335-369` — `hydrateSpecArtifacts`
   trusts the Sub-agent's `uri` even when it lands outside `.scratch/`.
-- `lib/engine/verbs/run.ts` — `dsf run` exposes the bug end-to-end.
+- `lib/engine/verbs/run.ts` — `l3sf run` exposes the bug end-to-end.
 
 ## Acceptance criteria
 
-- [x] After `dsf run` against an empty scaffold, exactly one
+- [x] After `l3sf run` against an empty scaffold, exactly one
       `spec.md` exists at `<cwd>/.scratch/<feature>/spec.md`; no file
       at `<cwd>/<feature>/spec.md`; no empty `<feature>/` directory.
 - [x] The Sub-agent prompt contains a fully-resolved path
@@ -122,7 +122,7 @@ Two complementary changes:
       envelope with `uri: "feature/spec.md"` and asserts the engine
       either rewrites the path to `.scratch/feature/spec.md` or
       refuses with a typed error.
-- [x] An integration test runs `dsf run` against a temp target repo
+- [x] An integration test runs `l3sf run` against a temp target repo
       and asserts the tree contains only `.scratch/<feature>/spec.md`
       and the canonical ticket.
 
@@ -138,15 +138,15 @@ Two complementary changes:
    `TOOL_LOOP_PROMPT` for a known feature slug and assert the string
    contains `.scratch/hello-worldv2/spec.md` (not the literal
    `<feature>` placeholder).
-3. **Integration (`dsf run`)**: end-to-end test that stages a prompt
-   via `dsf run` against a temp dir, lets the workflow reach the
+3. **Integration (`l3sf run`)**: end-to-end test that stages a prompt
+   via `l3sf run` against a temp dir, lets the workflow reach the
    first gate, and asserts `tree <temp>` shows only the canonical
    files under `.scratch/`.
 
 ## Out of scope
 
-- The `dsf-to-spec` flow (`skills/dsf-to-spec/SKILL.md:39`) passes
-  `spec_path: 'spec.md'` to `dsf-refine`. The engine-side resolution
+- The `l3sf-to-spec` flow (`skills/l3sf-to-spec/SKILL.md:39`) passes
+  `spec_path: 'spec.md'` to `l3sf-refine`. The engine-side resolution
   in `refine.ts:184` overrides this to `.scratch/<feature>/spec.md`
   on the emit pass, so the canonical file is correct, but the
   Sub-agent's tool loop may still write a stray the same way. Worth

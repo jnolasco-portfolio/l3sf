@@ -6,16 +6,16 @@
 
 **Blocked by:** None
 
-**What to build:** Cut the verify role over to the opencode carrier behind `DSF_HARNESS=opencode`. Unset or `native` keeps `buildVerifySubgraph` unchanged.
+**What to build:** Cut the verify role over to the opencode carrier behind `L3SF_HARNESS=opencode`. Unset or `native` keeps `buildVerifySubgraph` unchanged.
 
 **Why.** Triage and review are both at the carrier and both landed with the same verdict on both. Verify is the next role in order and the one that exercises the carrier's riskiest tool (`run_command`) against real commands — the corridor found three calls that passed the whole command line as the binary (`{"command":"uname -s"}`), which is exactly the failure mode the carrier guidance needs to prevent.
 
 **Acceptance criteria:**
 
-1. `DSF_HARNESS=opencode` routes the verify dispatch through `runOpencodeDispatch`; unset or `native` takes `buildVerifySubgraph` with no behaviour change.
+1. `L3SF_HARNESS=opencode` routes the verify dispatch through `runOpencodeDispatch`; unset or `native` takes `buildVerifySubgraph` with no behaviour change.
 2. `OPENCODE_STEP_CEILING.verify` is set from the measured native runs at ≥2× the longest legitimate observation (the 2026-10-22 corridor recorded 27 steps, so 60).
 3. The bridge advertises exactly verify's declared toolset — `read_file`, `search_files`, `search_content`, `run_tests`, `run_typecheck`, `run_command`, `read_artifact`, `write_todo` — plus `submit_envelope`. No tool outside that set is callable.
-4. `submit_envelope` validates `RoleEnvelopeSchema.verify` and writes it to `DSF_ENVELOPE_OUT`.
+4. `submit_envelope` validates `RoleEnvelopeSchema.verify` and writes it to `L3SF_ENVELOPE_OUT`.
 5. The carrier guidance explicitly names the `run_command` shape (`{"command":"node","args":["--version"]}`) because the prompt itself warns about the three-command-line-as-binary failure this run is meant to expose.
 6. Both carriers reach the same verdict and the same proposed transition on a shared verify-ready seed.
 7. Measured: steps, fresh input, cache reads, output and wall per carrier.
@@ -30,7 +30,7 @@
 
 The seed was built by the pipeline, not rewound: refine → spec gate → implement → CI → review
 (T19, blocked) → gate → implement → CI → review (T18 approved). The first implement attempt hit its
-1800 s wall budget at 62 steps; the documented `DSF_TOOL_LOOP_BUDGET_MS_IMPLEMENT` override let the
+1800 s wall budget at 62 steps; the documented `L3SF_TOOL_LOOP_BUDGET_MS_IMPLEMENT` override let the
 second attempt land. The commit under verification is `431afbf2`.
 
 The first carrier run found the bridge advertising `run_tests`, `run_typecheck` and `run_command`

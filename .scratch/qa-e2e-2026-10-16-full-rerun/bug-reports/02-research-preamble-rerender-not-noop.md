@@ -1,9 +1,9 @@
 # Bug: research-preamble re-render is never a no-op and inserts a blank line
 
-**Found during:** qa-e2e-dsf rerun (Phase C2, live T06 on a bridge-authored ticket), 2026-10-16
+**Found during:** qa-e2e-l3sf rerun (Phase C2, live T06 on a bridge-authored ticket), 2026-10-16
 **Component:** `lib/ticket-file.ts` (`upsertPreambleResearchLine`, `computeResearchProvenanceUpdate`)
 **Severity:** low (cosmetic layout + a spurious audit event)
-**Environment:** `/tmp/qa-todo-app`, `dsf resume 01 --feature=todo-app` (T06 fast-forward), model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
+**Environment:** `/tmp/qa-todo-app`, `l3sf resume 01 --feature=todo-app` (T06 fast-forward), model `Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
 
 ## Symptom
 

@@ -1,2 +1,2 @@
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"dsf-mcp","version":"0.0.0"},"capabilities":{"tools":{}}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"l3sf-mcp","version":"0.0.0"},"capabilities":{"tools":{}}}}
 {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"spec_path\": \".scratch/todo-app/spec.md\",\n  \"spec_version\": \"1.0.0\",\n  \"acceptance_criteria_version\": \"1.0.0\",\n  \"iter\": \"1\",\n  \"research\": {\n    \"context7_queries\": 3,\n    \"web_searches\": 0,\n    \"codebase_anchors\": 7\n  }\n}"}]}}

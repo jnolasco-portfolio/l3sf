@@ -1,14 +1,14 @@
-# Bug: `dsf_refine` silently degrades when brave search cannot authenticate
+# Bug: `l3sf_refine` silently degrades when brave search cannot authenticate
 
-**Found during:** qa-e2e-dsf (Phase G, scenario G3d), 2026-10-16
+**Found during:** qa-e2e-l3sf (Phase G, scenario G3d), 2026-10-16
 **Component:** `lib/spec-workflow/refine.ts` (`runRefine`, line ~616)
 **Severity:** high
-**Environment:** off-engine bridge (`bin/dsf-mcp.ts`), `DSF_POLICY='{"webSearch":true}'`, `BRAVE_SEARCH_API_KEY` unset
+**Environment:** off-engine bridge (`bin/l3sf-mcp.ts`), `L3SF_POLICY='{"webSearch":true}'`, `BRAVE_SEARCH_API_KEY` unset
 
 ## Symptom
 
 With the policy gate allowing `web_search` and no Brave credentials configured, a
-`dsf_refine` call over the MCP bridge returns a success result and writes
+`l3sf_refine` call over the MCP bridge returns a success result and writes
 `spec.md`:
 
 ```
@@ -59,7 +59,7 @@ Remove the swallow. Let `BraveSearchUnavailableError` propagate out of
 
 - `runRefine` with an allow-`web_search` gate and a brave client that throws
   `BraveSearchUnavailableError` rejects with that error and writes no `spec.md`.
-- The MCP `dsf_refine` handler returns `{ "error": "BraveSearchUnavailable" }`
+- The MCP `l3sf_refine` handler returns `{ "error": "BraveSearchUnavailable" }`
   with `isError: true` and writes no `spec.md`.
 - The non-`BraveSearchUnavailable` error path is unchanged (still re-thrown).
 - Full suite and `tsc --noEmit` stay green.

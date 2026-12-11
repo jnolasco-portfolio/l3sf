@@ -30,4 +30,4 @@
 (Use `node --trace-warnings ...` to show where the warning was created)
 (node:231456) Warning: AI SDK Warning (openai.chat / Ornith-1.5-35B-A3B-GGUF-Q4_K_M): The feature "JSON Schema propertyNames" is used in a compatibility mode. OpenAI does not support JSON Schema propertyNames. It was removed before sending the schema, so OpenAI will not enforce property-name constraints.
 {"kind":"transition","transition_id":"T20","from_state":"ready-for-verify","to_state":"awaiting-human-decision","event_id":"evt-dispatch-0007"}
-{"kind":"awaiting_human_decision","state":"awaiting-human-decision","gate":"recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)","next_command":"dsf answer-gate 01 --decision=<decision> --feature=todo-app"}
+{"kind":"awaiting_human_decision","state":"awaiting-human-decision","gate":"recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)","next_command":"l3sf answer-gate 01 --decision=<decision> --feature=todo-app"}

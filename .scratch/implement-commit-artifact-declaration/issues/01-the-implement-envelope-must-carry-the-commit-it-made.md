@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/harness-evaluation-opencode.md` (the 2x2 re-run, 2026-10-21)
+**Source:** `plan/harness-evaluation-opencode.md` (the 2x2 re-run, 2026-10-21)
 
 **Blocked by:** None
 
@@ -11,7 +11,7 @@
 **Live evidence (2026-10-21, the arm A re-run against `lemonade:13305`):** one run in six landed a green commit and was then refused by the engine.
 
 ```
-$ grep -E "refused|refusalCode" ab-dsf-lemonade-13305-521d055-1.log
+$ grep -E "refused|refusalCode" ab-l3sf-lemonade-13305-521d055-1.log
 {"kind":"refused","refusalCode":"DISPATCH_REJECTED","message":"transition T11 requires an output artifact of type [commit] but none was produced"}
 ```
 

@@ -32,9 +32,9 @@ Involuntary live transitions observed and passed: **T12 ×2** (implement's corre
 
 ## Findings
 
-- **Engine contract held at every gate.** All four implement failures were typed refusals or correctly recorded human-gate routes; no silent state drift; `dsf status` ground truth consistent throughout.
+- **Engine contract held at every gate.** All four implement failures were typed refusals or correctly recorded human-gate routes; no silent state drift; `l3sf status` ground truth consistent throughout.
 - **Record-not-question resolutions:** 2× T24 recovery gates (stale dummy-app suite; implement self-tests failing), 1× model-route fallback (Ling-3.0 not on gateway).
-- **Timed-out dispatches in this run were shell-wrapper artifacts** (`timeout 300/360`), not model/timeout failures — lemonade confirmed client disconnect; later dispatches ran under `DSF_OPENAI_TIMEOUT_MS=1800000`.
+- **Timed-out dispatches in this run were shell-wrapper artifacts** (`timeout 300/360`), not model/timeout failures — lemonade confirmed client disconnect; later dispatches ran under `L3SF_OPENAI_TIMEOUT_MS=1800000`.
 
 ## Deliverables
 

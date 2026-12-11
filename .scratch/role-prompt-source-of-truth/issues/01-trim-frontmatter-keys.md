@@ -1,6 +1,6 @@
 # 01: Strip dead `mode` / `temperature` / `permission` keys from `lib/engine/langgraph/prompts/*.md`
 
-**What to build:** Remove three keys that no code path in `lib/`, `bin/`, `skills/`, or `tests/` reads from the role-prompt frontmatter, retaining only the human-oriented `description:` key. The eight affected files are `lib/engine/langgraph/prompts/dsf-{ci,implement,merge,refine,research,review,triage,verify}.md`. The original frontmatter for each is the same shape: `description:`, `mode: primary`, `temperature: 0.2`, `permission: { read, glob, grep, edit, write, bash, task, webfetch, websearch }`. After the trim the frontmatter is `---\ndescription: <one-liner>\n---\n` and nothing else. The body of every file is unchanged. Add four guard tests to `tests/agent-frontmatter-audit.test.ts` that assert (a) every prompt file has a non-empty `description:` key, (b) no prompt file has a `temperature:` key, (c) no prompt file has a top-level `mode:` key, (d) no prompt file contains a `permission:` block. These tests fail today and pass after the strip.
+**What to build:** Remove three keys that no code path in `lib/`, `bin/`, `skills/`, or `tests/` reads from the role-prompt frontmatter, retaining only the human-oriented `description:` key. The eight affected files are `lib/engine/langgraph/prompts/l3sf-{ci,implement,merge,refine,research,review,triage,verify}.md`. The original frontmatter for each is the same shape: `description:`, `mode: primary`, `temperature: 0.2`, `permission: { read, glob, grep, edit, write, bash, task, webfetch, websearch }`. After the trim the frontmatter is `---\ndescription: <one-liner>\n---\n` and nothing else. The body of every file is unchanged. Add four guard tests to `tests/agent-frontmatter-audit.test.ts` that assert (a) every prompt file has a non-empty `description:` key, (b) no prompt file has a `temperature:` key, (c) no prompt file has a top-level `mode:` key, (d) no prompt file contains a `permission:` block. These tests fail today and pass after the strip.
 
 **Why now:** `F1` of the antipattern review (`.scratch/role-prompt-source-of-truth/INTAKE.md`-style investigation, see conversation 2026-10-14) found eight embedded prompt antipatterns in TypeScript, and the same review surfaced that the `.md` frontmatter carries three role/permission metadata keys that are documentation-only — the runtime never parses frontmatter from `prompts/*.md`. Temperature is the only one of the three that is semantically meaningful, but it is model-dependent (Anthropic / Qwen via Lemonade / openai-compatible proxies each want different values), so baking one value into a role definition is wrong. The canonical permissions are in `lib/engine/harness-permissions.ts`; the canonical temperature is intentionally not declared yet. Stripping the three keys closes the documentation/runtime divergence and makes a future temperature knob a single-source change in the provider layer rather than a rewrite across eight role files.
 
@@ -12,14 +12,14 @@
 
 **Status:** done
 
-- [x] `lib/engine/langgraph/prompts/dsf-ci.md` frontmatter is `---\ndescription: <one-liner>\n---\n` only; body unchanged.
-- [x] `lib/engine/langgraph/prompts/dsf-implement.md` frontmatter trimmed to `description:` only; body unchanged.
-- [x] `lib/engine/langgraph/prompts/dsf-merge.md` frontmatter trimmed to `description:` only; body unchanged.
-- [x] `lib/engine/langgraph/prompts/dsf-refine.md` frontmatter trimmed to `description:` only; body unchanged.
-- [x] `lib/engine/langgraph/prompts/dsf-research.md` frontmatter trimmed to `description:` only; body unchanged.
-- [x] `lib/engine/langgraph/prompts/dsf-review.md` frontmatter trimmed to `description:` only; body unchanged.
-- [x] `lib/engine/langgraph/prompts/dsf-triage.md` frontmatter trimmed to `description:` only; body unchanged.
-- [x] `lib/engine/langgraph/prompts/dsf-verify.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-ci.md` frontmatter is `---\ndescription: <one-liner>\n---\n` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-implement.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-merge.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-refine.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-research.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-review.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-triage.md` frontmatter trimmed to `description:` only; body unchanged.
+- [x] `lib/engine/langgraph/prompts/l3sf-verify.md` frontmatter trimmed to `description:` only; body unchanged.
 - [x] Guard test in `tests/agent-frontmatter-audit.test.ts`: every prompt has a non-empty `description:` key.
 - [x] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt has a `temperature:` key.
 - [x] Guard test in `tests/agent-frontmatter-audit.test.ts`: no prompt has a top-level `mode:` key.
@@ -49,7 +49,7 @@
 
 ### Implement (2026-10-14)
 
-Stripped `mode:`, `temperature:`, and the `permission:` block from the frontmatter of all eight role-prompt files in `lib/engine/langgraph/prompts/dsf-{ci,implement,merge,refine,research,review,triage,verify}.md`. Bodies unchanged. Frontmatter in each file is now `---\ndescription: <one-liner>\n---\n` only.
+Stripped `mode:`, `temperature:`, and the `permission:` block from the frontmatter of all eight role-prompt files in `lib/engine/langgraph/prompts/l3sf-{ci,implement,merge,refine,research,review,triage,verify}.md`. Bodies unchanged. Frontmatter in each file is now `---\ndescription: <one-liner>\n---\n` only.
 
 Added four guard tests to `tests/agent-frontmatter-audit.test.ts` enforcing: (1) every prompt carries a non-empty `description:`, (2) no prompt has a `temperature:` key, (3) no prompt has a top-level `mode:` key, (4) no prompt declares a `permission:` block. The four tests fail on the original frontmatter and pass after the strip.
 

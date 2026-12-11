@@ -28,7 +28,7 @@ spec commit, not a new commit. The Review dispatch then evaluated `3cd4525`
 Either the tool loop refuses to end without a `create_commit` call, or the
 engine rejects a T11 proposal whose `commit_sha` does not resolve to a **new**
 commit (HEAD must move past the spawn-time commit). The implement prompt
-(`lib/engine/langgraph/prompts/dsf-implement.md`) states the Orchestrator
+(`lib/engine/langgraph/prompts/l3sf-implement.md`) states the Orchestrator
 verifies the SHA is SHA-shaped; nothing currently enforces that the SHA was
 produced by this turn.
 

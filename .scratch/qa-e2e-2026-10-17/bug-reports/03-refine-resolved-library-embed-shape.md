@@ -2,14 +2,14 @@
 
 **Severity:** Medium
 
-**Discovered in:** live C5 drift-probe setup (`dsf dispatch 03 --feature=list-ux`, 2026-10-17, `/tmp/qa-todo-app`), after the bug-01 prompt fix
+**Discovered in:** live C5 drift-probe setup (`l3sf dispatch 03 --feature=list-ux`, 2026-10-17, `/tmp/qa-todo-app`), after the bug-01 prompt fix
 
 ## Repro
 
 1. Feature `list-ux` (external npm dep `chalk`), ticket 03 through live refine.
-2. `dsf-research` returns `external_dependencies` entries with
+2. `l3sf-research` returns `external_dependencies` entries with
    `context7_id`, `version`, and `surface`
-   ('`lib/engine/langgraph/prompts/dsf-research.md`' Output contract).
+   ('`lib/engine/langgraph/prompts/l3sf-research.md`' Output contract).
 3. Refine embeds them into `## External Dependencies` as a prose sentence
    ("`chalk` npm package, pinned to `^4` (CommonJS) … API surface used: `dim`,
    `bold`, `level`. _(researched)_") — structured fields dropped.
@@ -24,7 +24,7 @@ Evidence: `/tmp/qa-todo-app/.scratch/list-ux/spec.md` `## External Dependencies`
 
 ## Root cause
 
-`lib/engine/langgraph/prompts/dsf-refine.md` step 4 says only "Embed
+`lib/engine/langgraph/prompts/l3sf-refine.md` step 4 says only "Embed
 `external_dependencies` into `## External Dependencies`" — no render shape. The
 one consumer-pinned shape (`RESOLVED_LIB_IN_SPEC_PATTERN =
 /^[-*]?\s*(\S+?)@(\S+)\s*\(([^)]+)\)/`) is documented nowhere the model reads.

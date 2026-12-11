@@ -7,7 +7,7 @@
 Fixed in `corridor-2026-10-22/18` — the skill bridge now composes the research role prompt with the invocation instead of replacing it.
 
 
-**Source:** four standalone research probes on 2026-10-22, after `dsf-research.md` carried a corrective section
+**Source:** four standalone research probes on 2026-10-22, after `l3sf-research.md` carried a corrective section
 
 **Blocked by:** None
 
@@ -15,11 +15,11 @@ Fixed in `corridor-2026-10-22/18` — the skill bridge now composes the research
 
 **The defect.** Three lines, each correct in isolation:
 
-1. `lib/engine/dispatch.ts:254` — `renderPrompt`: `input.prompt !== undefined ? input.prompt : readRolePrompt(input.role, cwd, dsfHome)`. A supplied prompt is a **replacement** for the role prompt file. The comment explains why: the planner has no bundled role prompt and passes its own.
+1. `lib/engine/dispatch.ts:254` — `renderPrompt`: `input.prompt !== undefined ? input.prompt : readRolePrompt(input.role, cwd, l3sfHome)`. A supplied prompt is a **replacement** for the role prompt file. The comment explains why: the planner has no bundled role prompt and passes its own.
 2. `lib/engine/langgraph/skill-executors.ts:88-92` — `adaptSkillToSubgraph` always passes `prompt: renderSkillPrompt(role, input, ctx)`, i.e. `- ticket_path: …\n- current_state: …\n\nSkill invocation input (role 'research'):\n{…}`.
 3. `lib/engine/langgraph/subgraphs/research.ts` — `parseRolePromptSections(state.prompt)` then feeds `sections.system` as instructions and `sections.user ?? sections.system` as the user prompt.
 
-Research is reached only through `skill_run('dsf-research', …)` (refine step 4 is the only `skill_run` call site in the pipeline), so on the on-engine path its `state.prompt` is the invocation text alone: `sections.system` is the invocation, `sections.user` is `undefined`, `sections.corrective` is `undefined`. `lib/engine/langgraph/prompts/dsf-research.md` — procedure, hard rules, output contract, corrective section — never reaches the model.
+Research is reached only through `skill_run('l3sf-research', …)` (refine step 4 is the only `skill_run` call site in the pipeline), so on the on-engine path its `state.prompt` is the invocation text alone: `sections.system` is the invocation, `sections.user` is `undefined`, `sections.corrective` is `undefined`. `lib/engine/langgraph/prompts/l3sf-research.md` — procedure, hard rules, output contract, corrective section — never reaches the model.
 
 **Live proof (2026-10-22).** After tickets 16 and 17 landed (prompt says `adr_compliance: []`, corrective section present), two fresh probe runs both failed with:
 
@@ -34,7 +34,7 @@ ENVELOPE_PARSE_FAILED — envelope parse failed with no corrective round: … sc
 **Acceptance criteria:**
 
 1. `lib/engine/langgraph/role-prompt-sections.ts` exports `withInvocationUserTurn(content, invocation)`: for any role prompt content, the composed text parses back with an unchanged `system` and `corrective`, and a `user` that carries the original phase-1 body followed by the invocation.
-2. `runResearchSubgraph` composes the role prompt with the invocation (`readRolePrompt` under the resolved `workerCwd`/`dsfHome`) instead of letting `input.prompt` replace it, and leaves the prompt unchanged when no invocation was supplied.
+2. `runResearchSubgraph` composes the role prompt with the invocation (`readRolePrompt` under the resolved `workerCwd`/`l3sfHome`) instead of letting `input.prompt` replace it, and leaves the prompt unchanged when no invocation was supplied.
 3. A unit test covers the helper's three invariants (system and corrective preserved, phase-1 body kept, invocation last).
 4. A research subgraph test drives the composed prompt through a stub whose first parse output is schema-invalid and whose second is valid: exactly two parse calls, the artifact emitted, and the second call's user message is the corrective text — proving the corrective section survives composition.
 5. Gates green: `npx tsc --noEmit` reports zero errors; `npm test` reports zero failures.

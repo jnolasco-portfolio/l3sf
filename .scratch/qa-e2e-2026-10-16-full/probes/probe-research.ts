@@ -2,7 +2,7 @@ import { ensureRuntimeSkillExecutorsWired } from "../../lib/engine/langgraph/ski
 import { loadSkill } from "../../lib/engine/seams/skill-registry.ts";
 async function main() {
   ensureRuntimeSkillExecutorsWired();
-  for (const name of ["triage","refine","research","dsf-research"]) {
+  for (const name of ["triage","refine","research","l3sf-research"]) {
     try {
       const s = loadSkill(name);
       console.log(name, "-> loaded; execute constructor:", s.execute.constructor.name);
@@ -11,10 +11,10 @@ async function main() {
     }
   }
   try {
-    await loadSkill("dsf-research").execute({}, {} as never);
-    console.log("dsf-research execute -> OK");
+    await loadSkill("l3sf-research").execute({}, {} as never);
+    console.log("l3sf-research execute -> OK");
   } catch (e) {
-    console.log("dsf-research execute -> threw:", (e as Error).message);
+    console.log("l3sf-research execute -> threw:", (e as Error).message);
   }
 }
 main();

@@ -25,7 +25,7 @@ The trace shows the failing steps as `tools=run_command ... tool_results:0` with
 1. `lib/engine/langgraph/tool-failures.ts` exports `toolFailuresOf(content)` returning `{ toolName, argsSummary, errorMessage }` for every `tool-error` part in a step's content, and `formatToolFailure(failure)` for one trace line.
 2. Arguments are JSON-encoded and truncated at 200 characters; the error message is truncated at 400. Both truncations say how many characters were dropped, so a clipped message is never mistaken for a short one.
 3. An `Error` instance reports its `message`, not `[object Object]`; a thrown non-Error reports its string form; a missing error says so.
-4. `lib/engine/langgraph/typed-tool-loop.ts` prints one line per failed call under the step's trace line, and the loop-end line carries the run's failure count. Nothing prints when `DSF_TRACE_TOOL_LOOP` is unset.
+4. `lib/engine/langgraph/typed-tool-loop.ts` prints one line per failed call under the step's trace line, and the loop-end line carries the run's failure count. Nothing prints when `L3SF_TRACE_TOOL_LOOP` is unset.
 5. Unit tests cover: no failures, one failure, several, argument truncation, error-message truncation, `Error` vs non-Error throws, and the formatted line.
 6. Gates green: `npx tsc --noEmit` zero errors; `npm test` zero failures.
 

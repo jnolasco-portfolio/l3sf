@@ -23,11 +23,11 @@ Fixed in `corridor-2026-10-22/22` — the verify prompt now names only commands 
 
 The prompt caused it. Step 4 says "Record `operating_system` (`uname -s`), `runtime_versions` (`node --version`, `npm --version`), and `dependency_lock_hash` (the `sha256sum` of the project lockfile …)", and none of those three binaries is in the allowlist (`node, npm, npx, pnpm, yarn, vitest, tsc, python3`). The role did what the prompt said, passed the whole command line as the binary, and repeated the shape when refused. The same step also claims "no hashing tool is wired in this role's tool surface", which is false: `python3` and `node` are both wired, so the lock hash is computable.
 
-The prompt's own tool allowlist line is stale in the same way: it lists `read_file, search_files, search_content, run_tests, run_typecheck, read_artifact, write_todo` and omits `run_command`, while step 4 requires it. `skills/dsf-verify/schemas.ts` wires it.
+The prompt's own tool allowlist line is stale in the same way: it lists `read_file, search_files, search_content, run_tests, run_typecheck, read_artifact, write_todo` and omits `run_command`, while step 4 requires it. `skills/l3sf-verify/schemas.ts` wires it.
 
 **Acceptance criteria:**
 
-1. `lib/engine/langgraph/prompts/dsf-verify.md` lists `run_command` in its tool allowlist line.
+1. `lib/engine/langgraph/prompts/l3sf-verify.md` lists `run_command` in its tool allowlist line.
 2. Step 4 gives one concrete call per field, in the tool's own shape: `operating_system` from `run_command {command:"node", args:["-e","console.log(process.platform)"]}`, `runtime_versions` from the same shape for `process.version` and from `{command:"npm", args:["--version"]}`, `dependency_lock_hash` from a `python3 -c` sha256 of the lockfile.
 3. Step 4 states the field contract: `command` is one allowlisted binary name, every flag and argument goes in `args`, and a command line passed as `command` is refused.
 4. The prompt no longer claims a hashing tool is unavailable, and keeps `null` as the answer when no lockfile exists or the environment cannot compute it.

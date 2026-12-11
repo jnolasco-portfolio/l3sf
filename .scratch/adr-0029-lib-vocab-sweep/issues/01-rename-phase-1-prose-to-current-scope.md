@@ -30,7 +30,7 @@ The following are candidates (from a prior sweep):
 - `lib/orchestrator-decide.ts`: multiple comments ("Phase 1 human-gate transitions", "Phase 1 admits...", etc.) — `phase1: true` field already renamed; only prose.
 - `lib/refine-analysis.ts`: "Phase 1 human-gate transitions"
 - `lib/state-machine.ts`: guard strings at 267/339 mention "Phase 1 also routes..."
-- `bin/dsf-coverage.ts`: already touched (header changed)
+- `bin/l3sf-coverage.ts`: already touched (header changed)
 
 This is prose-only. Preserve historical text and do not touch pinned headings or `.scratch/` historical files.
 

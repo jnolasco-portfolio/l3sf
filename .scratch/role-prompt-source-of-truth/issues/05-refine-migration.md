@@ -6,7 +6,7 @@
 2. `REFINE_CORRECTIVE_PROMPT` at lines 93–97 — corrective string passed to `runTypedToolLoop`'s `correctivePrompt?` slot for phase-2 schema-failure retries.
 3. The inline `instructions: state.prompt + "\n\nCRITICAL: Your final envelope MUST have kind: \"refine\". …"` reminder at line 172 — a belt-and-braces `kind` reminder appended to the system instructions at runtime.
 
-Move all three into named sections of `lib/engine/langgraph/prompts/dsf-refine.md`:
+Move all three into named sections of `lib/engine/langgraph/prompts/l3sf-refine.md`:
 
 - A `## Phase-1 user prompt` section contains the user prompt body verbatim. The spec-path interpolation point is exposed as `{{SPEC_PATH}}` (a narrow, single-token placeholder; full-state content keeps the rest verbatim).
 - A `## Corrective prompt (phase-2 parse failure)` section holds the corrective text verbatim.
@@ -20,24 +20,24 @@ Modify `subgraphs/refine.ts` `toolLoopNode`:
 - Pass `sections.corrective` as `correctivePrompt` to `runTypedToolLoop`. When the `.md` lacks the corrective section (cassettes, fixtures), pass `undefined` so the helper's no-corrective path runs.
 - Drop the inline `instructions: state.prompt + "…"` line; `sections.system` becomes the sole system content.
 
-**Why now:** F1 from the antipattern review. Refine is the highest-traffic role (every `ready-to-spec` ticket) and the only role with three separate antipatterns; cleaning it here simplifies any future work on `dsf run --feature=… --prompt`.
+**Why now:** F1 from the antipattern review. Refine is the highest-traffic role (every `ready-to-spec` ticket) and the only role with three separate antipatterns; cleaning it here simplifies any future work on `l3sf run --feature=… --prompt`.
 
-**Substitution scope:** The single placeholder `{{SPEC_PATH}}` is the only template substitution in `dsf-refine.md`. Its renderer lives next to the subgraph (`renderUserPrompt(sections.user, specPath)`). The audit in `tests/agent-frontmatter-audit.test.ts` gets one new assertion: no role prompt contains an unrecognized `{{…}}` placeholder (catches drift between the renderer and the .md). The audit will pin the placeholder set; this ticket introduces `{{SPEC_PATH}}` and the audit allows it explicitly.
+**Substitution scope:** The single placeholder `{{SPEC_PATH}}` is the only template substitution in `l3sf-refine.md`. Its renderer lives next to the subgraph (`renderUserPrompt(sections.user, specPath)`). The audit in `tests/agent-frontmatter-audit.test.ts` gets one new assertion: no role prompt contains an unrecognized `{{…}}` placeholder (catches drift between the renderer and the .md). The audit will pin the placeholder set; this ticket introduces `{{SPEC_PATH}}` and the audit allows it explicitly.
 
 **Source:** conversation 2026-10-14 (prompt-source-of-truth plan, D1 O1-A, D2 narrow placeholder convention, D4 O4-2)
-**Research:** context7=0, web_search=0, anchors=lib/engine/langgraph/subgraphs/refine.ts (three antipattern sites), lib/engine/langgraph/prompts/dsf-refine.md (target file), lib/engine/langgraph/role-prompt-sections.ts (parser), lib/engine/langgraph/typed-tool-loop.ts (correctivePrompt slot)
+**Research:** context7=0, web_search=0, anchors=lib/engine/langgraph/subgraphs/refine.ts (three antipattern sites), lib/engine/langgraph/prompts/l3sf-refine.md (target file), lib/engine/langgraph/role-prompt-sections.ts (parser), lib/engine/langgraph/typed-tool-loop.ts (correctivePrompt slot)
 **Resolved Libraries:** none
 **Applicable ADRs:** ADR-0011, ADR-0018, ADR-0020 (spec path), ADR-0026 (two-phase typed tool loop)
 **Blocked by:** 02 (parser), 03 (heading-level rename)
 
 **Status:** done
 
-- [x] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `## Phase-1 user prompt` section whose body matches the current `buildToolLoopPrompt(specPath)` content, with `{{SPEC_PATH}}` substituted for the runtime-interpolated spec-path fragment.
-- [x] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `## Corrective prompt (phase-2 parse failure)` section whose body matches `REFINE_CORRECTIVE_PROMPT` verbatim.
-- [x] `lib/engine/langgraph/prompts/dsf-refine.md` carries a `**Never return a `kind` other than `"refine"`**` hard rule in the existing Hard-rules list (replaces the inline TS reminder).
+- [x] `lib/engine/langgraph/prompts/l3sf-refine.md` carries a `## Phase-1 user prompt` section whose body matches the current `buildToolLoopPrompt(specPath)` content, with `{{SPEC_PATH}}` substituted for the runtime-interpolated spec-path fragment.
+- [x] `lib/engine/langgraph/prompts/l3sf-refine.md` carries a `## Corrective prompt (phase-2 parse failure)` section whose body matches `REFINE_CORRECTIVE_PROMPT` verbatim.
+- [x] `lib/engine/langgraph/prompts/l3sf-refine.md` carries a `**Never return a `kind` other than `"refine"`**` hard rule in the existing Hard-rules list (replaces the inline TS reminder).
 - [x] `subgraphs/refine.ts` no longer declares `buildToolLoopPrompt` or `REFINE_CORRECTIVE_PROMPT`.
 - [x] `subgraphs/refine.ts` `toolLoopNode` calls `parseRolePromptSections(state.prompt)`, threads `system` / `user` / `corrective` to `runTypedToolLoop`, substitutes `{{SPEC_PATH}}` in the user section, and no longer appends an inline CRITICAL reminder to instructions.
-- [x] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `dsf-refine.md`.
+- [x] `tests/agent-frontmatter-audit.test.ts` — the ticket-02 audit assertion passes for `l3sf-refine.md`.
 - [x] `tests/engine/langgraph/refine.test.ts` — same pass count as before.
 - [x] New audit test: prompts that declare `## Phase-1 user prompt` MUST have no unrecognized `{{…}}` placeholder outside the allowed set (this ticket allows `{{SPEC_PATH}}`). The audit lists the allowlist; review/verify tickets grow it as needed.
 
@@ -45,7 +45,7 @@ Modify `subgraphs/refine.ts` `toolLoopNode`:
 
 ### Implement (2026-10-14)
 
-Migrated three antipatterns from `lib/engine/langgraph/subgraphs/refine.ts` to named sections in `lib/engine/langgraph/prompts/dsf-refine.md`:
+Migrated three antipatterns from `lib/engine/langgraph/subgraphs/refine.ts` to named sections in `lib/engine/langgraph/prompts/l3sf-refine.md`:
 
 - `buildToolLoopPrompt(specPath)` (lines 68–88) → `## Phase-1 user prompt` section with `{{SPEC_PATH}}` placeholder for the spec-path interpolation.
 - `REFINE_CORRECTIVE_PROMPT` (lines 93–97) → `## Corrective prompt (phase-2 parse failure)` section.

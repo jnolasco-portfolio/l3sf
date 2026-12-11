@@ -1,23 +1,23 @@
 # Bug: engine-path refine can emit the off-engine precondition refusal and terminate at T07
 
-**Found during:** qa-e2e-dsf (Phase C2, live T06 re-run), 2026-10-16
-**Component:** `lib/engine/langgraph/prompts/dsf-refine.md` (Precondition refusal) + `lib/engine/langgraph/typed-tool-loop.ts` (phase-2 has no tools)
+**Found during:** qa-e2e-l3sf (Phase C2, live T06 re-run), 2026-10-16
+**Component:** `lib/engine/langgraph/prompts/l3sf-refine.md` (Precondition refusal) + `lib/engine/langgraph/typed-tool-loop.ts` (phase-2 has no tools)
 **Severity:** medium-high (terminal T07, misleading reason, wasted model work)
-**Environment:** `dsf resume 01 --feature=todo-app --repo=/tmp/qa-todo-app`, `DSF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
+**Environment:** `l3sf resume 01 --feature=todo-app --repo=/tmp/qa-todo-app`, `L3SF_MODEL=Ornith-1.5-35B-A3B-GGUF-Q4_K_M`
 **Status:** FIXED (prompt scoping `6e2b54e` + deterministic engine-side guard landed post-sweep)
 
 ## Symptom
 
-An **engine** refine invocation — `dsf resume` / `dsf dispatch`, the path that
+An **engine** refine invocation — `l3sf resume` / `l3sf dispatch`, the path that
 *is* the engine — proposed T07 with a refusal that describes the off-engine
 contract:
 
 ```
 Cannot produce an honest, grounded spec here: the engine tool surface this skill
-depends on is absent, so skill_run (required to invoke dsf-research under
+depends on is absent, so skill_run (required to invoke l3sf-research under
 ADR-0017) is unavailable. Per the off-engine contract, research is skipped and
-spec.md is not produced from this skill. Re-run under `dsf run --prompt <text>`
-or `dsf tui`, which expose the engine tool surface and can invoke dsf-research.
+spec.md is not produced from this skill. Re-run under `l3sf run --prompt <text>`
+or `l3sf tui`, which expose the engine tool surface and can invoke l3sf-research.
 ```
 
 Recorded in `/tmp/qa-todo-app/.scratch/todo-app/issues/01-us1-*.md` as
@@ -28,7 +28,7 @@ The very next invocation of the *same command* on the *same ticket* reached T06:
 
 ```
 evt-dispatch-0003 | T06 | ready-to-spec -> spec-awaiting-human | 2026-10-16T21:53:42.132Z
-reason: In-engine refine with the dsf-research phase: grounded
+reason: In-engine refine with the l3sf-research phase: grounded
 external_dependencies, codebase_anchors, and recommendations into the spec. ...
 spec_version=3.0.0
 ```
@@ -37,7 +37,7 @@ and its tool-loop trace shows the precondition being satisfied on the wire:
 
 ```
 [typed-tool-loop] step 2 finish=tool-calls tools=skill_run
-                  text="... The audit tail shows a prior `dsf-refine` run refused ..."
+                  text="... The audit tail shows a prior `l3sf-refine` run refused ..."
 [typed-tool-loop] step 3 finish=tool-calls tools=apply_patch
                   text="The engine tool surface is present — skill_run succeeded and
                         returned a full ResearchArtifact (external_dependencies,
@@ -51,12 +51,12 @@ same engine run proves it one attempt later.
 
 Three facts combine:
 
-1. `lib/engine/langgraph/prompts/dsf-refine.md:61` instructs the model to decide
+1. `lib/engine/langgraph/prompts/l3sf-refine.md:61` instructs the model to decide
    the precondition itself:
 
    > **Precondition refusal:** When `skill_run` is not exposed by the current
    > harness, refuse before step 4 with a single sentence naming the missing
-   > tool and pointing at `dsf run --prompt <text>` / `dsf tui`.
+   > tool and pointing at `l3sf run --prompt <text>` / `l3sf tui`.
 
    and the same instruction appears again at `:75-81`.
 
@@ -87,7 +87,7 @@ field"* — did not hold; the model echoed it verbatim.
 
 - A fully specifiable ticket leaves the pipeline at the terminal `needs-info`
   state (`lib/state-machine.ts` T07), reporting a cause that is not the real
-  cause and pointing the operator at `dsf run --prompt` / `dsf tui`.
+  cause and pointing the operator at `l3sf run --prompt` / `l3sf tui`.
 - The failure is intermittent, so it burns model time before a retry succeeds
   (the successful attempt above needed ~4 minutes and 15+ tool steps) or ends
   the ticket when no retry recovers it.
@@ -102,8 +102,8 @@ Stop asking the model to detect whether it is off-engine; the engine knows.
 - **Landed (`6e2b54e`).** The prompt now scopes the check to the tool-calling
   turn and states that a tool-less finalize turn is not a precondition failure.
   Every pattern pinned by `tests/skills/off-engine-guard.test.ts` is preserved
-  (`## Preconditions`, `Precondition refusal`, `skill_run`, `dsf run --prompt`,
-  `dsf tui`, the contract link), so the contract still holds and the guard test
+  (`## Preconditions`, `Precondition refusal`, `skill_run`, `l3sf run --prompt`,
+  `l3sf tui`, the contract link), so the contract still holds and the guard test
   stays green. A present-but-failing `skill_run` is re-stated as a step-4
   research failure, not a refusal.
 - **Follow-up — deterministic guard (recommended).** The landed change is a
@@ -139,19 +139,19 @@ without review would put a new code path on the transition boundary that the
 
 ## Links
 
-- `lib/engine/langgraph/prompts/dsf-refine.md:11,27,61,75-81,83-91`
+- `lib/engine/langgraph/prompts/l3sf-refine.md:11,27,61,75-81,83-91`
 - `lib/engine/langgraph/typed-tool-loop.ts:128-145` (`requireToolCall`),
   `:220-229` (guard), `:231-255` (phase 2 has no tools)
 - `lib/engine/langgraph/subgraphs/refine.ts:170-178` (call site, no
   `requireToolCall`)
-- `skills/dsf-refine/schemas.ts:35` (`RoleTooling.tools` includes `skill_run`)
-- `skills/dsf-refine/tools-bind.ts:8` (`roleTools = bindTools(RoleTooling.tools)`)
+- `skills/l3sf-refine/schemas.ts:35` (`RoleTooling.tools` includes `skill_run`)
+- `skills/l3sf-refine/tools-bind.ts:8` (`roleTools = bindTools(RoleTooling.tools)`)
 - `docs/agents/off-engine-skill-contract.md:19-23,70` (the contract this
   refusal implements)
 - Evidence: `evt-dispatch-0002` (T07) vs `evt-dispatch-0003` (T06) in
   `/tmp/qa-todo-app/.scratch/todo-app/issues/01-us1-*.md`; trace in
   `/tmp/opencode/runC.err`
-- Related: `bug-reports/01-dsf-research-executor-not-wired.md` (the same
+- Related: `bug-reports/01-l3sf-research-executor-not-wired.md` (the same
   refusal family; bug 01 was the real missing binding)
 
 ## Resolution — deterministic guard landed
@@ -160,8 +160,8 @@ The follow-up recommended above was implemented after the sweep, per operator
 decision (`retry_with_corrective`, budget 1, then reject).
 
 - `lib/orchestrator-decide.ts` gains a Step 4a guard in `decideTransition`:
-  when the resolved transition is T07, the envelope's `agent` is `dsf-refine`
-  (or `dsf-research`), and `reason` matches the off-engine vocabulary
+  when the resolved transition is T07, the envelope's `agent` is `l3sf-refine`
+  (or `l3sf-research`), and `reason` matches the off-engine vocabulary
   (`off-engine`, `engine tool surface`, `not exposed by the current harness`,
   empty/absent `skill_run`, …), the decision returns `retry_with_corrective`
   with `retryBudget: 1` instead of applying T07. The existing corrective loop in

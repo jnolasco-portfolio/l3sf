@@ -8,7 +8,7 @@ Phase 1 ships the main-path state machine (12 states, no `blocked`) plus the two
 
 **Considered options:**
 - *Full spec as written* (`spec-draft.md` in full) — rejected: overloads the 100k–128k local LLM context and inflates the v0 surface area; any bug in the exception paths would block the happy path.
-- *Even smaller Phase 1* (just `needs-triage → ready-to-spec → ready-to-implement → done`) — rejected: skipping the review/verify gates violates the safety model that motivates DSF in the first place.
+- *Even smaller Phase 1* (just `needs-triage → ready-to-spec → ready-to-implement → done`) — rejected: skipping the review/verify gates violates the safety model that motivates L3SF in the first place.
 - *Phase 1 = happy path + minimal exception paths* (`needs-info`, `wontfix`, security→human-decision) — chosen.
 
 **Consequences:**
@@ -27,4 +27,4 @@ Consequences of the activation:
 
 - `lib/state-machine.ts` lists T04/T15/T22/T30 in `TRANSITIONS` and builds T31/T32 synthetically, so `findTransitionById`, `findTransitionByFromTo`, and `legalTransitionsFrom` all resolve them.
 - `lib/state-machine.ts`'s per-transition `scope` flag (formerly `phase1`, renamed per ADR-0029) is `true` for every definition, so `findLegalTransition(..., scopeOnly: true)` does not exclude the `blocked` family. The decision layer (`lib/orchestrator-decide.ts`) therefore accepts a `blocked` proposal from a Sub-agent. The guard is the absence of a role that proposes it, not the `scope` flag.
-- Earlier documentation still described the deferral (`docs/spec.md` § Blocked-State Persistence, the `lib/state-machine.ts` header comment, and the `qa-e2e-dsf` skill's exclusion list). Those were corrected alongside this amendment.
+- Earlier documentation still described the deferral (`docs/spec.md` § Blocked-State Persistence, the `lib/state-machine.ts` header comment, and the `qa-e2e-l3sf` skill's exclusion list). Those were corrected alongside this amendment.

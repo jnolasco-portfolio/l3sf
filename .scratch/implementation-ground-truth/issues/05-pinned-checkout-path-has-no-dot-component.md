@@ -2,7 +2,7 @@
 
 **Status:** done
 
-**Source:** `/home/jnolasco/.opencode/plan/implementation-workflow-stability.md` (durable plan, Phase 1)
+**Source:** `plan/implementation-workflow-stability.md` (durable plan, Phase 1)
 
 **Blocked by:** None
 
@@ -21,14 +21,14 @@ $ cd /tmp/opencode/pin-checkout2          # no dot component
 GET /          -> 200
 GET /static/app.js -> 200
 
-$ cd <DSF_HOME>/.worktrees/pinned/probe   # .worktrees
+$ cd <L3SF_HOME>/.worktrees/pinned/probe   # .worktrees
 GET /          -> 404   NotFoundError, from send/index.js:861
 GET /static/app.js -> 200
 ```
 
 **Root shape:** the `send` module that Express's `res.sendFile` delegates to refuses a path with a dot-directory component when no `root` option is given — the default `dotfiles` behaviour is to ignore such paths, and ignoring a path means refusing it with a 404. `express.static` is unaffected, because it resolves relative to its root and the dot component is above the root.
 
-The engine put the checkout at `<DSF_HOME>/.worktrees/pinned/<sha>/`. The `.worktrees` component is above the target's own root, so every `res.sendFile` in the target fails, while every `express.static` works. The target's code is correct; the engine chose a path the target cannot serve from.
+The engine put the checkout at `<L3SF_HOME>/.worktrees/pinned/<sha>/`. The `.worktrees` component is above the target's own root, so every `res.sendFile` in the target fails, while every `express.static` works. The target's code is correct; the engine chose a path the target cannot serve from.
 
 **Why this matters beyond Express.** The rule is general: a path component starting with a dot is refused by a common serving idiom, and a verification checkout is exactly the kind of path a target serves files out of. The engine does not get to decide that a target's code is wrong.
 

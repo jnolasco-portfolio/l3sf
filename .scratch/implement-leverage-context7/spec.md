@@ -8,24 +8,24 @@ iter: "1"
 
 ## Problem Statement
 
-`dsf-refine` calls `dsf-research` (ADR-0017) which calls `context7_query` for every library in `## External Dependencies` and writes the resolved `name@version (context7_id)` bindings plus a one-line `surface` hint back into spec.md. After the human approval gate (T08) the ticket reaches `ready-to-implement` carrying the same bindings in the preamble `**Resolved Libraries:**` line and a `**Research:** context7=N queries, web_search=N queries, anchors=N` provenance stamp.
+`l3sf-refine` calls `l3sf-research` (ADR-0017) which calls `context7_query` for every library in `## External Dependencies` and writes the resolved `name@version (context7_id)` bindings plus a one-line `surface` hint back into spec.md. After the human approval gate (T08) the ticket reaches `ready-to-implement` carrying the same bindings in the preamble `**Resolved Libraries:**` line and a `**Research:** context7=N queries, web_search=N queries, anchors=N` provenance stamp.
 
-The implement Sub-agent (`lib/engine/langgraph/prompts/dsf-implement.md`) reads spec.md but has no discipline for consuming those bindings. The prompt says nothing about the preamble's `**Resolved Libraries:**` / `**Research:**` fields, says nothing about treating `name@version (context7_id)` as the canonical library binding, and does not reference the `surface` hint that research resolved. In practice the agent re-discovers the library surface from `node_modules` or the package's installed types and ignores the refined bindings entirely. The research phase becomes dead weight at implementation time.
+The implement Sub-agent (`lib/engine/langgraph/prompts/l3sf-implement.md`) reads spec.md but has no discipline for consuming those bindings. The prompt says nothing about the preamble's `**Resolved Libraries:**` / `**Research:**` fields, says nothing about treating `name@version (context7_id)` as the canonical library binding, and does not reference the `surface` hint that research resolved. In practice the agent re-discovers the library surface from `node_modules` or the package's installed types and ignores the refined bindings entirely. The research phase becomes dead weight at implementation time.
 
 The same gap also creates a silent failure mode: when the refined binding says `surface: "useQuery, useMutation"` but the installed version exposes a different API, the agent has no explicit T12 trigger to surface the contradiction. The current T12 wording (line 36) lists three triggers — required system outside the spec, dependency violates an ADR, infrastructure unspecified — and a library surface mismatch fits none of them. The agent either (a) proceeds with broken behavior and lets CI catch it, (b) silently swaps libraries and widens scope, or (c) emits an empty `scope_change_reason` and the orchestrator refuses.
 
 ## Proposed Solution
 
-Three coordinated edits to `lib/engine/langgraph/prompts/dsf-implement.md` plus three discipline tests in `tests/agent-frontmatter-audit.test.ts`:
+Three coordinated edits to `lib/engine/langgraph/prompts/l3sf-implement.md` plus three discipline tests in `tests/agent-frontmatter-audit.test.ts`:
 
 1. **Inputs section** — name the preamble fields `**Resolved Libraries:**` and `**Research:**` as context the agent must read alongside the ticket body, audit tail, and spec.md.
-2. **New `## Library grounding (write_todo workflow)` section** — insert between **Procedure** and **TDD rules**. Instructs the agent to enumerate each resolved library as a `write_todo` item, consume the spec.md `surface` hint per library, and only then proceed to the red-green cycle. Mirrors the triage prompt's `## Tracking your run with write_todo` pattern at `lib/engine/langgraph/prompts/dsf-triage.md:35-37`. The `## Library grounding` section sits BEFORE the TDD cycle so a resolved library is grounded before any code edit; TDD is the cycle that follows.
+2. **New `## Library grounding (write_todo workflow)` section** — insert between **Procedure** and **TDD rules**. Instructs the agent to enumerate each resolved library as a `write_todo` item, consume the spec.md `surface` hint per library, and only then proceed to the red-green cycle. Mirrors the triage prompt's `## Tracking your run with write_todo` pattern at `lib/engine/langgraph/prompts/l3sf-triage.md:35-37`. The `## Library grounding` section sits BEFORE the TDD cycle so a resolved library is grounded before any code edit; TDD is the cycle that follows.
 3. **T12 block fourth trigger** — add **Library surface contradiction** as an explicit T12 trigger with a concrete `scope_change_reason` template (`<symbol> expected per spec; <name>@<version> exposes <actual-symbol-set>`).
 4. **Reference section** — add pointers to `ADR-0017-research-phase-sub-skill.md` and `GLOSSARY.md` `Resolved libraries` + `Research provenance` entries.
 
 Three discipline tests in `tests/agent-frontmatter-audit.test.ts` pin the new prompt content. Pattern mirrors the existing tests at lines 82–103, 105–139, 158–189 (ticket 22/23/25 discipline).
 
-No change to `skills/dsf-implement/schemas.ts` `RoleTooling.tools` — `context7_query` is NOT bound for implement in this ticket. The agent reads the surface hint from spec.md (which research wrote); it does not re-query context7 at implementation time. A future ticket (Option B from the plan) can add the tool if QA shows surface drift.
+No change to `skills/l3sf-implement/schemas.ts` `RoleTooling.tools` — `context7_query` is NOT bound for implement in this ticket. The agent reads the surface hint from spec.md (which research wrote); it does not re-query context7 at implementation time. A future ticket (Option B from the plan) can add the tool if QA shows surface drift.
 
 ## Out of Scope
 
@@ -44,34 +44,34 @@ No change to `skills/dsf-implement/schemas.ts` `RoleTooling.tools` — `context7
 
 ## Functional Requirements
 
-- **FR-1:** `lib/engine/langgraph/prompts/dsf-implement.md` Inputs section names `**Resolved Libraries:**` and `**Research:**` preamble fields as required context, alongside `ticket_path`, `feature_slug`, and the current canonical state.
-- **FR-2:** `lib/engine/langgraph/prompts/dsf-implement.md` has a new `## Library grounding (write_todo workflow)` section between **Procedure** and **TDD rules**, containing: (a) the word `write_todo`, (b) the term `surface`, (c) instructions to enumerate each resolved library as a `write_todo` item, (d) the precondition framing ("even on small tickets").
-- **FR-3:** `lib/engine/langgraph/prompts/dsf-implement.md` Scope change block lists **Library surface contradiction** as the fourth trigger, with a concrete `scope_change_reason` template naming the symbol/spec/package divergence.
-- **FR-4:** `lib/engine/langgraph/prompts/dsf-implement.md` Reference section adds pointers to `docs/adr/0017-research-phase-sub-skill.md`, the `Resolved libraries` glossary entry, and the `Research provenance` glossary entry.
+- **FR-1:** `lib/engine/langgraph/prompts/l3sf-implement.md` Inputs section names `**Resolved Libraries:**` and `**Research:**` preamble fields as required context, alongside `ticket_path`, `feature_slug`, and the current canonical state.
+- **FR-2:** `lib/engine/langgraph/prompts/l3sf-implement.md` has a new `## Library grounding (write_todo workflow)` section between **Procedure** and **TDD rules**, containing: (a) the word `write_todo`, (b) the term `surface`, (c) instructions to enumerate each resolved library as a `write_todo` item, (d) the precondition framing ("even on small tickets").
+- **FR-3:** `lib/engine/langgraph/prompts/l3sf-implement.md` Scope change block lists **Library surface contradiction** as the fourth trigger, with a concrete `scope_change_reason` template naming the symbol/spec/package divergence.
+- **FR-4:** `lib/engine/langgraph/prompts/l3sf-implement.md` Reference section adds pointers to `docs/adr/0017-research-phase-sub-skill.md`, the `Resolved libraries` glossary entry, and the `Research provenance` glossary entry.
 - **FR-5:** `tests/agent-frontmatter-audit.test.ts` contains three new `test()` blocks, one per FR-1, FR-2, and FR-3, asserting the prompt body matches the FR's required content.
 
 ## Non-Functional Requirements
 
-- **NFR-1:** `skills/dsf-implement/schemas.ts` `RoleTooling.tools` does NOT include `context7_query`. Regression pin — the dsf-research sub-skill owns context7 at this phase; implement reads what research wrote.
+- **NFR-1:** `skills/l3sf-implement/schemas.ts` `RoleTooling.tools` does NOT include `context7_query`. Regression pin — the l3sf-research sub-skill owns context7 at this phase; implement reads what research wrote.
 - **NFR-2:** No change to `lib/engine/verbs/dispatch.ts` `renderPromptArgs`.
 - **NFR-3:** No change to `lib/engine/envelope_impl/schemas.ts` `ImplementAnalysisSchema` or `ResearchArtifactSchema.ExternalDependencySchema`.
-- **NFR-4:** This implement commit also lands `.scratch/<feature>/spec.md` (the durable spec this commit implements) and the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` (initial state + this commit's `## Audit` appendix). Per ADR-0004 + the `.scratch/role-prompt-source-of-truth/` convention: spec.md is tracked; runtime lock/tmp files under `.scratch/**` are gitignored; one commit per ticket. Scope = `lib/engine/langgraph/prompts/dsf-implement.md` + `tests/agent-frontmatter-audit.test.ts` + the durable spec + the ticket body.
+- **NFR-4:** This implement commit also lands `.scratch/<feature>/spec.md` (the durable spec this commit implements) and the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` (initial state + this commit's `## Audit` appendix). Per ADR-0004 + the `.scratch/role-prompt-source-of-truth/` convention: spec.md is tracked; runtime lock/tmp files under `.scratch/**` are gitignored; one commit per ticket. Scope = `lib/engine/langgraph/prompts/l3sf-implement.md` + `tests/agent-frontmatter-audit.test.ts` + the durable spec + the ticket body.
 
 ## Testing Strategy
 
 - **Discipline tests** in `tests/agent-frontmatter-audit.test.ts` — pattern from tickets 22/23/25. Three new `test()` blocks assert the prompt body matches FR-1, FR-2, FR-3. These tests fail before the prompt edit and pass after.
 - **Regression:** existing implement subgraph tests (`tests/engine/langgraph/implement.test.ts`) must pass with the same count. The prompt edit is content-only; the envelope schema, the typed-tool-loop wiring, and the subgraph nodes are untouched.
-- **NFR-1 pin:** a fourth test asserts `skills/dsf-implement/schemas.ts` `RoleTooling.tools` does not include `context7_query`. Future Option B ticket flips this test from green to red and adds the tool.
+- **NFR-1 pin:** a fourth test asserts `skills/l3sf-implement/schemas.ts` `RoleTooling.tools` does not include `context7_query`. Future Option B ticket flips this test from green to red and adds the tool.
 - **Verification:** `node --test tests/agent-frontmatter-audit.test.ts` and `node --test tests/engine/langgraph/implement.test.ts` both green before the implement commit lands.
 
 ## Testable Acceptance Criteria
 
-- [ ] AC1 _(lifted)_: `lib/engine/langgraph/prompts/dsf-implement.md` Inputs section names both `**Resolved Libraries:**` and `**Research:**` as preamble fields the implement agent reads.
-- [ ] AC2 _(lifted)_: `lib/engine/langgraph/prompts/dsf-implement.md` has a section heading exactly `## Library grounding (write_todo workflow)`. The section body contains the literal token `write_todo` at least once and the literal token `surface` at least once.
-- [ ] AC3 _(lifted)_: `lib/engine/langgraph/prompts/dsf-implement.md` Scope change block mentions `library surface contradiction` (case-insensitive) and the phrase `<name>@<version>`.
-- [ ] AC4 _(lifted)_: `lib/engine/langgraph/prompts/dsf-implement.md` Reference section mentions `0017-research-phase-sub-skill.md` and `Resolved libraries`.
-- [ ] AC5 _(lifted)_: `tests/agent-frontmatter-audit.test.ts` contains one new `test()` block for AC1, one for AC2, and one for AC3. Each test reads `dsf-implement.md` and asserts the AC's required content.
-- [ ] AC6 _(lifted)_: `tests/agent-frontmatter-audit.test.ts` contains one new `test()` block that reads `skills/dsf-implement/schemas.ts` and asserts `RoleTooling.tools` does NOT include `context7_query` (NFR-1 regression pin).
+- [ ] AC1 _(lifted)_: `lib/engine/langgraph/prompts/l3sf-implement.md` Inputs section names both `**Resolved Libraries:**` and `**Research:**` as preamble fields the implement agent reads.
+- [ ] AC2 _(lifted)_: `lib/engine/langgraph/prompts/l3sf-implement.md` has a section heading exactly `## Library grounding (write_todo workflow)`. The section body contains the literal token `write_todo` at least once and the literal token `surface` at least once.
+- [ ] AC3 _(lifted)_: `lib/engine/langgraph/prompts/l3sf-implement.md` Scope change block mentions `library surface contradiction` (case-insensitive) and the phrase `<name>@<version>`.
+- [ ] AC4 _(lifted)_: `lib/engine/langgraph/prompts/l3sf-implement.md` Reference section mentions `0017-research-phase-sub-skill.md` and `Resolved libraries`.
+- [ ] AC5 _(lifted)_: `tests/agent-frontmatter-audit.test.ts` contains one new `test()` block for AC1, one for AC2, and one for AC3. Each test reads `l3sf-implement.md` and asserts the AC's required content.
+- [ ] AC6 _(lifted)_: `tests/agent-frontmatter-audit.test.ts` contains one new `test()` block that reads `skills/l3sf-implement/schemas.ts` and asserts `RoleTooling.tools` does NOT include `context7_query` (NFR-1 regression pin).
 - [ ] AC7 _(refined)_: `node --test tests/agent-frontmatter-audit.test.ts` is green locally before the implement commit lands.
 - [ ] AC8 _(refined)_: `node --test tests/engine/langgraph/implement.test.ts` is green with the same pass count as before (no behavior regression in the subgraph).
 - [ ] AC9 _(lifted)_: One commit, conventional-commits format, naming the ticket. Commit SHA captured per `lib/implement-analysis.ts` `ImplementAnalysisSchema`. Stage source/config/tests + the durable `.scratch/<feature>/spec.md` + the ticket body at `.scratch/<feature>/issues/<NN>-<slug>.md` (initial state + this commit's `## Audit` appendix). Never stage `.scratch/**` lock/tmp files, build artifacts, or secrets.
@@ -96,18 +96,18 @@ No change to `skills/dsf-implement/schemas.ts` `RoleTooling.tools` — `context7
 
 None new. Reuses:
 
-- `write_todo` tool — ADR-0019, already in implement's `RoleTooling.tools` (`skills/dsf-implement/schemas.ts:46`).
-- `ResearchArtifact.external_dependencies[]` — ADR-0017, populated by `dsf-research` at T06. Already on disk in spec.md `## External Dependencies` and mirrored to the ticket preamble's `**Resolved Libraries:**` field.
+- `write_todo` tool — ADR-0019, already in implement's `RoleTooling.tools` (`skills/l3sf-implement/schemas.ts:46`).
+- `ResearchArtifact.external_dependencies[]` — ADR-0017, populated by `l3sf-research` at T06. Already on disk in spec.md `## External Dependencies` and mirrored to the ticket preamble's `**Resolved Libraries:**` field.
 - `TodoStore` seam — already wired by `resolveDispatchSurface` in `lib/engine/dispatch.ts:418` (fresh per-dispatch, in-memory).
 
 ## Codebase Anchors
 
-- `lib/engine/langgraph/prompts/dsf-implement.md:13-17` — Inputs section, edit target for FR-1.
-- `lib/engine/langgraph/prompts/dsf-implement.md:19-25` — Procedure section, edit target for FR-2 (`## Library grounding` insertion point).
-- `lib/engine/langgraph/prompts/dsf-implement.md:34-36` — Scope change block, edit target for FR-3 (fourth trigger).
-- `lib/engine/langgraph/prompts/dsf-implement.md:119-126` — Reference section, edit target for FR-4 (ADR-0017 + GLOSSARY bullets).
+- `lib/engine/langgraph/prompts/l3sf-implement.md:13-17` — Inputs section, edit target for FR-1.
+- `lib/engine/langgraph/prompts/l3sf-implement.md:19-25` — Procedure section, edit target for FR-2 (`## Library grounding` insertion point).
+- `lib/engine/langgraph/prompts/l3sf-implement.md:34-36` — Scope change block, edit target for FR-3 (fourth trigger).
+- `lib/engine/langgraph/prompts/l3sf-implement.md:119-126` — Reference section, edit target for FR-4 (ADR-0017 + GLOSSARY bullets).
 - `tests/agent-frontmatter-audit.test.ts` — add four new `test()` blocks for FR-1, FR-2, FR-3, and NFR-1.
-- `lib/engine/langgraph/prompts/dsf-triage.md:35-37` — pattern source for the `## Tracking your run with write_todo` section.
+- `lib/engine/langgraph/prompts/l3sf-triage.md:35-37` — pattern source for the `## Tracking your run with write_todo` section.
 
 ## Data and Migration Considerations
 
@@ -125,7 +125,7 @@ The `**Research:**` and `**Resolved Libraries:**` preamble fields are already mi
 
 ## Rollback Considerations
 
-Prompt-only change. Revert the single implement commit; no schema migration, no audit-trail rewrite, no `dsf` CLI surface change. The discipline tests in `tests/agent-frontmatter-audit.test.ts` revert with the same commit.
+Prompt-only change. Revert the single implement commit; no schema migration, no audit-trail rewrite, no `l3sf` CLI surface change. The discipline tests in `tests/agent-frontmatter-audit.test.ts` revert with the same commit.
 
 If a future ticket ships Option B (`context7_query` bound to implement), the rollback consideration changes — the off-engine branch's precondition refusal must be added. Out of scope here.
 
@@ -135,7 +135,7 @@ If a future ticket ships Option B (`context7_query` bound to implement), the rol
 - **ADR-0019** — `write_todo` tracking. The mechanism that enforces the precondition. The single-`in_progress`-at-a-time rule from the tool description (`lib/engine/seams/tools.ts:222`) keeps the agent from racing through the resolved libraries.
 - **ADR-0009** — single implementation commit (no change to the contract; this is one implement commit per ticket).
 - **ADR-0004** — refine-and-implement contract (no change; refine still owns spec.md writes, implement still reads).
-- **ADR-0011** — only canonical role-prompt location (no change; `lib/engine/langgraph/prompts/dsf-implement.md` is the single source of truth).
+- **ADR-0011** — only canonical role-prompt location (no change; `lib/engine/langgraph/prompts/l3sf-implement.md` is the single source of truth).
 
 ## Open Questions
 

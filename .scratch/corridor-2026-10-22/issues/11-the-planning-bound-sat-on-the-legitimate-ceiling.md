@@ -20,7 +20,7 @@ Fixed in `corridor-2026-10-22/11` — the planning bound was raised so a legitim
 
 So the legitimate ceiling is 4 and the bound was 4. A budget the legitimate path reaches is a budget that fires on real work.
 
-**Root shape:** the bound came from one observation in a bug report ("≥ 5 consecutive planning steps exhaust the planning budget under `DSF_OPENAI_MAX_OUTPUT_TOKENS=8192`"), not from a measurement of legitimate work. This is the same failure this program has now fixed three times for the wall-clock budgets (`corridor-2026-10-22/04`, `/07`, `/08`): a guard sized from one measurement fires on real work.
+**Root shape:** the bound came from one observation in a bug report ("≥ 5 consecutive planning steps exhaust the planning budget under `L3SF_OPENAI_MAX_OUTPUT_TOKENS=8192`"), not from a measurement of legitimate work. This is the same failure this program has now fixed three times for the wall-clock budgets (`corridor-2026-10-22/04`, `/07`, `/08`): a guard sized from one measurement fires on real work.
 
 **Acceptance criteria:**
 

@@ -15,7 +15,7 @@ is null or empty: re-dispatching with corrective prompt"}
 ```
 
 The verb returned to the shell; no corrective re-dispatch ran — the operator
-had to invoke `dsf dispatch` again manually, and the retry succeeded
+had to invoke `l3sf dispatch` again manually, and the retry succeeded
 (`T17` later, after a second retry, `T18`).
 
 A related one-off on the implement path refused with
