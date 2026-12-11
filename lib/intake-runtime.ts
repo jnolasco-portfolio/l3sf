@@ -30,9 +30,8 @@ export type ProductionIntakeOptions = Omit<
  * it has confirmed parse as a L3SF ticket, so `appendAuditEventToTicket`
  * succeeds for them. Only `intake.not_a_l3sf_ticket` bodies (wayfinder
  * signature, or any unparseable audit-bearing body) trip the parse and are
- * silently skipped — the refusal is returned to the caller. See
- * `.scratch/l3sf-dev-tooling/issues/11-record-intake-refusals.md` for the
- * design rationale and the documented partial deviation.
+ * silently skipped — the refusal is returned to the caller. The spec's
+ * "Audit" contract section records this as the documented partial deviation.
  *
  * The local-markdown case is the only one wired today. Remote trackers
  * (`github`/`gitlab`/`other`) require a CLI driver that injects shellOut
