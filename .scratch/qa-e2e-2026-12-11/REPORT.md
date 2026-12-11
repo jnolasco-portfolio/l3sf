@@ -175,4 +175,5 @@ Every ambiguity resolved by record, none by a mid-run question.
 | `issues/01-refuse-t06-without-a-lift-surface.md` | implementer-ready ticket for finding 01 |
 | `issues/02-align-qa-skill-contract-with-the-engine.md` | implementer-ready ticket for finding 02 |
 | `render-demo.py` | the renderer that produced `docs/assets/demo-e2e.gif` from these logs |
+| `timeline.json` | the measured step times the renderer paces the demo from |
 | `docs/assets/demo-e2e.gif` | the sweep, rendered from the captured transcript |

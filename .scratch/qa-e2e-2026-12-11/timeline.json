@@ -1,0 +1,16 @@
+{
+  "note": "Real step durations from the 2026-12-11 sweep. Command wall clock is the `time` measurement of that command; the triage intakes that were not separately timed use the gap between consecutive intake writes in the target repo's audit log. The renderer paces the demo from these numbers, so a 14-minute refine holds the frame for as long as it deserves.",
+  "steps": {
+    "intake-01": { "role": "triage", "elapsed_s": 42, "source": "command wall clock" },
+    "intake-02": { "role": "triage", "elapsed_s": 45, "source": "audit gap" },
+    "intake-03": { "role": "triage", "elapsed_s": 59, "source": "audit gap" },
+    "refine-01": { "role": "refine", "elapsed_s": 291, "source": "command wall clock" },
+    "refine-04-a": { "role": "refine", "elapsed_s": 854, "source": "command wall clock" },
+    "refine-04-b": { "role": "refine", "elapsed_s": 329, "source": "command wall clock" },
+    "implement-01": { "role": "implement", "elapsed_s": 231, "source": "command wall clock" },
+    "ci-01": { "role": "ci", "elapsed_s": 1.2, "source": "command wall clock" },
+    "review-01": { "role": "review", "elapsed_s": 196, "source": "command wall clock" },
+    "verify-01": { "role": "verify", "elapsed_s": 178, "source": "command wall clock" },
+    "merge-01": { "role": "merge", "elapsed_s": 0.8, "source": "command wall clock" }
+  }
+}

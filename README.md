@@ -59,6 +59,8 @@ Two recordings. Both are real runs.
 
 A full sweep against a dummy todo CLI, driven by the `l3sf-qa-e2e` skill: triage's three outcomes, refine and both human gates, implement → CI → review → verify → merge, the forced paths through the deterministic matrix, and the off-engine MCP bridge. 26 of the 26 drivable transitions, 71 minutes, one live model, every line of the recording taken from the sweep's own logs.
 
+The recording is paced from the run's own step times: a 14-minute refine holds the frame for as long as it earned, and the inline CI gate reads as instant.
+
 <p align="center">
   <img src="docs/assets/demo-e2e.gif" width="900" alt="Terminal: a QA sweep drives a ticket from needs-triage to done, replays the forced transition paths, and exercises the off-engine MCP bridge" />
 </p>
