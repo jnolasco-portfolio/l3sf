@@ -4,7 +4,7 @@
 **Feature:** `todo-app`, plus `rm-only` (Phase D) and `g-bridge` / `g-intake` (Phase G)
 **Model:** `Ornith-1.5-35B-A3B-GGUF-Q4_K_M` @ `http://lemonade:13305/v1`
 **Mode:** `full`
-**Audit slug:** `.scratch/qa-e2e-2026-12-11`
+**Sweep directory:** `.scratch/qa-e2e-2026-12-11`
 **Wall clock:** 14:42 → 15:53 local, 71 minutes (live LLM dispatches plus the replay matrix)
 **Status:** Complete — 26 of 26 drivable transitions exercised, 2 findings filed, no engine fix landed this pass
 
@@ -12,9 +12,10 @@
 
 Mode is `live` when the transition was driven by a real role dispatch against the
 local gateway, `replay` when it was driven by the deterministic matrix
-(`npm run qa-sweep`, 32 assertions over 26 transitions, 1 test, 0 failures).
+(`npm run qa-sweep`: 30 transition exercises over the 26 drivable
+transitions, plus 2 spec-probe fast-forward controls; 1 test, 0 failures).
 
-| Transition | From State | To State | Phase | Mode | Evidence |
+| Transition | From State | To State | Sweep stage | Mode | Evidence |
 |---|---|---|---|---|---|
 | T01 | needs-triage | needs-info | C1 | live | `logs/c1-02-vague-intake.log`, `logs/d-06-intake.log`, `logs/d-07-intake.log` |
 | T02 | needs-triage | ready-to-spec | C1 | live | `logs/c1-01-intake.log`, `logs/c1-04-already-shipped-intake.log`, `logs/d-05-intake.log` |
@@ -44,7 +45,7 @@ local gateway, `replay` when it was driven by the deterministic matrix
 | T29 | ready-to-merge | awaiting-human-decision | C7 | replay | matrix row `T29` |
 
 **Not drivable live:** T04, T15, T22, T30, T31, T32 — the `blocked` family. No
-Phase-1 role proposes `blocked`; the transitions are legal in
+role proposes `blocked` in current scope; the transitions are legal in
 `lib/state-machine.ts` and are not exercised by the matrix either.
 
 **Live walk.** Ticket `01-todo-cli-add-and-list` ran the whole chain in one
@@ -64,7 +65,7 @@ ticket, with every role prompt exercised against the live gateway:
 
 ## Execution-Mode Coverage
 
-| Mode surface | Phase | Mode | Status |
+| Mode surface | Sweep stage | Mode | Status |
 |---|---|---|---|
 | One full happy-path T11→T28 walk live (agent prompts exercised) | C2–C7 | live | pass |
 | Triage outcomes (basic / vague / duplicate / already-shipped) | C1 | live | pass |
@@ -169,11 +170,12 @@ Every ambiguity resolved by record, none by a mid-run question.
 
 | Path | What |
 |---|---|
-| `logs/` | every command's output for the whole sweep (31 files) |
+| `logs/` | every command's output for the whole sweep (32 files) |
 | `bug-reports/01-refine-applies-t06-without-a-lift-surface.md` | finding 01 |
 | `bug-reports/02-qa-skill-contract-drift.md` | finding 02 |
 | `issues/01-refuse-t06-without-a-lift-surface.md` | implementer-ready ticket for finding 01 |
 | `issues/02-align-qa-skill-contract-with-the-engine.md` | implementer-ready ticket for finding 02 |
-| `render-demo.py` | the renderer that produced `docs/assets/demo-e2e.gif` from these logs |
+| `render-demo.py` | the renderer that produced `docs/assets/demo-e2e.gif` from these logs (needs Pillow; picks a monospace font from the system, falls back to Pillow's default) |
 | `timeline.json` | the measured step times the renderer paces the demo from |
 | `docs/assets/demo-e2e.gif` | the sweep, rendered from the captured transcript |
+| `docs/assets/demo-smoke.gif`, `01-smoke.png`, `02-route.png` | captured from a recorded `npm run smoke` run; no committed generator, re-record to refresh them |

@@ -4,6 +4,8 @@
 
 **Where:** `lib/engine/verbs/dispatch.ts` (the refine dispatch path), `lib/engine/langgraph/prompts/l3sf-refine.md` (the procedure step), `lib/orchestrator-decide.ts` (the T06 acceptance rule).
 
+**Source:** `.scratch/qa-e2e-2026-12-11/bug-reports/01-refine-applies-t06-without-a-lift-surface.md`
+
 **Blocked by:** None (can start immediately).
 
 **Status:** needs-triage

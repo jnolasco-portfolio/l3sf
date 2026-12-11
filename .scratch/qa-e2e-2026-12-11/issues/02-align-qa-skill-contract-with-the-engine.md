@@ -4,6 +4,8 @@
 
 **Where:** `~/.agents/skills/l3sf-qa-e2e/SKILL.md`. The file lives outside this repository, so the change is not covered by the repository's test suite or review surface; apply it as its own change.
 
+**Source:** `.scratch/qa-e2e-2026-12-11/bug-reports/02-qa-skill-contract-drift.md`
+
 **Blocked by:** None (can start immediately).
 
 **Status:** needs-triage

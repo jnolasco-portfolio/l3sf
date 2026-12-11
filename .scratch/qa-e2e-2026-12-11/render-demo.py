@@ -28,10 +28,18 @@ LINE_H = 21
 TEXT_X = 48
 TEXT_Y = 86
 
-REG = "/usr/share/fonts/jetbrains-mono-fonts/JetBrainsMono-Regular.otf"
-BOLD = "/usr/share/fonts/jetbrains-mono-fonts/JetBrainsMono-Bold.otf"
-font = ImageFont.truetype(REG, FONT_SIZE)
-font_title = ImageFont.truetype(BOLD, 12)
+def _load(fonts, size):
+    """First truetype found wins; fall back to Pillow's built-in font."""
+    for name in fonts:
+        for base in ("/usr/share/fonts", os.path.expanduser("~/.fonts")):
+            path = os.path.join(base, name)
+            if os.path.exists(path):
+                return ImageFont.truetype(path, size)
+    return ImageFont.load_default(size)
+
+
+font = _load(("jetbrains-mono-fonts/JetBrainsMono-Regular.otf", "DejaVuSans.ttf"), FONT_SIZE)
+font_title = _load(("jetbrains-mono-fonts/JetBrainsMono-Bold.otf", "DejaVuSans-Bold.ttf"), 12)
 
 BG = (13, 17, 23)
 BAR_BG = (22, 27, 34)
@@ -57,9 +65,8 @@ DWELL_MAX_MS = 3000
 DWELL_PER_SECOND_MS = 12
 
 FOOTER = (
-    "l3sf qa-e2e  ·  2026-12-11  ·  mode full  ·  model "
-    "Ornith-1.5-35B-A3B-GGUF-Q4_K_M @ lemonade  ·  71 minutes of wall clock, "
-    "each frame paced from the real step time"
+    "l3sf qa-e2e  ·  2026-12-11  ·  full mode  ·  Ornith-1.5-35B-A3B-GGUF-Q4_K_M "
+    "@ lemonade  ·  71 minutes, paced from the real step times"
 )
 
 GLYPHS = {"✔": "[ok]", "ℹ": "info", "→": "->", "✗": "[x]"}
@@ -275,10 +282,10 @@ def build_scenes() -> list[Scene]:
                     "info tests 1   info pass 1   info fail 0"
                 ),
                 "notes": [
-                    "32 assertions over the 26 drivable transitions, through the real CLI seam",
+                    "30 transition exercises over the 26 drivable transitions, through the real CLI seam",
                     "T01 T02 T03 T05 T06 T07 T08 T09 T10 T11 T12 T13 T14 T16",
                     "T17 T18 T19 T20 T21 T23 T24 T25 T26 T27 T28 T29",
-                    "not drivable live: T04 T15 T22 T30 T31 T32 — the blocked family",
+                    "the blocked family T04 T15 T22 T30 T31 T32 is legal, but no role proposes it",
                     "live where the model can be asked; replayed where only the response decides",
                 ],
             }
