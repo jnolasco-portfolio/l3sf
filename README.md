@@ -38,7 +38,15 @@
 
 ## Demo
 
-The recording is a real run. `npm run smoke` drives one ticket from `needs-triage` to `done` through the CLI, using canned envelopes in place of a model, so it needs no LLM, no network, and no `opencode` binary. `l3sf route` then prints the model route the factory will actually use.
+Two recordings. Both are real runs.
+
+### The smoke run — no model, no network
+
+`npm run smoke` drives one ticket from `needs-triage` to `done` through the CLI, using canned envelopes in place of a model, so it needs no LLM, no network, and no `opencode` binary. `l3sf route` then prints the model route the factory will actually use.
+
+<p align="center">
+  <img src="docs/assets/demo-smoke.gif" width="900" alt="Terminal: npm run smoke passes three end-to-end tests, then l3sf route prints the active model route" />
+</p>
 
 <table>
   <tr>
@@ -46,6 +54,23 @@ The recording is a real run. `npm run smoke` drives one ticket from `needs-triag
     <td width="50%" valign="top"><img src="docs/assets/02-route.png" alt="l3sf route prints model, provider, context window"><br><sub><b>The route is an artifact</b> — model, endpoint and limits, recorded per dispatch</sub></td>
   </tr>
 </table>
+
+### The QA sweep — every transition, live
+
+A full sweep against a dummy todo CLI, driven by the `l3sf-qa-e2e` skill: triage's three outcomes, refine and both human gates, implement → CI → review → verify → merge, the forced paths through the deterministic matrix, and the off-engine MCP bridge. 26 of the 26 drivable transitions, 71 minutes, one live model, every line of the recording taken from the sweep's own logs.
+
+<p align="center">
+  <img src="docs/assets/demo-e2e.gif" width="900" alt="Terminal: a QA sweep drives a ticket from needs-triage to done, replays the forced transition paths, and exercises the off-engine MCP bridge" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/03-transitions.png" alt="The transition matrix: 26 drivable transitions, replayed through the CLI seam"><br><sub><b>Every transition, or a recorded reason why not</b> — the six `blocked` transitions have no proposing role</sub></td>
+    <td width="50%" valign="top"><img src="docs/assets/04-bridge.png" alt="The off-engine bridge: 10 tools advertised, typed errors on every failure path"><br><sub><b>The bridge is a parallel surface</b> — it writes specs and tickets, it never transitions state</sub></td>
+  </tr>
+</table>
+
+The sweep's report — coverage matrices, the two findings it filed, and the benchmark comparison — is in [`.scratch/qa-e2e-2026-12-11/REPORT.md`](.scratch/qa-e2e-2026-12-11/REPORT.md).
 
 ---
 
@@ -61,6 +86,7 @@ The recording is a real run. `npm run smoke` drives one ticket from `needs-triag
 | **Audit** | Append-only NDJSON, engine-written. Roles never write it |
 | **CLI** | 17 verbs (`status`, `dispatch`, `answer-gate`, `drive`, `audit`, …) |
 | **Tests** | 166 files, 1,986 tests. `npm run smoke` is the end-to-end proof |
+| **QA sweep** | 26 of 26 drivable transitions, live and replayed. [`REPORT.md`](.scratch/qa-e2e-2026-12-11/REPORT.md) |
 | **Decisions** | 30 ADRs under `docs/adr/` |
 | **Stack** | TypeScript 5.7 · Node 24 · `@langchain/langgraph` · SQLite checkpoints · MCP |
 | **License** | MIT |

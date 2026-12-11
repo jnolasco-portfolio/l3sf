@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-11 — QA end-to-end sweep: 26 of 26 drivable transitions
+
+A full sweep against a dummy todo CLI, driven by the `l3sf-qa-e2e` skill: 14
+transitions live against a local model (triage's three outcomes, refine and both
+human gates, implement → CI → review → verify → merge), the 12 forced paths
+through the deterministic matrix, all 7 read verbs clean, and all 8 off-engine
+bridge scenarios green. Two findings were filed, neither an engine defect:
+refine applies T06 to a ticket with no lift surface instead of T07, and the
+sweep skill's contract has drifted from the engine in four places. Report,
+evidence and recording: `.scratch/qa-e2e-2026-12-11/`.
+
 ## 2026-12-11 — Renamed to Local LLM Software Factory (L3SF)
 
 The project was previously called Dark Software Factory. "Dark" implies
