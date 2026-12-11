@@ -6,7 +6,7 @@
 // "noop"` (and the same with `opencode tui --dir=<empty-tmp>` exited cleanly)
 // and asserts `find <empty-tmp> -newer <marker>` returns nothing new after
 // the run. Any new file in the target is a leak; the harness cannot ship the
-// "no DSF implementation files in the target repo" promise until the leak is
+// "no L3SF implementation files in the target repo" promise until the leak is
 // mitigated.
 
 import { readdirSync, statSync, writeFileSync, mkdtempSync } from "node:fs";
@@ -44,8 +44,8 @@ export function buildProbeFixture(): OpencodeRunProbeFixture {
 }
 
 export function makeProbeTarget(): { dir: string; markerMtimeMs: number } {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-e4-target-"));
-  const marker = join(dir, ".dsf-e4-marker");
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-e4-target-"));
+  const marker = join(dir, ".l3sf-e4-marker");
   // `writeFileSync` touches the marker's mtime to the current instant; any
   // file opencode writes will be newer than this sentinel, so the probe's
   // `find -newer` equivalent (mtime comparison) catches the leak. The
@@ -99,7 +99,7 @@ export function probeCwdRelativeState(
 }
 
 export const E4_MITIGATION_MESSAGE =
-  "E4: opencode wrote cwd-relative state to the target repo; the harness leaks DSF " +
+  "E4: opencode wrote cwd-relative state to the target repo; the harness leaks L3SF " +
   "implementation files. Mitigation is required before T06 lands. Candidate mitigations: " +
   "drive opencode via OPENCODE_DATA_DIR (or equivalent) to a global data dir, or refuse " +
   "non-tmp working trees";

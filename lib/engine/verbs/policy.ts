@@ -1,6 +1,6 @@
 // Per-ticket automation policy verb (ADR-0025, ticket 04).
 //
-// `dsf policy apply | remove | show` — the convenience surface for setting
+// `l3sf policy apply | remove | show` — the convenience surface for setting
 // the ticket Policy: field across a matching set of tickets in one pass.
 //
 // Three subcommands:
@@ -24,12 +24,12 @@
 //
 // CLI:
 //
-//   dsf policy show [--json]
-//   dsf policy apply --feature=<slug> [--work-type=<type>] [--status=<s>]
+//   l3sf policy show [--json]
+//   l3sf policy apply --feature=<slug> [--work-type=<type>] [--status=<s>]
 //                     [--urgency=<u>] [--impact=<i>]
 //                     [--auto-merge=true|false] [--auto-approve-spec=true|false]
 //                     [--yes] [--force]
-//   dsf policy remove --feature=<slug> [--work-type=<type>] [--status=<s>]
+//   l3sf policy remove --feature=<slug> [--work-type=<type>] [--status=<s>]
 //                      [--urgency=<u>] [--impact=<i>] [--yes] [--force]
 //
 // Failure modes:
@@ -229,7 +229,7 @@ export function buildPolicyWriteEvent(
     from_state: "",
     to_state: "",
     actor_type: "agent",
-    actor_id: "dsf-policy-verb",
+    actor_id: "l3sf-policy-verb",
     operation_id: operationId,
     reason: reasonParts.join("; "),
     evidence_refs: [{ artifact_id: `ticket:${ticketPath}` }],
@@ -290,7 +290,7 @@ async function applyOrRemoveHandler(
       kind: "refused",
       refusalCode: "NO_DIRECTIVE",
       message:
-        "dsf policy apply|remove requires --feature=<slug> (scope is one feature directory)",
+        "l3sf policy apply|remove requires --feature=<slug> (scope is one feature directory)",
     });
     return 1;
   }
@@ -414,7 +414,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "NO_SUBCOMMAND",
-      message: "usage: dsf policy show | apply | remove",
+      message: "usage: l3sf policy show | apply | remove",
     });
     return 1;
   }

@@ -1,7 +1,7 @@
 // End-to-end happy path smoke test (ticket 05 item 6) — the v0 acceptance
 // criterion. Drives ONE ticket from `needs-triage` to `done` through the real
-// CLI seam (`tsx bin/dsf.ts`): `dsf dispatch <NN>` for the six Sub-agent steps
-// and `dsf answer-gate <NN>` for both human gates. Every dispatch resolves to a
+// CLI seam (`tsx bin/l3sf.ts`): `l3sf dispatch <NN>` for the six Sub-agent steps
+// and `l3sf answer-gate <NN>` for both human gates. Every dispatch resolves to a
 // canned envelope emitted by the mock opencode replay harness
 // (`tests/engine/replay-driver.mjs` reading
 // `tests/smoke/canned-envelopes/happy-path.json`), so the whole run needs no
@@ -10,7 +10,7 @@
 // The library-level gate-bypass coverage (orchestrator envelopes that claim a
 // crossing transition without approval evidence) lives in the decision
 // procedure's own tests (`tests/orchestrator-decide.test.ts`). The smoke keeps
-// the CLI-level guarantee instead: `dsf dispatch` refuses to advance a gated
+// the CLI-level guarantee instead: `l3sf dispatch` refuses to advance a gated
 // ticket at either human-gate state, so a gate cannot be crossed through the
 // only quiet automatable seam.
 
@@ -24,12 +24,12 @@ import {
   copyReplayScript,
   makeTempWorktree,
   readTicketIn,
-  runDsf,
+  runL3sf,
   runHappyPath,
   replayEnv,
   seedFreshTicket,
   seedTicketAt,
-} from "./dsf-workflow.ts";
+} from "./l3sf-workflow.ts";
 
 const T26_GATE_STATE = "awaiting-human-decision";
 const T08_GATE_STATE = "spec-awaiting-human";
@@ -40,7 +40,7 @@ test("smoke: one ticket driven needs-triage -> done through the CLI, all six Sub
     seedFreshTicket(dir);
     const script = copyReplayScript(dir);
 
-    // The nine-step walk lives in dsf-workflow.ts (shared with the engine
+    // The nine-step walk lives in l3sf-workflow.ts (shared with the engine
     // replay test); the smoke asserts the CLI-level end state it produces.
     const done = runHappyPath(dir, script);
 
@@ -128,17 +128,17 @@ test("smoke: one ticket driven needs-triage -> done through the CLI, all six Sub
   }
 });
 
-test("smoke: the refinement approval gate cannot be crossed via dsf dispatch", () => {
+test("smoke: the refinement approval gate cannot be crossed via l3sf dispatch", () => {
   const dir = makeTempWorktree();
   try {
     seedTicketAt(dir, T08_GATE_STATE);
     const script = copyReplayScript(dir);
 
-    const result = runDsf(
+    const result = runL3sf(
       replayEnv(script),
       "dispatch",
       "01",
-      "--feature=dsf-v0",
+      "--feature=l3sf-v0",
       `--cwd=${dir}`,
     );
 
@@ -151,7 +151,7 @@ test("smoke: the refinement approval gate cannot be crossed via dsf dispatch", (
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_DISPATCHABLE");
     assert.match(parsed.message, new RegExp(T08_GATE_STATE.replace(/-/g, "\\-")));
-    assert.match(parsed.message, /dsf answer-gate/);
+    assert.match(parsed.message, /l3sf answer-gate/);
 
     const ticket = readTicketIn(dir);
     assert.equal(ticket.status, T08_GATE_STATE, "a bypass attempt must not advance the ticket");
@@ -161,17 +161,17 @@ test("smoke: the refinement approval gate cannot be crossed via dsf dispatch", (
   }
 });
 
-test("smoke: the merge approval gate cannot be crossed via dsf dispatch", () => {
+test("smoke: the merge approval gate cannot be crossed via l3sf dispatch", () => {
   const dir = makeTempWorktree();
   try {
     seedTicketAt(dir, T26_GATE_STATE);
     const script = copyReplayScript(dir);
 
-    const result = runDsf(
+    const result = runL3sf(
       replayEnv(script),
       "dispatch",
       "01",
-      "--feature=dsf-v0",
+      "--feature=l3sf-v0",
       `--cwd=${dir}`,
     );
 
@@ -184,7 +184,7 @@ test("smoke: the merge approval gate cannot be crossed via dsf dispatch", () => 
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_DISPATCHABLE");
     assert.match(parsed.message, new RegExp(T26_GATE_STATE.replace(/-/g, "\\-")));
-    assert.match(parsed.message, /dsf answer-gate/);
+    assert.match(parsed.message, /l3sf answer-gate/);
 
     const ticket = readTicketIn(dir);
     assert.equal(ticket.status, T26_GATE_STATE);

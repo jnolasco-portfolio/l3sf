@@ -12,13 +12,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-ticket-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-ticket-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -47,7 +47,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(...args: string[]): CliResult {
+function runL3sf(...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -70,7 +70,7 @@ test("ticket: prints the full ticket file content for a single <NN>", () => {
       "Status: needs-triage\n\n# 01: first\n\nBody text.\n\n## Audit\n",
     );
 
-    const result = runDsf("ticket", "01", `--cwd=${dir}`);
+    const result = runL3sf("ticket", "01", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /Status: needs-triage/);
     assert.match(result.stdout, /Body text\./);
@@ -98,7 +98,7 @@ test("ticket: --feature=<slug> scopes the lookup", () => {
       "Status: needs-triage\n\n# beta 01\n",
     );
 
-    const result = runDsf("ticket", "01", "--feature=beta", `--cwd=${dir}`);
+    const result = runL3sf("ticket", "01", "--feature=beta", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /# beta 01/);
     assert.doesNotMatch(result.stdout, /# alpha 01/);
@@ -110,7 +110,7 @@ test("ticket: --feature=<slug> scopes the lookup", () => {
 test("ticket: missing NN exits 1 with refusal TICKET_NOT_SPECIFIED", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf("ticket", `--cwd=${dir}`);
+    const result = runL3sf("ticket", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_SPECIFIED");
@@ -130,7 +130,7 @@ test("ticket: missing ticket exits 1 with refusal TICKET_NOT_FOUND", () => {
       "Status: needs-triage\n\n# 01: first\n",
     );
 
-    const result = runDsf("ticket", "99", `--cwd=${dir}`);
+    const result = runL3sf("ticket", "99", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_FOUND");
@@ -157,7 +157,7 @@ test("ticket: ambiguous NN (same number in two features without --feature) is re
       "Status: needs-triage\n\n# beta 01\n",
     );
 
-    const result = runDsf("ticket", "01", `--cwd=${dir}`);
+    const result = runL3sf("ticket", "01", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "AMBIGUOUS_TICKET");
@@ -167,7 +167,7 @@ test("ticket: ambiguous NN (same number in two features without --feature) is re
   }
 });
 
-// QA r3 F1: `dsf ticket` previously ignored `--json` / `--format=json`
+// QA r3 F1: `l3sf ticket` previously ignored `--json` / `--format=json`
 // while every other read verb honored it. Both flags now emit the parsed
 // ticket as JSON so consumers can join on `status`, `auditEvents`, and
 // `body` without re-parsing the markdown.
@@ -181,7 +181,7 @@ test("ticket: --format=json emits the parsed ticket as JSON", () => {
       "first",
       "Status: needs-triage\n\n# 01: first\n\nBody text.\n\n## Audit\n",
     );
-    const result = runDsf(
+    const result = runL3sf(
       "ticket", "01", "--format=json", `--cwd=${dir}`,
     );
     assert.equal(result.status, 0);
@@ -208,7 +208,7 @@ test("ticket: --json=true emits the parsed ticket as JSON", () => {
       "first",
       "Status: needs-triage\n\n# 01: first\n\nBody text.\n",
     );
-    const result = runDsf(
+    const result = runL3sf(
       "ticket", "01", "--json=true", `--cwd=${dir}`,
     );
     assert.equal(result.status, 0);

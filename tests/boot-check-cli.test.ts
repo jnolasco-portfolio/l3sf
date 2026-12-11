@@ -18,7 +18,7 @@ const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-boot-cli-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-boot-cli-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -211,8 +211,8 @@ test("CLI: outside any git repo → refused with the no-git-repository message",
   }
 });
 
-test("CLI: in the harness source repo (--repo=<DSF_HOME>) → ready (dogfooding)", () => {
-  // The DSF source repo carries `docs/agents/issue-tracker.md` and lives in
+test("CLI: in the harness source repo (--repo=<L3SF_HOME>) → ready (dogfooding)", () => {
+  // The L3SF source repo carries `docs/agents/issue-tracker.md` and lives in
   // a git worktree. The previous `self-hosting` refusal code is gone; the
   // harness is allowed to dogfood against its own source repo.
   const result = runCli(PROJECT_ROOT);

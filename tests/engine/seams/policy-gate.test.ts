@@ -191,7 +191,7 @@ test("policy-gate: guard wraps a tool execute — deny throws PolicyDeniedError 
 });
 
 test("policy-gate: oversized workspace reads are truncated (maxReadBytes)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-policy-truncate-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-policy-truncate-"));
   try {
     writeFileSync(join(dir, "big.txt"), "x".repeat(10_000), "utf8");
     const ws = new LocalWorkspace({

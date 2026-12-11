@@ -2,22 +2,22 @@
 //
 // A role dispatch runs on the harness, and the harness picks the model unless
 // it is told. The carrier tells it — but "told" used to mean a second
-// variable (`DSF_OPENCODE_MODEL`) that no documentation named, so an operator
-// who set the documented one (`DSF_MODEL`) got a dispatch on whatever model
+// variable (`L3SF_OPENCODE_MODEL`) that no documentation named, so an operator
+// who set the documented one (`L3SF_MODEL`) got a dispatch on whatever model
 // the harness resolved from its own registry and the ambient environment. On
 // the 2026-10-24 QA E2E sweep that meant a hosted provider with a hosted
 // provider's model, billed against a credential the operator never intended
 // to use.
 //
-// This module is the one place where DSF's route vocabulary meets the
+// This module is the one place where L3SF's route vocabulary meets the
 // harness's. It answers three questions:
 //
 //   1. Which model does this dispatch run on?
 //   2. Which provider declaration does the harness need to resolve it?
 //   3. What limits does the harness enforce against it?
 //
-// The answers come from DSF's own route resolution — the same resolution
-// `dsf route` reports — so the route report and the dispatch cannot drift.
+// The answers come from L3SF's own route resolution — the same resolution
+// `l3sf route` reports — so the route report and the dispatch cannot drift.
 
 import {
   getOpenAIContextWindow,
@@ -30,14 +30,14 @@ import { DispatchError } from "./dispatch-error.ts";
 import type { Role } from "./langgraph/roles.ts";
 
 /**
- * The provider name the carrier declares for a DSF-resolved route.
+ * The provider name the carrier declares for a L3SF-resolved route.
  *
- * The harness's provider namespace is its own; DSF's is not. The carrier
- * declares its own provider entry so the dispatch's route comes from DSF's
+ * The harness's provider namespace is its own; L3SF's is not. The carrier
+ * declares its own provider entry so the dispatch's route comes from L3SF's
  * configuration rather than from the operator's global harness configuration
  * or from ambient credentials.
  */
-export const CARRIER_PROVIDER_ID = "dsf-openai";
+export const CARRIER_PROVIDER_ID = "l3sf-openai";
 
 /**
  * The provider declaration the harness needs to resolve a model.
@@ -75,7 +75,7 @@ export interface CarrierRoute {
   /**
    * The provider declaration the harness resolves the model against.
    *
-   * Null when the provider is the operator's own: DSF declares nothing for a
+   * Null when the provider is the operator's own: L3SF declares nothing for a
    * model the operator configured in their own harness configuration.
    */
   readonly provider: CarrierProvider | null;
@@ -88,18 +88,18 @@ export interface CarrierRoute {
 /**
  * The harness-native override, when set.
  *
- * `DSF_OPENCODE_MODEL` names a harness provider id directly (`provider/model`
+ * `L3SF_OPENCODE_MODEL` names a harness provider id directly (`provider/model`
  * in the harness's vocabulary). It exists for operators whose harness
- * provider has no DSF equivalent, and it takes precedence over the DSF route
+ * provider has no L3SF equivalent, and it takes precedence over the L3SF route
  * when it is set.
  */
 export function harnessModelOverride(): string | null {
-  const value = (process.env.DSF_OPENCODE_MODEL ?? "").trim();
+  const value = (process.env.L3SF_OPENCODE_MODEL ?? "").trim();
   return value.length > 0 ? value : null;
 }
 
 /**
- * The DSF route for a role, expressed in the harness's vocabulary.
+ * The L3SF route for a role, expressed in the harness's vocabulary.
  *
  * Throws a typed refusal when the route cannot be resolved. A dispatch that
  * cannot name a model refuses before it spawns — it never falls through to a
@@ -110,7 +110,7 @@ export function resolveCarrierRoute(role: Role, cwd?: string): CarrierRoute {
   const override = harnessModelOverride();
   if (override !== null) {
     // The override is the harness's own vocabulary, so its provider is the
-    // operator's to declare. DSF declares nothing: the endpoint, the
+    // operator's to declare. L3SF declares nothing: the endpoint, the
     // credentials and the limits belong to the operator's own provider entry.
     const { provider } = parseModelId(override);
     return {
@@ -130,8 +130,8 @@ export function resolveCarrierRoute(role: Role, cwd?: string): CarrierRoute {
     throw new DispatchError(
       "SPAWN_FAILED",
       role,
-      "no model is configured for this dispatch: set DSF_MODEL, or a 'model' field in " +
-        "dsf.config.json, or DSF_OPENCODE_MODEL for a harness-native provider/model id",
+      "no model is configured for this dispatch: set L3SF_MODEL, or a 'model' field in " +
+        "l3sf.config.json, or L3SF_OPENCODE_MODEL for a harness-native provider/model id",
     );
   }
 
@@ -154,24 +154,24 @@ export function resolveCarrierRoute(role: Role, cwd?: string): CarrierRoute {
   return {
     modelId: `${CARRIER_PROVIDER_ID}/${modelId}`,
     providerKey: CARRIER_PROVIDER_ID,
-    provider: dsfProviderFor(modelId, role),
+    provider: l3sfProviderFor(modelId, role),
     contextWindow: getOpenAIContextWindow(),
     outputLimit: getOpenAIOutputLimit(role),
   };
 }
 
 /**
- * The provider declaration for a DSF-resolved route.
+ * The provider declaration for a L3SF-resolved route.
  *
- * The endpoint and the credentials come from DSF's OpenAI-compatible
- * settings, so the dispatch's route is DSF's configuration. The limits come
+ * The endpoint and the credentials come from L3SF's OpenAI-compatible
+ * settings, so the dispatch's route is L3SF's configuration. The limits come
  * from the same resolver the route report reads, so the number the operator
  * sees in the route report is the number the harness enforces.
  */
-function dsfProviderFor(modelId: string, role: Role): CarrierProvider {
+function l3sfProviderFor(modelId: string, role: Role): CarrierProvider {
   const config = resolveCarrierOpenAIConfig(role);
   return {
-    name: "DSF OpenAI-compatible",
+    name: "L3SF OpenAI-compatible",
     package: "@ai-sdk/openai-compatible",
     settings: {
       baseURL: config.baseURL,
@@ -215,7 +215,7 @@ function resolveCarrierOpenAIConfig(role: Role): {
  * The provider declaration for a harness-native route.
  *
  * Nothing is declared: the endpoint, the credentials and the limits belong to
- * the operator's own provider entry, and DSF has no configuration of its own
+ * the operator's own provider entry, and L3SF has no configuration of its own
  * to impose on a model the operator declared. The harness resolves the model
  * against the operator's configuration, and a provider it does not have is a
  * loud failure rather than a silent substitution.

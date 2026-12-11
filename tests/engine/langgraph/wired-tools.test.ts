@@ -45,10 +45,10 @@ function makeDeps(root: string): ToolDeps {
 }
 
 function makeTempGitRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-wired-subgraph-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-wired-subgraph-"));
   execSync("git init -q", { cwd: dir });
-  execSync('git config user.name "DSF Test"', { cwd: dir });
-  execSync('git config user.email "dsf-test@example.com"', { cwd: dir });
+  execSync('git config user.name "L3SF Test"', { cwd: dir });
+  execSync('git config user.email "l3sf-test@example.com"', { cwd: dir });
   writeFileSync(join(dir, "README.md"), "hello\n", "utf8");
   execSync("git add -A && git commit -qm init", { cwd: dir });
   return dir;
@@ -85,7 +85,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
     merge: [],
     ci: [],
   };
-  const deps = makeDeps(mkdtempSync(join(tmpdir(), "dsf-bindrole-")));
+  const deps = makeDeps(mkdtempSync(join(tmpdir(), "l3sf-bindrole-")));
   for (const [role, names] of Object.entries(expected)) {
     const bound = bindRoleTools(role as "triage" | "refine" | "research" | "implement" | "review" | "verify" | "merge" | "ci", deps, undefined);
     assert.deepEqual(Object.keys(bound).sort(), [...names].sort(), role);
@@ -95,7 +95,7 @@ test("bindRoleTools binds exactly each role's declared tool subset", () => {
 // A deny-all gate propagates through bindRoleTools (the gate reaches
 // the wrapped execute before the workspace body).
 test("bindRoleTools applies the policy gate to the wired executes", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-bindrole-gate-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-bindrole-gate-"));
   try {
     const ws = new LocalWorkspace({ cwd: root });
     const deps = makeDeps(root);
@@ -206,7 +206,7 @@ function execOf(
 }
 
 test("wired catalog: context7_query returns the resolved library record", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-context7-"));
   try {
     const catalog = wiredToolCatalog(makeDepsWith(root, makeStubContext7()));
     const result = (await execOf(catalog, "context7_query")(
@@ -223,7 +223,7 @@ test("wired catalog: context7_query returns the resolved library record", async 
 });
 
 test("wired catalog: web_search returns the search results", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-brave-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-brave-"));
   try {
     const catalog = wiredToolCatalog(makeDepsWith(root, undefined, makeStubBrave()));
     const result = (await execOf(catalog, "web_search")(
@@ -239,7 +239,7 @@ test("wired catalog: web_search returns the search results", async () => {
 });
 
 test("wired catalog: a missing context7 credential is a typed result, not a throw", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-auth-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-context7-auth-"));
   try {
     const catalog = wiredToolCatalog(
       makeDepsWith(
@@ -260,7 +260,7 @@ test("wired catalog: a missing context7 credential is a typed result, not a thro
 });
 
 test("wired catalog: every context7 failure mode is a distinct typed result", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-modes-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-context7-modes-"));
   const cases: Array<[Error, string]> = [
     [new Context7UnauthenticatedError(), "Context7Unauthenticated"],
     [new Context7NotFoundError("nope"), "Context7NotFound"],
@@ -284,7 +284,7 @@ test("wired catalog: every context7 failure mode is a distinct typed result", as
 });
 
 test("wired catalog: a missing brave credential is a typed result, not a throw", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-brave-auth-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-brave-auth-"));
   try {
     const catalog = wiredToolCatalog(
       makeDepsWith(root, undefined, makeStubBrave({ error: new BraveSearchUnavailableError() })),
@@ -302,7 +302,7 @@ test("wired catalog: a missing brave credential is a typed result, not a throw",
 });
 
 test("wired catalog: the context7 tool's description states the resolution contract", () => {
-  const catalog = wiredToolCatalog(makeDeps(mkdtempSync(join(tmpdir(), "dsf-wired-desc-"))));
+  const catalog = wiredToolCatalog(makeDeps(mkdtempSync(join(tmpdir(), "l3sf-wired-desc-"))));
   const description = catalog.context7_query?.description ?? "";
   assert.match(description, /resolve a package name/i);
   assert.match(description, /documentation excerpt/i);
@@ -338,7 +338,7 @@ test("wired catalog: every tool a role declares has a working binding", async ()
 });
 
 test("wired catalog: the policy gate still governs the external-lookup tools", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-gate-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-context7-gate-"));
   try {
     const denyAll = {
       name: "deny-all",
@@ -400,7 +400,7 @@ const ORIGINAL_BRAVE_KEY = process.env["BRAVE_SEARCH_API_KEY"];
 
 test("wired catalog: with no context7 credential the tool returns a typed reason", async () => {
   delete process.env["CONTEXT7_API_KEY"];
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-context7-nokey-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-context7-nokey-"));
   try {
     const catalog = wiredToolCatalog(makeDeps(root));
     const result = (await execOf(catalog, "context7_query")(
@@ -417,7 +417,7 @@ test("wired catalog: with no context7 credential the tool returns a typed reason
 
 test("wired catalog: with no brave credential the tool returns a typed reason", async () => {
   delete process.env["BRAVE_SEARCH_API_KEY"];
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-brave-nokey-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-brave-nokey-"));
   try {
     const catalog = wiredToolCatalog(makeDeps(root));
     const result = (await execOf(catalog, "web_search")(
@@ -476,7 +476,7 @@ test("wired catalog: git_status reports tracked and untracked paths", async () =
 });
 
 test("wired catalog: git_status reports that a non-git tree has no status", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-git-status-plain-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-git-status-plain-"));
   try {
     const catalog = wiredToolCatalog(makeDeps(root));
     const result = (await execOf(catalog, "git_status")({}, { toolCallId: "call_1" })) as {
@@ -673,7 +673,7 @@ test("wired catalog: append_audit records the note in the ticket's audit trail",
       ...makeDeps(root),
       ticketPath,
       generateEventId: () => `evt-dispatch-${(counter += 1).toString().padStart(4, "0")}`,
-      actorId: "dsf-implement",
+      actorId: "l3sf-implement",
     };
     const catalog = wiredToolCatalog(deps);
     const result = (await execOf(catalog, "append_audit")(
@@ -700,7 +700,7 @@ test("wired catalog: append_audit records the note in the ticket's audit trail",
     };
     assert.equal(parsed.event_type, "note");
     assert.equal(parsed.actor_type, "agent");
-    assert.equal(parsed.actor_id, "dsf-implement");
+    assert.equal(parsed.actor_id, "l3sf-implement");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -29,13 +29,13 @@ import { dispatchUnderLock } from "../../../lib/engine/verbs/dispatch.ts";
 import { DispatchError } from "../../../lib/engine/dispatch-error.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 
-const FEATURE = "dsf-dispatch-corrective";
+const FEATURE = "l3sf-dispatch-corrective";
 const AGENT_DOCS_DIR = "docs/agents";
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-corrective-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-corrective-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -74,8 +74,8 @@ Test body.
 function makeTriageEnvelope(overrides: Record<string, unknown>): Envelope {
   return {
     operation_id: "op-corrective",
-    ticket_id: ".scratch/dsf-dispatch-corrective/issues/01-empty-proposed-state-probe.md",
-    agent: "dsf-triage",
+    ticket_id: ".scratch/l3sf-dispatch-corrective/issues/01-empty-proposed-state-probe.md",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",

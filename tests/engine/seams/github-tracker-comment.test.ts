@@ -1,6 +1,6 @@
 // Ticket 20 seam tests — the shared `gh issue comment` write seam
 // (`github-tracker-comment.ts`) and the GH-tracker production runtime
-// for `dsf answer-gate` (`lib/intake-runtime-github.ts`).
+// for `l3sf answer-gate` (`lib/intake-runtime-github.ts`).
 //
 // The shared seam replaces the inline `gh issue comment --repo ...
 // --body '...'` shell invocation that the dispatch arms (tickets
@@ -39,11 +39,11 @@ import {
  */
 const tempDirs: string[] = [];
 function makeFixtureTicketDir(): { cwd: string; cleanup: () => void } {
-  const cwd = mkdtempSync(join(tmpdir(), "dsf-gh-answer-gate-"));
+  const cwd = mkdtempSync(join(tmpdir(), "l3sf-gh-answer-gate-"));
   tempDirs.push(cwd);
-  const issuesDir = join(cwd, ".scratch", "dsf-github-tracker", "issues");
+  const issuesDir = join(cwd, ".scratch", "l3sf-github-tracker", "issues");
   mkdirSync(issuesDir, { recursive: true });
-  const ticketPath = ".scratch/dsf-github-tracker/issues/02-gh-tracker-t08-merge.md";
+  const ticketPath = ".scratch/l3sf-github-tracker/issues/02-gh-tracker-t08-merge.md";
   writeFileSync(
     join(cwd, ticketPath),
     [
@@ -211,7 +211,7 @@ const ISSUE_BODY = [
   // The GH-tracker's intake path stamps this metadata block at the
   // top of the Issue body in plain-text `key: value` form. The
   // runtime's extractor parses it line-by-line.
-  "ticket_path: .scratch/dsf-github-tracker/issues/02-gh-tracker-t08-merge.md",
+  "ticket_path: .scratch/l3sf-github-tracker/issues/02-gh-tracker-t08-merge.md",
   "spec_version: 1.0.0",
   "acceptance_criteria_version: 1.1.0",
   "",
@@ -227,7 +227,7 @@ function baseRuntimeOptions(opts?: Partial<ProductionAnswerGateOptions>): Produc
     issueNumber: ISSUE_NUMBER_RT,
     repo: REPO,
     cwd,
-    feature: "dsf-github-tracker",
+    feature: "l3sf-github-tracker",
     decision: "approve_refinement",
     shellOut: async () => ({ stdout: "" }),
     ...opts,

@@ -16,7 +16,7 @@ import { readTicket } from "../lib/ticket-file.ts";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-intake-runtime-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-intake-runtime-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -50,7 +50,7 @@ test("runProductionIntake normalizes a free-form local ticket file end-to-end", 
     assert.equal(persisted.body, "User wants a dark-mode toggle.");
     assert.equal(persisted.auditEvents.length, 1);
     assert.equal(persisted.auditEvents[0]?.event_type, "note");
-    assert.equal(persisted.auditEvents[0]?.actor_id, "dsf-orchestrator");
+    assert.equal(persisted.auditEvents[0]?.actor_id, "l3sf-orchestrator");
     assert.match(
       persisted.auditEvents[0]?.reason ?? "",
       /^intake normalized: local \(.+\)$/,
@@ -68,7 +68,7 @@ test("runProductionIntake normalizes a free-form local ticket file end-to-end", 
   }
 });
 
-test("runProductionIntake refuses with intake.not_a_dsf_ticket for a wayfinder body and writes nothing", async () => {
+test("runProductionIntake refuses with intake.not_a_l3sf_ticket for a wayfinder body and writes nothing", async () => {
   const dir = makeTempDir();
   try {
     mkdirSync(join(dir, "issues"), { recursive: true });
@@ -92,7 +92,7 @@ test("runProductionIntake refuses with intake.not_a_dsf_ticket for a wayfinder b
       kind: "local",
     });
     assert.equal(result.kind, "refusal");
-    assert.equal(result.reason, "intake.not_a_dsf_ticket");
+    assert.equal(result.reason, "intake.not_a_l3sf_ticket");
 
     const raw = readFileSync(ticketPath, "utf8");
     assert.ok(
@@ -104,7 +104,7 @@ test("runProductionIntake refuses with intake.not_a_dsf_ticket for a wayfinder b
   }
 });
 
-test("runProductionIntake refuses a bare multi-line audit-event JSON body as intake.not_a_dsf_ticket and writes nothing", async () => {
+test("runProductionIntake refuses a bare multi-line audit-event JSON body as intake.not_a_l3sf_ticket and writes nothing", async () => {
   const dir = makeTempDir();
   try {
     mkdirSync(join(dir, "issues"), { recursive: true });
@@ -124,7 +124,7 @@ test("runProductionIntake refuses a bare multi-line audit-event JSON body as int
       kind: "local",
     });
     assert.equal(result.kind, "refusal");
-    assert.equal(result.reason, "intake.not_a_dsf_ticket");
+    assert.equal(result.reason, "intake.not_a_l3sf_ticket");
 
     const raw = readFileSync(ticketPath, "utf8");
     assert.equal(raw, source, "refusal must not rewrite the file");
@@ -133,7 +133,7 @@ test("runProductionIntake refuses a bare multi-line audit-event JSON body as int
   }
 });
 
-test("runProductionIntake refuses an already_in_flight-shaped wayfinder body as intake.not_a_dsf_ticket and writes nothing", async () => {
+test("runProductionIntake refuses an already_in_flight-shaped wayfinder body as intake.not_a_l3sf_ticket and writes nothing", async () => {
   const dir = makeTempDir();
   try {
     mkdirSync(join(dir, "issues"), { recursive: true });
@@ -147,7 +147,7 @@ test("runProductionIntake refuses an already_in_flight-shaped wayfinder body as 
       "What about X?",
       "",
       "## Audit",
-      '{"event_id":"1","ticket_id":"04","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"dsf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}',
+      '{"event_id":"1","ticket_id":"04","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"l3sf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}',
       "",
     ].join("\n");
     writeFileSync(ticketPath, source, "utf8");
@@ -157,7 +157,7 @@ test("runProductionIntake refuses an already_in_flight-shaped wayfinder body as 
       kind: "local",
     });
     assert.equal(result.kind, "refusal");
-    assert.equal(result.reason, "intake.not_a_dsf_ticket");
+    assert.equal(result.reason, "intake.not_a_l3sf_ticket");
 
     const raw = readFileSync(ticketPath, "utf8");
     assert.equal(raw, source, "refusal must not rewrite the file");
@@ -179,7 +179,7 @@ test("runProductionIntake records a rejection audit event when refusing an in-fl
         "An in-flight ticket that should not be re-intaken.",
         "",
         "## Audit",
-        `{"event_id":"e1","ticket_id":"03","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"dsf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}`,
+        `{"event_id":"e1","ticket_id":"03","event_type":"transition","transition_id":"T02","from_state":"needs-triage","to_state":"ready-to-spec","actor_type":"agent","actor_id":"l3sf-triage","operation_id":"","reason":"triaged","evidence_refs":[],"timestamp":"2026-09-17T12:00:00.000Z"}`,
         "",
       ].join("\n"),
       "utf8",
@@ -197,7 +197,7 @@ test("runProductionIntake records a rejection audit event when refusing an in-fl
     assert.equal(persisted.auditEvents.length, 2);
     const rejection = persisted.auditEvents[1];
     assert.equal(rejection?.event_type, "rejection");
-    assert.equal(rejection?.actor_id, "dsf-orchestrator");
+    assert.equal(rejection?.actor_id, "l3sf-orchestrator");
     assert.equal(rejection?.actor_type, "orchestrator");
     assert.match(
       rejection?.reason ?? "",
@@ -241,7 +241,7 @@ test("runProductionIntake records a rejection audit event for intake.audit_headi
     assert.equal(persisted.auditEvents.length, 1);
     const rejection = persisted.auditEvents[0];
     assert.equal(rejection?.event_type, "rejection");
-    assert.equal(rejection?.actor_id, "dsf-orchestrator");
+    assert.equal(rejection?.actor_id, "l3sf-orchestrator");
     assert.match(
       rejection?.reason ?? "",
       /^intake refusal: intake\.audit_heading_missing/,

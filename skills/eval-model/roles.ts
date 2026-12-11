@@ -1,5 +1,5 @@
 // Role metadata for the eval-model tool. The tool imports every role contract
-// from DSF's own source — `RoleTooling` from each `skills/dsf-<role>/schemas.ts`,
+// from L3SF's own source — `RoleTooling` from each `skills/l3sf-<role>/schemas.ts`,
 // the bundled prompt files from `lib/engine/langgraph/prompts/`, the tool
 // input schemas from `lib/engine/seams/tools.ts`, and the typed envelope
 // schemas from `lib/engine/envelope_impl/schemas.ts` — so the probe matrix can
@@ -12,11 +12,11 @@ import { fileURLToPath } from "node:url";
 
 import type { RoleName } from "./schemas.ts";
 
-import { RoleTooling as TriageTooling } from "../dsf-triage/schemas.ts";
-import { RoleTooling as RefineTooling } from "../dsf-refine/schemas.ts";
-import { RoleTooling as ImplementTooling } from "../dsf-implement/schemas.ts";
-import { RoleTooling as ReviewTooling } from "../dsf-review/schemas.ts";
-import { RoleTooling as VerifyTooling } from "../dsf-verify/schemas.ts";
+import { RoleTooling as TriageTooling } from "../l3sf-triage/schemas.ts";
+import { RoleTooling as RefineTooling } from "../l3sf-refine/schemas.ts";
+import { RoleTooling as ImplementTooling } from "../l3sf-implement/schemas.ts";
+import { RoleTooling as ReviewTooling } from "../l3sf-review/schemas.ts";
+import { RoleTooling as VerifyTooling } from "../l3sf-verify/schemas.ts";
 
 import {
   RoleEnvelopeSchema,
@@ -46,7 +46,7 @@ export const ROLE_META: Readonly<Record<RoleName, RoleMeta>> = {
   triage: {
     role: "triage",
     tools: TriageTooling.tools,
-    promptFile: "dsf-triage.md",
+    promptFile: "l3sf-triage.md",
     envelopeSchema: RoleEnvelopeSchema.triage,
     forcedTool: "read_file",
     quoteSlot: "triage_analysis.body_quote",
@@ -54,7 +54,7 @@ export const ROLE_META: Readonly<Record<RoleName, RoleMeta>> = {
   refine: {
     role: "refine",
     tools: RefineTooling.tools,
-    promptFile: "dsf-refine.md",
+    promptFile: "l3sf-refine.md",
     envelopeSchema: RoleEnvelopeSchema.refine,
     forcedTool: "read_file",
     quoteSlot: null,
@@ -62,7 +62,7 @@ export const ROLE_META: Readonly<Record<RoleName, RoleMeta>> = {
   implement: {
     role: "implement",
     tools: ImplementTooling.tools,
-    promptFile: "dsf-implement.md",
+    promptFile: "l3sf-implement.md",
     envelopeSchema: RoleEnvelopeSchema.implement,
     forcedTool: "read_file",
     quoteSlot: null,
@@ -70,7 +70,7 @@ export const ROLE_META: Readonly<Record<RoleName, RoleMeta>> = {
   review: {
     role: "review",
     tools: ReviewTooling.tools,
-    promptFile: "dsf-review.md",
+    promptFile: "l3sf-review.md",
     envelopeSchema: RoleEnvelopeSchema.review,
     forcedTool: "read_file",
     quoteSlot: null,
@@ -78,29 +78,29 @@ export const ROLE_META: Readonly<Record<RoleName, RoleMeta>> = {
   verify: {
     role: "verify",
     tools: VerifyTooling.tools,
-    promptFile: "dsf-verify.md",
+    promptFile: "l3sf-verify.md",
     envelopeSchema: RoleEnvelopeSchema.verify,
     forcedTool: "read_file",
     quoteSlot: null,
   },
 };
 
-// Splits a DSF model id (`provider/<id>`) into its provider and the id the
-// provider adapter actually sends on the wire. Reuses DSF's own `parseModelId`
+// Splits a L3SF model id (`provider/<id>`) into its provider and the id the
+// provider adapter actually sends on the wire. Reuses L3SF's own `parseModelId`
 // so the eval tool stays in lockstep with `lib/ai/provider.ts`: a bare id (no
 // `/`) resolves to the default provider, and the wire model is everything
 // after the first slash. The eval tool speaks the OpenAI-compatible
 // chat/completions wire, so `provider` is validated by the caller.
-export function toWireModel(dsfModelId: string): { provider: string; model: string } {
-  const { provider, modelId } = parseModelId(dsfModelId);
+export function toWireModel(l3sfModelId: string): { provider: string; model: string } {
+  const { provider, modelId } = parseModelId(l3sfModelId);
   return { provider, model: modelId };
 }
 
-// The repo root the eval-model tool ships inside. DSF_HOME wins when set
+// The repo root the eval-model tool ships inside. L3SF_HOME wins when set
 // (installed / symlinked layout); otherwise the tool resolves from its own
-// file location — `<DSF_HOME>/skills/eval-model/roles.ts` → `<DSF_HOME>`.
-export function dsfHomeRoot(): string {
-  const envHome = process.env["DSF_HOME"];
+// file location — `<L3SF_HOME>/skills/eval-model/roles.ts` → `<L3SF_HOME>`.
+export function l3sfHomeRoot(): string {
+  const envHome = process.env["L3SF_HOME"];
   if (typeof envHome === "string" && envHome.trim().length > 0) {
     return resolve(envHome);
   }
@@ -113,14 +113,14 @@ export function dsfHomeRoot(): string {
 // lib/engine/dispatch.ts concatenates the raw file with the context block).
 export function readRolePrompt(role: RoleName): string {
   const meta = ROLE_META[role];
-  const root = dsfHomeRoot();
+  const root = l3sfHomeRoot();
   const candidate = resolve(root, "lib", "engine", "langgraph", "prompts", meta.promptFile);
   try {
     return readFileSync(candidate, "utf8");
   } catch {
     throw new Error(
       `eval-model: role prompt '${meta.promptFile}' not found at '${candidate}' ` +
-        `(resolved DSF home: '${root}')`,
+        `(resolved L3SF home: '${root}')`,
     );
   }
 }
@@ -148,7 +148,7 @@ export function buildProbePrompt(role: RoleName, ticketPath: string): string {
   // mirrors the dispatcher shape so a route evaluation probes what
   // production actually sends.
   const base =
-    "### Context (rendered by dsf dispatch)\n\n" +
+    "### Context (rendered by l3sf dispatch)\n\n" +
     `- ticket_path: ${ticketPath}\n` +
     "- feature_slug: eval-model\n" +
     "- current_state: needs-triage\n\n" +

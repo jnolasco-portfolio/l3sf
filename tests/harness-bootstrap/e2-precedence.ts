@@ -1,7 +1,7 @@
 // E2: `OPENCODE_CONFIG_CONTENT` precedence pinning probe — RETIRED observation
 // (ADR-0011 / ticket 13). ADR-0009's E2 acceptance (the engine's per-spawn
 // `OPENCODE_CONFIG_CONTENT` overriding planted project-side
-// `.opencode/agents/dsf-*.md`) described the opencode-era carrier, which
+// `.opencode/agents/l3sf-*.md`) described the opencode-era carrier, which
 // ticket 13 deleted: the engine no longer spawns a worker binary and ships no
 // OPENCODE_* env. The probe is kept as a hermetic historical fixture (no
 // opencode subprocess, no LLM, no network) that still documents the
@@ -78,7 +78,7 @@ export function probePrecedencePinning(
       reason:
         "E2: OPENCODE_CONFIG_CONTENT precedence did not pin the per-role permission block; " +
         "the dispatch primitive must rely on env-var overrides only and stop trusting " +
-        "project-side .opencode/agents/dsf-*.md files",
+        "project-side .opencode/agents/l3sf-*.md files",
     };
   }
   for (const [key, value] of Object.entries(resolution.envBlock)) {

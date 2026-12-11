@@ -28,7 +28,7 @@ test("parseTrackerKind returns 'other' for an unrecognised tracker kind", () => 
 });
 
 test("parseTrackerKind returns 'github' for a docs/agents/issue-tracker.md that declares GitHub", () => {
-  // Mirrors skills/dsf-setup-matt-pocock-skills/issue-tracker-github.md:1
+  // Mirrors skills/l3sf-setup-matt-pocock-skills/issue-tracker-github.md:1
   // (`# Issue tracker: GitHub`). The verb's GH-path branch consumes
   // this; without it the runtime wiring (ticket 22) cannot decide
   // whether to dispatch to runProductionAnswerGate or the local

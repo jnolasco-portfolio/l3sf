@@ -16,13 +16,13 @@ import {
 function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
   return {
     event_id: "evt-001",
-    ticket_id: ".scratch/dsf-v0/issues/01-x.md",
+    ticket_id: ".scratch/l3sf-v0/issues/01-x.md",
     event_type: "transition",
     transition_id: "T01",
     from_state: "needs-triage",
     to_state: "needs-info",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-001",
     reason: "Missing information",
     evidence_refs: [{ artifact_id: "art-1" }],
@@ -33,7 +33,7 @@ function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
 
 test("AUDIT_EVENT_TYPES contains the canonical event types", () => {
   // ADR-0025 extends the canonical set with "policy_write" emitted by the
-  // dsf policy verb. The three original kinds remain.
+  // l3sf policy verb. The three original kinds remain.
   assert.deepEqual(
     [...AUDIT_EVENT_TYPES].sort(),
     ["note", "policy_write", "rejection", "transition"],

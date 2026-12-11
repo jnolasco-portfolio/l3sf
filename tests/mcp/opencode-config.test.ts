@@ -1,10 +1,10 @@
 // Partial read-only MCP bridge — opencode.json registration tests
 // (ticket 03, AC-7 + AC-8). The bridge is wired into both
-// `<DSF_HOME>/.opencode/opencode.json` (via `ensureDsfSkillRegistration`)
+// `<L3SF_HOME>/.opencode/opencode.json` (via `ensureL3sfSkillRegistration`)
 // and `<target>/.opencode/opencode.json` (via
 // `ensureTargetSkillRegistration`). Both helpers must:
 //
-//   - write an `mcp.dsf` entry with the correct command (`tsx` + bin path)
+//   - write an `mcp.l3sf` entry with the correct command (`tsx` + bin path)
 //   - preserve pre-existing `mcp.<other>` keys (e.g. `mcp.github`)
 //   - preserve `model`, `provider`, and `theme` keys (the existing
 //     contract pinned by `tests/setup.test.ts:1469` and `tests/tui.test.ts:348`)
@@ -17,29 +17,29 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  ensureDsfSkillRegistration,
+  ensureL3sfSkillRegistration,
   ensureTargetSkillRegistration,
 } from "../../lib/engine/verbs/opencode-skill-config.ts";
 import { MCP_SERVER_NAME } from "../../lib/mcp/server.ts";
 
 function makeTempDir(): string {
-  return mkdtempSync(join(tmpdir(), "dsf-mcp-config-"));
+  return mkdtempSync(join(tmpdir(), "l3sf-mcp-config-"));
 }
 
 function cleanup(dir: string): void {
   rmSync(dir, { recursive: true, force: true });
 }
 
-// --- DSF_HOME opencode.json ----------------------------------------------
+// --- L3SF_HOME opencode.json ----------------------------------------------
 
-test("mcp: ensureDsfSkillRegistration writes mcp.<serverName> with the bin command (AC-7)", () => {
+test("mcp: ensureL3sfSkillRegistration writes mcp.<serverName> with the bin command (AC-7)", () => {
   const dir = makeTempDir();
-  const fakeHome = dir; // <DSF_HOME>
+  const fakeHome = dir; // <L3SF_HOME>
   try {
-    // The DSF_HOME helper assumes .opencode/ already exists (the
+    // The L3SF_HOME helper assumes .opencode/ already exists (the
     // package.json postinstall script creates it on `npm install`).
     mkdirSync(join(fakeHome, ".opencode"), { recursive: true });
-    const wrote = ensureDsfSkillRegistration(fakeHome);
+    const wrote = ensureL3sfSkillRegistration(fakeHome);
     assert.equal(wrote, true, "first call must write the file");
     const parsed = JSON.parse(
       readFileSync(join(fakeHome, ".opencode", "opencode.json"), "utf8"),
@@ -53,26 +53,26 @@ test("mcp: ensureDsfSkillRegistration writes mcp.<serverName> with the bin comma
     assert.equal(mcpEntry.type, "local");
     assert.deepEqual(mcpEntry.command, [
       join(fakeHome, "node_modules", ".bin", "tsx"),
-      join(fakeHome, "bin", "dsf-mcp.ts"),
+      join(fakeHome, "bin", "l3sf-mcp.ts"),
     ]);
   } finally {
     cleanup(dir);
   }
 });
 
-test("mcp: ensureDsfSkillRegistration is a no-op when content already matches (AC-7)", () => {
+test("mcp: ensureL3sfSkillRegistration is a no-op when content already matches (AC-7)", () => {
   const dir = makeTempDir();
   try {
     mkdirSync(join(dir, ".opencode"), { recursive: true });
-    ensureDsfSkillRegistration(dir);
-    const second = ensureDsfSkillRegistration(dir);
+    ensureL3sfSkillRegistration(dir);
+    const second = ensureL3sfSkillRegistration(dir);
     assert.equal(second, false, "second call with matching content must be a no-op");
   } finally {
     cleanup(dir);
   }
 });
 
-test("mcp: ensureDsfSkillRegistration preserves pre-existing mcp entries (AC-7)", () => {
+test("mcp: ensureL3sfSkillRegistration preserves pre-existing mcp entries (AC-7)", () => {
   const dir = makeTempDir();
   try {
     // Seed a file with `mcp.github` plus stale skills.
@@ -86,7 +86,7 @@ test("mcp: ensureDsfSkillRegistration preserves pre-existing mcp entries (AC-7)"
         skills: ["/some/old/skills"],
       }, null, 2),
     );
-    ensureDsfSkillRegistration(dir);
+    ensureL3sfSkillRegistration(dir);
     const parsed = JSON.parse(readFileSync(target, "utf8")) as {
       mcp: Record<string, { type: string; command: string[] }>;
       skills: string[];
@@ -99,7 +99,7 @@ test("mcp: ensureDsfSkillRegistration preserves pre-existing mcp entries (AC-7)"
   }
 });
 
-test("mcp: ensureDsfSkillRegistration preserves model/provider/theme keys (AC-7)", () => {
+test("mcp: ensureL3sfSkillRegistration preserves model/provider/theme keys (AC-7)", () => {
   const dir = makeTempDir();
   try {
     mkdirSync(join(dir, ".opencode"), { recursive: true });
@@ -115,7 +115,7 @@ test("mcp: ensureDsfSkillRegistration preserves model/provider/theme keys (AC-7)
         skills: [],
       }, null, 2),
     );
-    ensureDsfSkillRegistration(dir);
+    ensureL3sfSkillRegistration(dir);
     const parsed = JSON.parse(readFileSync(target, "utf8")) as {
       model: string;
       provider: unknown;
@@ -151,7 +151,7 @@ test("mcp: ensureTargetSkillRegistration writes mcp.<serverName> on the target (
     assert.ok(mcpEntry, "mcp entry must be written");
     assert.deepEqual(mcpEntry.command, [
       join(home, "node_modules", ".bin", "tsx"),
-      join(home, "bin", "dsf-mcp.ts"),
+      join(home, "bin", "l3sf-mcp.ts"),
     ]);
     assert.deepEqual(parsed.skills, [`${home}/skills`]);
   } finally {
@@ -203,13 +203,13 @@ test("mcp: ensureTargetSkillRegistration preserves pre-existing mcp keys (AC-7)"
 
 // --- harness fails open (AC: registration must not crash) ---------------
 
-test("mcp: ensureDsfSkillRegistration is safe when the file is malformed JSON", () => {
+test("mcp: ensureL3sfSkillRegistration is safe when the file is malformed JSON", () => {
   const dir = makeTempDir();
   try {
     mkdirSync(join(dir, ".opencode"), { recursive: true });
     writeFileSync(join(dir, ".opencode", "opencode.json"), "{not valid json");
     // Should not throw; should fall through to a rewrite.
-    const wrote = ensureDsfSkillRegistration(dir);
+    const wrote = ensureL3sfSkillRegistration(dir);
     assert.equal(wrote, true);
     const parsed = JSON.parse(
       readFileSync(join(dir, ".opencode", "opencode.json"), "utf8"),

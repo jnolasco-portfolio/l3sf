@@ -1,5 +1,5 @@
 // GitHub tracker dispatch seam — T08 trigger detector (ticket 02 of
-// dsf-github-tracker). The T08 transition
+// l3sf-github-tracker). The T08 transition
 // (`spec-awaiting-human` -> `ready-to-implement`) fires when the spec PR
 // (PR-A) has been approved AND actually merged. This seam consumes
 // ticket 01's `readPrReviewState` to detect the trigger condition, builds
@@ -296,7 +296,7 @@ function buildHumanGateEnvelope(args: {
   const base = {
     operation_id: args.operationId,
     ticket_id: args.ticketId,
-    agent: "dsf-gh-t08",
+    agent: "l3sf-gh-t08",
     status: "succeeded" as const,
     proposed_state: "ready-to-implement",
     current_state_observed: "spec-awaiting-human",

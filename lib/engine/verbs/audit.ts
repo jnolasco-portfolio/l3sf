@@ -12,7 +12,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
-      message: "usage: dsf audit <NN> [--feature=<slug>] [--event-type=<type>]",
+      message: "usage: l3sf audit <NN> [--feature=<slug>] [--event-type=<type>]",
     });
     return 1;
   }

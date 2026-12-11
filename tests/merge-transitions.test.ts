@@ -31,7 +31,7 @@ import {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-merge-smoke-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-merge-smoke-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -53,13 +53,13 @@ function resetCounter(): void {
   eventCounter = 0;
 }
 
-const MERGE_TICKET_ID = ".scratch/dsf-v0/issues/09-merge-sub-agent.md";
+const MERGE_TICKET_ID = ".scratch/l3sf-v0/issues/09-merge-sub-agent.md";
 
 function makeAgentResult(overrides: Partial<FlattenedEnvelope> = {}): FlattenedEnvelope {
   return {
     operation_id: "op-default",
     ticket_id: MERGE_TICKET_ID,
-    agent: "dsf-merge",
+    agent: "l3sf-merge",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "ready-to-merge",
@@ -96,7 +96,7 @@ function t11Event(): AuditEvent {
     from_state: "ready-to-implement",
     to_state: "ready-for-ci",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-t11",
     reason:
       "implemented AC-001 [commit: abc1234; spec 1.0.0; acceptance criteria 1.1.0]",
@@ -114,7 +114,7 @@ function t18Event(): AuditEvent {
     from_state: "ready-for-review",
     to_state: "ready-for-verify",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-t18",
     reason: "[review: approved; commit abc1234; 0 blocking findings out of 1]",
     evidence_refs: [{ artifact_id: "review-1" }],
@@ -131,7 +131,7 @@ function t20Event(): AuditEvent {
     from_state: "ready-for-verify",
     to_state: "awaiting-human-decision",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-t20",
     reason:
       "[verification: passed; commit abc1234; criteria: AC-001=passed; commands: npm run test]",
@@ -152,7 +152,7 @@ function t23Event(): AuditEvent {
     from_state: "ready-for-verify",
     to_state: "awaiting-human-decision",
     actor_type: "agent",
-    actor_id: "dsf-verify",
+    actor_id: "l3sf-verify",
     operation_id: "op-t23",
     reason:
       "[verification: blocked; commit abc1234; unverified criteria: AC-002=not_run]",
@@ -204,14 +204,14 @@ const TICKET_BODY = `# 09: Merge Sub-agent
 `;
 
 function ticketPathIn(dir: string): string {
-  return join(dir, ".scratch", "dsf-v0", "issues", "09-merge-sub-agent.md");
+  return join(dir, ".scratch", "l3sf-v0", "issues", "09-merge-sub-agent.md");
 }
 
 function mergeArtifact(id = "merge-record-1"): OutputArtifact {
   return {
     artifact_id: id,
     type: "merge-record",
-    uri: "file:///.scratch/dsf-v0/merges/09-merge-sub-agent/merge-record.json",
+    uri: "file:///.scratch/l3sf-v0/merges/09-merge-sub-agent/merge-record.json",
     content_sha256: "abc",
     created_at: "2025-01-01T00:00:02Z",
   };
@@ -272,7 +272,7 @@ function inputs(overrides: Partial<DecideInputs>): DecideInputs {
       evidenceRecordedAt: null,
     },
     agentResult: makeAgentResult(),
-    actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+    actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
     timestamp: "2025-01-01T00:00:02Z",
     generateEventId: nextEventId,
     ...overrides,
@@ -296,7 +296,7 @@ async function recordDecision(
 
 function createMergeTicket(dir: string): string {
   const ticketPath = ticketPathIn(dir);
-  mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+  mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
   writeFileSync(
     ticketPath,
     "Status: ready-to-merge\n\n" +
@@ -321,12 +321,12 @@ test("smoke: T23 (blocked verify) + T26 (human ship) merges via T28", async () =
   resetCounter();
   const dir = makeTempDir();
   try {
-    const issuesDir = join(dir, ".scratch", "dsf-v0", "issues");
+    const issuesDir = join(dir, ".scratch", "l3sf-v0", "issues");
     mkdirSync(issuesDir, { recursive: true });
     const ticketPath = join(
       dir,
       ".scratch",
-      "dsf-v0",
+      "l3sf-v0",
       "issues",
       "09-merge-sub-agent.md",
     );
@@ -365,7 +365,7 @@ test("smoke: T23 (blocked verify) + T26 (human ship) merges via T28", async () =
         created_at: "2025-01-01T00:00:02Z",
         merge_analysis: makeMerge(),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -405,7 +405,7 @@ test("smoke: ready-to-merge -> all guards pass -> merge executes (T28) -> done w
         created_at: "2025-01-01T00:00:02Z",
         merge_analysis: makeMerge(),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -418,7 +418,7 @@ test("smoke: ready-to-merge -> all guards pass -> merge executes (T28) -> done w
     // `## Audit` is self-describing (ticket 09 item 11).
     const reason = decision.auditEvent.reason;
     assert.match(reason, /merge: succeeded/);
-    assert.match(reason, /ticket \.scratch\/dsf-v0\/issues\/09-merge-sub-agent\.md/);
+    assert.match(reason, /ticket \.scratch\/l3sf-v0\/issues\/09-merge-sub-agent\.md/);
     assert.match(reason, /source feat\/09-merge/);
     assert.match(reason, /target main/);
     assert.match(reason, /approved_commit abc1234/);
@@ -469,7 +469,7 @@ test("smoke: merge accepts a full-length approved commit with the audited 7-char
           merge_record: makeRecord({ approved_commit_sha: fullSha }),
         }),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:03Z",
       generateEventId: nextEventId,
     });
@@ -508,7 +508,7 @@ test("smoke: ready-to-merge -> merge conflict (T29) -> awaiting-human-decision w
           reason: "git reported a merge conflict in src/feature.ts; a human must decide",
         }),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -569,7 +569,7 @@ test("smoke: ready-to-merge -> a guard fails (T29) -> awaiting-human-decision wi
           reason: "guard failure: the rebase strategy is not authorized for the protected target",
         }),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });

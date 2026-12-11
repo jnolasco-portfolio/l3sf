@@ -23,10 +23,10 @@ import { WorkspaceConfigSchema } from "../../../lib/engine/seams/workspace.ts";
 import { WorktreeWorkspace } from "../../../lib/engine/seams/workspace/worktree.ts";
 
 function makeWorktreeTempRepo(): { repo: string; baseSha: string } {
-  const repo = mkdtempSync(join(tmpdir(), "dsf-ws-head-"));
+  const repo = mkdtempSync(join(tmpdir(), "l3sf-ws-head-"));
   execSync("git init -q", { cwd: repo });
-  execSync('git config user.name "DSF Test"', { cwd: repo });
-  execSync('git config user.email "dsf-test@example.com"', { cwd: repo });
+  execSync('git config user.name "L3SF Test"', { cwd: repo });
+  execSync('git config user.email "l3sf-test@example.com"', { cwd: repo });
   writeFileSync(join(repo, "README.md"), "hello\n", "utf8");
   execSync("git add -A && git commit -qm init", { cwd: repo });
   execSync("git branch -M main", { cwd: repo });
@@ -35,10 +35,10 @@ function makeWorktreeTempRepo(): { repo: string; baseSha: string } {
 }
 
 function makeTempGitRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-workspace-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-workspace-test-"));
   execSync("git init -q", { cwd: dir });
-  execSync('git config user.name "DSF Test"', { cwd: dir });
-  execSync('git config user.email "dsf-test@example.com"', { cwd: dir });
+  execSync('git config user.name "L3SF Test"', { cwd: dir });
+  execSync('git config user.email "l3sf-test@example.com"', { cwd: dir });
   writeFileSync(join(dir, "README.md"), "hello\n", "utf8");
   execSync("git add -A && git commit -qm init", { cwd: dir });
   return dir;
@@ -230,7 +230,7 @@ test("LocalWorkspace.applyPatch: tolerates a diff with no trailing newline (untr
 // tree is not a git repo (guard no-ops).
 test("Workspace.workingHeadSha: LocalWorkspace resolves its root's HEAD; null off-repo", async () => {
   const repo = makeTempGitRepo();
-  const offRepo = mkdtempSync(join(tmpdir(), "dsf-offrepo-"));
+  const offRepo = mkdtempSync(join(tmpdir(), "l3sf-offrepo-"));
   try {
     const ws = new LocalWorkspace({ cwd: repo });
     const expected = execSync("git rev-parse HEAD", { cwd: repo, encoding: "utf8" }).trim();
@@ -250,7 +250,7 @@ test("Workspace.workingHeadSha: LocalWorkspace resolves its root's HEAD; null of
 // command); an empty list means the tree is clean.
 test("Workspace.workingTreeStatus: LocalWorkspace lists the tree's uncommitted paths; null off-repo", async () => {
   const repo = makeTempGitRepo();
-  const offRepo = mkdtempSync(join(tmpdir(), "dsf-offrepo-"));
+  const offRepo = mkdtempSync(join(tmpdir(), "l3sf-offrepo-"));
   try {
     const ws = new LocalWorkspace({ cwd: repo });
     assert.deepEqual(await ws.workingTreeStatus(), []);
@@ -297,7 +297,7 @@ test("Workspace.workingTreeStatus: WorktreeWorkspace reads the worktree's tree, 
   try {
     const ws = await WorktreeWorkspace.create({
       repoDir: repo,
-      dsfHome: repo,
+      l3sfHome: repo,
       feature: "treestatus",
       nn: "01",
     });
@@ -330,7 +330,7 @@ test("Workspace.workingHeadSha: WorktreeWorkspace resolves the worktree's HEAD, 
   try {
     const ws = await WorktreeWorkspace.create({
       repoDir: repo,
-      dsfHome: repo,
+      l3sfHome: repo,
       feature: "headsha",
       nn: "01",
     });

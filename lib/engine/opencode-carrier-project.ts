@@ -31,7 +31,7 @@ export interface DispatchProject {
   readonly agentPath: string;
   /** Path where the bridge writes the submitted envelope. */
   readonly envelopeOut: string;
-  /** Removes `dispatchDir` when called. Skipped when `DSF_OPENCODE_KEEP_DIR=1`. */
+  /** Removes `dispatchDir` when called. Skipped when `L3SF_OPENCODE_KEEP_DIR=1`. */
   readonly cleanup: () => Promise<void>;
 }
 
@@ -40,7 +40,7 @@ export interface BuildProjectInput {
   readonly threadId: string;
   readonly systemPrompt: string;
   readonly workspaceRoot: string;
-  readonly dsfHome: string;
+  readonly l3sfHome: string;
   readonly ticketPath: string | null;
   /** The resolved route: the provider declaration the harness resolves the model against. */
   readonly route?: CarrierRoute;
@@ -53,11 +53,11 @@ export interface BuildProjectInput {
  */
 export async function buildDispatchProject(input: BuildProjectInput): Promise<DispatchProject> {
   const sessionId = opencodeSessionId(input.threadId);
-  const dispatchDir = join(tmpdir(), `dsf-opencode-${input.role}-${sessionId}`);
+  const dispatchDir = join(tmpdir(), `l3sf-opencode-${input.role}-${sessionId}`);
   rmSync(dispatchDir, { recursive: true, force: true });
   mkdirSync(dispatchDir, { recursive: true, mode: 0o700 });
   const configPath = join(dispatchDir, "opencode.json");
-  const agentPath = join(dispatchDir, ".opencode", "agents", `dsf-${input.role}.md`);
+  const agentPath = join(dispatchDir, ".opencode", "agents", `l3sf-${input.role}.md`);
   const envelopeOut = join(dispatchDir, "envelope.json");
 
   // opencode discovers project agents only inside a project, and a project
@@ -65,7 +65,7 @@ export async function buildDispatchProject(input: BuildProjectInput): Promise<Di
   execFileSync("git", ["init", "-q"], { cwd: dispatchDir, stdio: "ignore" });
   // The config carries the endpoint's credentials, so the directory and the
   // file that holds them are owner-only. The dispatch directory is
-  // predictable from the thread id, and `DSF_OPENCODE_KEEP_DIR=1` leaves it
+  // predictable from the thread id, and `L3SF_OPENCODE_KEEP_DIR=1` leaves it
   // behind after the run.
   mkdirSync(join(dispatchDir, ".opencode", "agents"), { recursive: true, mode: 0o700 });
   writeFileSync(
@@ -79,7 +79,7 @@ export async function buildDispatchProject(input: BuildProjectInput): Promise<Di
       buildOpencodeConfig({
         role: input.role,
         workspaceRoot: input.workspaceRoot,
-        dsfHome: input.dsfHome,
+        l3sfHome: input.l3sfHome,
         envelopeOut,
         ticketPath: input.ticketPath,
         route: input.route,
@@ -96,7 +96,7 @@ export async function buildDispatchProject(input: BuildProjectInput): Promise<Di
     agentPath,
     envelopeOut,
     cleanup: async () => {
-      if (process.env.DSF_OPENCODE_KEEP_DIR !== "1") {
+      if (process.env.L3SF_OPENCODE_KEEP_DIR !== "1") {
         rmSync(dispatchDir, { recursive: true, force: true });
       }
     },

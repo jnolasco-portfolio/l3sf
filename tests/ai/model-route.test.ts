@@ -113,15 +113,15 @@ test("model route: an unreachable endpoint is a note, not an error", () => {
 });
 
 test("model route: the client-side route resolves the model and the caps", () => {
-  const original = process.env["DSF_MODEL"];
-  const originalBase = process.env["DSF_OPENAI_BASE_URL"];
-  const originalKey = process.env["DSF_OPENAI_API_KEY"];
-  const originalTokens = process.env["DSF_OPENAI_MAX_OUTPUT_TOKENS"];
+  const original = process.env["L3SF_MODEL"];
+  const originalBase = process.env["L3SF_OPENAI_BASE_URL"];
+  const originalKey = process.env["L3SF_OPENAI_API_KEY"];
+  const originalTokens = process.env["L3SF_OPENAI_MAX_OUTPUT_TOKENS"];
   try {
-    process.env["DSF_MODEL"] = "Ornith-1.5-35B-A3B-GGUF-Q4_K_M";
-    process.env["DSF_OPENAI_BASE_URL"] = "http://lemonade:13305/v1";
-    process.env["DSF_OPENAI_API_KEY"] = "test-key";
-    process.env["DSF_OPENAI_MAX_OUTPUT_TOKENS"] = "16384";
+    process.env["L3SF_MODEL"] = "Ornith-1.5-35B-A3B-GGUF-Q4_K_M";
+    process.env["L3SF_OPENAI_BASE_URL"] = "http://lemonade:13305/v1";
+    process.env["L3SF_OPENAI_API_KEY"] = "test-key";
+    process.env["L3SF_OPENAI_MAX_OUTPUT_TOKENS"] = "16384";
     const client = resolveModelRouteClient("implement");
     assert.equal(client.model, "Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
     assert.equal(client.provider, "openai");
@@ -129,13 +129,13 @@ test("model route: the client-side route resolves the model and the caps", () =>
     assert.equal(client.base_url, "http://lemonade:13305/v1");
     assert.equal(client.max_output_tokens, 16384);
   } finally {
-    if (original === undefined) delete process.env["DSF_MODEL"];
-    else process.env["DSF_MODEL"] = original;
-    if (originalBase === undefined) delete process.env["DSF_OPENAI_BASE_URL"];
-    else process.env["DSF_OPENAI_BASE_URL"] = originalBase;
-    if (originalKey === undefined) delete process.env["DSF_OPENAI_API_KEY"];
-    else process.env["DSF_OPENAI_API_KEY"] = originalKey;
-    if (originalTokens === undefined) delete process.env["DSF_OPENAI_MAX_OUTPUT_TOKENS"];
-    else process.env["DSF_OPENAI_MAX_OUTPUT_TOKENS"] = originalTokens;
+    if (original === undefined) delete process.env["L3SF_MODEL"];
+    else process.env["L3SF_MODEL"] = original;
+    if (originalBase === undefined) delete process.env["L3SF_OPENAI_BASE_URL"];
+    else process.env["L3SF_OPENAI_BASE_URL"] = originalBase;
+    if (originalKey === undefined) delete process.env["L3SF_OPENAI_API_KEY"];
+    else process.env["L3SF_OPENAI_API_KEY"] = originalKey;
+    if (originalTokens === undefined) delete process.env["L3SF_OPENAI_MAX_OUTPUT_TOKENS"];
+    else process.env["L3SF_OPENAI_MAX_OUTPUT_TOKENS"] = originalTokens;
   }
 });

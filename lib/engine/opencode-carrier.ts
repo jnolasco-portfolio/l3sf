@@ -5,7 +5,7 @@
 // per-dispatch opencode config outside the workspace, starts a private
 // `opencode serve` for that directory, waits until the MCP bridge reports
 // connected, sends the prompt with `opencode run --server`, and reads the
-// envelope the bridge validated and wrote to `DSF_ENVELOPE_OUT`. What DSF
+// envelope the bridge validated and wrote to `L3SF_ENVELOPE_OUT`. What L3SF
 // keeps is the state machine, the audit trail, the envelope schemas and the
 // pinned checkout; what it stops owning is the loop, the guards, the
 // compaction and the corrective re-parse.
@@ -18,7 +18,7 @@ import { z } from "zod";
 
 import { DispatchError } from "./dispatch-error.ts";
 import { RoleEnvelopeSchema, type DispatchEnvelope } from "./envelope.ts";
-import { ResearchArtifactSchema } from "../../skills/dsf-research/schemas.ts";
+import { ResearchArtifactSchema } from "../../skills/l3sf-research/schemas.ts";
 import { run as spawnRun, type SpawnOptions, type SpawnResult } from "./spawn.ts";
 import { parseRolePromptSections } from "./langgraph/role-prompt-sections.ts";
 import type { Role } from "./langgraph/roles.ts";
@@ -61,7 +61,7 @@ export const OPENCODE_STEP_CEILING: Readonly<Record<string, number>> = {
 // entry point that exposes the bridge's tools, and denying it leaves the model
 // with tool names it can only write as text. Measured on `Ornith-1.5-35B-A3B`
 // and `Qwen3.6-35B-A3B`: with `execute` denied both emit
-// `<tool_call><function=dsf_read_file>` as prose and the harness executes
+// `<tool_call><function=l3sf_read_file>` as prose and the harness executes
 // nothing; with it allowed both call the tools natively.
 const DENIED_BUILTINS = [
   "read",
@@ -82,8 +82,8 @@ export interface OpencodeDispatchInput {
   readonly prompt: string;
   /** The tree the role runs in — the pinned checkout when one was created. */
   readonly workspaceRoot: string;
-  /** `<DSF_HOME>`, where `bin/dsf-mcp.ts` lives. */
-  readonly dsfHome: string;
+  /** `<L3SF_HOME>`, where `bin/l3sf-mcp.ts` lives. */
+  readonly l3sfHome: string;
   readonly threadId: string;
   /** The ticket this dispatch is about; the bridge checks `body_quote` against it. */
   readonly ticketPath?: string | null;
@@ -105,12 +105,12 @@ export interface OpencodeDispatchResult {
 
 /** Whether the carrier writes its per-step tally to stderr. */
 export function carrierTraceEnabled(): boolean {
-  return (process.env.DSF_TRACE_CARRIER ?? "").trim() === "1";
+  return (process.env.L3SF_TRACE_CARRIER ?? "").trim() === "1";
 }
 
 // The wall clock a single dispatch may take before the harness is killed. It
 // is the carrier's replacement for the per-role budgets the native loop
-// carried (ticket /32); `DSF_OPENCODE_IDLE_TIMEOUT_MS` overrides it.
+// carried (ticket /32); `L3SF_OPENCODE_IDLE_TIMEOUT_MS` overrides it.
 export const OPENCODE_DISPATCH_IDLE_TIMEOUT_MS = 1_800_000;
 
 // How long the private server may take to report `mcp connected` for the
@@ -257,7 +257,7 @@ export async function waitForBridge(
   trace: boolean,
   log: (line: string) => void,
 ): Promise<void> {
-  const timeoutMs = Number(process.env.DSF_BRIDGE_READY_TIMEOUT_MS ?? BRIDGE_READY_TIMEOUT_MS);
+  const timeoutMs = Number(process.env.L3SF_BRIDGE_READY_TIMEOUT_MS ?? BRIDGE_READY_TIMEOUT_MS);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (await runtime.probeBridge(server)) {
@@ -281,7 +281,7 @@ export async function waitForBridge(
  * with `OPENCODE_CONFIG`, so neither the pinned checkout nor the target repo
  * gains a file.
  *
- * Exported for the tests: the shape is the contract between DSF and the
+ * Exported for the tests: the shape is the contract between L3SF and the
  * harness, and it is worth pinning without spawning a model.
  */
 /**
@@ -384,14 +384,14 @@ export function stripPromptFrontmatter(text: string): string {
 
 export function carrierToolGuidance(role: Role): string {
   const toolNames = ROLE_TOOLING[role].tools;
-  const wireNames = toolNames.map((name) => `\`dsf_${name}\``);
-  const mappings = toolNames.map((name) => `- \`dsf_${name}\` → \`tools.dsf.${name}({ ... })\``);
+  const wireNames = toolNames.map((name) => `\`l3sf_${name}\``);
+  const mappings = toolNames.map((name) => `- \`l3sf_${name}\` → \`tools.l3sf.${name}({ ... })\``);
   return [
     "## Tools on this runtime",
     "",
-    `The tool list shows these names: ${wireNames.join(", ")}, plus \`dsf_${sinkToolName(role)}\`.`,
-    "Every call goes through `execute`, the code-mode tool. Inside it the server key is `dsf`",
-    "and the tool name drops the `dsf_` prefix:",
+    `The tool list shows these names: ${wireNames.join(", ")}, plus \`l3sf_${sinkToolName(role)}\`.`,
+    "Every call goes through `execute`, the code-mode tool. Inside it the server key is `l3sf`",
+    "and the tool name drops the `l3sf_` prefix:",
     "",
     ...mappings,
     "",
@@ -400,14 +400,14 @@ export function carrierToolGuidance(role: Role): string {
     "Return the tool's result from the `execute` call, for example:",
     "",
     "```js",
-    "const result = await tools.dsf.read_file({ path: \"...\" });",
+    "const result = await tools.l3sf.read_file({ path: \"...\" });",
     "return result;",
     "```",
     "",
     "Pass the arguments at the top level. That holds for the result too:",
     "",
     "```js",
-    `const r = await tools.dsf.${sinkToolName(role)}({`,
+    `const r = await tools.l3sf.${sinkToolName(role)}({`,
     ...(role === "research"
       ? [
           '  ticket_id: "...",',
@@ -424,7 +424,7 @@ export function carrierToolGuidance(role: Role): string {
     "```",
     "",
     `Do not wrap the result: \`{ envelope: { ... } }\` is rejected and every required field reads`,
-    "as missing. Do not use the prefixed name inside `execute`: `tools.dsf.dsf_read_file` does not",
+    "as missing. Do not use the prefixed name inside `execute`: `tools.l3sf.l3sf_read_file` does not",
     "exist. Do not write a tool call as text: no `<tool_call>` blocks, no `<function=...>` XML, no",
     "JSON tool call in your reply. A tool call that is not a native call does nothing and ends your",
     "turn.",
@@ -435,7 +435,7 @@ export function carrierToolGuidance(role: Role): string {
           "command line in `command` is refused:",
           "",
           "```js",
-          'const v = await tools.dsf.run_command({ command: "node", args: ["--version"] });',
+          'const v = await tools.l3sf.run_command({ command: "node", args: ["--version"] });',
           "return v;",
           "```",
           "",
@@ -451,8 +451,8 @@ export function carrierToolGuidance(role: Role): string {
 }
 
 /**
- * Map a DSF thread id onto an opencode session id. opencode requires ids that
- * start with `ses`; a DSF thread id (`triage-01`) does not, and passing it
+ * Map a L3SF thread id onto an opencode session id. opencode requires ids that
+ * start with `ses`; a L3SF thread id (`triage-01`) does not, and passing it
  * verbatim fails the run before the model is called.
  */
 export function opencodeSessionId(threadId: string): string {
@@ -463,13 +463,13 @@ export function opencodeSessionId(threadId: string): string {
 
 /**
  * The argv that starts the MCP bridge. The tsx runner is not on PATH on a
- * dispatch host, so the bridge is started with DSF_HOME's own tsx when it is
+ * dispatch host, so the bridge is started with L3SF_HOME's own tsx when it is
  * installed there; `npx tsx` is the fallback for an install that keeps tsx on
  * PATH instead.
  */
-export function bridgeCommand(dsfHome: string): string[] {
-  const localTsx = join(dsfHome, "node_modules", ".bin", "tsx");
-  const script = join(dsfHome, "bin", "dsf-mcp.ts");
+export function bridgeCommand(l3sfHome: string): string[] {
+  const localTsx = join(l3sfHome, "node_modules", ".bin", "tsx");
+  const script = join(l3sfHome, "bin", "l3sf-mcp.ts");
   return existsSync(localTsx) ? [localTsx, script] : ["npx", "tsx", script];
 }
 
@@ -485,7 +485,7 @@ export function buildAgentMarkdown(args: {
 }): string {
   const frontmatter = [
     "---",
-    `description: DSF ${args.role} role`,
+    `description: L3SF ${args.role} role`,
     "mode: primary",
     `steps: ${OPENCODE_STEP_CEILING[args.role] ?? 40}`,
     "permissions:",
@@ -498,7 +498,7 @@ export function buildAgentMarkdown(args: {
 export function buildOpencodeConfig(args: {
   role: Role;
   workspaceRoot: string;
-  dsfHome: string;
+  l3sfHome: string;
   envelopeOut: string;
   ticketPath?: string | null;
   route?: CarrierRoute;
@@ -507,7 +507,7 @@ export function buildOpencodeConfig(args: {
   const provider = route?.provider ?? null;
   return {
     $schema: "https://opencode.ai/config.json",
-    // The provider declaration is what makes the dispatch's route DSF's
+    // The provider declaration is what makes the dispatch's route L3SF's
     // decision rather than the harness's. Without it the harness resolves a
     // model from its own registry and the ambient environment, which on the
     // 2026-10-24 sweep meant a hosted provider the operator never configured.
@@ -518,14 +518,14 @@ export function buildOpencodeConfig(args: {
     mcp: {
       [MCP_SERVER_NAME]: {
         type: "local",
-        command: bridgeCommand(args.dsfHome),
+        command: bridgeCommand(args.l3sfHome),
         cwd: args.workspaceRoot,
         environment: {
-          DSF_DISPATCH_ROLE: args.role,
-          DSF_ENVELOPE_OUT: args.envelopeOut,
-          DSF_WORKSPACE: args.workspaceRoot,
+          L3SF_DISPATCH_ROLE: args.role,
+          L3SF_ENVELOPE_OUT: args.envelopeOut,
+          L3SF_WORKSPACE: args.workspaceRoot,
           ...(args.ticketPath !== undefined && args.ticketPath !== null
-            ? { DSF_TICKET_PATH: args.ticketPath }
+            ? { L3SF_TICKET_PATH: args.ticketPath }
             : {}),
         },
       },
@@ -615,7 +615,7 @@ export function tallyStream(stream: string, trace: boolean, log: (line: string) 
  * null: the role either did not call `submit_envelope` or its envelope never
  * validated.
  *
- * A replay cassette (`DSF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) short-circuits
+ * A replay cassette (`L3SF_REPLAY_ENVELOPE` / `REPLAY_SCRIPT`) short-circuits
  * the run: it returns the next canned envelope without spawning. The cassette
  * used to feed the native loop's model slot; now that the carrier is the only
  * path, it feeds the carrier. An exhausted cassette is a typed refusal, not a
@@ -665,7 +665,7 @@ export async function runOpencodeDispatch(
     threadId: input.threadId,
     systemPrompt,
     workspaceRoot: input.workspaceRoot,
-    dsfHome: input.dsfHome,
+    l3sfHome: input.l3sfHome,
     ticketPath: input.ticketPath ?? null,
     route,
   });
@@ -688,7 +688,7 @@ export async function runOpencodeDispatch(
     // The private server is per-dispatch; leaving it running would hold the
     // port and the MCP bridge child for the rest of the process's life.
     if (server !== null) server.stop();
-    // `DSF_OPENCODE_KEEP_DIR=1` keeps the dispatch directory for diagnosis.
+    // `L3SF_OPENCODE_KEEP_DIR=1` keeps the dispatch directory for diagnosis.
     await project.cleanup();
   }
 }

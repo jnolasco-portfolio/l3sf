@@ -10,7 +10,7 @@
 //     ci — which call no model loop.
 //
 // Rendered prompt shape:
-//   <role prompt from lib/engine/langgraph/prompts/dsf-<role>.md (the bundled
+//   <role prompt from lib/engine/langgraph/prompts/l3sf-<role>.md (the bundled
 //   role prompt), or the `prompt` override>
 //   + <promptArgs: the rendered context block>
 //
@@ -24,8 +24,8 @@
 //
 // Workspace (ticket 12): each workflow-role branch constructs the call's typed
 // working surface — `LocalWorkspace` rooted at the dispatch `cwd` (default),
-// `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/` when
-// `dsf.config.json` `workspace.kind` is `worktree` and a per-ticket scope is
+// `WorktreeWorkspace` at `<L3SF_HOME>/.worktrees/<feature>/<NN>/` when
+// `l3sf.config.json` `workspace.kind` is `worktree` and a per-ticket scope is
 // provided, or `PinnedCheckoutWorkspace` when `pinnedCommitSha` is set — and
 // passes the workspace path as the carrier's workspace root, so the role's
 // tools are rooted inside the ticket's working tree.
@@ -58,7 +58,7 @@ import {
   assembleSurface,
   resolveWorkspace,
 } from "./dispatch-surface.ts";
-import { resolveDsfHome } from "./dsf-home.ts";
+import { resolveL3sfHome } from "./l3sf-home.ts";
 import { ensureRuntimeSkillExecutorsWired } from "./langgraph/skill-executors.ts";
 import type { ArtifactStore } from "./seams/artifact-store.ts";
 import type { ToolDeps } from "./seams/tools.ts";
@@ -97,7 +97,7 @@ export interface RunAgentInput {
   // The Sub-agent role. Picks the LangGraph subgraph and the bundled role
   // prompt file.
   role: string;
-  // Overrides the bundled role prompt (`lib/engine/langgraph/prompts/dsf-<role>.md`).
+  // Overrides the bundled role prompt (`lib/engine/langgraph/prompts/l3sf-<role>.md`).
   // When provided, the dispatch primitive skips the file read and concatenates
   // this string directly with promptArgs. Use `prompt` to keep a fixture (e.g.
   // canned envelopes) decoupled from the on-disk prompt file.
@@ -110,11 +110,11 @@ export interface RunAgentInput {
   // repo). The subgraph itself receives the workspace path (`workspace.path`)
   // as its `cwd`; the role prompt resolves from the bundle regardless.
   cwd?: string;
-  // Per-call override for `DSF_HOME`. Production callers leave this undefined;
-  // the dispatch primitive resolves DSF_HOME from `bin/dsf.ts`'s
+  // Per-call override for `L3SF_HOME`. Production callers leave this undefined;
+  // the dispatch primitive resolves L3SF_HOME from `bin/l3sf.ts`'s
   // `import.meta.url` at startup (T07). Tests pass a fixed path so the harness
   // env is deterministic.
-  dsfHomeOverride?: string;
+  l3sfHomeOverride?: string;
   // Per-call model override for the planner, the one role that still resolves
   // a model slot. Production callers leave this undefined and the planner
   // resolves it via `lib/ai/provider.ts:getModel(role)`. Tests inject a stub.
@@ -162,7 +162,7 @@ export interface RunAgentInput {
   };
   // Per-call Sqlite checkpointer override (ticket 11). Production callers
   // leave this undefined and the dispatch primitive builds a checkpointer
-  // from <DSF_HOME>/.runs/runs.db via `buildCheckpointer()`. Tests inject a
+  // from <L3SF_HOME>/.runs/runs.db via `buildCheckpointer()`. Tests inject a
   // temp-dir-backed checkpointer.
   checkpointer?: import("./langgraph/checkpointer.ts").CheckpointerHandle;
   // Per-call threadId override (ticket 11). LangGraph persists the run
@@ -170,9 +170,9 @@ export interface RunAgentInput {
   // with the same threadId. Production callers derive this from
   // `<feature>-<NN>`; tests pass a literal.
   threadId?: string;
-  // Per-ticket scope (ticket 12). When `dsf.config.json` `workspace.kind` is
+  // Per-ticket scope (ticket 12). When `l3sf.config.json` `workspace.kind` is
   // "worktree", the dispatch constructs a `WorktreeWorkspace` at
-  // `<DSF_HOME>/.worktrees/<feature>/<NN>/` for the call so the worker cannot
+  // `<L3SF_HOME>/.worktrees/<feature>/<NN>/` for the call so the worker cannot
   // write outside its ticket's working tree. Production callers derive this
   // from the ticket path; tests pass a literal.
   ticketScope?: { readonly feature: string; readonly nn: string };
@@ -185,39 +185,39 @@ export interface RunAgentInput {
   currentIter?: string;
 }
 
-const ROLE_PROMPT_FILENAME = (role: string): string => `dsf-${role}.md`;
+const ROLE_PROMPT_FILENAME = (role: string): string => `l3sf-${role}.md`;
 // Ticket 13 (ADR-0011): the bundled role prompts live in the engine at
 // `lib/engine/langgraph/prompts/` — the only canonical location after the
 // opencode-era `agents/` + `.opencode/agents/` layouts were retired
 // (forks that still ship the pre-0011 layout must re-home to the bundle).
 const ROLE_PROMPT_SEARCH_DIRS = ["lib/engine/langgraph/prompts"] as const;
 
-// The role prompt lookup walks up from `DSF_HOME` (the resolved install root;
+// The role prompt lookup walks up from `L3SF_HOME` (the resolved install root;
 // T07) looking for the first directory that contains a `package.json` — the
 // "package root" that ships the bundled role prompts. The search dirs
 // (`lib/engine/langgraph/prompts/`, plus the retired legacy layouts) are then
 // resolved relative to that root. This makes the dispatch verb's
 // `--cwd=<tempdir>` flag work when invoked from a per-ticket scratch
 // directory — the role prompt still resolves to the harness's bundled prompts
-// even though the ticket repo lives elsewhere. `DSF_HOME` is preferred over
+// even though the ticket repo lives elsewhere. `L3SF_HOME` is preferred over
 // `process.cwd()` so a symlinked install (E3) resolves correctly.
 
-function findPackageRoot(dsfHome: string): string {
-  let dir = resolvePath(dsfHome);
+function findPackageRoot(l3sfHome: string): string {
+  let dir = resolvePath(l3sfHome);
   for (let i = 0; i < 8; i += 1) {
     if (existsSync(resolvePath(dir, "package.json"))) return dir;
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  return resolvePath(dsfHome);
+  return resolvePath(l3sfHome);
 }
 
-function readRolePrompt(role: string, cwd: string | undefined, dsfHome: string): string {
+function readRolePrompt(role: string, cwd: string | undefined, l3sfHome: string): string {
   const workerCwd = cwd ?? process.cwd();
-  const packageRoot = findPackageRoot(dsfHome);
+  const packageRoot = findPackageRoot(l3sfHome);
   const searchRoots = [
-    ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(dsfHome, d)),
+    ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(l3sfHome, d)),
     ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(workerCwd, d)),
     ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(packageRoot, d)),
   ];
@@ -234,17 +234,17 @@ function readRolePrompt(role: string, cwd: string | undefined, dsfHome: string):
     role,
     `role prompt file not found: looked for ${ROLE_PROMPT_FILENAME(role)} under ` +
       `${ROLE_PROMPT_SEARCH_DIRS.join(", ")} starting at '${workerCwd}' ` +
-      `(DSF_HOME: '${dsfHome}', package root: '${packageRoot}')`,
+      `(L3SF_HOME: '${l3sfHome}', package root: '${packageRoot}')`,
   );
 }
 
 function renderPrompt(
   input: RunAgentInput,
   cwd: string | undefined,
-  dsfHome: string,
+  l3sfHome: string,
 ): string {
   const rolePrompt =
-    input.prompt !== undefined ? input.prompt : readRolePrompt(input.role, cwd, dsfHome);
+    input.prompt !== undefined ? input.prompt : readRolePrompt(input.role, cwd, l3sfHome);
   const context = input.promptArgs ?? "";
   const trimmedContext = context.trim().length === 0 ? "" : `\n\n${context}`;
   return `${rolePrompt}${trimmedContext}`;
@@ -315,11 +315,11 @@ async function runWithCheckpointer<T>(
   run: (checkpointer: CheckpointerHandle) => Promise<T>,
 ): Promise<T> {
   const ownsCheckpointer = input.checkpointer === undefined;
-  // Root the default checkpointer at the SAME dsfHome the dispatch resolved
-  // (input.dsfHomeOverride or DSF_HOME), so the Sqlite DB always lands at
-  // `<DSF_HOME>/.runs/runs.db` — never at process.cwd().
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const checkpointer = input.checkpointer ?? buildCheckpointer({ dsfHome });
+  // Root the default checkpointer at the SAME l3sfHome the dispatch resolved
+  // (input.l3sfHomeOverride or L3SF_HOME), so the Sqlite DB always lands at
+  // `<L3SF_HOME>/.runs/runs.db` — never at process.cwd().
+  const l3sfHome = input.l3sfHomeOverride ?? resolveL3sfHome().resolved;
+  const checkpointer = input.checkpointer ?? buildCheckpointer({ l3sfHome });
   try {
     return await run(checkpointer);
   } finally {
@@ -332,12 +332,12 @@ async function runWithCheckpointer<T>(
 // Planner branch: builds the planner subgraph, drives it with the rendered
 // prompt, and returns the flat envelope its emit node produced. The planner
 // is an exerciser, not a workflow role — callers pass a `prompt` (there is no
-// bundled `dsf-planner.md` role prompt to fall back on). Like the workflow
+// bundled `l3sf-planner.md` role prompt to fall back on). Like the workflow
 // roles it runs without a subprocess carrier (ADR-0011).
 async function runPlannerSubgraph(input: RunAgentInput): Promise<FlattenedEnvelope> {
   const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const prompt = renderPrompt(input, cwd, dsfHome);
+  const l3sfHome = input.l3sfHomeOverride ?? resolveL3sfHome().resolved;
+  const prompt = renderPrompt(input, cwd, l3sfHome);
 
   return runWithCheckpointer(input, async (checkpointer) => {
     const graph = buildPlannerSubgraph({
@@ -365,10 +365,10 @@ async function runPlannerSubgraph(input: RunAgentInput): Promise<FlattenedEnvelo
 
 // Ticket 12 + 13: every workflow-role branch constructs the call's typed
 // working surface before its subgraph runs. The dispatch resolves
-// `dsf.config.json` from the ticket's repo (`input.cwd`), applies the default
+// `l3sf.config.json` from the ticket's repo (`input.cwd`), applies the default
 // policy gate, and builds a `LocalWorkspace` (rooted at `cwd`) or — when the
 // config says `workspace.kind: "worktree"` and a per-ticket scope is present —
-// a `WorktreeWorkspace` at `<DSF_HOME>/.worktrees/<feature>/<NN>/`. The
+// a `WorktreeWorkspace` at `<L3SF_HOME>/.worktrees/<feature>/<NN>/`. The
 // workspace path becomes the subgraph's `cwd`, so the per-role tool loops are
 // rooted inside the ticket's working tree. The workspace runner is the real
 // `spawn.run` (the carrier's per-call `spawner` override was retired with
@@ -377,15 +377,15 @@ async function runPlannerSubgraph(input: RunAgentInput): Promise<FlattenedEnvelo
 //
 // `resolveDispatchSurface` is the one construction point for the whole
 // per-call surface: the workspace instance (previously discarded after
-// reading `.path`), the artifact store rooted at `<DSF_HOME>/.artifacts/`,
+// reading `.path`), the artifact store rooted at `<L3SF_HOME>/.artifacts/`,
 // and the configured policy gate all flow into the subgraph's `toolDeps` so
 // the per-role tool loops execute real Workspace/ArtifactStore bodies.
 export interface DispatchSurface {
   readonly cwd: string;
-  readonly dsfHome: string;
+  readonly l3sfHome: string;
   readonly workerCwd: string;
   readonly workspace: Workspace;
-  // The configured base branch (from `dsf.config.json` `workspace.baseBranch`).
+  // The configured base branch (from `l3sf.config.json` `workspace.baseBranch`).
   // `undefined` when unconfigured — the Repository falls back to the repo's
   // current branch, then `main`.
   readonly baseBranch: string | undefined;
@@ -425,12 +425,12 @@ async function withDispatchSurface<T>(
 // retired (ticket `corridor-2026-10-22/32`).
 async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
   return await withDispatchSurface(input, async (surface) => {
-    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const prompt = renderPrompt(input, surface.workerCwd, surface.l3sfHome);
     const result = await runOpencodeDispatch({
       role: "triage",
       prompt,
       workspaceRoot: surface.workerCwd,
-      dsfHome: surface.dsfHome,
+      l3sfHome: surface.l3sfHome,
       threadId: input.threadId ?? "triage-default",
       ticketPath: input.ticketPath ?? null,
     });
@@ -439,16 +439,16 @@ async function runTriageSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 // Refine dispatch, and the research phase with it: refine's
-// `skill_run('dsf-research', …)` is served by the bridge, which runs the
+// `skill_run('l3sf-research', …)` is served by the bridge, which runs the
 // research role as a nested carrier dispatch.
 async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
   return await withDispatchSurface(input, async (surface) => {
-    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const prompt = renderPrompt(input, surface.workerCwd, surface.l3sfHome);
     const result = await runOpencodeDispatch({
       role: "refine",
       prompt,
       workspaceRoot: surface.workerCwd,
-      dsfHome: surface.dsfHome,
+      l3sfHome: surface.l3sfHome,
       threadId: input.threadId ?? "refine-default",
       ticketPath: input.ticketPath ?? null,
     });
@@ -458,12 +458,12 @@ async function runRefineSubgraph(input: RunAgentInput): Promise<Envelope> {
 
 async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
   return await withDispatchSurface(input, async (surface) => {
-    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const prompt = renderPrompt(input, surface.workerCwd, surface.l3sfHome);
     const result = await runOpencodeDispatch({
       role: "review",
       prompt,
       workspaceRoot: surface.workerCwd,
-      dsfHome: surface.dsfHome,
+      l3sfHome: surface.l3sfHome,
       threadId: input.threadId ?? "review-default",
       ticketPath: input.ticketPath ?? null,
     });
@@ -473,12 +473,12 @@ async function runReviewSubgraph(input: RunAgentInput): Promise<Envelope> {
 
 async function runVerifySubgraph(input: RunAgentInput): Promise<Envelope> {
   return await withDispatchSurface(input, async (surface) => {
-    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const prompt = renderPrompt(input, surface.workerCwd, surface.l3sfHome);
     const result = await runOpencodeDispatch({
       role: "verify",
       prompt,
       workspaceRoot: surface.workerCwd,
-      dsfHome: surface.dsfHome,
+      l3sfHome: surface.l3sfHome,
       threadId: input.threadId ?? "verify-default",
       ticketPath: input.ticketPath ?? null,
     });
@@ -508,7 +508,7 @@ async function runMergeSubgraph(input: RunAgentInput): Promise<Envelope> {
   const workspaceResult = await resolveWorkspace(input);
   const deps = buildToolDeps(workspaceResult.workspace, input);
   const surface = assembleSurface(workspaceResult, deps, input);
-  const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+  const prompt = renderPrompt(input, surface.workerCwd, surface.l3sfHome);
 
   // The merge subgraph is deterministic (spec ID #15; ticket 09) — no model
   // resolution, no LLM. Production callers (the dispatch verb) leave
@@ -595,13 +595,13 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
     }
   }
 
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
+  const l3sfHome = input.l3sfHomeOverride ?? resolveL3sfHome().resolved;
   // The CI gate's commands must describe the implementation the ticket
   // pins, so the gate runs against a checkout of that commit when one is
   // requested (ticket `implementation-ground-truth/04`).
   return await withDispatchSurface(input, async (surface) => {
   const workerCwd = surface.workerCwd;
-  const prompt = renderPrompt(input, workerCwd, dsfHome);
+  const prompt = renderPrompt(input, workerCwd, l3sfHome);
 
   return runWithCheckpointer(input, async (checkpointer) => {
     // Bug 04 fix: derive the CI recipe from the target's package.json
@@ -642,12 +642,12 @@ async function runCiSubgraph(input: RunAgentInput): Promise<Envelope> {
 // `append_audit`; the T11 commit guards run after the envelope comes back.
 async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
   return await withDispatchSurface(input, async (surface) => {
-    const prompt = renderPrompt(input, surface.workerCwd, surface.dsfHome);
+    const prompt = renderPrompt(input, surface.workerCwd, surface.l3sfHome);
     const result = await runOpencodeDispatch({
       role: "implement",
       prompt,
       workspaceRoot: surface.workerCwd,
-      dsfHome: surface.dsfHome,
+      l3sfHome: surface.l3sfHome,
       threadId: input.threadId ?? "implement-default",
       ticketPath: input.ticketPath ?? null,
     });
@@ -656,7 +656,7 @@ async function runImplementSubgraph(input: RunAgentInput): Promise<Envelope> {
 }
 
 // Research dispatch (ADR-0017). Its only live entry point is refine's
-// `skill_run('dsf-research', …)`, which the MCP bridge serves as a nested
+// `skill_run('l3sf-research', …)`, which the MCP bridge serves as a nested
 // carrier dispatch. This route stays for a direct `runAgent({ role:
 // "research" })` call and reaches the same carrier.
 //
@@ -673,7 +673,7 @@ async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
   const rolePrompt = renderPrompt(
     { ...input, prompt: undefined, promptArgs: undefined },
     surface.workerCwd,
-    surface.dsfHome,
+    surface.l3sfHome,
   );
   const invocation = (input.prompt ?? input.promptArgs ?? "").trim();
   const prompt = withInvocationUserTurn(rolePrompt, invocation);
@@ -682,7 +682,7 @@ async function runResearchSubgraph(input: RunAgentInput): Promise<Envelope> {
     role: "research",
     prompt,
     workspaceRoot: surface.workerCwd,
-    dsfHome: surface.dsfHome,
+    l3sfHome: surface.l3sfHome,
     threadId: input.threadId ?? "research-default",
     ticketPath: input.ticketPath ?? null,
   });

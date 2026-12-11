@@ -91,9 +91,9 @@ test("error-registry: known errors map to the correct payload", () => {
       extra: { code: -32602, param: "path" },
     },
     {
-      err: new SpecWorkflowToolNotYetImplementedError("dsf_to_tickets"),
+      err: new SpecWorkflowToolNotYetImplementedError("l3sf_to_tickets"),
       expectedError: "NotYetImplemented",
-      extra: { tool: "dsf_to_tickets" },
+      extra: { tool: "l3sf_to_tickets" },
     },
     {
       err: new BraveSearchUnavailableError(),

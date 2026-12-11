@@ -49,7 +49,7 @@ const HEADING_TO_BODY: Record<string, string> = {
   "Testable Acceptance Criteria": "- AC-1: parses.",
   "Edge Cases": "- Empty intent → MissingIntentError.",
   "Error-Handling Requirements": "- Missing intent → typed error.",
-  "External Dependencies": "- dsf runtime",
+  "External Dependencies": "- l3sf runtime",
   "Codebase Anchors": "- lib/refine-spec.ts\n- lib/mcp/server.ts",
   "Data and Migration Considerations": "None.",
   "Security and Privacy Considerations": "Bridge writes only to `.scratch/`.",
@@ -99,7 +99,7 @@ function writeIntent(root: string, feature: string, content: string): void {
 }
 
 test("refine: happy path writes spec.md with all 18 sections + Research + Changelog", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "alpha", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -135,7 +135,7 @@ test("refine: happy path writes spec.md with all 18 sections + Research + Change
 });
 
 test("refine: missing intent is a MissingIntentError", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     const workspace = new LocalWorkspace({ cwd: tmp });
     await assert.rejects(
@@ -155,7 +155,7 @@ test("refine: missing intent is a MissingIntentError", async () => {
 });
 
 test("refine: missing sections are reported with the full list", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     // Intent with only 1 section → 17 missing.
     writeIntent(tmp, "thin", "## Problem Statement\n\nShort.\n");
@@ -178,7 +178,7 @@ test("refine: missing sections are reported with the full list", async () => {
 });
 
 test("refine: research-disabled policy gate skips web_search calls", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "no-web", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -202,7 +202,7 @@ test("refine: research-disabled policy gate skips web_search calls", async () =>
 });
 
 test("refine: brave search unavailable surfaces the typed error and writes no spec (Bug 06)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "brave-gap", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -237,7 +237,7 @@ test("refine: brave search unavailable surfaces the typed error and writes no sp
 });
 
 test("refine: workspace escape surfaces a typed WorkspaceEscapeError", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "escaped", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -266,7 +266,7 @@ test("refine: workspace escape surfaces a typed WorkspaceEscapeError", async () 
 });
 
 test("refine: re-run on the same intent monotonically bumps versions", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "idem", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -342,7 +342,7 @@ test("refine: normaliseAcceptanceCriteria preserves group headings verbatim", ()
 });
 
 test("refine: a grouped intent produces a grouped spec", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-grouped-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-grouped-"));
   try {
     const groupedIntent = SPEC_ELEMENTS_REQUIRED
       .map((element) => {
@@ -403,7 +403,7 @@ test("refine: a grouped intent produces a grouped spec", async () => {
 });
 
 test("refine: a criteria section with no subsections produces a spec with no subsections", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-flat-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-flat-"));
   try {
     writeIntent(tmp, "flat", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -433,14 +433,14 @@ test("refine: a criteria section with no subsections produces a spec with no sub
   }
 });
 
-// Changelog accumulation (ticket 02 / qa-e2e-dsf G2). Three successive
+// Changelog accumulation (ticket 02 / qa-e2e-l3sf G2). Three successive
 // `runRefine` calls against the same `intent.md` must leave a `spec.md`
 // whose `## Changelog` carries one entry per call, newest-first, with
 // monotonically increasing `iter` and `spec_version`. Today the bridge
 // overwrites the changelog on every write, so the final file carries
-// only the most recent entry (qa-e2e-dsf bug report 01).
+// only the most recent entry (qa-e2e-l3sf bug report 01).
 test("refine: three calls accumulate one changelog entry per call (newest first)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "accum", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -498,7 +498,7 @@ test("refine: three calls accumulate one changelog entry per call (newest first)
 // exists, so the result carries exactly one changelog entry (the new one).
 // The writer must not throw or carry a stale read error.
 test("refine: first call (no prior spec.md) writes exactly one changelog entry", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "first", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -529,7 +529,7 @@ test("refine: first call (no prior spec.md) writes exactly one changelog entry",
 // carried over verbatim is `lifted`; reporting it as affected makes every
 // re-refine claim the whole 18-section spec changed.
 test("refine: re-refine changelog lists only changed sections, not lifted ones", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-direct-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-direct-"));
   try {
     writeIntent(tmp, "affected", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -604,12 +604,12 @@ function makeCountingContext7(failOn: (index: number) => boolean): CountingConte
 
 // A two-dependency intent, so the counts can differ.
 const TWO_DEP_INTENT = SAMPLE_INTENT.replace(
-  "## External Dependencies\n\n- dsf runtime",
-  "## External Dependencies\n\n- dsf runtime\n- zod",
+  "## External Dependencies\n\n- l3sf runtime",
+  "## External Dependencies\n\n- l3sf runtime\n- zod",
 );
 
 test("refine: the provenance reports attempts and successes separately", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-counts-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-counts-"));
   try {
     writeIntent(tmp, "beta", TWO_DEP_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -635,7 +635,7 @@ test("refine: the provenance reports attempts and successes separately", async (
 });
 
 test("refine: a phase where every lookup failed is a legitimate outcome, not an error", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-allfail-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-allfail-"));
   try {
     writeIntent(tmp, "gamma", TWO_DEP_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -656,7 +656,7 @@ test("refine: a phase where every lookup failed is a legitimate outcome, not an 
 });
 
 test("refine: the rendered stamp round-trips through the spec's parser", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-roundtrip-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-roundtrip-"));
   try {
     writeIntent(tmp, "delta", TWO_DEP_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -693,7 +693,7 @@ test("refine: a stamp written before the split parses with an unknown success co
 });
 
 test("refine: the ticket's Research line carries both counts", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-ticketline-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-ticketline-"));
   try {
     writeIntent(tmp, "epsilon", TWO_DEP_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -720,17 +720,17 @@ test("refine: the ticket's Research line carries both counts", async () => {
 // `dependency-resolution-grounding/05`) ----------------------------------
 
 test("refine: the spec's External Dependencies section carries the resolved artifact", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-artifact-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-artifact-"));
   try {
     writeIntent(tmp, "zeta", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
     const client: Context7Client = {
       async query() {
         return {
-          context7_id: "/test/dsf-runtime",
+          context7_id: "/test/l3sf-runtime",
           version: "5.3.0",
           surface: "buildApp, startServer",
-          source_url: "https://example.test/dsf-runtime.md",
+          source_url: "https://example.test/l3sf-runtime.md",
         };
       },
     };
@@ -746,22 +746,22 @@ test("refine: the spec's External Dependencies section carries the resolved arti
       content.indexOf("## External Dependencies"),
       content.indexOf("## Codebase Anchors"),
     );
-    assert.match(section, /dsf runtime@5\.3\.0 \(\/test\/dsf-runtime\)/);
+    assert.match(section, /l3sf runtime@5\.3\.0 \(\/test\/l3sf-runtime\)/);
     assert.match(section, /surface: buildApp, startServer/);
-    assert.match(section, /source: https:\/\/example\.test\/dsf-runtime\.md/);
+    assert.match(section, /source: https:\/\/example\.test\/l3sf-runtime\.md/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 test("refine: a dependency the phase could not resolve is marked unresolved in the spec", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-unresolved-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-unresolved-"));
   try {
     writeIntent(tmp, "eta", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
     const client: Context7Client = {
       async query() {
-        throw new Context7NotFoundError("dsf runtime");
+        throw new Context7NotFoundError("l3sf runtime");
       },
     };
     await runRefine({
@@ -776,7 +776,7 @@ test("refine: a dependency the phase could not resolve is marked unresolved in t
       content.indexOf("## External Dependencies"),
       content.indexOf("## Codebase Anchors"),
     );
-    assert.match(section, /- dsf runtime - unresolved:/);
+    assert.match(section, /- l3sf runtime - unresolved:/);
     assert.ok(
       section.includes(UNRESOLVED_REMEDY),
       "an unresolved dependency must name the implement role's remedy",
@@ -787,17 +787,17 @@ test("refine: a dependency the phase could not resolve is marked unresolved in t
 });
 
 test("refine: the ticket preamble carries the same bindings the spec carries", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-preamble-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-preamble-"));
   try {
     writeIntent(tmp, "theta", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
     const client: Context7Client = {
       async query() {
         return {
-          context7_id: "/test/dsf-runtime",
+          context7_id: "/test/l3sf-runtime",
           version: "5.3.0",
           surface: "buildApp",
-          source_url: "https://example.test/dsf-runtime.md",
+          source_url: "https://example.test/l3sf-runtime.md",
         };
       },
     };
@@ -811,16 +811,16 @@ test("refine: the ticket preamble carries the same bindings the spec carries", a
     const specContent = readFileSync(join(tmp, ".scratch", "theta", "spec.md"), "utf8");
     const libraries = extractResolvedLibrariesFromSpec(specContent);
     assert.equal(libraries.length, 1);
-    assert.equal(libraries[0]!.name, "dsf runtime");
+    assert.equal(libraries[0]!.name, "l3sf runtime");
     assert.equal(libraries[0]!.version, "5.3.0");
-    assert.equal(libraries[0]!.context7_id, "/test/dsf-runtime");
+    assert.equal(libraries[0]!.context7_id, "/test/l3sf-runtime");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 test("refine: the lookup asks context7 for the dependency's rationale", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-query-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-query-"));
   try {
     writeIntent(tmp, "iota", SAMPLE_INTENT);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -832,11 +832,11 @@ test("refine: the lookup asks context7 for the dependency's rationale", async ()
       braveSearchClient: makeFakeBrave(),
       policyGate: { name: "allow-all", allow: () => true },
     });
-    // The intent's bullet is "- dsf runtime" — a name with no rationale.
+    // The intent's bullet is "- l3sf runtime" — a name with no rationale.
     // The lookup asks for the package name, and the query text falls back
     // to the name too.
     assert.equal(client.calls.length, 1);
-    assert.equal(client.calls[0]!.library, "dsf runtime");
+    assert.equal(client.calls[0]!.library, "l3sf runtime");
     assert.equal(client.calls[0]!.query, undefined, "no rationale means no query text");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -844,10 +844,10 @@ test("refine: the lookup asks context7 for the dependency's rationale", async ()
 });
 
 test("refine: a dependency with a rationale is looked up by that rationale", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-query2-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-query2-"));
   try {
     const intent = SAMPLE_INTENT.replace(
-      "## External Dependencies\n\n- dsf runtime",
+      "## External Dependencies\n\n- l3sf runtime",
       "## External Dependencies\n\n- express: serve static assets",
     );
     writeIntent(tmp, "kappa", intent);

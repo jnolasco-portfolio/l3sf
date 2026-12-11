@@ -12,7 +12,7 @@
 // versions the decision refers to (spec ID #21: approval must reference the
 // exact versions).
 //
-// `dsf answer-gate` (ticket 04) records the four human gates via a
+// `l3sf answer-gate` (ticket 04) records the four human gates via a
 // `human_gate` envelope. The decision vocabulary there is the union of
 // REFINEMENT_DECISIONS and the awaiting-human-decision gates
 // (approve_scope_change, roll_back, ship, iterate, kill); the envelope's
@@ -71,7 +71,7 @@ export interface ChangelogEntry {
 }
 
 // Research-phase provenance for a changelog entry (ADR-0017). Counts of the
-// calls the dsf-research sub-skill made and the codebase anchors it
+// calls the l3sf-research sub-skill made and the codebase anchors it
 // returned. Empty when the research phase was skipped.
 //
 // `context7_queries` counts the queries the phase ATTEMPTED. Before the two
@@ -140,7 +140,7 @@ export const CHANGELOG_FIELD_PATTERN =
 //   appended              — added by the human during a T09 request_changes round
 //   dropped               — moved to the body checklist's `### Dropped` subsection
 //   lifted-from-source    — verbatim from the parent spec via source-pointer-lift (ADR-0018)
-//   researched            — grounded by the dsf-research sub-skill (ADR-0017)
+//   researched            — grounded by the l3sf-research sub-skill (ADR-0017)
 export const ACCEPTANCE_CRITERION_MARKERS = [
   "lifted",
   "refined",
@@ -290,7 +290,7 @@ export const HUMAN_GATE_DECISIONS = [
 export type HumanGateDecision = (typeof HUMAN_GATE_DECISIONS)[number];
 
 // One-line description for every HUMAN_GATE_DECISIONS entry. Consumed by
-// `dsf answer-gate`'s interactive decision menu (ticket 19) — each menu
+// `l3sf answer-gate`'s interactive decision menu (ticket 19) — each menu
 // row is `<decision> → <target_state>` followed by the description, so
 // the human can pick without consulting external docs. Adding a new
 // decision requires extending this map AND `DECISION_ROUTES` in

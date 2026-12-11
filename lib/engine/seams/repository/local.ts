@@ -27,7 +27,7 @@ export interface GitRepositoryOptions {
   readonly cwd: string;
   /** Subprocess runner override (test seam). Defaults to `spawn.run`. */
   readonly runner?: (options: SpawnOptions) => Promise<RunResult>;
-  /** Configured base branch (from `dsf.config.json` `workspace.baseBranch`). */
+  /** Configured base branch (from `l3sf.config.json` `workspace.baseBranch`). */
   readonly baseBranch?: string;
 }
 

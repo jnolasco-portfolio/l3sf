@@ -1,6 +1,6 @@
 // WorktreeWorkspace (ticket 12). A `Workspace` implementation that operates
 // inside a per-ticket git worktree rooted at
-// `<DSF_HOME>/.worktrees/<feature>/<NN>/`, split from the configured base
+// `<L3SF_HOME>/.worktrees/<feature>/<NN>/`, split from the configured base
 // branch, so `applyPatch` / `createCommit` cannot write outside the ticket's
 // working tree. Construction (`WorktreeWorkspace.create`) creates the worktree
 // from the main repo; a pre-existing worktree directory is reused so a crashed
@@ -17,7 +17,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { run as spawnRun, type SpawnOptions } from "../../spawn.ts";
-import { resolveDsfHome } from "../../dsf-home.ts";
+import { resolveL3sfHome } from "../../l3sf-home.ts";
 import { LocalWorkspace } from "./local.ts";
 import type { PolicyGate } from "../policy-gate.ts";
 import type {
@@ -34,8 +34,8 @@ import type {
 export interface WorktreeWorkspaceOptions {
   /** Main repo the worktree is created from. Defaults to `process.cwd()`. */
   readonly repoDir?: string;
-  /** Root for `.worktrees/`. Defaults to `resolveDsfHome().resolved`. */
-  readonly dsfHome?: string;
+  /** Root for `.worktrees/`. Defaults to `resolveL3sfHome().resolved`. */
+  readonly l3sfHome?: string;
   /** Feature slug, e.g. "vercel-langgraph". */
   readonly feature: string;
   /** Ticket number, e.g. "12" (the `<NN>` in `<feature>-<NN>`). */
@@ -53,13 +53,13 @@ export interface WorktreeWorkspaceOptions {
 // contain `/` but must avoid spaces and control characters).
 function worktreeBranchName(feature: string, nn: string): string {
   const safe = feature.replace(/[^a-zA-Z0-9._-]+/g, "-");
-  return `dsf/${safe}-${nn}`;
+  return `l3sf/${safe}-${nn}`;
 }
 
 export class WorktreeWorkspace implements Workspace {
   /** Absolute path of the worktree checkout. */
   readonly path: string;
-  /** The worktree's branch name (`dsf/<feature>-<nn>`). */
+  /** The worktree's branch name (`l3sf/<feature>-<nn>`). */
   readonly branch: string;
 
   private readonly inner: LocalWorkspace;
@@ -84,9 +84,9 @@ export class WorktreeWorkspace implements Workspace {
    *  a workspace rooted inside it. */
   static async create(options: WorktreeWorkspaceOptions): Promise<WorktreeWorkspace> {
     const repoDir = resolve(options.repoDir ?? process.cwd());
-    const dsfHome = resolveDsfHome(options.dsfHome).resolved;
+    const l3sfHome = resolveL3sfHome(options.l3sfHome).resolved;
     const branch = worktreeBranchName(options.feature, options.nn);
-    const path = join(dsfHome, ".worktrees", options.feature, options.nn);
+    const path = join(l3sfHome, ".worktrees", options.feature, options.nn);
     mkdirSync(dirname(path), { recursive: true });
     const runner = options.runner ?? spawnRun;
 

@@ -1,24 +1,24 @@
-// The opencode arms' agent configuration, generated from DSF's own role
+// The opencode arms' agent configuration, generated from L3SF's own role
 // prompt.
 //
-// The harness A/B (`scripts/harness-ab.ts`) compares DSF's own harness
+// The harness A/B (`scripts/harness-ab.ts`) compares L3SF's own harness
 // against opencode carrying the same protocol. For that comparison to
 // measure the harness and not the editing, the opencode arms' prompts are
-// GENERATED from DSF's prompt by a script rather than hand-written.
+// GENERATED from L3SF's prompt by a script rather than hand-written.
 //
 // Three arms, and what each isolates:
 //
-//   - **A1** — DSF's own 24 KB prompt with the tool names mapped to
+//   - **A1** — L3SF's own 24 KB prompt with the tool names mapped to
 //     opencode's. Isolates the prompt: is the prompt's bulk and
 //     instruction density the problem?
 //   - **B** — a minimal prompt: read, red-green, commit, report. The
 //     baseline, and the floor.
-//   - **C** — DSF's full protocol, hand-shaped for opencode. Carries the
+//   - **C** — L3SF's full protocol, hand-shaped for opencode. Carries the
 //     library-grounding precondition, the todo planning step, the typed
 //     envelope, the audit-row write, the per-call directive and the hard
 //     rules.
 //
-// The mapping is NOT a rename. Three of DSF's tools have semantics
+// The mapping is NOT a rename. Three of L3SF's tools have semantics
 // opencode's do not, and a bare rename leaves the prompt contradicting
 // itself:
 //
@@ -33,12 +33,12 @@
 //
 // Every adaptation is listed in `SEMANTIC_ADAPTATIONS` and is applied
 // only to the sentence that states the renamed tool's semantics. The rest
-// of DSF's prompt is carried through byte-for-byte, so a difference in an
+// of L3SF's prompt is carried through byte-for-byte, so a difference in an
 // arm's result is a difference in the harness and not in the editing.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** DSF's tool name -> opencode's tool name. */
+/** L3SF's tool name -> opencode's tool name. */
 export const TOOL_NAME_MAP: ReadonlyArray<readonly [string, string]> = [
   ["read_file", "read"],
   ["search_files", "glob"],
@@ -111,13 +111,13 @@ export const SEMANTIC_ADAPTATIONS: ReadonlyArray<{
  * the harness:
  *
  *   - `doom_loop: allow` — opencode ships a repeated-failure detector, and
- *     it is a PERMISSION. DSF's own `setup.ts` enables it through
+ *     it is a PERMISSION. L3SF's own `setup.ts` enables it through
  *     `OPENCODE_PERMISSION`. An arm that does not enable it measures
  *     opencode with one of its own safety features switched off.
- *   - `shell: allow` — DSF's policy gate leaves the shell UNRESTRICTED
+ *   - `shell: allow` — L3SF's policy gate leaves the shell UNRESTRICTED
  *     when a ticket carries no `allowCommands` directive, and that is the
  *     default. A narrow command allowlist in the harness penalises
- *     opencode for a restriction DSF does not impose, and the model
+ *     opencode for a restriction L3SF does not impose, and the model
  *     responds by concluding the shell is unusable and giving up before it
  *     commits.
  */
@@ -138,7 +138,7 @@ export const AGENT_PERMISSION_BLOCK = `permission:
   write: allow
   patch: allow
   todowrite: allow
-  # DSF's own policy gate leaves the shell unrestricted by default.
+  # L3SF's own policy gate leaves the shell unrestricted by default.
   shell: allow
 `;
 
@@ -161,21 +161,21 @@ ${permission}---
 }
 
 /**
- * Arm A1's agent prompt: DSF's own role prompt with the tool names mapped.
+ * Arm A1's agent prompt: L3SF's own role prompt with the tool names mapped.
  *
- * @param dsfPrompt DSF's `lib/engine/langgraph/prompts/dsf-implement.md`.
+ * @param l3sfPrompt L3SF's `lib/engine/langgraph/prompts/l3sf-implement.md`.
  */
-export function buildA1AgentPrompt(dsfPrompt: string): string {
-  let body = dsfPrompt;
+export function buildA1AgentPrompt(l3sfPrompt: string): string {
+  let body = l3sfPrompt;
 
   // 1. The tool names. Longest-first so `edit_file` is not eaten by `edit`.
   for (const [from, to] of TOOL_NAME_MAP) {
     body = body.split(`\`${from}\``).join(`\`${to}\``);
   }
 
-  // 1b. Several DSF tools map onto one opencode tool, so the allowlist
+  // 1b. Several L3SF tools map onto one opencode tool, so the allowlist
   //     line would list duplicates. Dedupe it — that is an artifact of the
-  //     mapping, not a property of DSF's prompt, and the arm is meant to
+  //     mapping, not a property of L3SF's prompt, and the arm is meant to
   //     test the prompt, not the mapping.
   body = body.replace(/`[a-z_]+`(?:, `[a-z_]+`)*/, (list) => {
     const seen: string[] = [];
@@ -197,7 +197,7 @@ export function buildA1AgentPrompt(dsfPrompt: string): string {
 
   return (
     frontmatter(
-      "Arm A1 — DSF's own implement role prompt, tool names mapped to opencode's",
+      "Arm A1 — L3SF's own implement role prompt, tool names mapped to opencode's",
       ["read", "glob", "grep", "list", "edit", "write", "patch", "todowrite"],
     ) + body
   );
@@ -234,14 +234,14 @@ Do not guess a commit SHA. Read it from git after the commit.
 }
 
 /**
- * Arm C's agent prompt: DSF's full protocol, hand-shaped for opencode.
+ * Arm C's agent prompt: L3SF's full protocol, hand-shaped for opencode.
  *
- * The text is DSF's protocol with the tool names mapped and the three
+ * The text is L3SF's protocol with the tool names mapped and the three
  * semantic adaptations applied, so the arm carries the same obligations as
- * arm A1 without carrying DSF's 24 KB of bulk.
+ * arm A1 without carrying L3SF's 24 KB of bulk.
  */
-export function buildProtocolAgentPrompt(dsfPrompt: string): string {
-  let body = dsfPrompt;
+export function buildProtocolAgentPrompt(l3sfPrompt: string): string {
+  let body = l3sfPrompt;
 
   for (const [from, to] of TOOL_NAME_MAP) {
     body = body.split(`\`${from}\``).join(`\`${to}\``);
@@ -259,13 +259,13 @@ export function buildProtocolAgentPrompt(dsfPrompt: string): string {
   body = body.replace(/\b`run_tests`\b/g, "`shell` (`npm test`)");
   body = body.replace(/\b`run_typecheck`\b/g, "`shell` (`npm run typecheck`)");
 
-  // The 24 KB of DSF's prompt carries obligations that the guards in DSF's
+  // The 24 KB of L3SF's prompt carries obligations that the guards in L3SF's
   // own engine already enforce. The protocol arm keeps the obligations and
   // drops the bulk, so the arm measures the protocol's obligations rather
-  // than DSF's prose about them.
+  // than L3SF's prose about them.
   return (
     frontmatter(
-      "Arm C — DSF's full implement protocol, shaped for opencode",
+      "Arm C — L3SF's full implement protocol, shaped for opencode",
       ["read", "glob", "grep", "list", "edit", "write", "patch", "todowrite"],
     ) + body
   );
@@ -281,18 +281,18 @@ export function buildProtocolAgentPrompt(dsfPrompt: string): string {
 export const AGENT_FILES: Readonly<
   Record<string, { readonly file: string; readonly name: string }>
 > = {
-  "opencode": { file: "dsf-implement.md", name: "dsf-implement" },
+  "opencode": { file: "l3sf-implement.md", name: "l3sf-implement" },
   "opencode-protocol": {
-    file: "dsf-implement-protocol.md",
-    name: "dsf-implement-protocol",
+    file: "l3sf-implement-protocol.md",
+    name: "l3sf-implement-protocol",
   },
-  "opencode-a1": { file: "dsf-implement-a1.md", name: "dsf-implement-a1" },
+  "opencode-a1": { file: "l3sf-implement-a1.md", name: "l3sf-implement-a1" },
 };
 
-/** Reads DSF's own implement role prompt from the repository. */
-export function readDsfImplementPrompt(repoRoot: string): string {
+/** Reads L3SF's own implement role prompt from the repository. */
+export function readL3sfImplementPrompt(repoRoot: string): string {
   return readFileSync(
-    join(repoRoot, "lib", "engine", "langgraph", "prompts", "dsf-implement.md"),
+    join(repoRoot, "lib", "engine", "langgraph", "prompts", "l3sf-implement.md"),
     "utf8",
   );
 }

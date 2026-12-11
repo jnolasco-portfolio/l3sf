@@ -22,7 +22,7 @@ import type { FlattenedEnvelope } from "../lib/engine/envelope.ts";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-smoke-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-smoke-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -47,8 +47,8 @@ function resetCounter(): void {
 function makeAgentResult(overrides: Partial<FlattenedEnvelope>): FlattenedEnvelope {
   return {
     operation_id: "op-default",
-    ticket_id: ".scratch/dsf-v0/issues/03-ticket-lifecycle-audit-decision.md",
-    agent: "dsf-triage",
+    ticket_id: ".scratch/l3sf-v0/issues/03-ticket-lifecycle-audit-decision.md",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "needs-triage",
@@ -82,11 +82,11 @@ test("smoke: drives a ticket from needs-triage -> needs-info -> needs-triage wit
     const ticketPath = join(
       dir,
       ".scratch",
-      "dsf-v0",
+      "l3sf-v0",
       "issues",
       "03-ticket-lifecycle-audit-decision.md",
     );
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(ticketPath, "Status: needs-triage\n\n" + SMOKE_TICKET_BODY + "## Audit\n");
 
     // --- Transition 1: needs-triage -> needs-info (T01) ---
@@ -109,7 +109,7 @@ test("smoke: drives a ticket from needs-triage -> needs-info -> needs-triage wit
     const decision1 = decideTransition({
       ticket: initial,
       agentResult: triageResult1,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -139,7 +139,7 @@ test("smoke: drives a ticket from needs-triage -> needs-info -> needs-triage wit
     const decision2 = decideTransition({
       ticket: afterFirst,
       agentResult: triageResult2,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -177,11 +177,11 @@ test("smoke: rejection leaves Status unchanged and appends a rejection event", a
     const ticketPath = join(
       dir,
       ".scratch",
-      "dsf-v0",
+      "l3sf-v0",
       "issues",
       "03-ticket-lifecycle-audit-decision.md",
     );
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(ticketPath, "Status: needs-triage\n\n" + SMOKE_TICKET_BODY + "## Audit\n");
 
     const initial = await readTicket(ticketPath);
@@ -194,7 +194,7 @@ test("smoke: rejection leaves Status unchanged and appends a rejection event", a
     const decision = decideTransition({
       ticket: initial,
       agentResult: badResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -224,11 +224,11 @@ test("smoke: rejects an out-of-sync current_state_observed with audit history in
     const ticketPath = join(
       dir,
       ".scratch",
-      "dsf-v0",
+      "l3sf-v0",
       "issues",
       "03-ticket-lifecycle-audit-decision.md",
     );
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(ticketPath, "Status: needs-info\n\n" + SMOKE_TICKET_BODY + "## Audit\n");
 
     const initial = await readTicket(ticketPath);
@@ -243,7 +243,7 @@ test("smoke: rejects an out-of-sync current_state_observed with audit history in
     const decision = decideTransition({
       ticket: initial,
       agentResult: staleResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });

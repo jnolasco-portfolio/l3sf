@@ -1,6 +1,6 @@
 // CLI-driven test for the production merge leg (2026-09-25 sweep fix). The
 // merge subgraph is deterministic — no LLM, no replay driver — so this drives
-// the real `bin/dsf.ts` binary against a seeded real-git temp repo whose
+// the real `bin/l3sf.ts` binary against a seeded real-git temp repo whose
 // ticket is already at `ready-to-merge` with a full audit trail (T11 → T26).
 // `dispatch 02` must auto-resolve the `GitRepository` from the workspace,
 // merge the ticket's feature branch into the current branch, and apply T28
@@ -23,7 +23,7 @@ import { execSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const COMMIT_SHA = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0";
@@ -31,7 +31,7 @@ const COMMIT_SHA = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-merge-dispatch-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-merge-dispatch-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -42,7 +42,7 @@ function cleanup(): void {
   }
 }
 
-function runDsf(dir: string, ...args: string[]): {
+function runL3sf(dir: string, ...args: string[]): {
   status: number | null;
   stdout: string;
   stderr: string;
@@ -70,7 +70,7 @@ function auditEvents(content: string): Array<Record<string, unknown>> {
 
 // Seeds a temp git repo at `ready-to-merge` for ticket 02 under `feature`: an
 // implementation branch `feat/<feature>/02` off `master` (the fixture's default
-// branch, no dsf.config.json) plus a ticket whose audit trail records the T11
+// branch, no l3sf.config.json) plus a ticket whose audit trail records the T11
 // implementation commit and the T18/T20/T26 approvals the T28 gate resolves.
 // The per-test feature keeps LangGraph threadIds (`<feature>-<NN>`) isolated so
 // a previous run's checkpoint can never resume the next test's merge.
@@ -111,7 +111,7 @@ ${JSON.stringify({
   from_state: "ready-to-implement",
   to_state: "ready-for-ci",
   actor_type: "agent",
-  actor_id: "dsf-implement",
+  actor_id: "l3sf-implement",
   operation_id: "implement-02",
   reason:
     `Implemented clear-done per spec v1.0.0. [commit: ${COMMIT_SHA}; spec 1.0.0; acceptance criteria 1.0.0]`,
@@ -126,7 +126,7 @@ ${JSON.stringify({
   from_state: "ready-for-review",
   to_state: "ready-for-verify",
   actor_type: "agent",
-  actor_id: "dsf-review",
+  actor_id: "l3sf-review",
   operation_id: "review-02",
   reason: "approved",
   evidence_refs: [{ artifact_id: "review-t02-v1" }],
@@ -140,7 +140,7 @@ ${JSON.stringify({
   from_state: "ready-for-verify",
   to_state: "awaiting-human-decision",
   actor_type: "agent",
-  actor_id: "dsf-verify",
+  actor_id: "l3sf-verify",
   operation_id: "verify-02",
   reason: "verified",
   evidence_refs: [{ artifact_id: "verification-t02" }],
@@ -170,7 +170,7 @@ test("dispatch: merge role on ready-to-merge merges the ticket branch and applie
   try {
     seedRepoAndTicket(dir, feature);
 
-    const result = runDsf(dir, "dispatch", "02", `--feature=${feature}`, `--cwd=${dir}`);
+    const result = runL3sf(dir, "dispatch", "02", `--feature=${feature}`, `--cwd=${dir}`);
 
     assert.equal(
       result.status,
@@ -227,7 +227,7 @@ test("dispatch: merge role refuses cleanly when the ticket branch has no mergeab
     // must route to T29 (human decision), not refute with SPAWN_FAILED.
     execSync("git branch -D feat/todo-app-merge-refuse/02", { cwd: dir, stdio: "ignore" });
 
-    const result = runDsf(dir, "dispatch", "02", `--feature=${feature}`, `--cwd=${dir}`);
+    const result = runL3sf(dir, "dispatch", "02", `--feature=${feature}`, `--cwd=${dir}`);
 
     assert.equal(
       result.status,

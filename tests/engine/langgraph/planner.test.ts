@@ -37,7 +37,7 @@ function makePlanModel(summary = "default plan") {
 const validInvokeInput = {
   role: "planner",
   prompt: "Decide the next dispatch action for ticket t-1.",
-  cwd: "/tmp/dsf-sandbox",
+  cwd: "/tmp/l3sf-sandbox",
   operation_id: "op-planner-1",
 };
 
@@ -54,7 +54,7 @@ test("planner subgraph: plan → emit produces a flattened envelope with all ana
   // The emit node stamped the flat envelope.
   assert.ok(result.envelope, "envelope must be populated");
   assert.equal(result.envelope.operation_id, "op-planner-1");
-  assert.equal(result.envelope.agent, "dsf-planner");
+  assert.equal(result.envelope.agent, "l3sf-planner");
   assert.equal(result.envelope.status, "succeeded");
   assert.equal(result.envelope.proposed_state, null);
   assert.equal(result.envelope.current_state_observed, "ready-to-implement");
@@ -89,10 +89,10 @@ test("runAgent: planner role returns the flattened envelope via the subgraph (st
     role: "planner",
     prompt: validInvokeInput.prompt,
     model: makePlanModel("E2E plan"),
-    cwd: "/tmp/dsf-sandbox",
+    cwd: "/tmp/l3sf-sandbox",
   });
 
-  assert.equal(envelope.agent, "dsf-planner");
+  assert.equal(envelope.agent, "l3sf-planner");
   assert.equal(envelope.status, "succeeded");
   assert.equal(envelope.reason, "E2E plan");
   assert.equal(envelope.ticket_id, "t-1");
@@ -102,15 +102,15 @@ test("runAgent: planner role returns the flattened envelope via the subgraph (st
 });
 
 test("runAgent: planner role without a prompt raises SPAWN_FAILED (no role prompt file to fall back on)", async () => {
-  // Point DSF_HOME at an empty temp dir so readRolePrompt deterministically
-  // finds no `agents/dsf-planner.md` anywhere on its search path.
-  const home = mkdtempSync(join(tmpdir(), "dsf-planner-no-prompt-"));
+  // Point L3SF_HOME at an empty temp dir so readRolePrompt deterministically
+  // finds no `agents/l3sf-planner.md` anywhere on its search path.
+  const home = mkdtempSync(join(tmpdir(), "l3sf-planner-no-prompt-"));
   try {
     await assert.rejects(
       runAgent({
         role: "planner",
         model: makePlanModel(),
-        dsfHomeOverride: home,
+        l3sfHomeOverride: home,
       }),
       (err: unknown) => {
         assert.ok(err instanceof DispatchError, "expected DispatchError");

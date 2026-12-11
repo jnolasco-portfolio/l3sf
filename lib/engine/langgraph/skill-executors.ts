@@ -30,13 +30,13 @@ import { researchArtifactOf as unwrapResearchArtifact } from "../research-artifa
 
 // skill name → role subgraph. Same names by design: each runtime skill is the
 // typed contract for exactly one role (tickets 04-10). `research` is the one
-// exception: it registers under `"dsf-research"` (skills/dsf-research/schemas.ts)
+// exception: it registers under `"l3sf-research"` (skills/l3sf-research/schemas.ts)
 // rather than the bare role name, matching the name refine's prompt passes to
-// `skill_run('dsf-research', ...)` (ADR-0017).
+// `skill_run('l3sf-research', ...)` (ADR-0017).
 const SKILL_ROLES: Readonly<Record<string, string>> = {
   triage: "triage",
   refine: "refine",
-  "dsf-research": "research",
+  "l3sf-research": "research",
   implement: "implement",
   review: "review",
   verify: "verify",
@@ -103,7 +103,7 @@ async function adaptSkillToSubgraph(
     if (artifact === undefined) {
       return {
         warnings: [
-          "skill 'dsf-research' subgraph produced no research artifact to return",
+          "skill 'l3sf-research' subgraph produced no research artifact to return",
         ],
         envelope,
       };
@@ -154,7 +154,7 @@ export function ensureRuntimeSkillExecutorsWired(): void {
 // left on their `stubExecute` body after wiring. Empty is the healthy state;
 // the regression test at `tests/engine/langgraph/skill-executors.test.ts`
 // pins it so a runtime skill added to the registry without a `SKILL_ROLES`
-// entry fails the build (QA 2026-10-16: `dsf-research` was silently unbound).
+// entry fails the build (QA 2026-10-16: `l3sf-research` was silently unbound).
 export function unboundRuntimeSkillNames(): string[] {
   return registeredSkillNames().filter((name) => executorFor(name) === undefined);
 }

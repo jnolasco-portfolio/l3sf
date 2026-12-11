@@ -32,7 +32,7 @@ Body content here.
 const IMPLEMENT_ENVELOPE = {
   operation_id: "op-append-audit",
   ticket_id: ".scratch/feature/issues/01-x.md",
-  agent: "dsf-implement",
+  agent: "l3sf-implement",
   status: "succeeded",
   proposed_state: "ready-for-ci",
   current_state_observed: "ready-to-implement",
@@ -63,7 +63,7 @@ const IMPLEMENT_ENVELOPE = {
 // drives the primitive directly cannot catch that — the verb is the thing
 // that has to pass the ticket.
 test("implement dispatch verb: the agent is given the ticket the dispatch is about", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-append-audit-verb-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-append-audit-verb-"));
   try {
     const ticketPath = join(root, ".scratch", "feature", "issues", "01-x.md");
     mkdirSync(join(root, ".scratch", "feature", "issues"), { recursive: true });
@@ -74,7 +74,7 @@ test("implement dispatch verb: the agent is given the ticket the dispatch is abo
       ticketPath,
       feature: "feature",
       cwd: root,
-      dsfHomeOverride: root,
+      l3sfHomeOverride: root,
       runAgentOverride: async (input) => {
         seen.push(input.ticketPath);
         return IMPLEMENT_ENVELOPE as never;

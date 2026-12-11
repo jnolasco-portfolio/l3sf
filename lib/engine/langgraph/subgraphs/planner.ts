@@ -3,7 +3,7 @@
 // `plan` node runs `generateObject` against a typed dispatch-plan Zod schema,
 // and the `emit` node turns the plan into the flat `FlattenedEnvelope` the
 // rest of dispatch already produces (all per-role analysis slots null,
-// `agent: "dsf-planner"`).
+// `agent: "l3sf-planner"`).
 //
 // Planner is NOT a workflow role — `ENVELOPE_KINDS` stays at the canonical
 // eight and `roleForState` never returns `"planner"`. It exists to exercise
@@ -115,7 +115,7 @@ function buildPlannerEnvelope(
   return {
     operation_id: state.operation_id,
     ticket_id: plan.ticket_id,
-    agent: "dsf-planner",
+    agent: "l3sf-planner",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: plan.current_state_observed,

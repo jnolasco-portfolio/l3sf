@@ -32,7 +32,7 @@ import {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-implement-smoke-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-implement-smoke-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -54,13 +54,13 @@ function resetCounter(): void {
   eventCounter = 0;
 }
 
-const IMPLEMENT_TICKET_ID = ".scratch/dsf-v0/issues/06-implement-sub-agent.md";
+const IMPLEMENT_TICKET_ID = ".scratch/l3sf-v0/issues/06-implement-sub-agent.md";
 
 function makeAgentResult(overrides: Partial<FlattenedEnvelope>): FlattenedEnvelope {
   return {
     operation_id: "op-default",
     ticket_id: IMPLEMENT_TICKET_ID,
-    agent: "dsf-implement",
+    agent: "l3sf-implement",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "ready-to-implement",
@@ -88,7 +88,7 @@ const TICKET_BODY = `# 06: Implement Sub-agent
 `;
 
 function ticketPathIn(dir: string): string {
-  return join(dir, ".scratch", "dsf-v0", "issues", "06-implement-sub-agent.md");
+  return join(dir, ".scratch", "l3sf-v0", "issues", "06-implement-sub-agent.md");
 }
 
 function commitArtifact(id = "commit-1"): OutputArtifact {
@@ -137,7 +137,7 @@ test("smoke: ready-to-implement -> commit (T11) -> inline CI passes (T13) -> rea
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-to-implement\n\n" + TICKET_BODY + "## Audit\n",
@@ -150,7 +150,7 @@ test("smoke: ready-to-implement -> commit (T11) -> inline CI passes (T13) -> rea
     const commit = commitArtifact();
     const implementResult = makeAgentResult({
       operation_id: "op-implement-001",
-      agent: "dsf-implement",
+      agent: "l3sf-implement",
       status: "succeeded",
       proposed_state: "ready-for-ci",
       current_state_observed: "ready-to-implement",
@@ -170,7 +170,7 @@ test("smoke: ready-to-implement -> commit (T11) -> inline CI passes (T13) -> rea
     const implementDecision = decideTransition({
       ticket,
       agentResult: implementResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -193,7 +193,7 @@ test("smoke: ready-to-implement -> commit (T11) -> inline CI passes (T13) -> rea
     const results = await runCi(steps, dir);
     assert.equal(results.every((r) => r.ok), true);
 
-    const artifactDir = join(dir, ".scratch", "dsf-v0", "ci", "06-implement-sub-agent");
+    const artifactDir = join(dir, ".scratch", "l3sf-v0", "ci", "06-implement-sub-agent");
     const ciArtifacts = await writeCiArtifacts(
       artifactDir,
       IMPLEMENT_TICKET_ID,
@@ -208,7 +208,7 @@ test("smoke: ready-to-implement -> commit (T11) -> inline CI passes (T13) -> rea
     const ciAnalysis = recommendCiAnalysis(results);
     const ciResult = makeAgentResult({
       operation_id: "op-ci-001",
-      agent: "dsf-orchestrator",
+      agent: "l3sf-orchestrator",
       status: "succeeded",
       proposed_state: "ready-for-review",
       current_state_observed: "ready-for-ci",
@@ -221,7 +221,7 @@ test("smoke: ready-to-implement -> commit (T11) -> inline CI passes (T13) -> rea
     const ciDecision = decideTransition({
       ticket,
       agentResult: ciResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -253,7 +253,7 @@ test("smoke: implementer detects a scope change and stops (T12) -> awaiting-huma
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-to-implement\n\n" + TICKET_BODY + "## Audit\n",
@@ -263,7 +263,7 @@ test("smoke: implementer detects a scope change and stops (T12) -> awaiting-huma
 
     const scopeChangeResult = makeAgentResult({
       operation_id: "op-implement-002",
-      agent: "dsf-implement",
+      agent: "l3sf-implement",
       status: "human_decision_required",
       proposed_state: "awaiting-human-decision",
       current_state_observed: "ready-to-implement",
@@ -280,7 +280,7 @@ test("smoke: implementer detects a scope change and stops (T12) -> awaiting-huma
     const decision = decideTransition({
       ticket,
       agentResult: scopeChangeResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -307,7 +307,7 @@ test("smoke: inline CI fails with a reproducible test failure (T14) -> ready-to-
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-for-ci\n\n" + TICKET_BODY + "## Audit\n",
@@ -337,7 +337,7 @@ test("smoke: inline CI fails with a reproducible test failure (T14) -> ready-to-
     assert.ok(failedStep);
     assert.equal(failedStep?.kind, "test");
 
-    const artifactDir = join(dir, ".scratch", "dsf-v0", "ci", "06-implement-sub-agent");
+    const artifactDir = join(dir, ".scratch", "l3sf-v0", "ci", "06-implement-sub-agent");
     const ciArtifacts = await writeCiArtifacts(
       artifactDir,
       IMPLEMENT_TICKET_ID,
@@ -350,7 +350,7 @@ test("smoke: inline CI fails with a reproducible test failure (T14) -> ready-to-
 
     const ciResult = makeAgentResult({
       operation_id: "op-ci-002",
-      agent: "dsf-orchestrator",
+      agent: "l3sf-orchestrator",
       status: "failed",
       proposed_state: "ready-to-implement",
       current_state_observed: "ready-for-ci",
@@ -363,7 +363,7 @@ test("smoke: inline CI fails with a reproducible test failure (T14) -> ready-to-
     const decision = decideTransition({
       ticket,
       agentResult: ciResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -386,7 +386,7 @@ test("smoke: inline CI cannot spawn a step (T15 infrastructure) -> blocked", asy
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-for-ci\n\n" + TICKET_BODY + "## Audit\n",
@@ -419,7 +419,7 @@ test("smoke: inline CI cannot spawn a step (T15 infrastructure) -> blocked", asy
     const buildLogArtifact = makeCiArtifact();
     const ciResult = makeAgentResult({
       operation_id: "op-ci-003",
-      agent: "dsf-orchestrator",
+      agent: "l3sf-orchestrator",
       status: "failed",
       proposed_state: "blocked",
       current_state_observed: "ready-for-ci",
@@ -432,7 +432,7 @@ test("smoke: inline CI cannot spawn a step (T15 infrastructure) -> blocked", asy
     const decision = decideTransition({
       ticket,
       agentResult: ciResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -459,7 +459,7 @@ function makeCiArtifact(): OutputArtifact {
   return {
     artifact_id: "ci-build-log-1",
     type: "build-log",
-    uri: "file:///.scratch/dsf-v0/ci/06-implement-sub-agent/build.log",
+    uri: "file:///.scratch/l3sf-v0/ci/06-implement-sub-agent/build.log",
     content_sha256: "abc",
     created_at: "2025-01-01T00:00:01Z",
   };

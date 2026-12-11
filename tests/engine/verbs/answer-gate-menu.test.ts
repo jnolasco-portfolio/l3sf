@@ -1,7 +1,7 @@
-// Tests for the `dsf answer-gate` interactive decision menu (ticket 19).
+// Tests for the `l3sf answer-gate` interactive decision menu (ticket 19).
 //
 // The menu UX is the verb's `--decision`-free entry path: when the user
-// runs `dsf answer-gate <NN>` without `--decision`, the verb renders a
+// runs `l3sf answer-gate <NN>` without `--decision`, the verb renders a
 // numbered menu of the legal decisions for the ticket's current state
 // (filtered from `HUMAN_GATE_DECISIONS` via `routeFor`) and lets the
 // human pick one.

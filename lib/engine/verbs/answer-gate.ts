@@ -1,4 +1,4 @@
-// `dsf answer-gate <NN> --decision=<decision> [--feature=<slug>] [--gh-repo=<owner/repo>]` — record a
+// `l3sf answer-gate <NN> --decision=<decision> [--feature=<slug>] [--gh-repo=<owner/repo>]` — record a
 // human-gate decision and resume the workflow (ticket 04). The verb:
 //
 //   1. Acquires the per-ticket `flock` (ADR-0003) before reading or writing
@@ -120,8 +120,8 @@ const DECISION_ROUTES: Record<HumanGateDecision, readonly DecisionRoute[]> = {
   ],
 };
 
-// Human-gate states `dsf answer-gate` accepts (`HUMAN_GATE_STATES`, shared
-// with `dsf resume`). `ready-to-merge` is included for completeness but the
+// Human-gate states `l3sf answer-gate` accepts (`HUMAN_GATE_STATES`, shared
+// with `l3sf resume`). `ready-to-merge` is included for completeness but the
 // routing table is empty for it (current scope has no human-driven transitions from
 // `ready-to-merge`); the verb still validates the state and refuses with a
 // clear message rather than silently no-op'ing.
@@ -176,7 +176,7 @@ function buildAnswerGateEnvelope(args: {
     kind: "human_gate",
     operation_id: `op-answer-gate-${randomUUID()}`,
     ticket_id: canonicalTicketId(args.ticket.filePath),
-    agent: "dsf-human-gate",
+    agent: "l3sf-human-gate",
     status: "succeeded",
     proposed_state: args.route.to,
     current_state_observed: args.route.from,
@@ -476,7 +476,7 @@ export const handle: VerbHandler = async (
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
       message:
-        "usage: dsf answer-gate <NN> --decision=<decision> [--feature=<slug>] [--rationale=<text>] [--gh-repo=<owner/repo>]",
+        "usage: l3sf answer-gate <NN> --decision=<decision> [--feature=<slug>] [--rationale=<text>] [--gh-repo=<owner/repo>]",
     });
     return 1;
   }

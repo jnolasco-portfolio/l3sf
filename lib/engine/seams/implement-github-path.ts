@@ -1,4 +1,4 @@
-// GitHub tracker implement-creation seam (ticket 06 — dsf-github-tracker).
+// GitHub tracker implement-creation seam (ticket 06 — l3sf-github-tracker).
 //
 // Mirrors `refine-github-path.ts`'s shape on the implement path:
 // drives the GitHub-path Implement Sub-agent's T11 surface:
@@ -31,7 +31,7 @@
 //
 // Pure types + Zod at the surface — no runtime dependency on LangGraph,
 // Vercel AI SDK, or the live `gh` / `git` CLIs. Tests pass a cassette
-// `shellOut`; production wires the real subprocess out of `bin/dsf.ts`.
+// `shellOut`; production wires the real subprocess out of `bin/l3sf.ts`.
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -64,7 +64,7 @@ export interface ProposeT11FromGhPathOptions {
   /** The approved spec versions — recorded on the envelope for audit traceability. */
   readonly specVersion: string;
   readonly acceptanceCriteriaVersion: string;
-  /** The integration branch the implementation branch is cut from (resolved from `dsf.config.json` `workspace.baseBranch`, else `main`). */
+  /** The integration branch the implementation branch is cut from (resolved from `l3sf.config.json` `workspace.baseBranch`, else `main`). */
   readonly integrationBranch: string;
   /** Optional expected versions (default: trust the caller's specVersion/AC).
    *  Used to assert the caller's recorded versions match the spec the T08
@@ -157,7 +157,7 @@ function buildT11ImplementEnvelope(args: {
     kind: "implement",
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-github-tracker-implement",
+    agent: "l3sf-github-tracker-implement",
     status: "succeeded",
     proposed_state: "ready-for-ci",
     current_state_observed: "ready-to-implement",
@@ -226,7 +226,7 @@ function buildT11CommentBody(args: {
  *
  * Pure types + Zod at the surface — does NOT spawn `gh` or `git`
  * directly. Caller-supplied `shellOut` (tests pass a cassette;
- * production wires the subprocess out of `bin/dsf.ts`).
+ * production wires the subprocess out of `bin/l3sf.ts`).
  */
 export async function proposeT11FromGhPath(
   options: ProposeT11FromGhPathOptions,

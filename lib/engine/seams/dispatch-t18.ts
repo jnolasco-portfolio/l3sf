@@ -1,5 +1,5 @@
 // GitHub tracker dispatch seam — T18 trigger detector (ticket 09 of
-// dsf-github-tracker). The T18 transition
+// l3sf-github-tracker). The T18 transition
 // (`ready-for-review` -> `ready-for-verify`) fires when the
 // implementation PR (PR-B) has been reviewed `APPROVED` AND actually
 // merged. This seam consumes ticket 01's `readPrReviewState` to detect
@@ -19,7 +19,7 @@
 // the audit anchor only — T-number, decision, exact spec/AC versions,
 // merge commit SHA, PR URL, PR review URL, and operation_id. Reviewer
 // prose never crosses into the audit log via this path; the
-// `review_analysis.findings` array is empty (DSF `ReviewFinding`s are
+// `review_analysis.findings` array is empty (L3SF `ReviewFinding`s are
 // authored by the Code Review Agent, not by the GH-side review).
 //
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI
@@ -163,7 +163,7 @@ const GhPrMergeCommitSchema = z.object({
  *   - `current_state_observed: "ready-for-review"`
  *   - `review_analysis.result: "approved"`
  *   - `review_analysis.reviewed_commit_sha: <merge SHA>`
- *   - `review_analysis.findings: []` (GH-side review produces no DSF
+ *   - `review_analysis.findings: []` (GH-side review produces no L3SF
  *     `ReviewFinding`s — those live on the PR review where they have
  *     line context, not in the audit log).
  *
@@ -285,7 +285,7 @@ function buildReviewEnvelope(args: {
   const base = {
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-gh-t18",
+    agent: "l3sf-gh-t18",
     status: "succeeded" as const,
     proposed_state: "ready-for-verify",
     current_state_observed: "ready-for-review",

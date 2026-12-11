@@ -5,7 +5,7 @@
 // only when a variable no documentation mentioned was set, so a documented
 // configuration produced a dispatch on whatever model the harness resolved
 // from its own registry and the ambient environment — on the sweep, a hosted
-// provider the operator never configured. And the context window DSF read,
+// provider the operator never configured. And the context window L3SF read,
 // stored and printed was enforced by nothing, so the route report and the
 // dispatch disagreed about the limit.
 //
@@ -25,9 +25,9 @@ import { resolveModelRouteClient } from "../../lib/ai/model-route.ts";
 
 /** The environment a dispatch resolves its route under. */
 const ROUTE_ENV = {
-  DSF_MODEL: "Ornith-1.5-35B-A3B-GGUF-Q4_K_M",
-  DSF_OPENAI_BASE_URL: "http://lemonade:13305/v1",
-  DSF_OPENAI_API_KEY: "sk-dummy",
+  L3SF_MODEL: "Ornith-1.5-35B-A3B-GGUF-Q4_K_M",
+  L3SF_OPENAI_BASE_URL: "http://lemonade:13305/v1",
+  L3SF_OPENAI_API_KEY: "sk-dummy",
 } as const;
 
 /**
@@ -36,14 +36,14 @@ const ROUTE_ENV = {
  */
 function withRouteEnv<T>(env: Record<string, string | undefined>, body: () => T): T {
   const keys = [
-    "DSF_MODEL",
-    "DSF_OPENAI_BASE_URL",
-    "DSF_OPENAI_API_KEY",
-    "DSF_OPENAI_CONTEXT_WINDOW",
-    "DSF_OPENAI_MAX_OUTPUT_TOKENS",
-    "DSF_OPENCODE_MODEL",
-    "DSF_OPENAI_MAX_OUTPUT_TOKENS_TRIAGE",
-    "DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW",
+    "L3SF_MODEL",
+    "L3SF_OPENAI_BASE_URL",
+    "L3SF_OPENAI_API_KEY",
+    "L3SF_OPENAI_CONTEXT_WINDOW",
+    "L3SF_OPENAI_MAX_OUTPUT_TOKENS",
+    "L3SF_OPENCODE_MODEL",
+    "L3SF_OPENAI_MAX_OUTPUT_TOKENS_TRIAGE",
+    "L3SF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW",
   ];
   const previous = new Map<string, string | undefined>();
   for (const key of keys) {
@@ -69,10 +69,10 @@ test("route: the documented model variable alone resolves the route", () => {
   assert.equal(route.providerKey, CARRIER_PROVIDER_ID);
 });
 
-test("route: the provider declaration carries DSF's endpoint and credentials", () => {
+test("route: the provider declaration carries L3SF's endpoint and credentials", () => {
   const route = withRouteEnv(ROUTE_ENV, () => resolveCarrierRoute("triage"));
 
-  assert.ok(route.provider !== null, "DSF-resolved route always has a provider");
+  assert.ok(route.provider !== null, "L3SF-resolved route always has a provider");
   assert.equal(route.provider.package, "@ai-sdk/openai-compatible");
   assert.equal(route.provider.settings?.baseURL, "http://lemonade:13305/v1");
   assert.equal(route.provider.settings?.apiKey, "sk-dummy");
@@ -80,7 +80,7 @@ test("route: the provider declaration carries DSF's endpoint and credentials", (
 
 test("route: the harness-native override is used verbatim", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENCODE_MODEL: "Lemonade (hserver)/Ornith-1.5-35B-A3B-GGUF-Q4_K_M" },
+    { ...ROUTE_ENV, L3SF_OPENCODE_MODEL: "Lemonade (hserver)/Ornith-1.5-35B-A3B-GGUF-Q4_K_M" },
     () => resolveCarrierRoute("triage"),
   );
 
@@ -90,7 +90,7 @@ test("route: the harness-native override is used verbatim", () => {
 
 test("route: the harness-native override takes precedence over the documented variable", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_MODEL: "some-other-model", DSF_OPENCODE_MODEL: "prov/model" },
+    { ...ROUTE_ENV, L3SF_MODEL: "some-other-model", L3SF_OPENCODE_MODEL: "prov/model" },
     () => resolveCarrierRoute("triage"),
   );
 
@@ -99,11 +99,11 @@ test("route: the harness-native override takes precedence over the documented va
 
 test("route: the override declares no provider — the endpoint stays the operator's", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENCODE_MODEL: "Lemonade (hserver)/Ornith-1.5-35B-A3B-GGUF-Q4_K_M" },
+    { ...ROUTE_ENV, L3SF_OPENCODE_MODEL: "Lemonade (hserver)/Ornith-1.5-35B-A3B-GGUF-Q4_K_M" },
     () => resolveCarrierRoute("triage"),
   );
 
-  // The operator declared that provider; DSF imposes nothing on it.
+  // The operator declared that provider; L3SF imposes nothing on it.
   assert.equal(route.provider, null);
 });
 
@@ -111,14 +111,14 @@ test("route: an unset override reads as unset", () => {
   withRouteEnv(ROUTE_ENV, () => {
     assert.equal(harnessModelOverride(), null);
   });
-  withRouteEnv({ ...ROUTE_ENV, DSF_OPENCODE_MODEL: "   " }, () => {
+  withRouteEnv({ ...ROUTE_ENV, L3SF_OPENCODE_MODEL: "   " }, () => {
     assert.equal(harnessModelOverride(), null);
   });
 });
 
 test("route: a non-OpenAI route names the model but declares no provider", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_MODEL: "anthropic/claude-sonnet-4-5" },
+    { ...ROUTE_ENV, L3SF_MODEL: "anthropic/claude-sonnet-4-5" },
     () => resolveCarrierRoute("triage"),
   );
 
@@ -134,13 +134,13 @@ test("route: a missing endpoint is a typed refusal, not an untyped throw", () =>
   assert.throws(
     () =>
       withRouteEnv(
-        { DSF_MODEL: "some-model" },
+        { L3SF_MODEL: "some-model" },
         () => resolveCarrierRoute("triage"),
       ),
     (err: unknown) => {
       assert.ok(err instanceof DispatchError);
       assert.equal(err.code, "SPAWN_FAILED");
-      assert.match(err.message, /DSF_OPENAI_BASE_URL|DSF_OPENAI_API_KEY/);
+      assert.match(err.message, /L3SF_OPENAI_BASE_URL|L3SF_OPENAI_API_KEY/);
       return true;
     },
   );
@@ -159,7 +159,7 @@ test("route: an unconfigured model is a typed refusal, not the built-in default"
     (err: unknown) => {
       assert.ok(err instanceof DispatchError);
       assert.equal(err.code, "SPAWN_FAILED");
-      assert.match(err.message, /DSF_MODEL/);
+      assert.match(err.message, /L3SF_MODEL/);
       return true;
     },
   );
@@ -171,11 +171,11 @@ test("route: the context window the route enforces is the one the route report p
   // the provider — read the default while the report read the configured
   // value. Two numbers, one configuration.
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENAI_CONTEXT_WINDOW: "99999" },
+    { ...ROUTE_ENV, L3SF_OPENAI_CONTEXT_WINDOW: "99999" },
     () => resolveCarrierRoute("triage"),
   );
   const report = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENAI_CONTEXT_WINDOW: "99999" },
+    { ...ROUTE_ENV, L3SF_OPENAI_CONTEXT_WINDOW: "99999" },
     () => resolveModelRouteClient("triage"),
   );
 
@@ -186,7 +186,7 @@ test("route: the context window the route enforces is the one the route report p
 
 test("route: the configured context window reaches the provider declaration", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENAI_CONTEXT_WINDOW: "99999" },
+    { ...ROUTE_ENV, L3SF_OPENAI_CONTEXT_WINDOW: "99999" },
     () => resolveCarrierRoute("triage"),
   );
 
@@ -199,7 +199,7 @@ test("route: the configured context window reaches the provider declaration", ()
 
 test("route: the role's effective output limit reaches the provider declaration", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW: "8192" },
+    { ...ROUTE_ENV, L3SF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW: "8192" },
     () => resolveCarrierRoute("review"),
   );
 
@@ -213,7 +213,7 @@ test("route: the role's effective output limit reaches the provider declaration"
 
 test("route: the global output limit reaches the provider declaration", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENAI_MAX_OUTPUT_TOKENS: "4096" },
+    { ...ROUTE_ENV, L3SF_OPENAI_MAX_OUTPUT_TOKENS: "4096" },
     () => resolveCarrierRoute("triage"),
   );
 
@@ -230,7 +230,7 @@ test("config: the provider declaration is written into the per-dispatch config",
   const config = buildOpencodeConfig({
     role: "triage",
     workspaceRoot: "/tmp/ws",
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     envelopeOut: "/tmp/env.json",
     route,
   }) as {
@@ -252,15 +252,15 @@ test("config: the provider declaration is written into the per-dispatch config",
   assert.ok(config.mcp !== undefined);
 });
 
-test("config: a non-DSF route writes no provider into the per-dispatch config", () => {
+test("config: a non-L3SF route writes no provider into the per-dispatch config", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_MODEL: "anthropic/claude-sonnet-4-5" },
+    { ...ROUTE_ENV, L3SF_MODEL: "anthropic/claude-sonnet-4-5" },
     () => resolveCarrierRoute("triage"),
   );
   const config = buildOpencodeConfig({
     role: "triage",
     workspaceRoot: "/tmp/ws",
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     envelopeOut: "/tmp/env.json",
     route,
   }) as { providers?: Record<string, unknown> };
@@ -270,17 +270,17 @@ test("config: a non-DSF route writes no provider into the per-dispatch config", 
 
 test("config: the config's context limit equals the route report's context window", () => {
   const route = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENAI_CONTEXT_WINDOW: "99999" },
+    { ...ROUTE_ENV, L3SF_OPENAI_CONTEXT_WINDOW: "99999" },
     () => resolveCarrierRoute("triage"),
   );
   const report = withRouteEnv(
-    { ...ROUTE_ENV, DSF_OPENAI_CONTEXT_WINDOW: "99999" },
+    { ...ROUTE_ENV, L3SF_OPENAI_CONTEXT_WINDOW: "99999" },
     () => resolveModelRouteClient("triage"),
   );
   const config = buildOpencodeConfig({
     role: "triage",
     workspaceRoot: "/tmp/ws",
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     envelopeOut: "/tmp/env.json",
     route,
   }) as {

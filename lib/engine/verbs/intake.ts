@@ -1,10 +1,10 @@
-// `dsf intake --feature=<slug> --identity=<id> [--explicit-nn=<NN>]` — adopt a
+// `l3sf intake --feature=<slug> --identity=<id> [--explicit-nn=<NN>]` — adopt a
 // brand-new ticket from a raw body file through the existing intake pipeline
 // and immediately dispatch the Triage worker (ticket 04). The verb:
 //
 //   1. Resolves the raw body source (`--identity`).
 //   2. Runs `classifyIntake` first so refused bodies never leave a stale
-//      mirror behind (a not-a-DSF-ticket / already-in-flight body exits 1
+//      mirror behind (a not-a-L3SF-ticket / already-in-flight body exits 1
 //      without writing anything).
 //   3. Computes the canonical mirror path `.scratch/<feature>/issues/
 //      <NN>-<slug>.md`: `NN` comes from `--explicit-nn` when given, otherwise
@@ -29,7 +29,7 @@
 //   INTAKE_SOURCE_NOT_FOUND     — the identity file does not exist / is not
 //                                 readable.
 //   INTAKE_REFUSED              — `classifyIntake` refused the body
-//                                 (`intake.not_a_dsf_ticket`,
+//                                 (`intake.not_a_l3sf_ticket`,
 //                                 `intake.already_in_flight`,
 //                                 `intake.audit_heading_missing`); nothing was
 //                                 staged or written.
@@ -120,7 +120,7 @@ export const handle: VerbHandler = async (
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "INTAKE_FEATURE_REQUIRED",
-      message: "usage: dsf intake --feature=<slug> --identity=<id> [--explicit-nn=<NN>]",
+      message: "usage: l3sf intake --feature=<slug> --identity=<id> [--explicit-nn=<NN>]",
     });
     return 1;
   }
@@ -134,7 +134,7 @@ export const handle: VerbHandler = async (
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "INTAKE_IDENTITY_REQUIRED",
-      message: "usage: dsf intake --feature=<slug> --identity=<id> [--explicit-nn=<NN>]",
+      message: "usage: l3sf intake --feature=<slug> --identity=<id> [--explicit-nn=<NN>]",
     });
     return 1;
   }

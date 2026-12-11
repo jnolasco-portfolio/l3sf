@@ -3,8 +3,8 @@
 // envelope. The dispatch primitive must extract it and report success.
 const envelope = {
   operation_id: "op-fixture-valid",
-  ticket_id: ".scratch/dsf-v0/issues/01-hello-world.md",
-  agent: "dsf-triage",
+  ticket_id: ".scratch/l3sf-v0/issues/01-hello-world.md",
+  agent: "l3sf-triage",
   status: "succeeded",
   proposed_state: "ready-to-spec",
   current_state_observed: "needs-triage",

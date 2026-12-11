@@ -25,12 +25,12 @@ import { execSync } from "node:child_process";
 import { dispatchUnderLock } from "../../../lib/engine/verbs/dispatch.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 
-const FEATURE = "dsf-t11-newness";
+const FEATURE = "l3sf-t11-newness";
 const AGENT_DOCS_DIR = "docs/agents";
 
 const tempDirs: string[] = [];
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-t11-newness-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-t11-newness-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -73,7 +73,7 @@ function makeImplementEnvelope(commitSha: string | null, scopeChange = false): E
   return {
     operation_id: "op-t11-newness",
     ticket_id: `.scratch/${FEATURE}/issues/01-fr-7.md`,
-    agent: "dsf-implement",
+    agent: "l3sf-implement",
     status: scopeChange ? "human_decision_required" : "succeeded",
     proposed_state: scopeChange ? "awaiting-human-decision" : "ready-for-ci",
     current_state_observed: "ready-to-implement",
@@ -250,11 +250,11 @@ test("ticket 11: replay cassette skip applies the canned T11 and writes one guar
 
 test("ticket 13: worktree routing applies a genuine in-worktree commit (guard live, no skip note)", async () => {
   const dir = makeTempDir();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-t11-home-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-t11-home-"));
   try {
     const ticketPath = seedRepo(dir);
     writeFileSync(
-      join(dir, "dsf.config.json"),
+      join(dir, "l3sf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree" } }),
       "utf8",
     );
@@ -262,12 +262,12 @@ test("ticket 13: worktree routing applies a genuine in-worktree commit (guard li
     // The worker commits inside the per-ticket worktree (the subgraph's
     // tool surface would do this) — the verb opens the same tree
     // idempotently to capture the spawn-time HEAD.
-    const worktreePath = join(dsfHome, ".worktrees", FEATURE, "01");
+    const worktreePath = join(l3sfHome, ".worktrees", FEATURE, "01");
     const outcome = await dispatchUnderLock({
       ticketPath,
       feature: FEATURE,
       cwd: dir,
-      dsfHomeOverride: dsfHome,
+      l3sfHomeOverride: l3sfHome,
       generateEventId: genEvents(),
       runAgentOverride: async () => {
         writeFileSync(join(worktreePath, "CHANGE.md"), "implemented FR-7\n", "utf8");
@@ -284,18 +284,18 @@ test("ticket 13: worktree routing applies a genuine in-worktree commit (guard li
     const onDisk = readFileSync(ticketPath, "utf8");
     assert.doesNotMatch(onDisk, /t11-commit-newness-guard skipped/, "the guard ran — no skip note");
   } finally {
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
     cleanup();
   }
 });
 
 test("ticket 13: worktree routing refuses a T11 pinning the worktree spawn-time HEAD", async () => {
   const dir = makeTempDir();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-t11-home-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-t11-home-"));
   try {
     const ticketPath = seedRepo(dir);
     writeFileSync(
-      join(dir, "dsf.config.json"),
+      join(dir, "l3sf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree" } }),
       "utf8",
     );
@@ -303,12 +303,12 @@ test("ticket 13: worktree routing refuses a T11 pinning the worktree spawn-time 
     // The fresh worktree splits from the dispatch repo's current branch,
     // so its spawn-time HEAD is the seed commit. The canned fake agent
     // never commits and pins that HEAD — refused, naming both SHAs.
-    const worktreePath = join(dsfHome, ".worktrees", FEATURE, "01");
+    const worktreePath = join(l3sfHome, ".worktrees", FEATURE, "01");
     const outcome = await dispatchUnderLock({
       ticketPath,
       feature: FEATURE,
       cwd: dir,
-      dsfHomeOverride: dsfHome,
+      l3sfHomeOverride: l3sfHome,
       generateEventId: genEvents(),
       runAgentOverride: async () => {
         const spawnHead = git(worktreePath, "rev-parse", "HEAD");
@@ -324,7 +324,7 @@ test("ticket 13: worktree routing refuses a T11 pinning the worktree spawn-time 
     const onDisk = readFileSync(ticketPath, "utf8");
     assert.doesNotMatch(onDisk, /t11-commit-newness-guard skipped/);
   } finally {
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
     cleanup();
   }
 });

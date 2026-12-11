@@ -27,7 +27,7 @@ import { detectDuplicates } from "../lib/triage-duplicate-detection.ts";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-triage-smoke-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-triage-smoke-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -52,8 +52,8 @@ function resetCounter(): void {
 function makeAgentResult(overrides: Partial<FlattenedEnvelope>): FlattenedEnvelope {
   return {
     operation_id: "op-default",
-    ticket_id: ".scratch/dsf-v0/issues/04-triage-sub-agent.md",
-    agent: "dsf-triage",
+    ticket_id: ".scratch/l3sf-v0/issues/04-triage-sub-agent.md",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "needs-triage",
@@ -113,7 +113,7 @@ test("smoke: Triage accepts a request and lands at ready-to-spec (T02) with full
 
     const triageResult = makeAgentResult({
       operation_id: "op-triage-001",
-      agent: "dsf-triage",
+      agent: "l3sf-triage",
       proposed_state: "ready-to-spec",
       current_state_observed: "needs-triage",
       reason: "request is valid, in scope, and ready for specification",
@@ -124,7 +124,7 @@ test("smoke: Triage accepts a request and lands at ready-to-spec (T02) with full
     const decision = decideTransition({
       ticket: initial,
       agentResult: triageResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -177,7 +177,7 @@ test("smoke: Triage requests more information and lands at needs-info (T01) with
 
     const triageResult = makeAgentResult({
       operation_id: "op-triage-002",
-      agent: "dsf-triage",
+      agent: "l3sf-triage",
       proposed_state: "needs-info",
       current_state_observed: "needs-triage",
       reason: "missing acceptance criteria; cannot classify impact",
@@ -188,7 +188,7 @@ test("smoke: Triage requests more information and lands at needs-info (T01) with
     const decision = decideTransition({
       ticket: initial,
       agentResult: triageResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -231,7 +231,7 @@ test("smoke: Triage closes a duplicate and lands at wontfix (T03) with the relat
       }),
       duplicate_analysis: buildTriageDuplicateAnalysis({
         is_duplicate: true,
-        candidate_ticket_ids: [".scratch/dsf-v0/issues/03-other.md"],
+        candidate_ticket_ids: [".scratch/l3sf-v0/issues/03-other.md"],
         similarity_reason: "near-identical request to 03-other.md",
         recommended_action: "close_as_duplicate",
       }),
@@ -240,7 +240,7 @@ test("smoke: Triage closes a duplicate and lands at wontfix (T03) with the relat
 
     const triageResult = makeAgentResult({
       operation_id: "op-triage-003",
-      agent: "dsf-triage",
+      agent: "l3sf-triage",
       proposed_state: "wontfix",
       current_state_observed: "needs-triage",
       reason: "Closing as duplicate of 03-other.md; same root cause already in flight.",
@@ -251,7 +251,7 @@ test("smoke: Triage closes a duplicate and lands at wontfix (T03) with the relat
     const decision = decideTransition({
       ticket: initial,
       agentResult: triageResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:03Z",
       generateEventId: nextEventId,
     });
@@ -333,7 +333,7 @@ test("smoke: Triage attempt to close as duplicate without candidate_ticket_ids i
       "Status: needs-triage\n\n" + TRIAGE_TICKET_BODY + "## Audit\n",
       "utf8",
     );
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
 
     const initial = await readTicket(ticketPath);
     assert.equal(initial.status, "needs-triage");
@@ -355,7 +355,7 @@ test("smoke: Triage attempt to close as duplicate without candidate_ticket_ids i
 
     const triageResult = makeAgentResult({
       operation_id: "op-triage-bad",
-      agent: "dsf-triage",
+      agent: "l3sf-triage",
       proposed_state: "wontfix",
       current_state_observed: "needs-triage",
       reason: "looks like a duplicate but I forgot to record which one",
@@ -366,7 +366,7 @@ test("smoke: Triage attempt to close as duplicate without candidate_ticket_ids i
     const decision = decideTransition({
       ticket: initial,
       agentResult: triageResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:04Z",
       generateEventId: nextEventId,
     });
@@ -406,7 +406,7 @@ test("smoke: Triage dispatch through audit append-only invariant — ticket file
 
     const triageResult = makeAgentResult({
       operation_id: "op-triage-cleanup",
-      agent: "dsf-triage",
+      agent: "l3sf-triage",
       proposed_state: "ready-to-spec",
       current_state_observed: "needs-triage",
       reason: "request accepted",
@@ -417,7 +417,7 @@ test("smoke: Triage dispatch through audit append-only invariant — ticket file
     const decision = decideTransition({
       ticket: initial,
       agentResult: triageResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:05Z",
       generateEventId: nextEventId,
     });

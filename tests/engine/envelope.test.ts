@@ -14,8 +14,8 @@ import {
 
 const BASE_FRAME = {
   operation_id: "op-001",
-  ticket_id: ".scratch/dsf-v0/issues/01-triage.md",
-  agent: "dsf-triage",
+  ticket_id: ".scratch/l3sf-v0/issues/01-triage.md",
+  agent: "l3sf-triage",
   status: "succeeded",
   proposed_state: null,
   current_state_observed: "needs-triage",
@@ -54,7 +54,7 @@ function makeTriageEnvelope(overrides: Record<string, unknown> = {}): unknown {
 }
 
 const REFINE_ANALYSIS = {
-  spec_path: ".scratch/dsf-v0/spec.md",
+  spec_path: ".scratch/l3sf-v0/spec.md",
   spec_version: "1.0.0",
   acceptance_criteria_version: "1.0.0",
   elements: [
@@ -82,7 +82,7 @@ const REFINE_ANALYSIS = {
 function makeRefineEnvelope(overrides: Record<string, unknown> = {}): unknown {
   return {
     ...BASE_FRAME,
-    agent: "dsf-refine",
+    agent: "l3sf-refine",
     status: "succeeded",
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
@@ -131,7 +131,7 @@ const IMPLEMENT_ANALYSIS_INCOMPLETE = {
 function makeImplementEnvelope(overrides: Record<string, unknown> = {}): unknown {
   return {
     ...BASE_FRAME,
-    agent: "dsf-implement",
+    agent: "l3sf-implement",
     status: "succeeded",
     proposed_state: "ready-for-ci",
     current_state_observed: "ready-to-implement",
@@ -151,7 +151,7 @@ const REVIEW_ANALYSIS = {
 function makeReviewEnvelope(overrides: Record<string, unknown> = {}): unknown {
   return {
     ...BASE_FRAME,
-    agent: "dsf-review",
+    agent: "l3sf-review",
     status: "succeeded",
     proposed_state: "ready-for-verify",
     current_state_observed: "ready-for-review",
@@ -183,7 +183,7 @@ const VERIFICATION_ANALYSIS = {
 function makeVerifyEnvelope(overrides: Record<string, unknown> = {}): unknown {
   return {
     ...BASE_FRAME,
-    agent: "dsf-verify",
+    agent: "l3sf-verify",
     status: "succeeded",
     proposed_state: "awaiting-human-decision",
     current_state_observed: "ready-for-verify",
@@ -217,7 +217,7 @@ const MERGE_ANALYSIS = {
   })),
   conflict_detected: false,
   merge_record: {
-    ticket_id: ".scratch/dsf-v0/issues/02-merge.md",
+    ticket_id: ".scratch/l3sf-v0/issues/02-merge.md",
     source_branch: "feat/02-merge",
     target_branch: "main",
     approved_commit_sha: "abc1234567",
@@ -234,7 +234,7 @@ const MERGE_ANALYSIS = {
 function makeMergeEnvelope(overrides: Record<string, unknown> = {}): unknown {
   return {
     ...BASE_FRAME,
-    agent: "dsf-merge",
+    agent: "l3sf-merge",
     status: "succeeded",
     proposed_state: "done",
     current_state_observed: "ready-to-merge",
@@ -276,7 +276,7 @@ const CI_ANALYSIS_FAILED = {
 function makeCiEnvelope(overrides: Record<string, unknown> = {}): unknown {
   return {
     ...BASE_FRAME,
-    agent: "dsf-orchestrator",
+    agent: "l3sf-orchestrator",
     status: "succeeded",
     proposed_state: "ready-for-review",
     current_state_observed: "ready-for-ci",

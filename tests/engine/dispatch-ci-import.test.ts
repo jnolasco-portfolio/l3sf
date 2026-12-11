@@ -6,7 +6,7 @@
 // The path must resolve one level up from `lib/engine/` (i.e. `../ci-runner.ts`).
 // A prior sweep shipped the path as `"../../ci-runner.ts"` — that resolves to
 // the repo root and crashes every CI dispatch with `Cannot find module .../
-// dark-factory/ci-runner.ts` (the QA sweep hit this at T13). The fix was
+// l3sf/ci-runner.ts` (the QA sweep hit this at T13). The fix was
 // applied locally during the sweep; this pin asserts the fix is committed and
 // that the import surface (`readPackageScripts`, `ciStepsFromPackage`) and the
 // wired subgraph behaviour (one step against a fixture `package.json`, no-op
@@ -103,12 +103,12 @@ test("dispatch.runCiSubgraph: fixture package.json with `test` script builds a o
   // ciStepsFromPackage → buildCiSubgraph. The bug was that the first hop
   // crashed; with the fix, the recipe is derived from the fixture and the
   // subgraph has one step (not the empty-recipe no-op path).
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-ci-import-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-ci-import-"));
   try {
     writeFileSync(
       join(repoDir, "package.json"),
       JSON.stringify({
-        name: "dsf-dispatch-ci-import-fixture",
+        name: "l3sf-dispatch-ci-import-fixture",
         version: "1.0.0",
         scripts: {
           test: "node -e \"console.log('ok')\"",
@@ -155,7 +155,7 @@ test("dispatch.runCiSubgraph: target with no package.json keeps the empty-recipe
   // target without `package.json` (or without scripts) is the empty-recipe
   // path (zero steps, envelope with reason "no recipe: ..."). This test
   // pins that the import path stays correct when the read returns null.
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-ci-import-empty-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-ci-import-empty-"));
   try {
     const scripts = await readPackageScripts(repoDir);
     assert.equal(
@@ -192,12 +192,12 @@ test("dispatch.runCiSubgraph: target with package.json but no scripts keeps the 
   // Same as above, but for a `package.json` that omits `scripts`. The
   // function returns null (see lib/ci-runner.ts:readPackageScripts), the
   // dispatch falls through to the documented no-op.
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-ci-import-noscripts-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-ci-import-noscripts-"));
   try {
     writeFileSync(
       join(repoDir, "package.json"),
       JSON.stringify({
-        name: "dsf-dispatch-ci-import-no-scripts",
+        name: "l3sf-dispatch-ci-import-no-scripts",
         version: "1.0.0",
       }),
       "utf8",

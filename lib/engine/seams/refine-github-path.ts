@@ -1,4 +1,4 @@
-// GitHub tracker spec-creation seam (ticket 05 — dsf-github-tracker).
+// GitHub tracker spec-creation seam (ticket 05 — l3sf-github-tracker).
 //
 // Consumes the frontmatter versions in the local spec file content
 // (via `parseRefineSpec` from `lib/refine-spec.ts`) and the typed
@@ -27,16 +27,16 @@
 // The T06 envelope is shaped so the existing `decide()` step-9c guard
 // accepts it: a populated `refine_analysis` with `spec_path`, matching
 // frontmatter versions, and every `SPEC_ELEMENTS` entry. The envelope
-// stamps `agent: "dsf-refine"` — the local Refine Sub-agent is the
+// stamps `agent: "l3sf-refine"` — the local Refine Sub-agent is the
 // worker that generated the spec content; this seam is the issue-
 // tracker side effect, not a worker. Greppability for the GH path
-// survives via the `reason` text (`T06 (dsf-refine via
+// survives via the `reason` text (`T06 (l3sf-refine via
 // proposeT06FromGhPath): ... PR-A opened at <url>`).
 //
 // Pure types + Zod at the surface — no runtime dependency on
 // LangGraph, Vercel AI SDK, or the live `gh` / `git` CLIs. Tests
 // pass a cassette `shellOut`; production wires the real subprocess
-// out of `bin/dsf.ts`.
+// out of `bin/l3sf.ts`.
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -73,7 +73,7 @@ export interface ProposeT06FromGhPathOptions {
   /** The full spec file content the Refine Sub-agent generated. The seam parses the frontmatter
    *  to recover `spec_version` / `acceptance_criteria_version` for the envelope. */
   readonly specFileContent: string;
-  /** The integration branch the spec branch is cut from (resolved from `dsf.config.json` `workspace.baseBranch`, else `main`). */
+  /** The integration branch the spec branch is cut from (resolved from `l3sf.config.json` `workspace.baseBranch`, else `main`). */
   readonly integrationBranch: string;
   /** Optional expected versions (default: read from the spec file's frontmatter).
    *  Used to assert the frontmatter versions match what the caller's ticket description claims. */
@@ -183,12 +183,12 @@ function buildT06RefineEnvelope(args: {
     kind: "refine",
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-refine",
+    agent: "l3sf-refine",
     status: "succeeded",
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
     reason:
-      `T06 (dsf-refine via proposeT06FromGhPath): spec written to ${args.specPath}, ` +
+      `T06 (l3sf-refine via proposeT06FromGhPath): spec written to ${args.specPath}, ` +
       `committed on ${args.specBranch}, ` +
       `PR-A opened at ${args.prUrl}, base SHA ${args.baseSha}`,
     refine_analysis: refineAnalysis,
@@ -263,7 +263,7 @@ function buildT06CommentBody(args: {
  *
  * Pure types + Zod at the surface — does NOT spawn `gh` or `git`
  * directly. Caller-supplied `shellOut` (tests pass a cassette;
- * production wires the subprocess out of `bin/dsf.ts`).
+ * production wires the subprocess out of `bin/l3sf.ts`).
  */
 export async function proposeT06FromGhPath(
   options: ProposeT06FromGhPathOptions,

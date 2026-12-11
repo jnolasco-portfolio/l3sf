@@ -91,14 +91,14 @@ test("merge subgraph: known-good merge produces merged envelope (T28 path)", asy
   const result = await graph.invoke({
     role: "merge",
     prompt: "merge ticket-09",
-    cwd: "/tmp/dsf-sandbox",
+    cwd: "/tmp/l3sf-sandbox",
     operation_id: "op-merge-1",
   });
 
   assert.notStrictEqual(result.envelope, null, "envelope must be present");
   const envelope = result.envelope as any;
   assert.equal(envelope.kind, "merge");
-  assert.equal(envelope.agent, "dsf-merge");
+  assert.equal(envelope.agent, "l3sf-merge");
   assert.equal(envelope.status, "succeeded");
   assert.equal(envelope.proposed_state, "done");
   assert.equal(envelope.current_state_observed, "ready-to-merge");
@@ -128,7 +128,7 @@ test("merge subgraph: failed guard routes to human_decision_required (T29 path)"
   const result = await graph.invoke({
     role: "merge",
     prompt: "merge ticket-09",
-    cwd: "/tmp/dsf-sandbox",
+    cwd: "/tmp/l3sf-sandbox",
     operation_id: "op-merge-2",
   });
 
@@ -158,7 +158,7 @@ test("merge subgraph: conflict_detected routes to human_decision_required (T29 p
   const result = await graph.invoke({
     role: "merge",
     prompt: "merge conflicting",
-    cwd: "/tmp/dsf-sandbox",
+    cwd: "/tmp/l3sf-sandbox",
     operation_id: "op-merge-3",
   });
 
@@ -189,7 +189,7 @@ test("merge subgraph: runAgent({role:'merge', repository}) routing returns Envel
     role: "merge",
     prompt: "merge ticket-09",
     repository,
-    cwd: "/tmp/dsf-sandbox",
+    cwd: "/tmp/l3sf-sandbox",
   });
   assert.notStrictEqual(envelope, null);
   assert.equal(envelope.kind, "merge");
@@ -198,7 +198,7 @@ test("merge subgraph: runAgent({role:'merge', repository}) routing returns Envel
 
 test("merge subgraph: end-to-end real git repo — successful merge", async () => {
   // Create a temp git repo with two branches and merge them.
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-merge-test-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-merge-test-"));
   try {
     execSync("git init", { cwd: repoDir, stdio: "ignore" });
     execSync("git config user.email 'test@example.com'", { cwd: repoDir, stdio: "ignore" });
@@ -288,7 +288,7 @@ test("merge subgraph: end-to-end real git repo — successful merge", async () =
 });
 
 test("merge subgraph: end-to-end real git repo — conflict routes to T29", async () => {
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-merge-conflict-test-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-merge-conflict-test-"));
   try {
     execSync("git init", { cwd: repoDir, stdio: "ignore" });
     execSync("git config user.email 'test@example.com'", { cwd: repoDir, stdio: "ignore" });
@@ -412,7 +412,7 @@ test("merge subgraph: production record context flows into merge_record and the 
   const result = await graph.invoke({
     role: "merge",
     prompt: "merge todo-app/02",
-    cwd: "/tmp/dsf-sandbox",
+    cwd: "/tmp/l3sf-sandbox",
     operation_id: "op-merge-ctx",
   });
 
@@ -434,14 +434,14 @@ test("merge subgraph: production record context flows into merge_record and the 
 });
 
 test("merge subgraph: runAgent without input.repository auto-resolves a GitRepository and derives branches from ticketScope", async () => {
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-merge-autorepo-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-merge-autorepo-"));
   try {
     const { writeFileSync } = await import("node:fs");
     execSync("git init", { cwd: repoDir, stdio: "ignore" });
     execSync("git config user.email 'test@example.com'", { cwd: repoDir, stdio: "ignore" });
     execSync("git config user.name 'Test User'", { cwd: repoDir, stdio: "ignore" });
 
-    // Base commit on `master` (the fixture's default branch — no dsf.config.json,
+    // Base commit on `master` (the fixture's default branch — no l3sf.config.json,
     // so target falls back to the repo's current branch).
     writeFileSync(join(repoDir, "README.md"), "# init\n");
     execSync("git add README.md", { cwd: repoDir, stdio: "ignore" });
@@ -490,7 +490,7 @@ test("merge subgraph: runAgent without input.repository auto-resolves a GitRepos
 });
 
 test("merge subgraph: auto-repo merge conflict routes to T29 and restores the original branch", async () => {
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-merge-autorepo-conflict-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-merge-autorepo-conflict-"));
   try {
     const { writeFileSync } = await import("node:fs");
     execSync("git init", { cwd: repoDir, stdio: "ignore" });

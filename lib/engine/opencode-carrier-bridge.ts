@@ -3,7 +3,7 @@
 // Starts the private `opencode serve` for a dispatch project and waits until
 // the MCP bridge reports connected. The bridge must be connected before the
 // prompt is sent: starting the server and the run concurrently used to cause
-// every dispatch to lose its first step to `Unknown tool 'dsf.<name>'` (ticket
+// every dispatch to lose its first step to `Unknown tool 'l3sf.<name>'` (ticket
 // /33). The gate removes the race by sequencing start → probe → run.
 
 import type { Role } from "./langgraph/roles.ts";
@@ -50,12 +50,12 @@ export async function launchBridge(
   // The bridge is a `local` MCP server, so opencode spawns it and used to
   // start serving the first prompt while the MCP client was still
   // initializing: every dispatch lost its first step to
-  // `Unknown tool 'dsf.<name>'`, then healed on the next step with the same
+  // `Unknown tool 'l3sf.<name>'`, then healed on the next step with the same
   // code (ticket /33). Starting the server ourselves and waiting for the
   // bridge to report connected removes the race rather than retrying it.
   const server = await startBridgeServer(runtime, project.dispatchDir, carrierEnv, role);
   const trace = carrierTraceEnabled();
-  const log = (line: string) => process.stderr.write(`[dsf ${role}] ${line}\n`);
+  const log = (line: string) => process.stderr.write(`[l3sf ${role}] ${line}\n`);
   try {
     await waitForBridge(runtime, server, role, trace, log);
   } catch (err) {

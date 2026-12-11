@@ -1,6 +1,6 @@
-// Helpers for `dsf run --prompt` (ticket 12). Wraps the existing intake +
+// Helpers for `l3sf run --prompt` (ticket 12). Wraps the existing intake +
 // resume pipeline so the verb composes the two without re-implementing
-// them. The intake side runs `dsf intake` against the staged prompt file;
+// them. The intake side runs `l3sf intake` against the staged prompt file;
 // the resume side reads the ticket state and returns the first gate's
 // state (or null when the workflow has not reached a gate).
 
@@ -106,7 +106,7 @@ export async function dispatchIntakeAndResume(args: {
   }
   // After Triage, drive Refine so the ticket lands at the first gate.
   // Only the Triage + Refine pair belongs to the run verb; gates and
-  // downstream workers are user-driven via `dsf answer-gate` / `dsf resume`.
+  // downstream workers are user-driven via `l3sf answer-gate` / `l3sf resume`.
   const refineOutcome = await dispatchUnderLock({
     ticketPath: mirrorPath,
     feature: args.feature,

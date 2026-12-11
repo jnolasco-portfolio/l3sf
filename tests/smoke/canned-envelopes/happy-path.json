@@ -1,8 +1,8 @@
 [
   {
     "operation_id": "op-1-triage",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
-    "agent": "dsf-triage",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
+    "agent": "l3sf-triage",
     "status": "succeeded",
     "proposed_state": "ready-to-spec",
     "current_state_observed": "needs-triage",
@@ -32,8 +32,8 @@
   },
   {
     "operation_id": "op-2-refine",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
-    "agent": "dsf-refine",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
+    "agent": "l3sf-refine",
     "status": "succeeded",
     "proposed_state": "spec-awaiting-human",
     "current_state_observed": "ready-to-spec",
@@ -53,7 +53,7 @@
     "created_at": "2026-09-16T00:00:02Z",
     "kind": "refine",
     "refine_analysis": {
-      "spec_path": ".scratch/dsf-v0/spec.md",
+      "spec_path": ".scratch/l3sf-v0/spec.md",
       "spec_version": "1.0.0",
       "acceptance_criteria_version": "1.1.0",
       "elements": [
@@ -80,7 +80,7 @@
   },
   {
     "operation_id": "op-3-refinement-approval",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
     "agent": "human-approver",
     "status": "succeeded",
     "proposed_state": "ready-to-implement",
@@ -109,8 +109,8 @@
   },
   {
     "operation_id": "op-4-implement",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
-    "agent": "dsf-implement",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
+    "agent": "l3sf-implement",
     "status": "succeeded",
     "proposed_state": "ready-for-ci",
     "current_state_observed": "ready-to-implement",
@@ -142,8 +142,8 @@
   },
   {
     "operation_id": "op-5-ci",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
-    "agent": "dsf-orchestrator",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
+    "agent": "l3sf-orchestrator",
     "status": "succeeded",
     "proposed_state": "ready-for-review",
     "current_state_observed": "ready-for-ci",
@@ -182,8 +182,8 @@
   },
   {
     "operation_id": "op-6-review",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
-    "agent": "dsf-review",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
+    "agent": "l3sf-review",
     "status": "succeeded",
     "proposed_state": "ready-for-verify",
     "current_state_observed": "ready-for-review",
@@ -211,8 +211,8 @@
   },
   {
     "operation_id": "op-7-verify",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
-    "agent": "dsf-verify",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
+    "agent": "l3sf-verify",
     "status": "succeeded",
     "proposed_state": "awaiting-human-decision",
     "current_state_observed": "ready-for-verify",
@@ -252,7 +252,7 @@
   },
   {
     "operation_id": "op-8-merge-approval",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
     "agent": "human-approver",
     "status": "succeeded",
     "proposed_state": "ready-to-merge",
@@ -281,8 +281,8 @@
   },
   {
     "operation_id": "op-9-merge",
-    "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
-    "agent": "dsf-merge",
+    "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
+    "agent": "l3sf-merge",
     "status": "succeeded",
     "proposed_state": "done",
     "current_state_observed": "ready-to-merge",
@@ -319,7 +319,7 @@
       ],
       "conflict_detected": false,
       "merge_record": {
-        "ticket_id": ".scratch/dsf-v0/issues/01-hello-world.md",
+        "ticket_id": ".scratch/l3sf-v0/issues/01-hello-world.md",
         "source_branch": "feat/01-hello-world",
         "target_branch": "main",
         "approved_commit_sha": "abc1234",

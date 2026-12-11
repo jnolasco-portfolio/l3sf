@@ -20,7 +20,7 @@
 // the merged-then-closed invariant.
 //
 // The spec branch is NOT deleted on the T10 path. Close-without-merge
-// leaves the branch for human cleanup; DSF never issues
+// leaves the branch for human cleanup; L3SF never issues
 // `git push origin --delete` from this seam. The test records every
 // command the seam issues and asserts no branch-deletion ever fires.
 //
@@ -402,7 +402,7 @@ test("github-tracker-t10: applyT10Transition — T10 leaves ticket in wontfix", 
     const applied = await applyT10Transition({
       ticketPath,
       envelope: outcome.envelope,
-      actor: { actorType: "agent", actorId: "dsf-github-tracker-t10" },
+      actor: { actorType: "agent", actorId: "l3sf-github-tracker-t10" },
       generateEventId: () => {
         counter += 1;
         return `evt-t10-${counter.toString().padStart(4, "0")}`;

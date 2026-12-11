@@ -1,0 +1,5 @@
+interface:
+  display_name: "Vendor Skill"
+  short_description: "Vendor an upstream skill into L3SF following established patterns"
+policy:
+  allow_implicit_invocation: false

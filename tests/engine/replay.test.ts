@@ -1,5 +1,5 @@
-// Replay harness tests (ticket 05 items 1–2, 5). Drives `dsf dispatch <NN>`
-// and `dsf answer-gate <NN>` end-to-end against a fixture ticket, with a mock
+// Replay harness tests (ticket 05 items 1–2, 5). Drives `l3sf dispatch <NN>`
+// and `l3sf answer-gate <NN>` end-to-end against a fixture ticket, with a mock
 // opencode binary (`tests/engine/replay-driver.mjs`) that emits canned
 // envelopes from a JSON replay script (`tests/smoke/canned-envelopes/happy-path.json`)
 // — one per dispatch, in workflow order. Asserts:
@@ -8,7 +8,7 @@
 //      `human` actor and every audit event schema-valid;
 //   2. the failure modes: TICKET_NOT_FOUND, TICKET_NOT_DISPATCHABLE, and a
 //      rejected envelope (DISPATCH_REJECTED + rejection audit event);
-//   3. the single-shot envelope mode (`DSF_REPLAY_ENVELOPE`) still drives a
+//   3. the single-shot envelope mode (`L3SF_REPLAY_ENVELOPE`) still drives a
 //      one-step dispatch (the legacy seam intake/resume verb tests depend on).
 //
 // The replay harness runs in CI without an LLM, without a network, and without
@@ -29,9 +29,9 @@ import {
   makeTempWorktree,
   readTicketIn,
   runHappyPath,
-  runDsf,
+  runL3sf,
   seedFreshTicket,
-} from "../smoke/dsf-workflow.ts";
+} from "../smoke/l3sf-workflow.ts";
 
 function writeCannedEnvelope(dir: string, envelope: object): string {
   const path = join(dir, "canned-envelope.json");
@@ -47,7 +47,7 @@ function triageAcceptEnvelope(): object {
   return {
     operation_id: "op-replay-triage-1",
     ticket_id: ".scratch/engine-inversion/issues/03-dispatch-verb-triage-only.md",
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",
@@ -72,7 +72,7 @@ function triageAcceptEnvelope(): object {
         similarity_reason: "no similar ticket covers this end-to-end dispatch slice",
         recommended_action: "continue_investigation",
       },
-      body_quote: "Implement the first end-to-end mutating verb: `dsf dispatch <NN>` for triage.",
+      body_quote: "Implement the first end-to-end mutating verb: `l3sf dispatch <NN>` for triage.",
     },
   };
 }
@@ -86,7 +86,7 @@ const FRESH_TICKET_CONTENT = `Status: needs-triage
 
 # 03: dispatch-verb-triage-only
 
-Implement the first end-to-end mutating verb: \`dsf dispatch <NN>\` for triage.
+Implement the first end-to-end mutating verb: \`l3sf dispatch <NN>\` for triage.
 
 ## Audit
 `;
@@ -121,7 +121,7 @@ test("replay: one ticket needs-triage -> done through all six Sub-agents and bot
     seedFreshTicket(dir);
     const script = copyReplayScript(dir);
 
-    // The nine-step walk itself lives in dsf-workflow.ts (shared with the
+    // The nine-step walk itself lives in l3sf-workflow.ts (shared with the
     // smoke) so the two suites cannot drift; this test asserts the audit
     // the walk produced.
     const done = runHappyPath(dir, script);
@@ -161,17 +161,17 @@ test("replay: one ticket needs-triage -> done through all six Sub-agents and bot
 
     // The two human gates were answered by a human; the six Sub-agent steps
     // were recorded under each worker's own identity (CI is the Orchestrator's).
-    assert.equal(transitions[0]?.actor_id, "dsf-triage");
-    assert.equal(transitions[1]?.actor_id, "dsf-refine");
+    assert.equal(transitions[0]?.actor_id, "l3sf-triage");
+    assert.equal(transitions[1]?.actor_id, "l3sf-refine");
     assert.equal(transitions[2]?.actor_type, "human");
     assert.equal(transitions[2]?.actor_id, "human-answer-gate");
-    assert.equal(transitions[3]?.actor_id, "dsf-implement");
-    assert.equal(transitions[4]?.actor_id, "dsf-orchestrator");
-    assert.equal(transitions[5]?.actor_id, "dsf-review");
-    assert.equal(transitions[6]?.actor_id, "dsf-verify");
+    assert.equal(transitions[3]?.actor_id, "l3sf-implement");
+    assert.equal(transitions[4]?.actor_id, "l3sf-orchestrator");
+    assert.equal(transitions[5]?.actor_id, "l3sf-review");
+    assert.equal(transitions[6]?.actor_id, "l3sf-verify");
     assert.equal(transitions[7]?.actor_type, "human");
     assert.equal(transitions[7]?.actor_id, "human-answer-gate");
-    assert.equal(transitions[8]?.actor_id, "dsf-merge");
+    assert.equal(transitions[8]?.actor_id, "l3sf-merge");
 
     // Both gates recorded an approval artifact in their evidence.
     assert.equal(transitions[2]?.evidence_refs.length, 1);
@@ -183,16 +183,16 @@ test("replay: one ticket needs-triage -> done through all six Sub-agents and bot
   }
 });
 
-test("replay: dsf dispatch <NN> transitions a fixture ticket at needs-triage to ready-to-spec (single-shot mode)", () => {
+test("replay: l3sf dispatch <NN> transitions a fixture ticket at needs-triage to ready-to-spec (single-shot mode)", () => {
   const dir = makeTempWorktree();
   try {
     const ticketPath = writeTicket(dir, FRESH_TICKET_CONTENT);
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "03",
@@ -227,7 +227,7 @@ test("replay: dsf dispatch <NN> transitions a fixture ticket at needs-triage to 
     assert.equal(event.from_state, "needs-triage");
     assert.equal(event.to_state, "ready-to-spec");
     assert.equal(event.actor_type, "agent");
-    assert.equal(event.actor_id, "dsf-triage");
+    assert.equal(event.actor_id, "l3sf-triage");
 
     // No residue from the atomic-write path or the per-ticket flock.
     assert.ok(!existsSync(`${ticketPath}.tmp`), ".tmp must be cleaned up");
@@ -241,10 +241,10 @@ test("replay: dispatch against a missing ticket exits 1 with TICKET_NOT_FOUND", 
   const dir = makeTempWorktree();
   try {
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "99",
@@ -267,10 +267,10 @@ test("replay: dispatch against a ticket at a human-gate state exits 1 with TICKE
       `Status: spec-awaiting-human\n\n# 03\n\n## Audit\n`,
     );
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "03",
@@ -298,10 +298,10 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
       reason: "attempting to skip straight to done",
     };
     const envelopePath = writeCannedEnvelope(dir, rejectingEnvelope);
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "03",
@@ -325,7 +325,7 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
     assert.equal(event.from_state, "needs-triage");
     assert.equal(event.to_state, "needs-triage");
     assert.equal(event.actor_type, "agent");
-    assert.equal(event.actor_id, "dsf-triage");
+    assert.equal(event.actor_id, "l3sf-triage");
 
     assert.ok(!existsSync(`${ticketPath}.tmp`), ".tmp must be cleaned up");
     assert.ok(!existsSync(`${ticketPath}.lock`), ".lock must be cleaned up");
@@ -339,14 +339,14 @@ test("replay: dispatch with a rejected envelope appends a rejection event and ex
 // envelope (no OPENCODE_BIN, no mock worker binary — the replay seam feeds
 // the subgraph's model slot via `lib/engine/replay-cassette.ts`) and asserts
 // the T02 transition lands on disk exactly as the subprocess path did.
-test("replay: dsf dispatch 01 drives the triage LangGraph subgraph and lands T02 (canned triage envelope)", () => {
+test("replay: l3sf dispatch 01 drives the triage LangGraph subgraph and lands T02 (canned triage envelope)", () => {
   const dir = makeTempWorktree();
   try {
     seedFreshTicket(dir);
     const envelopePath = writeCannedEnvelope(dir, {
       operation_id: "op-replay-triage-01",
-      ticket_id: ".scratch/dsf-v0/issues/01-hello-world.md",
-      agent: "dsf-triage",
+      ticket_id: ".scratch/l3sf-v0/issues/01-hello-world.md",
+      agent: "l3sf-triage",
       status: "succeeded",
       proposed_state: "ready-to-spec",
       current_state_observed: "needs-triage",
@@ -376,12 +376,12 @@ test("replay: dsf dispatch 01 drives the triage LangGraph subgraph and lands T02
     });
 
     // No OPENCODE_BIN: triage runs the subgraph; the canned envelope feeds it
-    // through DSF_REPLAY_ENVELOPE (lib/engine/replay-cassette.ts).
-    const result = runDsf(
-      { DSF_REPLAY_ENVELOPE: envelopePath },
+    // through L3SF_REPLAY_ENVELOPE (lib/engine/replay-cassette.ts).
+    const result = runL3sf(
+      { L3SF_REPLAY_ENVELOPE: envelopePath },
       "dispatch",
       "01",
-      "--feature=dsf-v0",
+      "--feature=l3sf-v0",
       `--cwd=${dir}`,
     );
 
@@ -407,7 +407,7 @@ test("replay: dsf dispatch 01 drives the triage LangGraph subgraph and lands T02
     assert.equal(event.from_state, "needs-triage");
     assert.equal(event.to_state, "ready-to-spec");
     assert.equal(event.actor_type, "agent");
-    assert.equal(event.actor_id, "dsf-triage");
+    assert.equal(event.actor_id, "l3sf-triage");
 
     assertNoWorkflowResidue(dir);
   } finally {
@@ -415,14 +415,14 @@ test("replay: dsf dispatch 01 drives the triage LangGraph subgraph and lands T02
   }
 });
 // Ticket 06: the implement role migrated to a LangGraph subgraph.
-test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands T11 (canned implement envelope)", () => {
+test("replay: l3sf dispatch 02 drives the implement LangGraph subgraph and lands T11 (canned implement envelope)", () => {
   const dir = makeTempWorktree();
   try {
-    writeTicket(dir, `Status: ready-to-implement\n\n# 02\n\n## Audit\n`, "dsf-v0", "02", "implement-test");
+    writeTicket(dir, `Status: ready-to-implement\n\n# 02\n\n## Audit\n`, "l3sf-v0", "02", "implement-test");
     const envelopePath = writeCannedEnvelope(dir, {
       operation_id: "op-replay-implement-01",
-      ticket_id: ".scratch/dsf-v0/issues/02",
-      agent: "dsf-implement",
+      ticket_id: ".scratch/l3sf-v0/issues/02",
+      agent: "l3sf-implement",
       status: "succeeded",
       proposed_state: "ready-for-ci",
       current_state_observed: "ready-to-implement",
@@ -451,14 +451,14 @@ test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands 
       },
     });
 
-    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "02", "--feature=dsf-v0", `--cwd=${dir}`);
+    const result = runL3sf({ L3SF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "02", "--feature=l3sf-v0", `--cwd=${dir}`);
     assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
     const summary = JSON.parse(result.stdout.trim());
     assert.equal(summary.kind, "transition");
     assert.equal(summary.transition_id, "T11");
     assert.equal(summary.from_state, "ready-to-implement");
     assert.equal(summary.to_state, "ready-for-ci");
-    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "02-implement-test.md");
+    const ticketPath = join(dir, ".scratch", "l3sf-v0", "issues", "02-implement-test.md");
     const after = readFileSync(ticketPath, "utf8");
     assert.match(after, /^Status: ready-for-ci/m);
     const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
@@ -472,7 +472,7 @@ test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands 
     assert.equal(event.from_state, "ready-to-implement");
     assert.equal(event.to_state, "ready-for-ci");
     assert.equal(event.actor_type, "agent");
-    assert.equal(event.actor_id, "dsf-implement");
+    assert.equal(event.actor_id, "l3sf-implement");
     // Ticket 11: the replayed implement dispatch is not commit-newness
     // checked (no real agent turn) and must record that in the audit.
     const note = events[1] as Record<string, unknown>;
@@ -488,14 +488,14 @@ test("replay: dsf dispatch 02 drives the implement LangGraph subgraph and lands 
   }
 });
 // Ticket 07: review role migrated to LangGraph subgraph.
-test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18 (canned review envelope)", () => {
+test("replay: l3sf dispatch 03 drives the review LangGraph subgraph and lands T18 (canned review envelope)", () => {
   const dir = makeTempWorktree();
   try {
-    writeTicket(dir, `Status: ready-for-review\n\n# 03\n\n## Audit\n`, "dsf-v0", "03", "review-test");
+    writeTicket(dir, `Status: ready-for-review\n\n# 03\n\n## Audit\n`, "l3sf-v0", "03", "review-test");
     const envelopePath = writeCannedEnvelope(dir, {
       operation_id: "op-replay-review-01",
-      ticket_id: ".scratch/dsf-v0/issues/03",
-      agent: "dsf-review",
+      ticket_id: ".scratch/l3sf-v0/issues/03",
+      agent: "l3sf-review",
       status: "succeeded",
       proposed_state: "ready-for-verify",
       current_state_observed: "ready-for-review",
@@ -530,14 +530,14 @@ test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18
         reason: "Implementation is correct and follows best practices",
       },
     });
-    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "03", "--feature=dsf-v0", `--cwd=${dir}`);
+    const result = runL3sf({ L3SF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "03", "--feature=l3sf-v0", `--cwd=${dir}`);
     assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
     const summary = JSON.parse(result.stdout.trim());
     assert.equal(summary.kind, "transition");
     assert.equal(summary.transition_id, "T18");
     assert.equal(summary.from_state, "ready-for-review");
     assert.equal(summary.to_state, "ready-for-verify");
-    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "03-review-test.md");
+    const ticketPath = join(dir, ".scratch", "l3sf-v0", "issues", "03-review-test.md");
     const after = readFileSync(ticketPath, "utf8");
     assert.match(after, /^Status: ready-for-verify/m);
     const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
@@ -555,20 +555,20 @@ test("replay: dsf dispatch 03 drives the review LangGraph subgraph and lands T18
   }
 });
 // Ticket 08: verify role migrated to LangGraph subgraph.
-test("replay: dsf dispatch 04 drives the verify LangGraph subgraph and lands T20 (canned verify envelope)", () => {
+test("replay: l3sf dispatch 04 drives the verify LangGraph subgraph and lands T20 (canned verify envelope)", () => {
   const dir = makeTempWorktree();
   try {
     writeTicket(
       dir,
-      `Status: ready-for-verify\n\n# 04\n\n- [ ] AC-001: Typecheck passes.\n- [ ] AC-002: Unit tests pass.\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/04","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[],"timestamp":"2026-09-18T12:00:00Z"}\n`,
-      "dsf-v0",
+      `Status: ready-for-verify\n\n# 04\n\n- [ ] AC-001: Typecheck passes.\n- [ ] AC-002: Unit tests pass.\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/l3sf-v0/issues/04","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"l3sf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[],"timestamp":"2026-09-18T12:00:00Z"}\n`,
+      "l3sf-v0",
       "04",
       "verify-test",
     );
     const envelopePath = writeCannedEnvelope(dir, {
       operation_id: "op-replay-verify-01",
-      ticket_id: ".scratch/dsf-v0/issues/04",
-      agent: "dsf-verify",
+      ticket_id: ".scratch/l3sf-v0/issues/04",
+      agent: "l3sf-verify",
       status: "succeeded",
       proposed_state: "awaiting-human-decision",
       current_state_observed: "ready-for-verify",
@@ -610,14 +610,14 @@ test("replay: dsf dispatch 04 drives the verify LangGraph subgraph and lands T20
         result: "passed",
       },
     });
-    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "04", "--feature=dsf-v0", `--cwd=${dir}`);
+    const result = runL3sf({ L3SF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "04", "--feature=l3sf-v0", `--cwd=${dir}`);
     assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
     const summary = JSON.parse(result.stdout.trim());
     assert.equal(summary.kind, "transition");
     assert.equal(summary.transition_id, "T20");
     assert.equal(summary.from_state, "ready-for-verify");
     assert.equal(summary.to_state, "awaiting-human-decision");
-    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "04-verify-test.md");
+    const ticketPath = join(dir, ".scratch", "l3sf-v0", "issues", "04-verify-test.md");
     const after = readFileSync(ticketPath, "utf8");
     assert.match(after, /^Status: awaiting-human-decision/m);
     const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
@@ -631,27 +631,27 @@ test("replay: dsf dispatch 04 drives the verify LangGraph subgraph and lands T20
     assert.equal(event.from_state, "ready-for-verify");
     assert.equal(event.to_state, "awaiting-human-decision");
     assert.equal(event.actor_type, "agent");
-    assert.equal(event.actor_id, "dsf-verify");
+    assert.equal(event.actor_id, "l3sf-verify");
     assertNoWorkflowResidue(dir);
   } finally {
     cleanupTempWorktrees();
   }
 });
 // Ticket 09: merge role migrated to deterministic LangGraph subgraph.
-test("replay: dsf dispatch 05 drives the merge LangGraph subgraph and lands T28 (canned merge envelope)", () => {
+test("replay: l3sf dispatch 05 drives the merge LangGraph subgraph and lands T28 (canned merge envelope)", () => {
   const dir = makeTempWorktree();
   try {
     writeTicket(
       dir,
-      `Status: ready-to-merge\n\n# 05\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[{"artifact_id":"commit-abc123def4567890abc123def4567890abc123de"}],"timestamp":"2026-09-18T12:00:00Z"}\n{"event_id":"e2","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-review-1","event_type":"transition","transition_id":"T18","from_state":"ready-for-review","to_state":"ready-for-verify","actor_type":"agent","actor_id":"dsf-review","reason":"review approved [review_artifact: review-001]","evidence_refs":[{"artifact_id":"review-001"}],"timestamp":"2026-09-18T12:00:01Z"}\n{"event_id":"e3","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-verify-1","event_type":"transition","transition_id":"T20","from_state":"ready-for-verify","to_state":"awaiting-human-decision","actor_type":"agent","actor_id":"dsf-verify","reason":"verification passed [verification_artifact: verification-001]","evidence_refs":[{"artifact_id":"verification-001"}],"timestamp":"2026-09-18T12:00:02Z"}\n{"event_id":"e4","ticket_id":".scratch/dsf-v0/issues/05","operation_id":"op-answer-1","event_type":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","actor_type":"human","actor_id":"human-answer-gate","reason":"human approves merge [approval: approval-001]","evidence_refs":[{"artifact_id":"approval-001"}],"timestamp":"2026-09-18T12:00:03Z"}\n`,
-      "dsf-v0",
+      `Status: ready-to-merge\n\n# 05\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/l3sf-v0/issues/05","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"l3sf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[{"artifact_id":"commit-abc123def4567890abc123def4567890abc123de"}],"timestamp":"2026-09-18T12:00:00Z"}\n{"event_id":"e2","ticket_id":".scratch/l3sf-v0/issues/05","operation_id":"op-review-1","event_type":"transition","transition_id":"T18","from_state":"ready-for-review","to_state":"ready-for-verify","actor_type":"agent","actor_id":"l3sf-review","reason":"review approved [review_artifact: review-001]","evidence_refs":[{"artifact_id":"review-001"}],"timestamp":"2026-09-18T12:00:01Z"}\n{"event_id":"e3","ticket_id":".scratch/l3sf-v0/issues/05","operation_id":"op-verify-1","event_type":"transition","transition_id":"T20","from_state":"ready-for-verify","to_state":"awaiting-human-decision","actor_type":"agent","actor_id":"l3sf-verify","reason":"verification passed [verification_artifact: verification-001]","evidence_refs":[{"artifact_id":"verification-001"}],"timestamp":"2026-09-18T12:00:02Z"}\n{"event_id":"e4","ticket_id":".scratch/l3sf-v0/issues/05","operation_id":"op-answer-1","event_type":"transition","transition_id":"T26","from_state":"awaiting-human-decision","to_state":"ready-to-merge","actor_type":"human","actor_id":"human-answer-gate","reason":"human approves merge [approval: approval-001]","evidence_refs":[{"artifact_id":"approval-001"}],"timestamp":"2026-09-18T12:00:03Z"}\n`,
+      "l3sf-v0",
       "05",
       "merge-test",
     );
     const envelopePath = writeCannedEnvelope(dir, {
       operation_id: "op-replay-merge-01",
-      ticket_id: ".scratch/dsf-v0/issues/05",
-      agent: "dsf-merge",
+      ticket_id: ".scratch/l3sf-v0/issues/05",
+      agent: "l3sf-merge",
       status: "succeeded",
       proposed_state: "done",
       current_state_observed: "ready-to-merge",
@@ -686,7 +686,7 @@ test("replay: dsf dispatch 05 drives the merge LangGraph subgraph and lands T28 
         ],
         conflict_detected: false,
         merge_record: {
-          ticket_id: ".scratch/dsf-v0/issues/05",
+          ticket_id: ".scratch/l3sf-v0/issues/05",
           source_branch: "feat/ticket-05",
           target_branch: "main",
           approved_commit_sha: "abc123def4567890abc123def4567890abc123de",
@@ -700,14 +700,14 @@ test("replay: dsf dispatch 05 drives the merge LangGraph subgraph and lands T28 
         reason: "merged feat/ticket-05 into main",
       },
     });
-    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "05", "--feature=dsf-v0", `--cwd=${dir}`);
+    const result = runL3sf({ L3SF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "05", "--feature=l3sf-v0", `--cwd=${dir}`);
     assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
     const summary = JSON.parse(result.stdout.trim());
     assert.equal(summary.kind, "transition");
     assert.equal(summary.transition_id, "T28");
     assert.equal(summary.from_state, "ready-to-merge");
     assert.equal(summary.to_state, "done");
-    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "05-merge-test.md");
+    const ticketPath = join(dir, ".scratch", "l3sf-v0", "issues", "05-merge-test.md");
     const after = readFileSync(ticketPath, "utf8");
     assert.match(after, /^Status: done/m);
     const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
@@ -721,27 +721,27 @@ test("replay: dsf dispatch 05 drives the merge LangGraph subgraph and lands T28 
     assert.equal(event.from_state, "ready-to-merge");
     assert.equal(event.to_state, "done");
     assert.equal(event.actor_type, "agent");
-    assert.equal(event.actor_id, "dsf-merge");
+    assert.equal(event.actor_id, "l3sf-merge");
     assertNoWorkflowResidue(dir);
   } finally {
     cleanupTempWorktrees();
   }
 });
 // Ticket 10: ci role migrated to deterministic LangGraph subgraph.
-test("replay: dsf dispatch 06 drives the ci LangGraph subgraph and lands T13 (canned ci envelope)", () => {
+test("replay: l3sf dispatch 06 drives the ci LangGraph subgraph and lands T13 (canned ci envelope)", () => {
   const dir = makeTempWorktree();
   try {
     writeTicket(
       dir,
-      `Status: ready-for-ci\n\n# 06\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/dsf-v0/issues/06","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"dsf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[{"artifact_id":"commit-abc123def4567890abc123def4567890abc123de"}],"timestamp":"2026-09-18T12:00:00Z"}\n`,
-      "dsf-v0",
+      `Status: ready-for-ci\n\n# 06\n\n## Audit\n{"event_id":"e1","ticket_id":".scratch/l3sf-v0/issues/06","operation_id":"op-impl-1","event_type":"transition","transition_id":"T11","from_state":"ready-to-implement","to_state":"ready-for-ci","actor_type":"agent","actor_id":"l3sf-implement","reason":"implemented feature [commit: abc123def4567890abc123def4567890abc123de; spec 1.0.0; acceptance criteria 1.0.0]","evidence_refs":[{"artifact_id":"commit-abc123def4567890abc123def4567890abc123de"}],"timestamp":"2026-09-18T12:00:00Z"}\n`,
+      "l3sf-v0",
       "06",
       "ci-test",
     );
     const envelopePath = writeCannedEnvelope(dir, {
       operation_id: "op-replay-ci-01",
-      ticket_id: ".scratch/dsf-v0/issues/06",
-      agent: "dsf-orchestrator",
+      ticket_id: ".scratch/l3sf-v0/issues/06",
+      agent: "l3sf-orchestrator",
       status: "succeeded",
       proposed_state: "ready-for-review",
       current_state_observed: "ready-for-ci",
@@ -786,14 +786,14 @@ test("replay: dsf dispatch 06 drives the ci LangGraph subgraph and lands T13 (ca
         ],
       },
     });
-    const result = runDsf({ DSF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "06", "--feature=dsf-v0", `--cwd=${dir}`);
+    const result = runL3sf({ L3SF_REPLAY_ENVELOPE: envelopePath }, "dispatch", "06", "--feature=l3sf-v0", `--cwd=${dir}`);
     assert.equal(result.status, 0, `expected exit 0; got ${result.status}\nstderr: ${result.stderr}\nstdout: ${result.stdout}`);
     const summary = JSON.parse(result.stdout.trim());
     assert.equal(summary.kind, "transition");
     assert.equal(summary.transition_id, "T13");
     assert.equal(summary.from_state, "ready-for-ci");
     assert.equal(summary.to_state, "ready-for-review");
-    const ticketPath = join(dir, ".scratch", "dsf-v0", "issues", "06-ci-test.md");
+    const ticketPath = join(dir, ".scratch", "l3sf-v0", "issues", "06-ci-test.md");
     const after = readFileSync(ticketPath, "utf8");
     assert.match(after, /^Status: ready-for-review/m);
     const eventsRaw = after.split(/##\s+Audit\s*$/m)[1];
@@ -807,7 +807,7 @@ test("replay: dsf dispatch 06 drives the ci LangGraph subgraph and lands T13 (ca
     assert.equal(event.from_state, "ready-for-ci");
     assert.equal(event.to_state, "ready-for-review");
     assert.equal(event.actor_type, "agent");
-    assert.equal(event.actor_id, "dsf-orchestrator");
+    assert.equal(event.actor_id, "l3sf-orchestrator");
     assertNoWorkflowResidue(dir);
   } finally {
     cleanupTempWorktrees();

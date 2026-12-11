@@ -4,8 +4,8 @@
 // final answer), distinguished here by `operation_id` and `reason`.
 const first = {
   operation_id: "op-fixture-first",
-  ticket_id: ".scratch/dsf-v0/issues/01-hello-world.md",
-  agent: "dsf-triage",
+  ticket_id: ".scratch/l3sf-v0/issues/01-hello-world.md",
+  agent: "l3sf-triage",
   status: "succeeded",
   proposed_state: "ready-to-spec",
   current_state_observed: "needs-triage",

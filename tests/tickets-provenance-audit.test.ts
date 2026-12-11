@@ -32,7 +32,7 @@ import {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-tickets-provenance-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-tickets-provenance-"));
   tempDirs.push(dir);
   return dir;
 }

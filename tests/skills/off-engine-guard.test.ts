@@ -1,5 +1,5 @@
 // Off-engine skill contract — verifies the precondition refusal and standalone
-// contract are documented in each dsf-* skill that depends on engine tools
+// contract are documented in each l3sf-* skill that depends on engine tools
 // (skill_run, context7_query, web_search). The bug at
 // `.scratch/qa-e2e-2026-10-11/bug-reports/01-engine-tool-surface-missing-off-engine.md`
 // flagged silent degradation when these tools are absent; the fix is refusal
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const PROJECT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 function readSkill(slug: string): string {
-  // Reads the SKILL.md for a non-runtime DSF skill. Runtime roles
+  // Reads the SKILL.md for a non-runtime L3SF skill. Runtime roles
   // (triage/research/refine/implement/review/verify/merge) have migrated
   // their markdown into `lib/engine/langgraph/prompts/<slug>.md` per the
   // prompt-skill-consolidation work; their content is read below via
@@ -33,147 +33,147 @@ function readPrompt(slug: string): string {
   );
 }
 
-const TO_SPEC = readSkill("dsf-to-spec");
-const REFINE = readPrompt("dsf-refine");
-const RESEARCH = readPrompt("dsf-research");
-const TO_TICKETS = readSkill("dsf-to-tickets");
+const TO_SPEC = readSkill("l3sf-to-spec");
+const REFINE = readPrompt("l3sf-refine");
+const RESEARCH = readPrompt("l3sf-research");
+const TO_TICKETS = readSkill("l3sf-to-tickets");
 
-test("dsf-to-spec precondition: documents skill_run as required, names dsf run / dsf tui path", () => {
-  assert.match(TO_SPEC, /## Preconditions/, "dsf-to-spec must have a Preconditions section");
-  assert.match(TO_SPEC, /`skill_run`/, "dsf-to-spec must name skill_run in its Preconditions");
-  assert.match(TO_SPEC, /dsf run --prompt/, "dsf-to-spec precondition refusal must name dsf run --prompt");
-  assert.match(TO_SPEC, /dsf tui/, "dsf-to-spec precondition refusal must name dsf tui");
+test("l3sf-to-spec precondition: documents skill_run as required, names l3sf run / l3sf tui path", () => {
+  assert.match(TO_SPEC, /## Preconditions/, "l3sf-to-spec must have a Preconditions section");
+  assert.match(TO_SPEC, /`skill_run`/, "l3sf-to-spec must name skill_run in its Preconditions");
+  assert.match(TO_SPEC, /l3sf run --prompt/, "l3sf-to-spec precondition refusal must name l3sf run --prompt");
+  assert.match(TO_SPEC, /l3sf tui/, "l3sf-to-spec precondition refusal must name l3sf tui");
   assert.match(
     TO_SPEC,
     /off-engine-skill-contract\.md/,
-    "dsf-to-spec must link the standalone contract doc",
+    "l3sf-to-spec must link the standalone contract doc",
   );
 });
 
-test("dsf-to-spec contract: the intent's criteria section holds one subsection per requirement", () => {
+test("l3sf-to-spec contract: the intent's criteria section holds one subsection per requirement", () => {
   // ADR-0031: the intent's criteria section may group its criteria by
   // requirement; the bridge's refine carries the grouping into the durable
   // spec, and the ticket producer cuts one ticket per group.
   assert.match(
     TO_SPEC,
     /one `### ` subsection per requirement/i,
-    "dsf-to-spec must state the expected shape of the intent's criteria section",
+    "l3sf-to-spec must state the expected shape of the intent's criteria section",
   );
   assert.match(
     TO_SPEC,
     /headed by that requirement'?s id/i,
-    "dsf-to-spec must state that the subsection is headed by the requirement's id",
+    "l3sf-to-spec must state that the subsection is headed by the requirement's id",
   );
 });
 
-test("dsf-to-spec standalone contract: writes intent.md only, no spec.md, no auto-chain", () => {
+test("l3sf-to-spec standalone contract: writes intent.md only, no spec.md, no auto-chain", () => {
   assert.match(
     TO_SPEC,
     /## Standalone contract/,
-    "dsf-to-spec must have a Standalone contract section",
+    "l3sf-to-spec must have a Standalone contract section",
   );
-  assert.match(TO_SPEC, /intent\.md`?\s+only/, "dsf-to-spec standalone contract must say intent.md only");
+  assert.match(TO_SPEC, /intent\.md`?\s+only/, "l3sf-to-spec standalone contract must say intent.md only");
   assert.match(
     TO_SPEC,
     /Does \*\*not\*\* .*spec\.md|does \*\*not\*\* .*spec\.md/i,
-    "dsf-to-spec standalone contract must forbid spec.md writes off-engine",
+    "l3sf-to-spec standalone contract must forbid spec.md writes off-engine",
   );
   assert.match(
     TO_SPEC,
-    /Does \*\*not\*\* auto-invoke `dsf-refine`/,
-    "dsf-to-spec standalone contract must name the auto-chain refusal",
+    /Does \*\*not\*\* auto-invoke `l3sf-refine`/,
+    "l3sf-to-spec standalone contract must name the auto-chain refusal",
   );
 });
 
-test("dsf-to-spec hard rules: precondition refusal rule documented", () => {
+test("l3sf-to-spec hard rules: precondition refusal rule documented", () => {
   assert.match(
     TO_SPEC,
     /\*\*Precondition refusal\*\*:/,
-    "dsf-to-spec Hard rules must include a Precondition refusal rule",
+    "l3sf-to-spec Hard rules must include a Precondition refusal rule",
   );
 });
 
-test("dsf-refine precondition: documents skill_run as required, names dsf run / dsf tui path", () => {
-  assert.match(REFINE, /## Preconditions/, "dsf-refine must have a Preconditions section");
-  assert.match(REFINE, /`skill_run`/, "dsf-refine must name skill_run in its Preconditions");
-  assert.match(REFINE, /dsf run --prompt/, "dsf-refine precondition refusal must name dsf run --prompt");
-  assert.match(REFINE, /dsf tui/, "dsf-refine precondition refusal must name dsf tui");
+test("l3sf-refine precondition: documents skill_run as required, names l3sf run / l3sf tui path", () => {
+  assert.match(REFINE, /## Preconditions/, "l3sf-refine must have a Preconditions section");
+  assert.match(REFINE, /`skill_run`/, "l3sf-refine must name skill_run in its Preconditions");
+  assert.match(REFINE, /l3sf run --prompt/, "l3sf-refine precondition refusal must name l3sf run --prompt");
+  assert.match(REFINE, /l3sf tui/, "l3sf-refine precondition refusal must name l3sf tui");
   assert.match(
     REFINE,
     /off-engine-skill-contract\.md/,
-    "dsf-refine must link the standalone contract doc",
+    "l3sf-refine must link the standalone contract doc",
   );
 });
 
-test("dsf-refine standalone contract: skips research phase, no spec.md", () => {
+test("l3sf-refine standalone contract: skips research phase, no spec.md", () => {
   assert.match(
     REFINE,
     /## Standalone contract/,
-    "dsf-refine must have a Standalone contract section",
+    "l3sf-refine must have a Standalone contract section",
   );
   assert.match(
     REFINE,
-    /Does \*\*not\*\* auto-invoke `dsf-research`/,
-    "dsf-refine standalone contract must skip the research phase",
+    /Does \*\*not\*\* auto-invoke `l3sf-research`/,
+    "l3sf-refine standalone contract must skip the research phase",
   );
   assert.match(
     REFINE,
     /Does \*\*not\*\* .*spec\.md|does \*\*not\*\* .*spec\.md/i,
-    "dsf-refine standalone contract must forbid spec.md writes off-engine",
+    "l3sf-refine standalone contract must forbid spec.md writes off-engine",
   );
 });
 
-test("dsf-refine hard rules: precondition refusal rule documented", () => {
+test("l3sf-refine hard rules: precondition refusal rule documented", () => {
   assert.match(
     REFINE,
     /Precondition refusal:/,
-    "dsf-refine Hard rules must include a Precondition refusal rule",
+    "l3sf-refine Hard rules must include a Precondition refusal rule",
   );
 });
 
-test("dsf-research precondition: documents context7_query and web_search, names dsf run / dsf tui path", () => {
-  assert.match(RESEARCH, /## Preconditions/, "dsf-research must have a Preconditions section");
-  assert.match(RESEARCH, /`context7_query`/, "dsf-research must name context7_query in its Preconditions");
-  assert.match(RESEARCH, /`web_search`/, "dsf-research must name web_search in its Preconditions (opt-in)");
-  assert.match(RESEARCH, /dsf run --prompt/, "dsf-research precondition refusal must name dsf run --prompt");
-  assert.match(RESEARCH, /dsf tui/, "dsf-research precondition refusal must name dsf tui");
+test("l3sf-research precondition: documents context7_query and web_search, names l3sf run / l3sf tui path", () => {
+  assert.match(RESEARCH, /## Preconditions/, "l3sf-research must have a Preconditions section");
+  assert.match(RESEARCH, /`context7_query`/, "l3sf-research must name context7_query in its Preconditions");
+  assert.match(RESEARCH, /`web_search`/, "l3sf-research must name web_search in its Preconditions (opt-in)");
+  assert.match(RESEARCH, /l3sf run --prompt/, "l3sf-research precondition refusal must name l3sf run --prompt");
+  assert.match(RESEARCH, /l3sf tui/, "l3sf-research precondition refusal must name l3sf tui");
   assert.match(
     RESEARCH,
     /off-engine-skill-contract\.md/,
-    "dsf-research must link the standalone contract doc",
+    "l3sf-research must link the standalone contract doc",
   );
 });
 
-test("dsf-research standalone contract: null context7 results, no harness-native web_search", () => {
+test("l3sf-research standalone contract: null context7 results, no harness-native web_search", () => {
   assert.match(
     RESEARCH,
     /## Standalone contract/,
-    "dsf-research must have a Standalone contract section",
+    "l3sf-research must have a Standalone contract section",
   );
   assert.match(
     RESEARCH,
     /context7_id: null/,
-    "dsf-research standalone contract must return null context7_id",
+    "l3sf-research standalone contract must return null context7_id",
   );
   assert.match(
     RESEARCH,
     /harness-native tooling/,
-    "dsf-research standalone contract must forbid harness-native web_search",
+    "l3sf-research standalone contract must forbid harness-native web_search",
   );
 });
 
-test("dsf-research hard rules: precondition refusal documented", () => {
+test("l3sf-research hard rules: precondition refusal documented", () => {
   assert.match(
     RESEARCH,
     /Precondition refusal:/,
-    "dsf-research Hard rules must include a Precondition refusal rule",
+    "l3sf-research Hard rules must include a Precondition refusal rule",
   );
   // The "Precondition tool absent" phrasing lives in the ## Preconditions
   // paragraph, not a standalone table.
   assert.match(
     RESEARCH,
     /Precondition tool absent/,
-    "dsf-research ## Preconditions must name the Precondition tool absent case",
+    "l3sf-research ## Preconditions must name the Precondition tool absent case",
   );
 });
 
@@ -197,11 +197,11 @@ test("docs/agents/off-engine-skill-contract.md exists and describes the contract
     "utf8",
   );
   assert.match(doc, /^# Off-Engine Skill Contract/m, "doc must have the H1");
-  assert.match(doc, /dsf-to-spec/);
-  assert.match(doc, /dsf-refine/);
-  assert.match(doc, /dsf-research/);
-  assert.match(doc, /dsf run --prompt/);
-  assert.match(doc, /dsf tui/);
+  assert.match(doc, /l3sf-to-spec/);
+  assert.match(doc, /l3sf-refine/);
+  assert.match(doc, /l3sf-research/);
+  assert.match(doc, /l3sf run --prompt/);
+  assert.match(doc, /l3sf tui/);
   assert.match(doc, /context7_query/, "doc must name the missing-tool vocabulary");
   assert.match(doc, /skill_run/, "doc must name the auto-chain tool");
 });
@@ -216,7 +216,7 @@ test("docs/agents/off-engine-skill-contract.md describes the partial read-only M
     /## The partial read-only MCP bridge/,
     "doc must have a 'partial read-only MCP bridge' section",
   );
-  assert.match(doc, /bin\/dsf-mcp\.ts/, "doc must name the bridge entry point");
+  assert.match(doc, /bin\/l3sf-mcp\.ts/, "doc must name the bridge entry point");
   // The subset is named explicitly in the doc.
   for (const tool of [
     "read_file",
@@ -252,27 +252,27 @@ test("docs/agents/off-engine-skill-contract.md describes the partial read-only M
 // --- ADR-0028: spec-workflow bridge tools, chain-skill refusal preserved ---
 
 test("ADR-0028: the chain skills still refuse the auto-chain off-engine (regression pin)", () => {
-  // The three chain skills that have an auto-chain (dsf-to-spec →
-  // dsf-refine → dsf-research) must keep their precondition refusal. A
+  // The three chain skills that have an auto-chain (l3sf-to-spec →
+  // l3sf-refine → l3sf-research) must keep their precondition refusal. A
   // future change that silently relaxes any of these breaks the
-  // off-engine contract this ADR preserves. `dsf-to-tickets` is a
+  // off-engine contract this ADR preserves. `l3sf-to-tickets` is a
   // single-step skill with no auto-chain; it is pinned separately.
   for (const [slug, body] of [
-    ["dsf-to-spec", TO_SPEC],
-    ["dsf-refine", REFINE],
-    ["dsf-research", RESEARCH],
+    ["l3sf-to-spec", TO_SPEC],
+    ["l3sf-refine", REFINE],
+    ["l3sf-research", RESEARCH],
   ] as const) {
     assert.match(body, /## Preconditions/, `${slug} must keep its Preconditions section`);
     assert.match(body, /Precondition refusal/, `${slug} must keep the precondition refusal wording`);
     assert.match(
       body,
-      /dsf run --prompt|dsf tui/,
+      /l3sf run --prompt|l3sf tui/,
       `${slug} precondition refusal must name the engine invocation path`,
     );
   }
 });
 
-test("ADR-0028: bridge tools/list includes dsf_refine and dsf_to_tickets (via stub seam)", async () => {
+test("ADR-0028: bridge tools/list includes l3sf_refine and l3sf_to_tickets (via stub seam)", async () => {
   // The MCP bridge's advertised set must include the spec-workflow tools
   // alongside the read-only subset. We import the server module lazily so
   // a missing seam client doesn't crash the test runner; the stubbed
@@ -281,17 +281,17 @@ test("ADR-0028: bridge tools/list includes dsf_refine and dsf_to_tickets (via st
   const { createMcpServer } = await import("../../lib/mcp/server.ts");
   const server = createMcpServer();
   const names = new Set(server.advertisedTools.map((t) => t.name));
-  assert.ok(names.has("dsf_refine"), "bridge must advertise dsf_refine");
-  assert.ok(names.has("dsf_to_tickets"), "bridge must advertise dsf_to_tickets");
+  assert.ok(names.has("l3sf_refine"), "bridge must advertise l3sf_refine");
+  assert.ok(names.has("l3sf_to_tickets"), "bridge must advertise l3sf_to_tickets");
 });
 
-test("ADR-0028: dsf-to-tickets is a single-step skill (no auto-chain) — pinning the contract", () => {
-  // dsf-to-tickets does not have a `## Preconditions` section because it
+test("ADR-0028: l3sf-to-tickets is a single-step skill (no auto-chain) — pinning the contract", () => {
+  // l3sf-to-tickets does not have a `## Preconditions` section because it
   // is a single-step skill: it slices a spec into tickets and stops. The
   // pin below asserts that it has not grown an auto-chain (e.g. silently
-  // started calling dsf-refine or dsf-research), which would re-introduce
+  // started calling l3sf-refine or l3sf-research), which would re-introduce
   // the silent-degradation bug the off-engine contract prevents.
-  assert.doesNotMatch(TO_TICKETS, /Auto-invoke|auto-invoke/, "dsf-to-tickets must not auto-invoke another skill");
+  assert.doesNotMatch(TO_TICKETS, /Auto-invoke|auto-invoke/, "l3sf-to-tickets must not auto-invoke another skill");
   // It is, however, a chain skill by intent — it lives in the chain — so
   // the off-engine contract still applies: it cannot reach skill_run, and
   // the off-engine-skill-contract.md doc pins its off-engine behaviour.
@@ -309,7 +309,7 @@ test("ADR-0028: off-engine-skill-contract.md documents the spec-workflow tool se
     "doc must have a 'Spec workflow tool set' section",
   );
   assert.match(doc, /SPEC_WORKFLOW_TOOL_NAMES/, "doc must name the constant");
-  assert.match(doc, /`dsf_refine`/, "doc must name dsf_refine");
-  assert.match(doc, /`dsf_to_tickets`/, "doc must name dsf_to_tickets");
+  assert.match(doc, /`l3sf_refine`/, "doc must name l3sf_refine");
+  assert.match(doc, /`l3sf_to_tickets`/, "doc must name l3sf_to_tickets");
   assert.match(doc, /Three-set partition|three-set partition/, "doc must describe the partition invariant");
 });

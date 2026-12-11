@@ -1,5 +1,5 @@
 // GitHub tracker dispatch seam — T13 / T14 / T16 detection (ticket 07 —
-// dsf-github-tracker).
+// l3sf-github-tracker).
 //
 // Current scope runs CI inline (`lib/ci-runner.ts`) rather than via a remote CI
 // service, so the GitHub tracker's view of "PR-B CI" is the same source
@@ -352,7 +352,7 @@ function buildT13Envelope(args: {
   const base = {
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-gh-t13",
+    agent: "l3sf-gh-t13",
     // T13 is success ("succeeded"); T14 is failure-driven but still
     // produces a fully-formed envelope (the failure itself is data, not
     // an agent-status failure).
@@ -397,7 +397,7 @@ function buildAwaitingHumanDecisionEnvelope(args: {
     kind: "human_gate",
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-gh-t13",
+    agent: "l3sf-gh-t13",
     status: "succeeded",
     proposed_state: "awaiting-human-decision",
     current_state_observed: "ready-for-ci",

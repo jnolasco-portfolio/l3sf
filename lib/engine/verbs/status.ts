@@ -65,7 +65,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   const isJson = formatFlag === "json";
 
   // QA r3 F4: a positional NN narrows the listing to a single ticket.
-  // `dsf status 08` used to list every ticket, the CLI implied a filter it
+  // `l3sf status 08` used to list every ticket, the CLI implied a filter it
   // did not apply. When the NN matches multiple features, refuse with the
   // same `AMBIGUOUS_TICKET` code the other read verbs use; when it matches
   // none, refuse with `TICKET_NOT_FOUND`.

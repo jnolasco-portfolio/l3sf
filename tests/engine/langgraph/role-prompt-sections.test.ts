@@ -24,10 +24,10 @@ test("parseRolePromptSections: empty input returns empty system only", () => {
 
 test("parseRolePromptSections: frontmatter-only input is all system", () => {
   const content =
-    "---\ndescription: Triage for DSF\n---\n\n# DSF Triage Sub-agent\n\n" +
+    "---\ndescription: Triage for L3SF\n---\n\n# L3SF Triage Sub-agent\n\n" +
     "You are the Triage Sub-agent.\n\n## Tool allowlist\n\nread-only.";
   const out = parseRolePromptSections(content);
-  assert.ok(out.system.includes("DSF Triage Sub-agent"));
+  assert.ok(out.system.includes("L3SF Triage Sub-agent"));
   assert.ok(out.system.includes("Tool allowlist"));
   assert.ok(out.system.includes("read-only."));
   assert.equal(out.user, undefined);
@@ -35,10 +35,10 @@ test("parseRolePromptSections: frontmatter-only input is all system", () => {
 
 test("parseRolePromptSections: ## Phase-1 user prompt splits system from user", () => {
   const content =
-    "# DSF Triage Sub-agent\n\nYou triage.\n\n" +
+    "# L3SF Triage Sub-agent\n\nYou triage.\n\n" +
     USER_HEADING + "\n\nStep 1: read_file on the ticket path.\nStep 2: classify.\n";
   const out = parseRolePromptSections(content);
-  assert.ok(out.system.startsWith("# DSF Triage Sub-agent"));
+  assert.ok(out.system.startsWith("# L3SF Triage Sub-agent"));
   assert.ok(out.system.includes("You triage."));
   assert.ok(!out.system.includes("Step 1"));
   assert.ok(out.user !== undefined);
@@ -48,12 +48,12 @@ test("parseRolePromptSections: ## Phase-1 user prompt splits system from user", 
 
 test("parseRolePromptSections: both named sections in one file return two slots", () => {
   const content =
-    "# DSF Triage Sub-agent\n\nYou triage.\n\n" +
+    "# L3SF Triage Sub-agent\n\nYou triage.\n\n" +
     USER_HEADING + "\n\nStep 1: read_file.\n\n## Hard rules\n\n- Never repeat." +
     "\n\n" +
     "End.";
   const out = parseRolePromptSections(content);
-  assert.ok(out.system.includes("DSF Triage Sub-agent"));
+  assert.ok(out.system.includes("L3SF Triage Sub-agent"));
   assert.ok(out.system.includes("Hard rules"));
   assert.ok(out.system.includes("Never repeat."));
   assert.ok(out.user !== undefined);

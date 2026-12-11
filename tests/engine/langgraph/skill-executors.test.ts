@@ -60,17 +60,17 @@ test("skill executors: ci skill is registered alongside the six pre-existing run
 });
 
 // Regression pin (QA 2026-10-16-full, bug 01): every runtime skill the
-// registry exposes must be bound to a role subgraph. `dsf-research` was
+// registry exposes must be bound to a role subgraph. `l3sf-research` was
 // registered but absent from `SKILL_ROLES`, so refine's
-// `skill_run('dsf-research')` hit `stubExecute` and every live refine
+// `skill_run('l3sf-research')` hit `stubExecute` and every live refine
 // degraded to a T07 refusal. The coverage assertion makes a future unbound
 // runtime skill fail the build instead of silently degrading.
 test("skill executors: every registered runtime skill has a bound subgraph executor (QA bug 01)", () => {
   ensureRuntimeSkillExecutorsWired();
   const registered = registeredSkillNames();
   assert.ok(
-    registered.includes("dsf-research"),
-    `expected 'dsf-research' to be registered; got: ${registered.join(", ")}`,
+    registered.includes("l3sf-research"),
+    `expected 'l3sf-research' to be registered; got: ${registered.join(", ")}`,
   );
   const unbound = unboundRuntimeSkillNames();
   assert.deepEqual(

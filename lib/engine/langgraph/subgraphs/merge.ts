@@ -227,7 +227,7 @@ function emitNode(state: MergeSubgraphState) {
   const envelope: Envelope = {
     operation_id: state.operation_id,
     ticket_id: record?.ticket_id ?? "unknown",
-    agent: "dsf-merge",
+    agent: "l3sf-merge",
     status,
     proposed_state: proposedState,
     current_state_observed: "ready-to-merge",

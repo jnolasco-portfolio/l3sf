@@ -9,7 +9,7 @@
 // in place — file present, parseable frontmatter, every template section
 // present, and `iter` matching the dispatch's current iter — the probe
 // returns `"durable"` and the dispatch applies T06 directly with a
-// `dsf-spec-probe` envelope. The Sub-agent is skipped.
+// `l3sf-spec-probe` envelope. The Sub-agent is skipped.
 
 export {
   type SpecProbeResult,

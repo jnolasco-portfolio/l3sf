@@ -24,8 +24,8 @@ import { type ArtifactStore } from "./seams/artifact-store.ts";
 import { type Workspace } from "./seams/workspace.ts";
 import { buildDispatchWorkspace } from "./seams/workspace/factory.ts";
 import { loadSkill } from "./seams/skill-registry.ts";
-import { resolveDsfHome } from "./dsf-home.ts";
-import { readDsfConfig } from "./dsf-config.ts";
+import { resolveL3sfHome } from "./l3sf-home.ts";
+import { readL3sfConfig } from "./l3sf-config.ts";
 import { PinnedCheckoutWorkspace } from "./seams/workspace/pinned.ts";
 
 /**
@@ -41,14 +41,14 @@ export interface WorkspaceResult {
 /**
  * Resolves the workspace for a dispatch. Picks between a pinned checkout
  * (when `pinnedCommitSha` is set) and a regular workspace (local or
- * worktree, driven by `dsf.config.json` `workspace.kind` and `ticketScope`).
+ * worktree, driven by `l3sf.config.json` `workspace.kind` and `ticketScope`).
  */
 export async function resolveWorkspace(
-  input: { cwd?: string; dsfHomeOverride?: string; pinnedCommitSha?: string | null; ticketScope?: { readonly feature: string; readonly nn: string } },
+  input: { cwd?: string; l3sfHomeOverride?: string; pinnedCommitSha?: string | null; ticketScope?: { readonly feature: string; readonly nn: string } },
 ): Promise<WorkspaceResult> {
   const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const config = readDsfConfig(cwd);
+  const l3sfHome = input.l3sfHomeOverride ?? resolveL3sfHome().resolved;
+  const config = readL3sfConfig(cwd);
   const policyGate = defaultPolicyGate(config?.policy);
 
   const pinnedSha = input.pinnedCommitSha ?? null;
@@ -59,7 +59,7 @@ export async function resolveWorkspace(
     const pinned = await PinnedCheckoutWorkspace.create({
       repoDir: cwd,
       sha: pinnedSha,
-      dsfHome,
+      l3sfHome,
       policyGate,
       config: config?.workspace,
     });
@@ -73,7 +73,7 @@ export async function resolveWorkspace(
       // dispatch proceeds against the working tree.
       workspace = await buildDispatchWorkspace({
         cwd,
-        dsfHome,
+        l3sfHome,
         workspaceConfig: config?.workspace,
         policyGate,
         ticketScope: input.ticketScope,
@@ -82,7 +82,7 @@ export async function resolveWorkspace(
   } else {
     workspace = await buildDispatchWorkspace({
       cwd,
-      dsfHome,
+      l3sfHome,
       workspaceConfig: config?.workspace,
       policyGate,
       ticketScope: input.ticketScope,
@@ -102,17 +102,17 @@ export function buildToolDeps(
   input: {
     role: string;
     cwd?: string;
-    dsfHomeOverride?: string;
+    l3sfHomeOverride?: string;
     ticketPath?: string | null;
     generateEventId?: () => string;
   },
 ): { toolDeps: import("./seams/tools.ts").ToolDeps; policyGate: PolicyGate } {
   const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const config = readDsfConfig(cwd);
+  const l3sfHome = input.l3sfHomeOverride ?? resolveL3sfHome().resolved;
+  const config = readL3sfConfig(cwd);
   const policyGate = defaultPolicyGate(config?.policy);
 
-  const artifactStore = new LocalArtifactStore({ root: join(dsfHome, ".artifacts") });
+  const artifactStore = new LocalArtifactStore({ root: join(l3sfHome, ".artifacts") });
   const todoStore = new TodoStore();
   const context7Client = createContext7Client();
   const webSearchClient = createBraveSearchClient();
@@ -143,15 +143,15 @@ export function buildToolDeps(
 export function assembleSurface(
   workspaceResult: WorkspaceResult,
   deps: { toolDeps: import("./seams/tools.ts").ToolDeps; policyGate: PolicyGate },
-  input: { cwd?: string; dsfHomeOverride?: string },
+  input: { cwd?: string; l3sfHomeOverride?: string },
 ): import("./dispatch.ts").DispatchSurface {
   const cwd = input.cwd ?? process.cwd();
-  const dsfHome = input.dsfHomeOverride ?? resolveDsfHome().resolved;
-  const config = readDsfConfig(cwd);
+  const l3sfHome = input.l3sfHomeOverride ?? resolveL3sfHome().resolved;
+  const config = readL3sfConfig(cwd);
 
   return {
     cwd,
-    dsfHome,
+    l3sfHome,
     workerCwd: workspaceResult.workspace.path,
     workspace: workspaceResult.workspace,
     baseBranch: config?.workspace?.baseBranch,

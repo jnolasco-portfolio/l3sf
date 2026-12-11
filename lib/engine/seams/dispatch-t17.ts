@@ -1,5 +1,5 @@
 // GitHub tracker dispatch seam — T17 trigger detector (ticket 08 of
-// dsf-github-tracker). The T17 transition
+// l3sf-github-tracker). The T17 transition
 // (`ready-for-review` -> `ready-to-implement`) fires when the
 // implementation PR (PR-B) has a `CHANGES_REQUESTED` review. This seam
 // consumes ticket 01's `readPrReviewState` to detect the trigger condition,
@@ -304,7 +304,7 @@ function buildHumanGateEnvelope(args: {
   const base = {
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-gh-t17",
+    agent: "l3sf-gh-t17",
     status: "succeeded" as const,
     proposed_state: "ready-to-implement",
     current_state_observed: "ready-for-review",

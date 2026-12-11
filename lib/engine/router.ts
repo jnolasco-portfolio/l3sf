@@ -138,7 +138,7 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
     "boot-check",
     {
       name: "boot-check",
-      description: "Run the DSF boot check (scaffold + tracker config)",
+      description: "Run the L3SF boot check (scaffold + tracker config)",
       handle: bootCheckHandle,
     },
   ],
@@ -172,7 +172,7 @@ const REGISTRY: ReadonlyMap<string, VerbRegistration> = new Map<
       name: "policy",
       description:
         "Per-ticket Policy: bulk writer (ADR-0025). " +
-        "dsf policy show | apply | remove. Scope is one repo; the directive matches by feature/status; refuses to overwrite an existing Policy: without --force.",
+        "l3sf policy show | apply | remove. Scope is one repo; the directive matches by feature/status; refuses to overwrite an existing Policy: without --force.",
       handle: policyHandle,
     },
   ],
@@ -221,9 +221,9 @@ export function formatHelp(
   registry: readonly VerbRegistration[] = listVerbs(),
 ): string {
   const lines: string[] = [
-    "dsf — Dark Software Factory CLI",
+    "l3sf — Local LLM Software Factory CLI",
     "",
-    "Usage: dsf <verb> [args] [flags]",
+    "Usage: l3sf <verb> [args] [flags]",
     "",
     "Verbs:",
   ];
@@ -284,7 +284,7 @@ function resolveRepoPath(
           ? `Refusing to run: '${repoFlag}' is not a valid directory. ` +
             "Pass an existing directory path and retry."
           : `Refusing to run: '${repoFlag}' is not inside a git repository. ` +
-            "DSF requires a git-managed target so the workflow can be reviewed " +
+            "L3SF requires a git-managed target so the workflow can be reviewed " +
             "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
             "commit the target, and retry.";
       stderr.write(
@@ -317,7 +317,7 @@ function resolveRepoPath(
         ? `Refusing to run: '${rawRepo}' is not a valid directory. ` +
           "Pass an existing directory path and retry."
         : `Refusing to run: '${rawRepo}' is not inside a git repository. ` +
-          "DSF requires a git-managed target so the workflow can be reviewed " +
+          "L3SF requires a git-managed target so the workflow can be reviewed " +
           "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
           "commit the target, and retry.";
     stderr.write(

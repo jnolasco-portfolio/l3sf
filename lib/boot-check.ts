@@ -5,13 +5,13 @@ import { hasValidTrackerTitle } from "./tracker-config.ts";
 // (including the `## Agent skills` block) is documentation that the
 // vendored `setup-matt-pocock-skills` skill writes on the adopter's coding
 // CLI (not engine input), and the `self-hosting` refusal goes away because
-// `--repo=<DSF_HOME>` pins identity, so dogfooding the harness on its own
+// `--repo=<L3SF_HOME>` pins identity, so dogfooding the harness on its own
 // source repo is legal — the harness is the only thing that legitimately
 // reads its own `.scratch/`, the runtime-skill directory, and `docs/adr/`.
-// (The worker-agent surface this repo used to ship — `agents/dsf-*.md` plus
+// (The worker-agent surface this repo used to ship — `agents/l3sf-*.md` plus
 // the matching symlink layout — was retired with ticket 13 / ADR-0011;
 // the role prompts now ship inside the engine at
-// `lib/engine/langgraph/prompts/`, so `dsf boot-check` succeeds with no
+// `lib/engine/langgraph/prompts/`, so `l3sf boot-check` succeeds with no
 // worker runtime coupling.)
 export type BootCheckRefusalCode = "tracker_unconfigured";
 

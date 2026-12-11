@@ -17,7 +17,7 @@ import {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-ci-runner-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-ci-runner-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -51,7 +51,7 @@ test("runShellCommand: captures stderr and a non-zero exit code for a failing co
 });
 
 test("runShellCommand: a command that cannot be spawned reports exit_code null", async () => {
-  const missingDir = join(tmpdir(), "dsf-ci-runner-does-not-exist");
+  const missingDir = join(tmpdir(), "l3sf-ci-runner-does-not-exist");
   const run = await runShellCommand("node -e \"\"", missingDir);
   assert.equal(run.exit_code, null);
 });
@@ -166,7 +166,7 @@ test("writeCiArtifacts: writes build-log and test-report files and returns resol
         duration_ms: 6,
       },
     ];
-    const artifactDir = join(dir, ".scratch", "dsf-v0", "ci", "06");
+    const artifactDir = join(dir, ".scratch", "l3sf-v0", "ci", "06");
     const artifacts = await writeCiArtifacts(artifactDir, "06-x", steps, "2025-01-01T00:00:00Z");
 
     const buildLogPath = join(artifactDir, "build.log");

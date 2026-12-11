@@ -1,8 +1,8 @@
-// Tests for `dsf setup` (ticket 17). The verb is the CLI launcher for the DSF
+// Tests for `l3sf setup` (ticket 17). The verb is the CLI launcher for the L3SF
 // fork of `setup-matt-pocock-skills`. Interactive by default: from a TTY, with
 // no decision flags set, the verb launches `opencode tui` in the target repo
-// with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` exported (same wiring as
-// `dsf tui`) and prints a banner pointing the human at the skill.
+// with `OPENCODE_CONFIG_DIR=<L3SF_HOME>/.opencode` exported (same wiring as
+// `l3sf tui`) and prints a banner pointing the human at the skill.
 //
 // A `--non-interactive` escape hatch writes the per-target docs surface from
 // explicit flags. Missing flags refuse with a typed JSON error. `--dry-run`
@@ -27,17 +27,17 @@ import { fileURLToPath } from "node:url";
 import { Writable } from "node:stream";
 
 import { route } from "../lib/engine/router.ts";
-import { _resetDsfHomeCacheForTests } from "../lib/engine/dsf-home.ts";
+import { _resetL3sfHomeCacheForTests } from "../lib/engine/l3sf-home.ts";
 import { ensureTargetSkillRegistration } from "../lib/engine/verbs/opencode-skill-config.ts";
 
 const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-setup-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-setup-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -128,16 +128,16 @@ test("setup: registered as a top-level verb in the router", async () => {
 
 test("setup: interactive TTY path spawns opencode tui with the harness env", async () => {
   // When stdin is a TTY and no decision flags are set, the verb launches
-  // `opencode tui` with `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`,
+  // `opencode tui` with `OPENCODE_CONFIG_DIR=<L3SF_HOME>/.opencode`,
   // `OPENCODE_PERMISSION` set, and cwd set to the target's git-toplevel.
-  // The harness writes `<DSF_HOME>/.opencode/opencode.json` with a
+  // The harness writes `<L3SF_HOME>/.opencode/opencode.json` with a
   // `skills` array so opencode's background service re-scans and surfaces
-  // DSF skills session-locally. The verb's exit code matches opencode's. We
+  // L3SF skills session-locally. The verb's exit code matches opencode's. We
   // simulate the TTY by mocking process.stdin.isTTY=true and pointing
   // OPENCODE_BIN at a node script that captures argv + env + cwd.
   const dir = makeTempDir();
   initGitRepo(dir);
-  const capturePath = join(tmpdir(), `dsf-setup-capture-${Date.now()}.json`);
+  const capturePath = join(tmpdir(), `l3sf-setup-capture-${Date.now()}.json`);
   const harnessConfigPath = join(PROJECT_ROOT, ".opencode", "opencode.json");
   const harnessConfigBackup = existsSync(harnessConfigPath)
     ? readFileSync(harnessConfigPath, "utf8")
@@ -161,7 +161,7 @@ process.exit(0);
 // slice(2): process.argv[0] is the node binary, [1] is this script. The
 // production verb passes only user-supplied args, so slice(2) mirrors
 // what the real opencode would see (everything after its own argv[0]).
-    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    const mockPath = join(tmpdir(), `l3sf-setup-mock-${Date.now()}.js`);
     writeFileSync(mockPath, mockSource);
     // Make the mock executable (in case the env spawns it directly).
     spawnSync("chmod", ["+x", mockPath]);
@@ -171,10 +171,10 @@ process.exit(0);
     (process.stdin as { isTTY?: boolean }).isTTY = true;
     process.env["OPENCODE_BIN"] = mockPath;
 
-    // Pin DSF_HOME so the harness env is deterministic.
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    // Pin L3SF_HOME so the harness env is deterministic.
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
 
     try {
       const { stdout, stderr } = captureStreams();
@@ -183,7 +183,7 @@ process.exit(0);
       // Banner is on stdout.
       assert.match(
         stdout.text(),
-        /dsf-setup-matt-pocock-skills/,
+        /l3sf-setup-matt-pocock-skills/,
         "banner must name the skill",
       );
       // Capture file must exist with the recorded env.
@@ -204,7 +204,7 @@ process.exit(0);
       assert.equal(
         captured.env.OPENCODE_CONFIG_DIR,
         `${PROJECT_ROOT}.opencode`,
-        "OPENCODE_CONFIG_DIR must be <DSF_HOME>/.opencode",
+        "OPENCODE_CONFIG_DIR must be <L3SF_HOME>/.opencode",
       );
       // The verb no longer relies on `OPENCODE_CONFIG_CONTENT`: the env
       // round-trip is silently dropped in opencode v2.0.22, so the harness
@@ -214,10 +214,10 @@ process.exit(0);
         undefined,
         "OPENCODE_CONFIG_CONTENT must not be exported (skill discovery is file-based)",
       );
-      // The harness config file must exist and carry the DSF skills array.
+      // The harness config file must exist and carry the L3SF skills array.
       assert.ok(
         existsSync(harnessConfigPath),
-        "<DSF_HOME>/.opencode/opencode.json must exist after `dsf setup`",
+        "<L3SF_HOME>/.opencode/opencode.json must exist after `l3sf setup`",
       );
       const harness = JSON.parse(readFileSync(harnessConfigPath, "utf8")) as {
         skills?: unknown;
@@ -225,7 +225,7 @@ process.exit(0);
       assert.deepEqual(
         harness.skills,
         [`${PROJECT_ROOT}skills`],
-        "harness opencode.json.skills must point at <DSF_HOME>/skills",
+        "harness opencode.json.skills must point at <L3SF_HOME>/skills",
       );
       assert.ok(
         captured.env.OPENCODE_PERMISSION !== null,
@@ -235,10 +235,10 @@ process.exit(0);
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
       (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
-      _resetDsfHomeCacheForTests();
+      _resetL3sfHomeCacheForTests();
       rmSync(capturePath, { force: true });
       rmSync(mockPath, { force: true });
     }
@@ -257,14 +257,14 @@ process.exit(0);
 test("setup: interactive TTY path surfaces child stderr + exit code on failure", async () => {
   const dir = makeTempDir();
   initGitRepo(dir);
-  const capturePath = join(tmpdir(), `dsf-setup-capture-${Date.now()}.json`);
+  const capturePath = join(tmpdir(), `l3sf-setup-capture-${Date.now()}.json`);
   try {
     // Mock that exits non-zero and writes to stderr.
     const mockSource = `#!/usr/bin/env node
 process.stderr.write("opencode mock: boom\\n");
 process.exit(3);
 `;
-    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    const mockPath = join(tmpdir(), `l3sf-setup-mock-${Date.now()}.js`);
     writeFileSync(mockPath, mockSource);
     spawnSync("chmod", ["+x", mockPath]);
 
@@ -273,9 +273,9 @@ process.exit(3);
     (process.stdin as { isTTY?: boolean }).isTTY = true;
     process.env["OPENCODE_BIN"] = mockPath;
 
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
 
     try {
       const { stdout, stderr } = captureStreams();
@@ -291,14 +291,14 @@ process.exit(3);
         `stderr must include the captured child stderr; got: ${errText}`,
       );
       // The banner is still printed on stdout before the spawn.
-      assert.match(stdout.text(), /dsf-setup-matt-pocock-skills/);
+      assert.match(stdout.text(), /l3sf-setup-matt-pocock-skills/);
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
       (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
-      _resetDsfHomeCacheForTests();
+      _resetL3sfHomeCacheForTests();
       rmSync(capturePath, { force: true });
       rmSync(mockPath, { force: true });
     }
@@ -311,15 +311,15 @@ process.exit(3);
 
 test("setup: interactive TTY path drops .env.example template when absent", async () => {
   // Mirrors §2a but asserts the post-bootstrap side effect the user
-  // expects from `dsf setup`: a `.env.example` template drops at the
+  // expects from `l3sf setup`: a `.env.example` template drops at the
   // target's git-toplevel before opencode TUI spawns, the user copies it
-  // to `.env` (which is added to .gitignore), and the first `dsf run`
+  // to `.env` (which is added to .gitignore), and the first `l3sf run`
   // resolves credentials without hitting SPAWN_FAILED.
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
     const mockSource = `#!/usr/bin/env node\nprocess.exit(0);\n`;
-    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    const mockPath = join(tmpdir(), `l3sf-setup-mock-${Date.now()}.js`);
     writeFileSync(mockPath, mockSource);
     spawnSync("chmod", ["+x", mockPath]);
 
@@ -328,9 +328,9 @@ test("setup: interactive TTY path drops .env.example template when absent", asyn
     (process.stdin as { isTTY?: boolean }).isTTY = true;
     process.env["OPENCODE_BIN"] = mockPath;
 
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
 
     try {
       const { stdout, stderr } = captureStreams();
@@ -344,15 +344,15 @@ test("setup: interactive TTY path drops .env.example template when absent", asyn
       );
       const written = readFileSync(envExamplePath, "utf8");
       assert.ok(
-        written.includes("DSF_MODEL="),
-        ".env.example must include DSF_MODEL",
+        written.includes("L3SF_MODEL="),
+        ".env.example must include L3SF_MODEL",
       );
       assert.ok(
         written.includes("ANTHROPIC_API_KEY="),
         ".env.example must include ANTHROPIC_API_KEY",
       );
       assert.ok(
-        written.includes("DSF_OPENAI_BASE_URL="),
+        written.includes("L3SF_OPENAI_BASE_URL="),
         ".env.example must include the OpenAI-compatible block",
       );
       // .env line must be added to .gitignore so the user's real key file
@@ -365,10 +365,10 @@ test("setup: interactive TTY path drops .env.example template when absent", asyn
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
       (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
-      _resetDsfHomeCacheForTests();
+      _resetL3sfHomeCacheForTests();
       rmSync(mockPath, { force: true });
     }
   } finally {
@@ -377,15 +377,15 @@ test("setup: interactive TTY path drops .env.example template when absent", asyn
 });
 
 test("setup: interactive TTY path skips existing .env.example without overwriting", async () => {
-  // User-edited .env.example survives a re-run of `dsf setup`. The skill
+  // User-edited .env.example survives a re-run of `l3sf setup`. The skill
   // interview still runs in opencode; only the template-drop is skipped.
   const dir = makeTempDir();
   initGitRepo(dir);
-  const userContent = "DSF_MODEL=openai/gpt-4o\nDSF_OPENAI_API_KEY=placeholder\n";
+  const userContent = "L3SF_MODEL=openai/gpt-4o\nL3SF_OPENAI_API_KEY=placeholder\n";
   writeFileSync(join(dir, ".env.example"), userContent);
   try {
     const mockSource = `#!/usr/bin/env node\nprocess.exit(0);\n`;
-    const mockPath = join(tmpdir(), `dsf-setup-mock-${Date.now()}.js`);
+    const mockPath = join(tmpdir(), `l3sf-setup-mock-${Date.now()}.js`);
     writeFileSync(mockPath, mockSource);
     spawnSync("chmod", ["+x", mockPath]);
 
@@ -394,9 +394,9 @@ test("setup: interactive TTY path skips existing .env.example without overwritin
     (process.stdin as { isTTY?: boolean }).isTTY = true;
     process.env["OPENCODE_BIN"] = mockPath;
 
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
 
     try {
       const { stdout, stderr } = captureStreams();
@@ -410,10 +410,10 @@ test("setup: interactive TTY path skips existing .env.example without overwritin
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
       (process.stdin as { isTTY?: boolean }).isTTY = previousIsTTY;
-      _resetDsfHomeCacheForTests();
+      _resetL3sfHomeCacheForTests();
       rmSync(mockPath, { force: true });
     }
   } finally {
@@ -457,15 +457,15 @@ test("setup: from a non-TTY with no flags, refuses with SETUP_NOT_INTERACTIVE", 
 test("setup: --non-interactive writes the per-target docs surface", async () => {
   // With --non-interactive and all required flags, the verb writes the
   // four scaffold files. The skill's seed templates are read from
-  // <DSF_HOME>/skills/dsf-setup-matt-pocock-skills/.
+  // <L3SF_HOME>/skills/l3sf-setup-matt-pocock-skills/.
   const dir = makeTempDir();
   initGitRepo(dir);
   // The verb edits AGENTS.md if no CLAUDE.md exists.
   writeFileSync(join(dir, "AGENTS.md"), "");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -496,9 +496,9 @@ test("setup: --non-interactive writes the per-target docs surface", async () => 
       const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
       assert.match(agents, /## Agent skills/);
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -511,9 +511,9 @@ test("setup: --non-interactive without --tracker refuses with SETUP_TRACKER_REQU
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -527,9 +527,9 @@ test("setup: --non-interactive without --tracker refuses with SETUP_TRACKER_REQU
       // No files written.
       assert.ok(!existsSync(join(dir, "docs")));
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -542,9 +542,9 @@ test("setup: --tracker=other without --tracker-desc refuses", async () => {
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -562,9 +562,9 @@ test("setup: --tracker=other without --tracker-desc refuses", async () => {
       assert.equal(parsed.kind, "refused");
       assert.equal(parsed.refusalCode, "SETUP_TRACKER_DESC_REQUIRED");
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -577,9 +577,9 @@ test("setup: --non-interactive --labels=override refuses", async () => {
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -597,9 +597,9 @@ test("setup: --non-interactive --labels=override refuses", async () => {
       assert.equal(parsed.kind, "refused");
       assert.equal(parsed.refusalCode, "SETUP_LABELS_OVERRIDE_REQUIRES_INTERACTIVE");
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -613,9 +613,9 @@ test("setup: --dry-run prints the would-write list without writing files", async
   initGitRepo(dir);
   writeFileSync(join(dir, "AGENTS.md"), "");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -638,9 +638,9 @@ test("setup: --dry-run prints the would-write list without writing files", async
       assert.match(stdout.text(), /domain\.md/);
       assert.match(stdout.text(), /AGENTS\.md|CLAUDE\.md/);
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -656,9 +656,9 @@ test("setup: --non-interactive refuses if docs/agents/ exists without --force", 
   writeFileSync(join(dir, "docs", "agents", "issue-tracker.md"), "EXISTING");
   writeFileSync(join(dir, "AGENTS.md"), "");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -681,9 +681,9 @@ test("setup: --non-interactive refuses if docs/agents/ exists without --force", 
         "EXISTING",
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -697,9 +697,9 @@ test("setup: --force overwrites existing files", async () => {
   writeFileSync(join(dir, "docs", "agents", "issue-tracker.md"), "EXISTING");
   writeFileSync(join(dir, "AGENTS.md"), "");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -721,9 +721,9 @@ test("setup: --force overwrites existing files", async () => {
       );
       assert.notEqual(written, "EXISTING");
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -739,9 +739,9 @@ test("setup: --non-interactive drops .env.example and adds /.env to .gitignore",
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -762,7 +762,7 @@ test("setup: --non-interactive drops .env.example and adds /.env to .gitignore",
       );
       const written = readFileSync(envExamplePath, "utf8");
       assert.ok(
-        written.includes("DSF_MODEL=openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M"),
+        written.includes("L3SF_MODEL=openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M"),
         "OpenAI-compatible block must uncomment by default",
       );
       assert.ok(
@@ -770,7 +770,7 @@ test("setup: --non-interactive drops .env.example and adds /.env to .gitignore",
         "Anthropic block must include ANTHROPIC_API_KEY",
       );
       assert.ok(
-        written.includes("DSF_OPENAI_BASE_URL=http://localhost:13305/v1"),
+        written.includes("L3SF_OPENAI_BASE_URL=http://localhost:13305/v1"),
         "OpenAI-compatible block must default to the local Lemonade endpoint",
       );
       // .env line added to .gitignore.
@@ -792,9 +792,9 @@ test("setup: --non-interactive drops .env.example and adds /.env to .gitignore",
         "no skip expected when .env.example was just written",
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -805,12 +805,12 @@ test("setup: --non-interactive skips existing .env.example without refusing", as
   // User-edited .env.example survives a re-run; path lands in `skipped`.
   const dir = makeTempDir();
   initGitRepo(dir);
-  const userContent = "DSF_MODEL=openai/gpt-4o\nDSF_OPENAI_API_KEY=placeholder\n";
+  const userContent = "L3SF_MODEL=openai/gpt-4o\nL3SF_OPENAI_API_KEY=placeholder\n";
   writeFileSync(join(dir, ".env.example"), userContent);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -836,9 +836,9 @@ test("setup: --non-interactive skips existing .env.example without refusing", as
         `success payload should list .env.example in skipped; got ${JSON.stringify(payload.skipped)}`,
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -854,9 +854,9 @@ test("setup: --non-interactive creates AGENTS.md when neither CLAUDE.md nor AGEN
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -893,9 +893,9 @@ test("setup: --non-interactive creates AGENTS.md when neither CLAUDE.md nor AGEN
         "domain.md must be written",
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -906,9 +906,9 @@ test("setup: --non-interactive --agent-file=claude creates CLAUDE.md when neithe
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -934,9 +934,9 @@ test("setup: --non-interactive --agent-file=claude creates CLAUDE.md when neithe
         "AGENTS.md must not be created when --agent-file=claude",
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -947,9 +947,9 @@ test("setup: --non-interactive --agent-file=invalid refuses with SETUP_AGENT_FIL
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -972,9 +972,9 @@ test("setup: --non-interactive --agent-file=invalid refuses with SETUP_AGENT_FIL
       assert.ok(!existsSync(join(dir, "CLAUDE.md")));
       assert.ok(!existsSync(join(dir, "docs")));
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -993,9 +993,9 @@ test("setup: --non-interactive refuses with SETUP_AGENT_FILE_WRITE_FAILED when t
   // fails; the goal is "write rejects".
   spawnSync("chmod", ["444", join(dir, "AGENTS.md")]);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1024,9 +1024,9 @@ test("setup: --non-interactive refuses with SETUP_AGENT_FILE_WRITE_FAILED when t
         "AGENTS.md content must be untouched",
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
       // Restore write permission so cleanup can remove the temp dir.
       spawnSync("chmod", ["644", join(dir, "AGENTS.md")]);
     }
@@ -1042,9 +1042,9 @@ test("setup: --non-interactive --agent-file=agents is the default (explicit == o
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1062,9 +1062,9 @@ test("setup: --non-interactive --agent-file=agents is the default (explicit == o
       assert.ok(existsSync(join(dir, "AGENTS.md")));
       assert.ok(!existsSync(join(dir, "CLAUDE.md")));
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -1086,9 +1086,9 @@ test("setup: --non-interactive merges the ## Agent skills block into an existing
   const original = "# My Project\n\nSome existing prose.\n";
   writeFileSync(join(dir, "AGENTS.md"), original);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1115,9 +1115,9 @@ test("setup: --non-interactive merges the ## Agent skills block into an existing
       assert.match(agents, /## Agent skills/);
       assert.match(agents, /docs\/agents\/issue-tracker\.md/);
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -1131,9 +1131,9 @@ test("setup: --non-interactive ignores --agent-file when AGENTS.md already exist
   initGitRepo(dir);
   writeFileSync(join(dir, "AGENTS.md"), "# My Project\n");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1158,9 +1158,9 @@ test("setup: --non-interactive ignores --agent-file when AGENTS.md already exist
         "the block must be merged into the existing AGENTS.md",
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -1182,9 +1182,9 @@ test("setup: --non-interactive is idempotent against an existing AGENTS.md (--fo
     "--layout=single",
   ];
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       for (const pass of ["first", "second"] as const) {
         const { stdout, stderr } = captureStreams();
@@ -1211,9 +1211,9 @@ test("setup: --non-interactive is idempotent against an existing AGENTS.md (--fo
         );
       }
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -1227,11 +1227,11 @@ test("setup: --non-interactive refuses with SETUP_TEMPLATES_NOT_FOUND when templ
   initGitRepo(dir);
   writeFileSync(join(dir, "AGENTS.md"), "");
   try {
-    // Point DSF_HOME at a tmp dir that does NOT carry the seed templates.
+    // Point L3SF_HOME at a tmp dir that does NOT carry the seed templates.
     const fakeHome = makeTempDir();
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = fakeHome;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = fakeHome;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1249,9 +1249,9 @@ test("setup: --non-interactive refuses with SETUP_TEMPLATES_NOT_FOUND when templ
       assert.equal(parsed.kind, "refused");
       assert.equal(parsed.refusalCode, "SETUP_TEMPLATES_NOT_FOUND");
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -1288,9 +1288,9 @@ test("setup: --non-interactive auto-commits on a fresh git repo", async () => {
   const dir = makeTempDir();
   // git init only — no initial commit.
   spawnSync("git", ["init", "-q"], { cwd: dir });
-  const previousHome = process.env["DSF_HOME"];
-  process.env["DSF_HOME"] = PROJECT_ROOT;
-  _resetDsfHomeCacheForTests();
+  const previousHome = process.env["L3SF_HOME"];
+  process.env["L3SF_HOME"] = PROJECT_ROOT;
+  _resetL3sfHomeCacheForTests();
   try {
     const { stdout, stderr } = captureStreams();
     const code = await route(
@@ -1309,12 +1309,12 @@ test("setup: --non-interactive auto-commits on a fresh git repo", async () => {
       cwd: dir,
       encoding: "utf8",
     });
-    assert.ok(log.stdout.includes("chore: initial commit with dsf scaffold"),
+    assert.ok(log.stdout.includes("chore: initial commit with l3sf scaffold"),
       `commit message not found; git log output: ${log.stdout}`);
   } finally {
-    if (previousHome === undefined) delete process.env["DSF_HOME"];
-    else process.env["DSF_HOME"] = previousHome;
-    _resetDsfHomeCacheForTests();
+    if (previousHome === undefined) delete process.env["L3SF_HOME"];
+    else process.env["L3SF_HOME"] = previousHome;
+    _resetL3sfHomeCacheForTests();
     cleanup();
   }
 });
@@ -1328,9 +1328,9 @@ test("setup: --non-interactive does not auto-commit when commits already exist",
   const before = spawnSync("git", ["rev-list", "--count", "HEAD"], {
     cwd: dir, encoding: "utf8",
   }).stdout.trim();
-  const previousHome = process.env["DSF_HOME"];
-  process.env["DSF_HOME"] = PROJECT_ROOT;
-  _resetDsfHomeCacheForTests();
+  const previousHome = process.env["L3SF_HOME"];
+  process.env["L3SF_HOME"] = PROJECT_ROOT;
+  _resetL3sfHomeCacheForTests();
   try {
     const { stdout, stderr } = captureStreams();
     const code = await route(
@@ -1350,9 +1350,9 @@ test("setup: --non-interactive does not auto-commit when commits already exist",
     }).stdout.trim();
     assert.equal(after, before, "commit count must not change when commits already exist");
   } finally {
-    if (previousHome === undefined) delete process.env["DSF_HOME"];
-    else process.env["DSF_HOME"] = previousHome;
-    _resetDsfHomeCacheForTests();
+    if (previousHome === undefined) delete process.env["L3SF_HOME"];
+    else process.env["L3SF_HOME"] = previousHome;
+    _resetL3sfHomeCacheForTests();
     cleanup();
   }
 });
@@ -1378,9 +1378,9 @@ test("setup: --non-interactive seeds the AGENTS.md block with GLOSSARY.md (not C
   initGitRepo(dir);
   writeFileSync(join(dir, "AGENTS.md"), "");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1407,9 +1407,9 @@ test("setup: --non-interactive seeds the AGENTS.md block with GLOSSARY.md (not C
         /Single-context layout: one CONTEXT\.md/,
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -1419,7 +1419,7 @@ test("setup: --non-interactive seeds the AGENTS.md block with GLOSSARY.md (not C
 // ---- 15. ensureTargetSkillRegistration (helper seam, ticket 01) ---------
 //
 // Per-target opencode.json writer so the long-running opencode service picks
-// up DSF skills when `dsf setup` (or `dsf tui`) runs against a target repo.
+// up L3SF skills when `l3sf setup` (or `l3sf tui`) runs against a target repo.
 // These tests exercise the helper directly so a regression in the merge /
 // no-op / mkdir logic surfaces here.
 
@@ -1457,11 +1457,11 @@ test("setup: ensureTargetSkillRegistration is a no-op when content already match
       $schema: "https://opencode.ai/config.json",
       skills: [`${fakeHome}/skills`],
       mcp: {
-        dsf: {
+        l3sf: {
           type: "local",
           command: [
             join(fakeHome, "node_modules", ".bin", "tsx"),
-            join(fakeHome, "bin", "dsf-mcp.ts"),
+            join(fakeHome, "bin", "l3sf-mcp.ts"),
           ],
         },
       },
@@ -1479,7 +1479,7 @@ test("setup: ensureTargetSkillRegistration is a no-op when content already match
 test("setup: ensureTargetSkillRegistration preserves unrelated keys when merging", () => {
   // AC-3: a pre-existing opencode.json with mcp/model/provider must keep
   // those keys verbatim; the partial read-only MCP bridge (ticket 03)
-  // adds an `mcp.dsf` entry but every other `mcp.<name>` key survives.
+  // adds an `mcp.l3sf` entry but every other `mcp.<name>` key survives.
   const dir = makeTempDir();
   const fakeHome = makeTempDir();
   try {
@@ -1508,7 +1508,7 @@ test("setup: ensureTargetSkillRegistration preserves unrelated keys when merging
       existing.mcp.github,
       "mcp.github entry must survive the merge",
     );
-    assert.ok(parsed.mcp.dsf, "mcp.dsf must be added by the bridge");
+    assert.ok(parsed.mcp.l3sf, "mcp.l3sf must be added by the bridge");
     assert.equal(parsed.model, existing.model, "model key must survive the merge");
     assert.deepEqual(parsed.provider, existing.provider, "provider key must survive the merge");
     assert.deepEqual(parsed.skills, [`${fakeHome}/skills`], "skills key must be replaced");
@@ -1550,9 +1550,9 @@ test("setup: ensureTargetSkillRegistration falls through to rewrite on malformed
   }
 });
 
-test("setup: ensureTargetSkillRegistration rewrites when DSF_HOME changes", () => {
+test("setup: ensureTargetSkillRegistration rewrites when L3SF_HOME changes", () => {
   // Edge case: existing file was written by a prior install with a
-  // different $DSF_HOME. The helper must update the skills array.
+  // different $L3SF_HOME. The helper must update the skills array.
   const dir = makeTempDir();
   const fakeHomeA = makeTempDir();
   const fakeHomeB = makeTempDir();
@@ -1578,16 +1578,16 @@ test("setup: ensureTargetSkillRegistration rewrites when DSF_HOME changes", () =
 // ---- 16. Per-target .gitignore line (ticket 01) -------------------------
 
 test("setup: --non-interactive creates .gitignore with the per-target opencode.json entry", async () => {
-  // AC-4: when .gitignore is absent, dsf setup must create it with the
+  // AC-4: when .gitignore is absent, l3sf setup must create it with the
   // per-target opencode.json entry.
   const dir = makeTempDir();
   initGitRepo(dir);
   writeFileSync(join(dir, "AGENTS.md"), "");
   assert.ok(!existsSync(join(dir, ".gitignore")), "fixture must start with no .gitignore");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1606,7 +1606,7 @@ test("setup: --non-interactive creates .gitignore with the per-target opencode.j
       const contents = readFileSync(gitignorePath, "utf8");
       const lines = contents.split("\n");
       assert.ok(
-        lines.includes("# DSF runtime artifact; machine-specific path"),
+        lines.includes("# L3SF runtime artifact; machine-specific path"),
         `.gitignore must carry the comment on its own line; got: ${contents}`,
       );
       assert.ok(
@@ -1614,9 +1614,9 @@ test("setup: --non-interactive creates .gitignore with the per-target opencode.j
         `.gitignore must include the bare per-target opencode.json pattern (gitignore has no trailing comments); got: ${contents}`,
       );
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
@@ -1634,9 +1634,9 @@ test("setup: --non-interactive is idempotent for the per-target .gitignore entry
   const preexisting = "node_modules/\n";
   writeFileSync(gitignorePath, preexisting);
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       for (const pass of ["first", "second"] as const) {
         const { stdout, stderr } = captureStreams();
@@ -1662,27 +1662,27 @@ test("setup: --non-interactive is idempotent for the per-target .gitignore entry
       const matches = contents.split("\n").filter((line) => line === "/.opencode/opencode.json");
       assert.equal(matches.length, 1, `gitignore pattern must appear exactly once; found ${matches.length}`);
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();
   }
 });
 
-// ---- 17. Per-target opencode.json written by `dsf setup` (ticket 01) ---
+// ---- 17. Per-target opencode.json written by `l3sf setup` (ticket 01) ---
 
 test("setup: --non-interactive writes the per-target opencode.json via ensureTargetSkillRegistration", async () => {
-  // AC-1 / AC-7: dsf setup must write <target>/.opencode/opencode.json with
-  // skills pointing at <DSF_HOME>/skills.
+  // AC-1 / AC-7: l3sf setup must write <target>/.opencode/opencode.json with
+  // skills pointing at <L3SF_HOME>/skills.
   const dir = makeTempDir();
   initGitRepo(dir);
   writeFileSync(join(dir, "AGENTS.md"), "");
   try {
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
     try {
       const { stdout, stderr } = captureStreams();
       const code = await route(
@@ -1705,9 +1705,9 @@ test("setup: --non-interactive writes the per-target opencode.json via ensureTar
       assert.equal(parsed.$schema, "https://opencode.ai/config.json");
       assert.deepEqual(parsed.skills, [`${PROJECT_ROOT}skills`]);
     } finally {
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
     }
   } finally {
     cleanup();

@@ -55,13 +55,13 @@ function buildStubRoleGraph(checkpointer?: ReturnType<typeof buildCheckpointer>[
 
 const ROLE_STATE = {
   role: "triage",
-  prompt: "- ticket_path: .scratch/dsf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
+  prompt: "- ticket_path: .scratch/l3sf-v0/issues/01-hello-world.md\n- current_state: needs-triage",
   cwd: "/tmp",
   operation_id: "op-1",
 };
 
 test("checkpointer: a subgraph persists a checkpoint to Sqlite", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-test-"));
+  const runsDir = mkdtempSync(join(tmpdir(), "l3sf-checkpointer-test-"));
   const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
 
   try {
@@ -105,7 +105,7 @@ test("checkpointer: a subgraph persists a checkpoint to Sqlite", async () => {
 // that already completed). Ticket 11's "kills the tool-loop driver mid-run,
 // restarts with the same threadId" is exactly this contract.
 test("checkpointer: interrupted run resumes from last checkpoint with same threadId", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-resume-"));
+  const runsDir = mkdtempSync(join(tmpdir(), "l3sf-checkpointer-resume-"));
   const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
   const threadId = "interrupt-resume-01";
 
@@ -152,7 +152,7 @@ test("checkpointer: interrupted run resumes from last checkpoint with same threa
 });
 
 test("checkpointer: different threadIds produce independent runs", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-isolation-"));
+  const runsDir = mkdtempSync(join(tmpdir(), "l3sf-checkpointer-isolation-"));
   const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
 
   try {
@@ -179,7 +179,7 @@ test("checkpointer: different threadIds produce independent runs", async () => {
 });
 
 test("checkpointer: buildCheckpointer creates .runs directory if missing", () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-createdir-"));
+  const runsDir = mkdtempSync(join(tmpdir(), "l3sf-checkpointer-createdir-"));
   const dbPath = join(runsDir, ".runs", "runs.db");
   try {
     const checkpointer = buildCheckpointer({ dbPath });
@@ -193,14 +193,14 @@ test("checkpointer: buildCheckpointer creates .runs directory if missing", () =>
 test("checkpointer: threadIdForTicket derives <feature>-<NN> from the ticket filename", () => {
   // Matches the tracker layout `.scratch/<feature>/issues/<NN>-<slug>.md`.
   assert.equal(threadIdForTicket({ feature: "vercel-langgraph", ticketNN: "11" }), "vercel-langgraph-11");
-  assert.equal(threadIdForTicket({ feature: "dsf-v0", ticketNN: "04" }), "dsf-v0-04");
+  assert.equal(threadIdForTicket({ feature: "l3sf-v0", ticketNN: "04" }), "l3sf-v0-04");
   // Zero-padding is preserved verbatim — the NN is a filename segment, not a
   // numeric count.
   assert.equal(threadIdForTicket({ feature: "ci", ticketNN: "10" }), "ci-10");
 });
 
 test("checkpointer: checkpointer.close() releases the file lock", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-close-"));
+  const runsDir = mkdtempSync(join(tmpdir(), "l3sf-checkpointer-close-"));
   const dbPath = join(runsDir, "runs.db");
 
   const first = buildCheckpointer({ dbPath });
@@ -224,19 +224,19 @@ test("checkpointer: checkpointer.close() releases the file lock", async () => {
 // now rides on the deterministic roles. `ci` is the cheap host: an empty
 // recipe needs no package.json and runs no command.
 test("dispatch: runAgent threads threadId into the subgraph checkpoint", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-dispatch-"));
-  const workDir = mkdtempSync(join(tmpdir(), "dsf-checkpointer-dispatch-work-"));
+  const runsDir = mkdtempSync(join(tmpdir(), "l3sf-checkpointer-dispatch-"));
+  const workDir = mkdtempSync(join(tmpdir(), "l3sf-checkpointer-dispatch-work-"));
   const checkpointer = buildCheckpointer({ dbPath: join(runsDir, "runs.db") });
-  const previous = process.env.DSF_REPLAY_ENVELOPE;
+  const previous = process.env.L3SF_REPLAY_ENVELOPE;
   try {
     // No cassette: `ci` would take the replay fast path and never reach the
     // checkpointer.
-    delete process.env.DSF_REPLAY_ENVELOPE;
+    delete process.env.L3SF_REPLAY_ENVELOPE;
     await runAgent({
       role: "ci",
       prompt: "run ci",
       cwd: workDir,
-      dsfHomeOverride: runsDir,
+      l3sfHomeOverride: runsDir,
       threadId: "ci-thread-0001",
       checkpointer,
     });
@@ -249,8 +249,8 @@ test("dispatch: runAgent threads threadId into the subgraph checkpoint", async (
     });
     assert.equal(other, undefined, "the checkpoint must belong to the dispatch's thread");
   } finally {
-    if (previous === undefined) delete process.env.DSF_REPLAY_ENVELOPE;
-    else process.env.DSF_REPLAY_ENVELOPE = previous;
+    if (previous === undefined) delete process.env.L3SF_REPLAY_ENVELOPE;
+    else process.env.L3SF_REPLAY_ENVELOPE = previous;
     checkpointer.close();
     rmSync(runsDir, { recursive: true, force: true });
     rmSync(workDir, { recursive: true, force: true });
@@ -258,16 +258,16 @@ test("dispatch: runAgent threads threadId into the subgraph checkpoint", async (
 });
 
 test("dispatch: runner-built checkpointer is closed after the run", async () => {
-  const runsDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-close-"));
-  const workDir = mkdtempSync(join(tmpdir(), "dsf-dispatch-close-work-"));
-  const previous = process.env.DSF_REPLAY_ENVELOPE;
+  const runsDir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-close-"));
+  const workDir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-close-work-"));
+  const previous = process.env.L3SF_REPLAY_ENVELOPE;
   try {
-    delete process.env.DSF_REPLAY_ENVELOPE;
+    delete process.env.L3SF_REPLAY_ENVELOPE;
     const envelope = await runAgent({
       role: "ci",
       prompt: "run ci",
       cwd: workDir,
-      dsfHomeOverride: runsDir,
+      l3sfHomeOverride: runsDir,
     });
     assert.equal(envelope.kind, "ci");
 
@@ -275,12 +275,12 @@ test("dispatch: runner-built checkpointer is closed after the run", async () => 
     // it after the run (the Sqlite connection holds a file lock). Re-opening
     // the same db file immediately proves the lock was released.
     const dbPath = join(runsDir, ".runs", "runs.db");
-    assert.ok(existsSync(dbPath), "default checkpointer wrote to <dsfHome>/.runs/runs.db");
+    assert.ok(existsSync(dbPath), "default checkpointer wrote to <l3sfHome>/.runs/runs.db");
     const reopened = buildCheckpointer({ dbPath });
     reopened.close();
   } finally {
-    if (previous === undefined) delete process.env.DSF_REPLAY_ENVELOPE;
-    else process.env.DSF_REPLAY_ENVELOPE = previous;
+    if (previous === undefined) delete process.env.L3SF_REPLAY_ENVELOPE;
+    else process.env.L3SF_REPLAY_ENVELOPE = previous;
     rmSync(runsDir, { recursive: true, force: true });
     rmSync(workDir, { recursive: true, force: true });
   }

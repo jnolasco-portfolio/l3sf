@@ -1,4 +1,4 @@
-// Tests for `dsf run --prompt=<string|->` (ticket 12). The verb intakes a
+// Tests for `l3sf run --prompt=<string|->` (ticket 12). The verb intakes a
 // fresh prompt as a new ticket, drives the workflow through the resume
 // loop until the first human gate, and exits with a line-delimited JSON
 // summary. Refuses with typed codes on missing flags, intake refusal, or
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { Writable } from "node:stream";
 
 import { route } from "../lib/engine/router.ts";
-import { replayEnv, runDsf } from "./smoke/dsf-workflow.ts";
+import { replayEnv, runL3sf } from "./smoke/l3sf-workflow.ts";
 
 class CaptureStream extends Writable {
   chunks: string[] = [];
@@ -137,7 +137,7 @@ const REFINE_ELEMENTS = [
 const TRIAGE_ENVELOPE = {
   operation_id: "op-triage",
   ticket_id: ".scratch/hello-world/issues/01-prompt.md",
-  agent: "dsf-triage",
+  agent: "l3sf-triage",
   status: "succeeded",
   proposed_state: "ready-to-spec",
   current_state_observed: "needs-triage",
@@ -169,7 +169,7 @@ const TRIAGE_ENVELOPE = {
 const REFINE_NEEDS_INFO_ENVELOPE = {
   operation_id: "op-refine",
   ticket_id: ".scratch/hello-world/issues/01-prompt.md",
-  agent: "dsf-refine",
+  agent: "l3sf-refine",
   status: "succeeded",
   proposed_state: "needs-info",
   current_state_observed: "ready-to-spec",
@@ -190,7 +190,7 @@ const REFINE_NEEDS_INFO_ENVELOPE = {
 };
 
 test("run: refuses with RUN_NO_GATE when Refine lands the ticket at needs-info", () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-run-nogate-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-run-nogate-"));
   try {
     const scriptPath = join(dir, "t07-script.json");
     writeFileSync(
@@ -199,7 +199,7 @@ test("run: refuses with RUN_NO_GATE when Refine lands the ticket at needs-info",
       "utf8",
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       replayEnv(scriptPath),
       "run",
       `--prompt=${PROMPT_BODY}`,

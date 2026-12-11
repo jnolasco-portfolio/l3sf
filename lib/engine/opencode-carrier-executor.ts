@@ -1,6 +1,6 @@
 // Carrier dispatch executor (ADR-0030).
 //
-// Spawns `opencode run --server <url> --agent dsf-<role>` against a prepared
+// Spawns `opencode run --server <url> --agent l3sf-<role>` against a prepared
 // project and bridge, then reads and validates the envelope the bridge wrote.
 // The executor owns the subprocess lifecycle, stream tallying, and envelope
 // validation — everything after the bridge is connected.
@@ -41,8 +41,8 @@ export interface DispatchExecutorInput {
 export async function runDispatch(input: DispatchExecutorInput): Promise<OpencodeDispatchResult> {
   const { role, userPrompt, project, server, carrierEnv, spawn } = input;
   const route = input.route;
-  const trace = (process.env.DSF_TRACE_CARRIER ?? "").trim() === "1";
-  const log = (line: string) => process.stderr.write(`[dsf ${role}] ${line}\n`);
+  const trace = (process.env.L3SF_TRACE_CARRIER ?? "").trim() === "1";
+  const log = (line: string) => process.stderr.write(`[l3sf ${role}] ${line}\n`);
 
   const args = [
     "run",
@@ -54,7 +54,7 @@ export async function runDispatch(input: DispatchExecutorInput): Promise<Opencod
     "--server",
     server.url,
     "--agent",
-    `dsf-${role}`,
+    `l3sf-${role}`,
     "--format",
     "json",
     // The model is always named. Leaving it off lets the harness resolve one
@@ -63,7 +63,7 @@ export async function runDispatch(input: DispatchExecutorInput): Promise<Opencod
     // configured, with that provider's model and that provider's billing.
     ...(route === undefined ? [] : ["--model", route.modelId]),
     // No `--session`: opencode 2.1.3 resolves an agent by the project a
-    // session id belongs to, and a reused DSF thread id can point at a
+    // session id belongs to, and a reused L3SF thread id can point at a
     // session from an earlier (deleted) dispatch project — the run then
     // fails with `Agent not found` before the model is called. A fresh
     // session per dispatch is the correct behaviour until that is
@@ -88,11 +88,11 @@ export async function runDispatch(input: DispatchExecutorInput): Promise<Opencod
       OPENCODE_PASSWORD: server.password,
     },
     idleTimeoutMs: Number(
-      process.env.DSF_OPENCODE_IDLE_TIMEOUT_MS ?? OPENCODE_DISPATCH_IDLE_TIMEOUT_MS,
+      process.env.L3SF_OPENCODE_IDLE_TIMEOUT_MS ?? OPENCODE_DISPATCH_IDLE_TIMEOUT_MS,
     ),
   });
 
-  if (process.env.DSF_OPENCODE_KEEP_DIR === "1") {
+  if (process.env.L3SF_OPENCODE_KEEP_DIR === "1") {
     const { writeFileSync } = await import("node:fs");
     writeFileSync(join(project.dispatchDir, "stdout.ndjson"), result.stdout, "utf8");
     writeFileSync(join(project.dispatchDir, "stderr.log"), result.stderr, "utf8");

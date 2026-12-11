@@ -80,7 +80,7 @@ function resetCounter(): void {
 
 function makeTicket(overrides: Partial<ParsedTicket> = {}): ParsedTicket {
   return {
-    filePath: ".scratch/dsf-v0/issues/03-x.md",
+    filePath: ".scratch/l3sf-v0/issues/03-x.md",
     status: "needs-triage",
     preamble: "",
     body: "# Title\n\nAn incoming user request is dispatched to the Triage Sub-agent.\n",
@@ -96,8 +96,8 @@ function makeAgentResult(
 ): FlattenedEnvelope {
   return {
     operation_id: "op-001",
-    ticket_id: ".scratch/dsf-v0/issues/03-x.md",
-    agent: "dsf-triage",
+    ticket_id: ".scratch/l3sf-v0/issues/03-x.md",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "needs-triage",
@@ -134,7 +134,7 @@ function inputs(overrides: Partial<DecideInputs> = {}): DecideInputs {
   return {
     ticket: makeTicket(),
     agentResult: makeAgentResult(),
-    actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+    actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
     timestamp: "2025-01-01T00:00:00Z",
     generateEventId: nextEventId,
     ...overrides,
@@ -145,7 +145,7 @@ function makeRefineAnalysis(
   overrides: Partial<RefineAnalysis> = {},
 ): RefineAnalysis {
   return buildRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
     ...overrides,
@@ -533,7 +533,7 @@ test("decideTransition: T06 with a specification artifact and refine_analysis is
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "spec-awaiting-human",
         current_state_observed: "ready-to-spec",
         evidence_refs: [{ artifact_id: "spec-1" }],
@@ -787,7 +787,7 @@ test("decideTransition: every accepted transition produces a transition audit ev
   assert.equal(e.from_state, "needs-triage");
   assert.equal(e.to_state, "needs-info");
   assert.equal(e.actor_type, "orchestrator");
-  assert.equal(e.actor_id, "dsf-orchestrator");
+  assert.equal(e.actor_id, "l3sf-orchestrator");
   assert.equal(e.operation_id, "op-001");
   assert.match(e.event_id, /^evt-/);
 });
@@ -854,7 +854,7 @@ function duplicateTriageAnalysis(
     },
     duplicate_analysis: {
       is_duplicate: true,
-      candidate_ticket_ids: [".scratch/dsf-v0/issues/03-other.md"],
+      candidate_ticket_ids: [".scratch/l3sf-v0/issues/03-other.md"],
       similarity_reason: "near-identical request",
       recommended_action: "close_as_duplicate",
     },
@@ -1027,7 +1027,7 @@ test("decideTransition: T06 without refine_analysis is rejected", () => {
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "spec-awaiting-human",
         current_state_observed: "ready-to-spec",
         evidence_refs: [{ artifact_id: "spec-1" }],
@@ -1051,7 +1051,7 @@ test("decideTransition: T06 with a partial template (missing element) is rejecte
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "spec-awaiting-human",
         current_state_observed: "ready-to-spec",
         evidence_refs: [{ artifact_id: "spec-1" }],
@@ -1074,7 +1074,7 @@ test("decideTransition: T06 with an empty spec_version is rejected", () => {
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "spec-awaiting-human",
         current_state_observed: "ready-to-spec",
         evidence_refs: [{ artifact_id: "spec-1" }],
@@ -1097,7 +1097,7 @@ test("decideTransition: T06 with an empty acceptance_criteria_version is rejecte
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "spec-awaiting-human",
         current_state_observed: "ready-to-spec",
         evidence_refs: [{ artifact_id: "spec-1" }],
@@ -1121,7 +1121,7 @@ test("decideTransition: Refine T07 citing the off-engine contract is retried, no
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "needs-info",
         current_state_observed: "ready-to-spec",
         reason:
@@ -1141,7 +1141,7 @@ test("decideTransition: Refine T07 citing an empty tool surface is retried", () 
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "needs-info",
         current_state_observed: "ready-to-spec",
         reason:
@@ -1159,7 +1159,7 @@ test("decideTransition: genuine Refine T07 (thin ticket) is still accepted", () 
     inputs({
       ticket: makeTicket({ status: "ready-to-spec" }),
       agentResult: makeAgentResult({
-        agent: "dsf-refine",
+        agent: "l3sf-refine",
         proposed_state: "needs-info",
         current_state_observed: "ready-to-spec",
         reason:
@@ -1178,7 +1178,7 @@ test("decideTransition: off-engine wording from a non-Refine role does not trigg
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "needs-info",
         current_state_observed: "ready-to-implement",
         reason: "the engine tool surface was not exposed by the current harness",
@@ -1469,7 +1469,7 @@ test("decideTransition: T11 (commit) is accepted with a populated implement_anal
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
         evidence_refs: [{ artifact_id: "commit-1" }],
@@ -1496,7 +1496,7 @@ test("decideTransition: T11's audit event records the commit SHA, spec, and acce
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
         reason: "implemented AC-001",
@@ -1523,7 +1523,7 @@ test("decideTransition: T11 without implement_analysis is rejected", () => {
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
         evidence_refs: [{ artifact_id: "commit-1" }],
@@ -1542,7 +1542,7 @@ test("decideTransition: T11 rejects an implement_analysis that reports a scope c
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
         evidence_refs: [{ artifact_id: "commit-1" }],
@@ -1568,7 +1568,7 @@ test("decideTransition: T11 rejects a missing commit SHA (CI must target a real 
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
         evidence_refs: [{ artifact_id: "commit-1" }],
@@ -1591,7 +1591,7 @@ test("decideTransition: T12 (scope change) is accepted with a human-decision env
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
@@ -1617,7 +1617,7 @@ test("decideTransition: T12's audit event records the scope-change rationale", (
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
@@ -1642,7 +1642,7 @@ test("decideTransition: T12 rejects an envelope that claims a commit was made", 
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
@@ -1666,7 +1666,7 @@ test("decideTransition: T12 rejects a missing scope_change_reason", () => {
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
@@ -1690,7 +1690,7 @@ test("decideTransition: T12 rejects an envelope whose status is not human_decisi
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
         implement_analysis: buildImplementAnalysis({
@@ -1840,7 +1840,7 @@ function makeTriageEnvelope(
   return {
     operation_id: "op-decide",
     ticket_id: ".scratch/test/issues/01.md",
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",
@@ -1877,7 +1877,7 @@ function decideInputs(
   return {
     envelope: makeTriageEnvelope(),
     ticket: makeTicket(),
-    actor: { actorType: "agent", actorId: "dsf-triage" },
+    actor: { actorType: "agent", actorId: "l3sf-triage" },
     timestamp: "2025-01-01T00:00:00Z",
     generateEventId: nextEventId,
     ...overrides,
@@ -1920,7 +1920,7 @@ test("decideTransition: T08 auto-fires when policy.auto_approve_spec is on and s
         policy: { auto_merge: false, auto_approve_spec: true },
       }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-to-implement",
         current_state_observed: "spec-awaiting-human",
         // No refine_approval — the auto-fire path does not need one.
@@ -1958,7 +1958,7 @@ test("decideTransition: T08 does NOT auto-fire when self-assessment is dirty", (
         policy: { auto_merge: false, auto_approve_spec: true },
       }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-to-implement",
         current_state_observed: "spec-awaiting-human",
         refine_approval: null,
@@ -1995,7 +1995,7 @@ test("decideTransition: T26 auto-fires when policy.auto_merge is on and verify p
         policy: { auto_merge: true, auto_approve_spec: false },
       }),
       agentResult: makeAgentResult({
-        agent: "dsf-merge",
+        agent: "l3sf-merge",
         proposed_state: "ready-to-merge",
         current_state_observed: "awaiting-human-decision",
         // No refine_approval — the auto-fire path does not need one.
@@ -2055,7 +2055,7 @@ test("decideTransition: T12 accepts an incomplete dispatch", () => {
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
@@ -2079,7 +2079,7 @@ test("decideTransition: an incomplete dispatch is audited as incomplete, not as 
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
@@ -2107,7 +2107,7 @@ test("decideTransition: T12 rejects an envelope that is neither a divergence nor
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
@@ -2133,7 +2133,7 @@ test("decideTransition: T11 rejects an incomplete dispatch", () => {
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "succeeded",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
@@ -2169,7 +2169,7 @@ test("decideTransition: the audit event names the model that produced the dispat
       ticket: makeTicket({ status: "ready-to-implement" }),
       model: "Ornith-1.5-35B-A3B-GGUF-Q4_K_M",
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
         evidence_refs: [{ artifact_id: "commit-1" }],
@@ -2195,7 +2195,7 @@ test("decideTransition: an event with no model records no model", () => {
     inputs({
       ticket: makeTicket({ status: "ready-to-implement" }),
       agentResult: makeAgentResult({
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         proposed_state: "ready-for-ci",
         current_state_observed: "ready-to-implement",
         evidence_refs: [{ artifact_id: "commit-1" }],

@@ -12,13 +12,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-boot-check-verb-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-boot-check-verb-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -99,7 +99,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(...args: string[]): CliResult {
+function runL3sf(...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -121,7 +121,7 @@ test("boot-check: ready in a project with a tracker doc (exit 0, kind: ready)", 
     initGitRepoWithFiles(dir, {
       "docs/agents/issue-tracker.md": "# Issue tracker: Local Markdown\n\nstub\n",
     });
-    const result = runDsf("boot-check", `--cwd=${dir}`);
+    const result = runL3sf("boot-check", `--cwd=${dir}`);
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
     const parsed = JSON.parse(result.stdout.trim());
     assert.equal(parsed.kind, "ready");
@@ -135,7 +135,7 @@ test("boot-check: refused tracker_unconfigured when docs/agents/issue-tracker.md
   const dir = makeTempDir();
   try {
     initGitRepo(dir);
-    const result = runDsf("boot-check", `--cwd=${dir}`);
+    const result = runL3sf("boot-check", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     // Refusal JSON now goes to stderr (consistent with all other verbs).
     const parsed = JSON.parse(result.stderr.trim());
@@ -146,12 +146,12 @@ test("boot-check: refused tracker_unconfigured when docs/agents/issue-tracker.md
   }
 });
 
-test("boot-check: succeeds (dogfooding) when --repo points at the DSF source repo", () => {
+test("boot-check: succeeds (dogfooding) when --repo points at the L3SF source repo", () => {
   // The harness source repo carries `docs/agents/issue-tracker.md`. The
-  // previous `self-hosting` refusal code is gone; `--repo=<DSF_HOME>` is
+  // previous `self-hosting` refusal code is gone; `--repo=<L3SF_HOME>` is
   // legal (dogfooding). The verb-level `--repo=<path>` plumbing is the
   // router's responsibility (T08); this test pins the boot-check outcome.
-  const result = runDsf("boot-check", `--repo=${PROJECT_ROOT}`);
+  const result = runL3sf("boot-check", `--repo=${PROJECT_ROOT}`);
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
   const parsed = JSON.parse(result.stdout.trim());
   assert.equal(parsed.kind, "ready");
@@ -164,7 +164,7 @@ test("boot-check: refused tracker_unconfigured when --repo points at a bare tmp 
   const dir = makeTempDir();
   initGitRepo(dir);
   try {
-    const result = runDsf("boot-check", `--repo=${dir}`);
+    const result = runL3sf("boot-check", `--repo=${dir}`);
     assert.equal(result.status, 1);
     // Refusal JSON now goes to stderr (consistent with all other verbs).
     const parsed = JSON.parse(result.stderr.trim());

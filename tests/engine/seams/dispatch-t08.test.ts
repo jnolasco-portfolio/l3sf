@@ -1,4 +1,4 @@
-// Ticket 02 seam tests (dsf-github-tracker):
+// Ticket 02 seam tests (l3sf-github-tracker):
 //
 //   - proposeT08TransitionFromPrMerged(options): the typed T08 trigger
 //     detector and envelope builder. Reads PR state via the same
@@ -86,7 +86,7 @@ const APPROVED_MERGED_VIEW: GhPrReviewView = {
 };
 
 const TICKET_PATH =
-  ".scratch/dsf-github-tracker/issues/02-gh-tracker-t08-merge.md";
+  ".scratch/l3sf-github-tracker/issues/02-gh-tracker-t08-merge.md";
 const SPEC_BRANCH = "spec/02-gh-tracker-t08-merge";
 
 function baseOptions(opts?: {

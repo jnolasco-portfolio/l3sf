@@ -112,7 +112,7 @@ function emitNode(state: CiSubgraphState) {
   const envelope: Envelope = {
     operation_id: state.operation_id,
     ticket_id: "unknown",
-    agent: "dsf-orchestrator",
+    agent: "l3sf-orchestrator",
     status,
     proposed_state: proposedState,
     current_state_observed: "ready-for-ci",

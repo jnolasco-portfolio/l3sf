@@ -42,10 +42,10 @@ import {
 } from "../../../lib/engine/seams/todo-store.ts";
 import { ensureRuntimeSkillExecutorsWired } from "../../../lib/engine/langgraph/skill-executors.ts";
 import { DispatchError } from "../../../lib/engine/dispatch.ts";
-import { roleTools as mergeRoleTools } from "../../../skills/dsf-merge/tools-bind.ts";
-import { RoleTooling as MergeTooling } from "../../../skills/dsf-merge/schemas.ts";
-import { roleTools as triageRoleTools } from "../../../skills/dsf-triage/tools-bind.ts";
-import { RoleTooling as TriageTooling } from "../../../skills/dsf-triage/schemas.ts";
+import { roleTools as mergeRoleTools } from "../../../skills/l3sf-merge/tools-bind.ts";
+import { RoleTooling as MergeTooling } from "../../../skills/l3sf-merge/schemas.ts";
+import { roleTools as triageRoleTools } from "../../../skills/l3sf-triage/tools-bind.ts";
+import { RoleTooling as TriageTooling } from "../../../skills/l3sf-triage/schemas.ts";
 
 test("tools: TOOL_NAMES lists the 15 canonical tool names (spec ID #16, ADR-0017, ADR-0019)", () => {
   assert.deepEqual([...TOOL_NAMES], [
@@ -188,10 +188,10 @@ test("tools: the merge role binds no model tools (deterministic subgraph)", () =
 // repo is used wherever a commit or ref-to-ref diff is asserted.
 
 function makeTempGitRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-wired-tools-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-wired-tools-"));
   execSync("git init -q", { cwd: dir });
-  execSync('git config user.name "DSF Test"', { cwd: dir });
-  execSync('git config user.email "dsf-test@example.com"', { cwd: dir });
+  execSync('git config user.name "L3SF Test"', { cwd: dir });
+  execSync('git config user.email "l3sf-test@example.com"', { cwd: dir });
   writeFileSync(join(dir, "README.md"), "hello\n", "utf8");
   execSync("git add -A && git commit -qm init", { cwd: dir });
   return dir;
@@ -238,7 +238,7 @@ test("wired tools: read_file/search_files/search_content/apply_patch execute aga
 });
 
 test("wired tools: run_tests/run_typecheck route through workspace.run with the documented argv", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-run-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-run-"));
   try {
     const calls: string[] = [];
     const ws = new LocalWorkspace({
@@ -261,7 +261,7 @@ test("wired tools: run_tests/run_typecheck route through workspace.run with the 
 });
 
 test("wired tools: run_tests refuses non-test-runner commands (rerun ticket 08)", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-run-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-run-"));
   try {
     const calls: string[] = [];
     const ws = new LocalWorkspace({
@@ -324,7 +324,7 @@ test("wired tools: create_commit returns the real SHA; inspect_git_diff supports
 });
 
 test("wired tools: list_artifacts returns summaries (no bytes) and read_artifact decodes, both ticket-filterable", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-artifacts-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-artifacts-"));
   try {
     const store = new LocalArtifactStore({ root: join(root, ".artifacts") });
     await store.put({ type: "diff", bytes: new TextEncoder().encode("--- a/x\n+++ b/x\n"), ticketId: "01-fix" });
@@ -351,7 +351,7 @@ test("wired tools: list_artifacts returns summaries (no bytes) and read_artifact
 });
 
 test("wired tools: skill_run surfaces SkillNotFoundError for an unknown skill", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-skill-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-skill-"));
   try {
     const catalog = wiredToolCatalog(makeWiredDeps(root));
     await assert.rejects(
@@ -364,7 +364,7 @@ test("wired tools: skill_run surfaces SkillNotFoundError for an unknown skill", 
 });
 
 test("wired tools: write_todo closes over the dispatch's TodoStore (ADR-0019)", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-write-todo-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-write-todo-"));
   try {
     const store = new TodoStore();
     const catalog = wiredToolCatalog(makeWiredDeps(root, undefined, store));
@@ -398,9 +398,9 @@ test("wired tools: write_todo closes over the dispatch's TodoStore (ADR-0019)", 
 });
 
 test("wired tools: skill_run routes a registered skill through the dispatch primitive (typed refusal)", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-skill-route-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-skill-route-"));
   const prev = {
-    envelope: process.env.DSF_REPLAY_ENVELOPE,
+    envelope: process.env.L3SF_REPLAY_ENVELOPE,
     script: process.env.REPLAY_SCRIPT,
   };
   // An exhausted replay script refuses inside the carrier without spawning.
@@ -410,7 +410,7 @@ test("wired tools: skill_run routes a registered skill through the dispatch prim
   const scriptPath = join(root, "replay-script.json");
   writeFileSync(scriptPath, "[]", "utf8");
   process.env.REPLAY_SCRIPT = scriptPath;
-  delete process.env.DSF_REPLAY_ENVELOPE;
+  delete process.env.L3SF_REPLAY_ENVELOPE;
   try {
     ensureRuntimeSkillExecutorsWired();
     const catalog = wiredToolCatalog(makeWiredDeps(root));
@@ -428,14 +428,14 @@ test("wired tools: skill_run routes a registered skill through the dispatch prim
       },
     );
   } finally {
-    if (prev.envelope === undefined) delete process.env.DSF_REPLAY_ENVELOPE; else process.env.DSF_REPLAY_ENVELOPE = prev.envelope;
+    if (prev.envelope === undefined) delete process.env.L3SF_REPLAY_ENVELOPE; else process.env.L3SF_REPLAY_ENVELOPE = prev.envelope;
     if (prev.script === undefined) delete process.env.REPLAY_SCRIPT; else process.env.REPLAY_SCRIPT = prev.script;
     rmSync(root, { recursive: true, force: true });
   }
 });
 
 test("wired tools: wiredTools enforces the policy gate before the real body runs", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-wired-gate-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-wired-gate-"));
   try {
     const calls: string[] = [];
     const ws = new LocalWorkspace({

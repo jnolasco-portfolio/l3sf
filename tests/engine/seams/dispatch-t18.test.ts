@@ -1,4 +1,4 @@
-// Ticket 09 seam tests (dsf-github-tracker) — the GitHub-path T18 dispatch.
+// Ticket 09 seam tests (l3sf-github-tracker) — the GitHub-path T18 dispatch.
 //
 //   - dispatchT18FromPrReviewApprovedMerged(options): the typed T18
 //     trigger detector and envelope builder. Reads PR-B review state
@@ -31,7 +31,7 @@ import type { GhPrReviewView } from "../../../lib/engine/seams/repository-gh.ts"
 const ISSUE_NUMBER = 42;
 const REPO = "acme/widgets";
 const TICKET_PATH =
-  ".scratch/dsf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
+  ".scratch/l3sf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
 const PR_REVIEW_URL = "https://github.com/acme/widgets/pull/99#pullrequestreview-7";
 const MERGE_COMMIT_SHA = "abc1234567890abcdef1234567890abcdef1234";
 const SPEC_VERSION = "1.0.0";
@@ -159,7 +159,7 @@ test("dispatch-t18: T18 envelope is a typed review envelope with result=approved
   assert.equal(result.envelope.kind, "review");
   assert.equal(result.envelope.review_analysis.result, "approved");
   assert.equal(result.envelope.review_analysis.reviewed_commit_sha, MERGE_COMMIT_SHA);
-  // The GH-side review produced no DSF ReviewFindings — those live on
+  // The GH-side review produced no L3SF ReviewFindings — those live on
   // the PR review (where they have line context), not in the audit log.
   assert.deepEqual(result.envelope.review_analysis.findings, []);
 });

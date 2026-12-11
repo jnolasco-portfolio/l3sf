@@ -64,7 +64,7 @@ export const UNRESOLVED_REMEDY =
 // name, a name with a rationale (`name: why`), or an already-resolved
 // binding (`name@version (context7_id): why`) when the intent was lifted
 // from a spec. The name may contain spaces: the intent writes prose
-// ("dsf runtime"), not only package names.
+// ("l3sf runtime"), not only package names.
 const BULLET_BOUND_PATTERN = /^(.+?)(?:@\S+)?(?:\s*\([^)]*\))?(?:\s*:\s*(.*))?$/;
 
 /**

@@ -9,7 +9,7 @@ import { readIssueTrackerMdContent } from "../lib/boot-check-io.ts";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-boot-io-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-boot-io-"));
   tempDirs.push(dir);
   return dir;
 }

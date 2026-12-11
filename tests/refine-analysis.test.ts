@@ -88,7 +88,7 @@ test("validateRefineAnalysis rejects an empty spec_path", () => {
 
 test("validateRefineAnalysis rejects an empty spec_version", () => {
   const result = validateRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "",
     acceptance_criteria_version: "1.0.0",
     elements: [...SPEC_ELEMENTS],
@@ -101,7 +101,7 @@ test("validateRefineAnalysis rejects an empty spec_version", () => {
 
 test("validateRefineAnalysis rejects an empty acceptance_criteria_version", () => {
   const result = validateRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "  ",
     elements: [...SPEC_ELEMENTS],
@@ -114,7 +114,7 @@ test("validateRefineAnalysis rejects an empty acceptance_criteria_version", () =
 
 test("validateRefineAnalysis rejects elements containing an unknown member", () => {
   const result = validateRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
     elements: [...SPEC_ELEMENTS, "banana" as SpecElement],
@@ -127,7 +127,7 @@ test("validateRefineAnalysis rejects elements containing an unknown member", () 
 
 test("validateRefineAnalysis rejects a non-array elements field", () => {
   const result = validateRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
     elements: "edge_cases",
@@ -140,7 +140,7 @@ test("validateRefineAnalysis rejects a non-array elements field", () => {
 
 test("validateRefineAnalysis accepts a well-formed RefineAnalysis", () => {
   const analysis = {
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.2.0",
     acceptance_criteria_version: "1.1.0",
     elements: [...SPEC_ELEMENTS],
@@ -171,12 +171,12 @@ test("missingSpecElements reports everything on an empty list", () => {
 
 test("buildRefineAnalysis defaults constants and normalizes", () => {
   const analysis = buildRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
   });
   assert.deepEqual(analysis.elements, [...SPEC_ELEMENTS]);
-  assert.equal(analysis.spec_path, ".scratch/dsf-v0/spec.md");
+  assert.equal(analysis.spec_path, ".scratch/l3sf-v0/spec.md");
 });
 
 test("validateRefineApproval rejects non-objects", () => {
@@ -268,7 +268,7 @@ test("buildRefineApproval produces a schema-valid block", () => {
 
 test("refine_analysis round-trips through its own validator", () => {
   const analysis: RefineAnalysis = {
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
     elements: [...SPEC_ELEMENTS],

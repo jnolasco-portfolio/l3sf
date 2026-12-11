@@ -1,4 +1,4 @@
-// Tests for `dsf tui` (ticket 11). The verb wraps opencode's interactive TUI
+// Tests for `l3sf tui` (ticket 11). The verb wraps opencode's interactive TUI
 // in the target repo with the harness env exported. The verb never writes
 // `.scratch/` or the audit log; the canonical state remains engine-only.
 // When `process.cwd()` is not in a git worktree, the verb refuses with
@@ -15,17 +15,17 @@ import { Writable } from "node:stream";
 
 import { route } from "../lib/engine/router.ts";
 import { resolveOpencodeBinary } from "../lib/engine/tui-runtime.ts";
-import { _resetDsfHomeCacheForTests } from "../lib/engine/dsf-home.ts";
+import { _resetL3sfHomeCacheForTests } from "../lib/engine/l3sf-home.ts";
 import { ensureTargetSkillRegistration } from "../lib/engine/verbs/opencode-skill-config.ts";
 
 const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-tui-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-tui-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -151,13 +151,13 @@ test("tui: the verb spawns opencode with no subcommand and writes the harness co
   // exits 0. The verb's exit code must match the mock's.
   //
   // The harness mechanism for skill discovery is a real config file at
-  // `<DSF_HOME>/.opencode/opencode.json` with `skills: ["<DSF_HOME>/skills"]`.
+  // `<L3SF_HOME>/.opencode/opencode.json` with `skills: ["<L3SF_HOME>/skills"]`.
   // The verb writes it before spawning opencode; opencode loads it via
-  // `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode` and via the harness's
+  // `OPENCODE_CONFIG_DIR=<L3SF_HOME>/.opencode` and via the harness's
   // background-service watcher.
   const dir = makeTempDir();
   initGitRepo(dir);
-  const capturePath = join(tmpdir(), `dsf-tui-capture-${Date.now()}.json`);
+  const capturePath = join(tmpdir(), `l3sf-tui-capture-${Date.now()}.json`);
   const harnessConfigPath = join(PROJECT_ROOT, ".opencode", "opencode.json");
   const harnessConfigBackup = existsSync(harnessConfigPath)
     ? readFileSync(harnessConfigPath, "utf8")
@@ -176,15 +176,15 @@ const payload = {
 fs.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(payload));
 process.exit(0);
 `;
-    const mockPath = join(tmpdir(), `dsf-tui-mock-${Date.now()}.js`);
+    const mockPath = join(tmpdir(), `l3sf-tui-mock-${Date.now()}.js`);
     writeFileSync(mockPath, mockSource);
     spawnSync("chmod", ["+x", mockPath]);
 
     const previousBin = process.env["OPENCODE_BIN"];
     process.env["OPENCODE_BIN"] = mockPath;
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
 
     try {
       const { stdout, stderr } = captureStreams();
@@ -203,7 +203,7 @@ process.exit(0);
       assert.equal(
         captured.env.OPENCODE_CONFIG_DIR,
         `${PROJECT_ROOT}.opencode`,
-        "OPENCODE_CONFIG_DIR must be <DSF_HOME>/.opencode",
+        "OPENCODE_CONFIG_DIR must be <L3SF_HOME>/.opencode",
       );
       // The verb no longer relies on `OPENCODE_CONFIG_CONTENT`: the env var
       // round-trip through the background service is silently dropped in
@@ -218,10 +218,10 @@ process.exit(0);
         "OPENCODE_PERMISSION must be exported",
       );
       assert.equal(captured.cwd, dir, "cwd must be the target's git-toplevel");
-      // The harness config file must exist and carry the DSF skills array.
+      // The harness config file must exist and carry the L3SF skills array.
       assert.ok(
         existsSync(harnessConfigPath),
-        "<DSF_HOME>/.opencode/opencode.json must exist after `dsf tui`",
+        "<L3SF_HOME>/.opencode/opencode.json must exist after `l3sf tui`",
       );
       const harness = JSON.parse(readFileSync(harnessConfigPath, "utf8")) as {
         skills?: unknown;
@@ -229,14 +229,14 @@ process.exit(0);
       assert.deepEqual(
         harness.skills,
         [`${PROJECT_ROOT}skills`],
-        "harness opencode.json.skills must point at <DSF_HOME>/skills",
+        "harness opencode.json.skills must point at <L3SF_HOME>/skills",
       );
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
       if (harnessConfigBackup !== null) {
         writeFileSync(harnessConfigPath, harnessConfigBackup);
       } else {
@@ -262,15 +262,15 @@ test("tui: surfaces child stderr + exit code when opencode exits non-zero", asyn
 process.stderr.write("opencode mock: boom\\n");
 process.exit(3);
 `;
-    const mockPath = join(tmpdir(), `dsf-tui-mock-${Date.now()}.js`);
+    const mockPath = join(tmpdir(), `l3sf-tui-mock-${Date.now()}.js`);
     writeFileSync(mockPath, mockSource);
     spawnSync("chmod", ["+x", mockPath]);
 
     const previousBin = process.env["OPENCODE_BIN"];
     process.env["OPENCODE_BIN"] = mockPath;
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
 
     try {
       const { stdout, stderr } = captureStreams();
@@ -288,9 +288,9 @@ process.exit(3);
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
       rmSync(mockPath, { force: true });
     }
   } finally {
@@ -300,9 +300,9 @@ process.exit(3);
 
 // ---- Per-target opencode.json (ticket 01) -------------------------------
 //
-// dsf tui writes <target>/.opencode/opencode.json via
-// ensureTargetSkillRegistration(dsfHome, args.cwd) before spawning opencode.
-// The long-running opencode service picks up DSF skills via this file
+// l3sf tui writes <target>/.opencode/opencode.json via
+// ensureTargetSkillRegistration(l3sfHome, args.cwd) before spawning opencode.
+// The long-running opencode service picks up L3SF skills via this file
 // because its cwd-relative config walk finds it on the next scan tick.
 // The verb does NOT touch .gitignore — that's setup's job.
 
@@ -326,7 +326,7 @@ test("tui: ensureTargetSkillRegistration creates the per-target opencode.json on
 
 test("tui: ensureTargetSkillRegistration is a no-op when content already matches", () => {
   // AC-2: idempotent on re-run. The partial read-only MCP bridge
-  // (ticket 03) adds an `mcp.dsf` entry; the no-op path requires the
+  // (ticket 03) adds an `mcp.l3sf` entry; the no-op path requires the
   // existing file to already carry it.
   const dir = makeTempDir();
   const fakeHome = makeTempDir();
@@ -337,11 +337,11 @@ test("tui: ensureTargetSkillRegistration is a no-op when content already matches
       $schema: "https://opencode.ai/config.json",
       skills: [`${fakeHome}/skills`],
       mcp: {
-        dsf: {
+        l3sf: {
           type: "local",
           command: [
             join(fakeHome, "node_modules", ".bin", "tsx"),
-            join(fakeHome, "bin", "dsf-mcp.ts"),
+            join(fakeHome, "bin", "l3sf-mcp.ts"),
           ],
         },
       },
@@ -359,7 +359,7 @@ test("tui: ensureTargetSkillRegistration is a no-op when content already matches
 test("tui: ensureTargetSkillRegistration preserves unrelated keys when merging", () => {
   // AC-3: a pre-existing opencode.json with mcp/model/provider must keep
   // those keys verbatim. The partial read-only MCP bridge (ticket 03)
-  // adds an `mcp.dsf` entry but every other `mcp.<name>` key survives.
+  // adds an `mcp.l3sf` entry but every other `mcp.<name>` key survives.
   const dir = makeTempDir();
   const fakeHome = makeTempDir();
   try {
@@ -381,7 +381,7 @@ test("tui: ensureTargetSkillRegistration preserves unrelated keys when merging",
       existing.mcp.github,
       "mcp.github entry must survive the merge",
     );
-    assert.ok(parsed.mcp.dsf, "mcp.dsf must be added by the bridge");
+    assert.ok(parsed.mcp.l3sf, "mcp.l3sf must be added by the bridge");
     assert.equal(parsed.model, existing.model, "model key must survive the merge");
     assert.deepEqual(parsed.provider, existing.provider, "provider key must survive the merge");
     assert.deepEqual(parsed.skills, [`${fakeHome}/skills`], "skills key must be replaced");
@@ -406,12 +406,12 @@ test("tui: ensureTargetSkillRegistration creates the .opencode/ directory when a
 });
 
 test("tui: writes the per-target opencode.json before spawning opencode", async () => {
-  // AC-1 + AC-7: dsf tui must write <target>/.opencode/opencode.json
-  // pointing at <DSF_HOME>/skills before spawn. The mock exits 0 so the
+  // AC-1 + AC-7: l3sf tui must write <target>/.opencode/opencode.json
+  // pointing at <L3SF_HOME>/skills before spawn. The mock exits 0 so the
   // verb returns and we can inspect the file on disk.
   const dir = makeTempDir();
   initGitRepo(dir);
-  const capturePath = join(tmpdir(), `dsf-tui-capture-${Date.now()}.json`);
+  const capturePath = join(tmpdir(), `l3sf-tui-capture-${Date.now()}.json`);
   const harnessConfigPath = join(PROJECT_ROOT, ".opencode", "opencode.json");
   const harnessConfigBackup = existsSync(harnessConfigPath)
     ? readFileSync(harnessConfigPath, "utf8")
@@ -422,15 +422,15 @@ const fs = require("fs");
 fs.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ argv: process.argv.slice(2) }));
 process.exit(0);
 `;
-    const mockPath = join(tmpdir(), `dsf-tui-mock-${Date.now()}.js`);
+    const mockPath = join(tmpdir(), `l3sf-tui-mock-${Date.now()}.js`);
     writeFileSync(mockPath, mockSource);
     spawnSync("chmod", ["+x", mockPath]);
 
     const previousBin = process.env["OPENCODE_BIN"];
     process.env["OPENCODE_BIN"] = mockPath;
-    const previousHome = process.env["DSF_HOME"];
-    process.env["DSF_HOME"] = PROJECT_ROOT;
-    _resetDsfHomeCacheForTests();
+    const previousHome = process.env["L3SF_HOME"];
+    process.env["L3SF_HOME"] = PROJECT_ROOT;
+    _resetL3sfHomeCacheForTests();
 
     try {
       const { stdout, stderr } = captureStreams();
@@ -440,7 +440,7 @@ process.exit(0);
       const targetFile = join(dir, ".opencode", "opencode.json");
       assert.ok(
         existsSync(targetFile),
-        "<target>/.opencode/opencode.json must exist after dsf tui",
+        "<target>/.opencode/opencode.json must exist after l3sf tui",
       );
       const parsed = JSON.parse(readFileSync(targetFile, "utf8"));
       assert.equal(parsed.$schema, "https://opencode.ai/config.json");
@@ -448,9 +448,9 @@ process.exit(0);
     } finally {
       if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
       else process.env["OPENCODE_BIN"] = previousBin;
-      if (previousHome === undefined) delete process.env["DSF_HOME"];
-      else process.env["DSF_HOME"] = previousHome;
-      _resetDsfHomeCacheForTests();
+      if (previousHome === undefined) delete process.env["L3SF_HOME"];
+      else process.env["L3SF_HOME"] = previousHome;
+      _resetL3sfHomeCacheForTests();
       if (harnessConfigBackup !== null) {
         writeFileSync(harnessConfigPath, harnessConfigBackup);
       } else {

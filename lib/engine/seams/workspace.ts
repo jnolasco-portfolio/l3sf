@@ -7,7 +7,7 @@
 // Implementations: `LocalWorkspace` (today's behaviour — direct `cwd`,
 // `lib/engine/seams/workspace/local.ts`, ticket 01) and `WorktreeWorkspace`
 // (per-ticket git worktree isolation, `lib/engine/seams/workspace/worktree.ts`,
-// ticket 12). The Engine picks the implementation from `dsf.config.json`
+// ticket 12). The Engine picks the implementation from `l3sf.config.json`
 // `workspace.kind`; default is `LocalWorkspace`.
 //
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI SDK.
@@ -18,7 +18,7 @@ import type { WorkingTreeEntry } from "../t11-commit-completeness.ts";
 export type { WorkingTreeEntry };
 
 // The Zod schema for a workspace's *config* (validated from
-// `dsf.config.json` `workspace` section per call). `kind` names the
+// `l3sf.config.json` `workspace` section per call). `kind` names the
 // implementation; the remaining fields tune it.
 export const WorkspaceConfigSchema = z
   .object({

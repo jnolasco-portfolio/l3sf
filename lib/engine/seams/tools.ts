@@ -92,7 +92,7 @@ function webSearchFailure(err: unknown): WebSearchToolResult {
 // Wiring: `wiredToolCatalog(deps)` / `wiredTools(declared, deps, gate)` close
 // each execute over the seam instances the dispatch primitive constructs per
 // call — a `Workspace` (Local or Worktree, ticket 12), an `ArtifactStore`
-// (LocalArtifactStore at `<DSF_HOME>/.artifacts/`), and the `SkillRegistry`
+// (LocalArtifactStore at `<L3SF_HOME>/.artifacts/`), and the `SkillRegistry`
 // (`skill_run` composes skills; their `execute` bodies are the role adapters
 // installed by `lib/engine/langgraph/skill-executors.ts`). Roles
 // without a `ToolDeps` (tests, callers that need only the contract stubs)
@@ -726,7 +726,7 @@ export function wiredToolCatalog(
           from_state: "",
           to_state: "",
           actor_type: "agent",
-          actor_id: deps.actorId ?? "dsf-agent",
+          actor_id: deps.actorId ?? "l3sf-agent",
           operation_id: "append_audit",
           reason,
           evidence_refs: [],

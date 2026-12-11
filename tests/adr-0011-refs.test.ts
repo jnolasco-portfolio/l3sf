@@ -2,7 +2,7 @@
 // opencode-era runtime artifact this ticket deleted must stay gone, and every
 // re-homed artifact must exist in its canonical post-0011 location. The
 // runtime is now fully on the opencode carrier; opencode survives only as
-// the CLI the human runs `dsf tui` through.
+// the CLI the human runs `l3sf tui` through.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -33,12 +33,12 @@ test("ADR-0011: lib/engine/providers/ is deleted", () => {
 // 2. The opencode-era agent layout is gone; role prompts live in the bundle.
 test("ADR-0011: role prompts ship in the engine bundle", () => {
   for (const role of WORKFLOW_ROLES) {
-    const bundle = `lib/engine/langgraph/prompts/dsf-${role}.md`;
+    const bundle = `lib/engine/langgraph/prompts/l3sf-${role}.md`;
     assert.ok(exists(bundle), `${bundle} must exist`);
     assert.ok(read(bundle).trim().length > 0, `${bundle} must be non-empty`);
   }
-  assert.ok(exists("agents/dsf-triage.md"), "top-level agents/dsf-*.md must exist (active agent definitions)");
-  assert.ok(read("agents/dsf-triage.md").trim().length > 100, "agent definition must be more than a pointer");
+  assert.ok(exists("agents/l3sf-triage.md"), "top-level agents/l3sf-*.md must exist (active agent definitions)");
+  assert.ok(read("agents/l3sf-triage.md").trim().length > 100, "agent definition must be more than a pointer");
   assert.ok(
     !exists(".opencode/agents"),
     ".opencode/agents/ symlink layout must be deleted",
@@ -46,9 +46,9 @@ test("ADR-0011: role prompts ship in the engine bundle", () => {
 });
 
 // 3. The agent definitions are active, documentation-only bundles.
-test("ADR-0011: agents/dsf-<role>.md are active documentation-only definitions", () => {
+test("ADR-0011: agents/l3sf-<role>.md are active documentation-only definitions", () => {
   for (const role of WORKFLOW_ROLES) {
-    const def = `agents/dsf-${role}.md`;
+    const def = `agents/l3sf-${role}.md`;
     assert.ok(exists(def), `${def} must exist`);
     // Each definition is a real role spec, not a single-line pointer back to
     // the bundle: it names the carrier and references the bundled prompt.
@@ -58,19 +58,19 @@ test("ADR-0011: agents/dsf-<role>.md are active documentation-only definitions",
     );
     assert.match(
       read(def),
-      new RegExp(`lib/engine/langgraph/prompts/dsf-${role}\\.md`),
+      new RegExp(`lib/engine/langgraph/prompts/l3sf-${role}\\.md`),
       `${def} must reference the bundled prompt`,
     );
   }
   // agents/ holds the active role definitions (incl. the orchestrator router
-  // doc, which is documentation-only and references no dsf-orchestrator prompt
-  // bundle, and the dsf-research sub-skill doc, ADR-0017) and nothing else.
+  // doc, which is documentation-only and references no l3sf-orchestrator prompt
+  // bundle, and the l3sf-research sub-skill doc, ADR-0017) and nothing else.
   const leftovers = readdirSync(join(ROOT, "agents")).filter(
-    (e) => e !== "dsf-triage.md" && e !== "dsf-refine.md" &&
-      e !== "dsf-implement.md" && e !== "dsf-review.md" &&
-      e !== "dsf-verify.md" && e !== "dsf-merge.md" &&
-      e !== "dsf-ci.md" && e !== "dsf-orchestrator.md" &&
-      e !== "dsf-research.md",
+    (e) => e !== "l3sf-triage.md" && e !== "l3sf-refine.md" &&
+      e !== "l3sf-implement.md" && e !== "l3sf-review.md" &&
+      e !== "l3sf-verify.md" && e !== "l3sf-merge.md" &&
+      e !== "l3sf-ci.md" && e !== "l3sf-orchestrator.md" &&
+      e !== "l3sf-research.md",
   );
   assert.deepEqual(leftovers, [], `agents/ should hold only the active role definitions`);
 });
@@ -80,7 +80,7 @@ test("ADR-0011: harness-permissions.ts ships policy only — no env builder", ()
   const src = read("lib/engine/harness-permissions.ts");
   assert.ok(!src.includes("export function buildHarnessSpawnEnv"));
   assert.ok(!src.includes("HARNESS_OPENCODE_PERMISSION ="));
-  assert.ok(!src.includes("DSF_ROLE:"));
+  assert.ok(!src.includes("L3SF_ROLE:"));
   assert.ok(src.includes("export function getRolePermissionBlock"));
 });
 
@@ -128,11 +128,11 @@ test("ADR-0011: the workflow Role vocabulary lives in langgraph/roles.ts", () =>
 });
 
 // 8. package.json carries no opencode provider config.
-test("ADR-0011: package.json has no dsf.opencodeBin config", () => {
+test("ADR-0011: package.json has no l3sf.opencodeBin config", () => {
   const pkg = JSON.parse(read("package.json")) as {
-    dsf?: Record<string, unknown>;
+    l3sf?: Record<string, unknown>;
   };
-  assert.ok(!pkg.dsf?.opencodeBin, "dsf.opencodeBin must not exist");
+  assert.ok(!pkg.l3sf?.opencodeBin, "l3sf.opencodeBin must not exist");
 });
 
 // 9. US2 boundary: only lib/engine/langgraph/ may import the Vercel AI SDK

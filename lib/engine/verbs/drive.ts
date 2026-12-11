@@ -1,8 +1,8 @@
-// `dsf drive <NN> [--feature=<slug>] [--repo=<path>]
+// `l3sf drive <NN> [--feature=<slug>] [--repo=<path>]
 //                [--until=<state>] [--budget=<N>]
 //                [--on-gate=<pause|report|skip>]
 //                [--dry-run] [--max-wallclock=<duration>]` —
-// loop-mode single-ticket advance (F2 + F3 of the dsf-automation-features
+// loop-mode single-ticket advance (F2 + F3 of the l3sf-automation-features
 // plan, replacing the earlier F3 flag-on-resume shortcut). The verb reads
 // the ticket's current state and, when the state has a dispatchable role,
 // dispatches the resolved Sub-agent, re-reads the ticket, and repeats up
@@ -19,7 +19,7 @@
 //     own refusal code, exit 1);
 //   - `--max-wallclock` per-dispatch trips (refuses `TICKET_TIMEOUT`).
 //
-// Why this verb exists separately from `dsf resume`:
+// Why this verb exists separately from `l3sf resume`:
 //
 //   `resume` is the one-step verb — "what's the next thing to do, do it
 //   once". The orchestrator decision procedure is per-envelope; there is
@@ -29,20 +29,20 @@
 //   for the loop case. The three automation verbs now have distinct
 //   intents:
 //
-//     dsf resume — interactive: what's the next step, run it once.
-//     dsf tick   — cron: advance one ticket, stop at gates, never block.
-//     dsf drive  — cron: advance one ticket through Sub-agents, stop at
+//     l3sf resume — interactive: what's the next step, run it once.
+//     l3sf tick   — cron: advance one ticket, stop at gates, never block.
+//     l3sf drive  — cron: advance one ticket through Sub-agents, stop at
 //                  gates. Same as `tick` but loops on dispatchable states
 //                  with a budget and an optional --until target.
 //
 //   `drive` composes `dispatchUnderLock` directly (not the `dispatch` verb
 //   subprocess) so the per-ticket flock and the Sqlite checkpointer own
 //   the entire loop in one process. A SIGKILLed `drive` leaves per-ticket
-//   state on disk; the next `dsf drive` against the same ticket resumes
+//   state on disk; the next `l3sf drive` against the same ticket resumes
 //   the same `<feature>-<NN>` LangGraph thread from the last good
 //   checkpoint.
 //
-// Failure modes (mirrored from `dsf resume` + `dsf dispatch` + `dsf tick`):
+// Failure modes (mirrored from `l3sf resume` + `l3sf dispatch` + `l3sf tick`):
 //
 //   TICKET_NOT_SPECIFIED      — no <NN> positional argument.
 //   TICKET_NOT_FOUND          — no ticket matches the NN (or feature).
@@ -168,7 +168,7 @@ function gateDirections(state: TicketState): string {
     case "awaiting-human-decision":
       return "recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)";
     case "ready-to-merge":
-      return "running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
+      return "running the Merge Sub-agent: invoke `l3sf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
     default:
       return "(unknown)";
   }
@@ -256,7 +256,7 @@ export const handle: VerbHandler = async (
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
       message:
-        "usage: dsf drive <NN> [--feature=<slug>] [--until=<state>] [--budget=<N>] [--on-gate=<pause|report|skip>] [--dry-run] [--max-wallclock=<duration>]",
+        "usage: l3sf drive <NN> [--feature=<slug>] [--until=<state>] [--budget=<N>] [--on-gate=<pause|report|skip>] [--dry-run] [--max-wallclock=<duration>]",
     });
     return 1;
   }
@@ -376,7 +376,7 @@ export const handle: VerbHandler = async (
   }
 
   // Run the loop. Each iteration: classify current state, decide whether
-  // to dispatch or stop. The loop body mirrors `dsf tick`'s one-step
+  // to dispatch or stop. The loop body mirrors `l3sf tick`'s one-step
   // behaviour plus a budget / until check.
   let budgetRemaining = budget;
   let lastTransition: LoopOutcome["lastTransition"] = null;
@@ -427,7 +427,7 @@ export const handle: VerbHandler = async (
             state,
             gate: gateDirections(state),
             next_command:
-              `dsf answer-gate ${nn} --decision=<decision>` +
+              `l3sf answer-gate ${nn} --decision=<decision>` +
               (feature !== null ? ` --feature=${feature}` : ""),
           }) + "\n",
         );
@@ -451,7 +451,7 @@ export const handle: VerbHandler = async (
 
     // Dispatch under the per-ticket flock. Each dispatch owns the
     // checkpointer's thread record; a SIGKILL mid-loop leaves the
-    // partial run on disk and the next `dsf drive` resumes the same
+    // partial run on disk and the next `l3sf drive` resumes the same
     // thread.
     const dispatchResult = await runDispatchOnce({
       args,
@@ -466,9 +466,9 @@ export const handle: VerbHandler = async (
         kind: "refused",
         refusalCode: "TICKET_TIMEOUT",
         message:
-          `dsf drive stopped after ${maxWallclockMs ?? 0}ms on ticket '${nn}' (transition ${budget - budgetRemaining + 1}/${budget}). ` +
+          `l3sf drive stopped after ${maxWallclockMs ?? 0}ms on ticket '${nn}' (transition ${budget - budgetRemaining + 1}/${budget}). ` +
           "The dispatch was abandoned; the Sqlite checkpointer persists the partial " +
-          "run so the next `dsf drive` against the same ticket resumes the same thread.",
+          "run so the next `l3sf drive` against the same ticket resumes the same thread.",
       });
       return 1;
     }
@@ -483,7 +483,7 @@ export const handle: VerbHandler = async (
         kind: "refused",
         refusalCode: "BUDGET_EXHAUSTED",
         message:
-          `dsf drive --until=${until ?? "<none>"} stopped after ` +
+          `l3sf drive --until=${until ?? "<none>"} stopped after ` +
           `${budget - budgetRemaining} dispatch(es); the last call returned ` +
           `'${loopRefusal.refusalCode}': ${loopRefusal.message}`,
       });
@@ -496,7 +496,7 @@ export const handle: VerbHandler = async (
         fromState: dispatchResult.applied.fromState,
         toState: dispatchResult.applied.toState,
       };
-      // Emit the same line-delimited JSON summary `dsf dispatch` writes
+      // Emit the same line-delimited JSON summary `l3sf dispatch` writes
       // on a successful dispatch.
       args.stdout.write(
         JSON.stringify({
@@ -542,7 +542,7 @@ export const handle: VerbHandler = async (
       kind: "refused",
       refusalCode: "BUDGET_EXHAUSTED",
       message:
-        `dsf drive --until=${until} --budget=${budget} ran out of budget at ` +
+        `l3sf drive --until=${until} --budget=${budget} ran out of budget at ` +
         `state '${finalState}' (${budget - budgetRemaining} dispatch(es) fired). ` +
         `Raise --budget or run another drive to continue.`,
     });

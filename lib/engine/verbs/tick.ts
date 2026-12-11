@@ -1,18 +1,18 @@
-// `dsf tick <NN> [--feature=<slug>] [--repo=<path>]
+// `l3sf tick <NN> [--feature=<slug>] [--repo=<path>]
 //                [--on-gate=<pause|report|skip>] [--dry-run]
 //                [--max-wallclock=<duration>]` — single-ticket advance
-// (F1 of the dsf-automation-features plan). The verb reads the ticket's
+// (F1 of the l3sf-automation-features plan). The verb reads the ticket's
 // current state and either:
 //   - dispatches the resolved Sub-agent exactly once (when the state has a
-//     dispatchable role), then exits 0 with the same JSON summary `dsf
+//     dispatchable role), then exits 0 with the same JSON summary `l3sf
 //     dispatch` would have written;
 //   - recognises a terminal state and refuses with `TICKET_TERMINAL`,
-//     exit 1 (mirrors `dsf resume`);
+//     exit 1 (mirrors `l3sf resume`);
 //   - recognises a human-gate state and either pauses (no stdout, exit 0),
 //     reports the gate hint on stdout (line-delimited JSON, exit 0), or
 //     skips silently (no stdout, exit 0) — selected by `--on-gate`;
 //   - refuses `needs-info` / `wontfix` with `TICKET_NOT_RESUMABLE` (the
-//     same refusal `dsf resume` produces);
+//     same refusal `l3sf resume` produces);
 //   - refuses a missing NN with `TICKET_NOT_FOUND`, an ambiguous NN with
 //     `AMBIGUOUS_TICKET`, a missing NN with `TICKET_NOT_SPECIFIED`.
 //
@@ -20,7 +20,7 @@
 // subprocess) so the per-ticket flock and the Sqlite checkpointer own the
 // entire dispatch lifecycle in one process. This is what makes `tick` a
 // safe primitive for a cron tick: a SIGKILLed tick leaves the per-ticket
-// state on disk; the next `dsf tick` against the same ticket resumes the
+// state on disk; the next `l3sf tick` against the same ticket resumes the
 // same `<feature>-<NN>` LangGraph thread from the last good checkpoint.
 //
 // `--max-wallclock=<duration>` bounds the wallclock the verb is allowed
@@ -32,7 +32,7 @@
 // audit event, exit 0) so a cron script can preview the next step without
 // invoking a worker.
 //
-// Failure modes (mirrored from `dsf resume` + `dsf dispatch`):
+// Failure modes (mirrored from `l3sf resume` + `l3sf dispatch`):
 //
 //   TICKET_NOT_SPECIFIED      — no <NN> positional argument.
 //   TICKET_NOT_FOUND          — no ticket matches the NN (or feature).
@@ -121,7 +121,7 @@ function gateHint(state: TicketState, nn: string, feature: string | null): strin
   const decision = firstDecision[state];
   if (decision.length === 0) return "";
   return (
-    `dsf answer-gate ${nn} --decision=${decision}` +
+    `l3sf answer-gate ${nn} --decision=${decision}` +
     (feature !== null ? ` --feature=${feature}` : "")
   );
 }
@@ -133,7 +133,7 @@ function gateDirections(state: TicketState): string {
     case "awaiting-human-decision":
       return "recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)";
     case "ready-to-merge":
-      return "running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
+      return "running the Merge Sub-agent: invoke `l3sf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
     default:
       return "(unknown)";
   }
@@ -148,7 +148,7 @@ export const handle: VerbHandler = async (
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
       message:
-        "usage: dsf tick <NN> [--feature=<slug>] [--on-gate=<pause|report|skip>] [--dry-run] [--max-wallclock=<duration>]",
+        "usage: l3sf tick <NN> [--feature=<slug>] [--on-gate=<pause|report|skip>] [--dry-run] [--max-wallclock=<duration>]",
     });
     return 1;
   }
@@ -239,7 +239,7 @@ export const handle: VerbHandler = async (
   }
 
   // needs-info / wontfix have no dispatchable role; the verb refuses the
-  // same way `dsf resume` does, so a cron tick that targets one of these
+  // same way `l3sf resume` does, so a cron tick that targets one of these
   // tickets logs a refusal and moves on.
   const predictedRole = roleForState(initialState);
   if (predictedRole === null) {
@@ -307,15 +307,15 @@ export const handle: VerbHandler = async (
       kind: "refused",
       refusalCode: "TICKET_TIMEOUT",
       message:
-        `dsf tick stopped after ${maxWallclockMs ?? 0}ms on ticket '${nn}'. ` +
+        `l3sf tick stopped after ${maxWallclockMs ?? 0}ms on ticket '${nn}'. ` +
         "The dispatch was abandoned; the Sqlite checkpointer persists the partial " +
-        "run so the next `dsf tick` against the same ticket resumes the same thread.",
+        "run so the next `l3sf tick` against the same ticket resumes the same thread.",
     });
     return 1;
   }
 
   if (dispatchOutcome.kind === "applied") {
-    // Emit the same line-delimited JSON summary `dsf dispatch` writes on
+    // Emit the same line-delimited JSON summary `l3sf dispatch` writes on
     // a successful dispatch. The shape matches `dispatch.ts:1012-1019`.
     args.stdout.write(
       JSON.stringify({

@@ -5,10 +5,10 @@
 //   - CONTEXT-FORMAT.md (renamed upstream to GLOSSARY-FORMAT.md) is gone
 //     from the tracked tree
 //   - Runtime skill reference-doc bullets enumerate GLOSSARY.md
-//   - The seeded ## Agent skills block in dsf setup reads GLOSSARY.md
+//   - The seeded ## Agent skills block in l3sf setup reads GLOSSARY.md
 //   - Git records the rename and the content matches pre-rename CONTEXT.md
 //   byte-for-byte
-//   - DSF customizations are preserved across the fork (triage-labels
+//   - L3SF customizations are preserved across the fork (triage-labels
 //   bridge table, to-tickets ticket shape, setup-matt-pocock-skills
 //   provenance note)
 //
@@ -50,13 +50,13 @@ function exec(cmd: string): string {
 }
 
 const RUNTIME_SKILLS = [
-  "lib/engine/langgraph/prompts/dsf-triage.md",
-  "lib/engine/langgraph/prompts/dsf-research.md",
-  "lib/engine/langgraph/prompts/dsf-refine.md",
-  "lib/engine/langgraph/prompts/dsf-implement.md",
-  "lib/engine/langgraph/prompts/dsf-review.md",
-  "lib/engine/langgraph/prompts/dsf-verify.md",
-  "lib/engine/langgraph/prompts/dsf-merge.md",
+  "lib/engine/langgraph/prompts/l3sf-triage.md",
+  "lib/engine/langgraph/prompts/l3sf-research.md",
+  "lib/engine/langgraph/prompts/l3sf-refine.md",
+  "lib/engine/langgraph/prompts/l3sf-implement.md",
+  "lib/engine/langgraph/prompts/l3sf-review.md",
+  "lib/engine/langgraph/prompts/l3sf-verify.md",
+  "lib/engine/langgraph/prompts/l3sf-merge.md",
 ] as const;
 // Note: tickets 01–07 of the prompt-skill-consolidation migrate all seven
 // runtime prompts. The legacy `skills/<role>/SKILL.md` files are deleted;
@@ -117,11 +117,11 @@ test("v1.3 cutover: git records the rename and content matches byte-for-byte", (
   assert.equal(afterHash, beforeHash, "GLOSSARY.md content must match pre-rename CONTEXT.md");
 });
 
-// Ticket 11 criterion 7: the to-tickets fork preserves the DSF ticket
+// Ticket 11 criterion 7: the to-tickets fork preserves the L3SF ticket
 // shape (Status: needs-triage + ## Audit) on top of upstream v1.3.
-test("v1.3 cutover: to-tickets fork preserves DSF Canonical ticket shape", () => {
+test("v1.3 cutover: to-tickets fork preserves L3SF Canonical ticket shape", () => {
   const text = readFileSync(
-    `${PROJECT_ROOT}/skills/dsf-to-tickets/SKILL.md`,
+    `${PROJECT_ROOT}/skills/l3sf-to-tickets/SKILL.md`,
     "utf8",
   );
   assert.match(text, /^Status: needs-triage\s*$/m);
@@ -129,7 +129,7 @@ test("v1.3 cutover: to-tickets fork preserves DSF Canonical ticket shape", () =>
   // Provenance note is present.
   assert.match(
     text,
-    /Provenance:\*\* a vendored, modified fork of matt-pocock's `to-tickets` skill/,
+    /Provenance:\*\* a vendored, modified fork of mattpocock's `to-tickets` skill/,
   );
   // Wide-refactor expand-contract paragraph is intact (v1.3 wording).
   assert.match(
@@ -138,12 +138,12 @@ test("v1.3 cutover: to-tickets fork preserves DSF Canonical ticket shape", () =>
   );
 });
 
-// Ticket 11 criterion 7: setup-matt-pocock-skills preserves the DSF
+// Ticket 11 criterion 7: setup-matt-pocock-skills preserves the L3SF
 // triage-labels bridge (ready-for-agent → ready-to-spec,
 // ready-for-human → spec-awaiting-human) and the 13-state reference.
-test("v1.3 cutover: setup-matt-pocock-skills preserves DSF triage-labels bridge", () => {
+test("v1.3 cutover: setup-matt-pocock-skills preserves L3SF triage-labels bridge", () => {
   const text = readFileSync(
-    `${PROJECT_ROOT}/skills/dsf-setup-matt-pocock-skills/triage-labels.md`,
+    `${PROJECT_ROOT}/skills/l3sf-setup-matt-pocock-skills/triage-labels.md`,
     "utf8",
   );
   assert.match(text, /`ready-for-agent`\s*\|\s*`ready-to-spec`/);
@@ -155,12 +155,12 @@ test("v1.3 cutover: setup-matt-pocock-skills preserves DSF triage-labels bridge"
 // survives the v1.3 rebase.
 test("v1.3 cutover: setup-matt-pocock-skills provenance note survives", () => {
   const text = readFileSync(
-    `${PROJECT_ROOT}/skills/dsf-setup-matt-pocock-skills/SKILL.md`,
+    `${PROJECT_ROOT}/skills/l3sf-setup-matt-pocock-skills/SKILL.md`,
     "utf8",
   );
   assert.match(
     text,
-    /Provenance:\*\* a vendored, modified fork of matt-pocock's `setup-matt-pocock-skills` skill/,
+    /Provenance:\*\* a vendored, modified fork of mattpocock's `setup-matt-pocock-skills` skill/,
   );
   // Section B preserves the Canonical-states bridge paragraph.
   assert.match(
@@ -170,7 +170,7 @@ test("v1.3 cutover: setup-matt-pocock-skills provenance note survives", () => {
 });
 
 // Ticket 11 criterion 4 (smoke check, verifiably): the seeded
-// ## Agent skills block produced by `dsf setup` reads GLOSSARY.md.
+// ## Agent skills block produced by `l3sf setup` reads GLOSSARY.md.
 // (Full dry-run hand-recipe against a scratch dir is unsafe without
 // a fix to ticket 12's phantom cwd-resolution bug; this assertion is
 // the in-process equivalent.)

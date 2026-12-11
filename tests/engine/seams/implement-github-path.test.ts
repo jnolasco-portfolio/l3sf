@@ -1,4 +1,4 @@
-// Ticket 06 seam tests (dsf-github-tracker) — the GitHub-path Implement seam.
+// Ticket 06 seam tests (l3sf-github-tracker) — the GitHub-path Implement seam.
 //
 // Drives `proposeT11FromGhPath(options)` end-to-end via a `shellOut`
 // cassette (mirrors the `refine-github-path.test.ts` and `dispatch-t08.test.ts`
@@ -44,8 +44,8 @@ import type { ImplementEnvelope } from "../../../lib/engine/envelope_impl/schema
 
 const TICKET_NUMBER = 6;
 const TICKET_SLUG = "gh-tracker-t11-implement-pr";
-const TICKET_PATH = `.scratch/dsf-github-tracker/issues/${TICKET_NUMBER}-${TICKET_SLUG}.md`;
-const FEATURE_SLUG = "dsf-github-tracker";
+const TICKET_PATH = `.scratch/l3sf-github-tracker/issues/${TICKET_NUMBER}-${TICKET_SLUG}.md`;
+const FEATURE_SLUG = "l3sf-github-tracker";
 const BRANCH_NAME = `ticket/${TICKET_NUMBER}-${TICKET_SLUG}`;
 const INTEGRATION_BRANCH = "master";
 const BASE_SHA = "0123456789abcdef0123456789abcdef01234567";

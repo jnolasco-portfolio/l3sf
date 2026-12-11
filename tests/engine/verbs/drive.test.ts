@@ -1,11 +1,11 @@
-// CLI-driven tests for `dsf drive <NN> [--feature=<slug>] [--until=<state>]
+// CLI-driven tests for `l3sf drive <NN> [--feature=<slug>] [--until=<state>]
 // [--budget=<N>] [--on-gate=<mode>] [--dry-run] [--max-wallclock=<duration>]`.
 // `drive` is the loop-mode single-ticket advance verb (F2 + F3 of the
-// dsf-automation-features plan). It composes the dispatch loop in-process
+// l3sf-automation-features plan). It composes the dispatch loop in-process
 // (not via the `dispatch` verb subprocess) so the per-ticket flock and
 // the Sqlite checkpointer own the entire run.
 //
-// These tests drive the real `bin/dsf.ts` binary with the mock opencode
+// These tests drive the real `bin/l3sf.ts` binary with the mock opencode
 // replay driver so the dispatch path is exercised end-to-end without an
 // LLM, mirroring the `tick` / `resume` / `dispatch` test shape.
 
@@ -25,14 +25,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const DRIVER_PATH = join(PROJECT_ROOT, "tests", "engine", "replay-driver.mjs");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-drive-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-drive-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -75,7 +75,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(
+function runL3sf(
   env: Record<string, string>,
   ...args: string[]
 ): CliResult {
@@ -113,7 +113,7 @@ function triageAcceptEnvelope(): object {
   return {
     operation_id: "op-replay-triage-1",
     ticket_id: ".scratch/engine-inversion/issues/01-drive-verb.md",
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",
@@ -147,7 +147,7 @@ function refineEnvelope(): object {
   return {
     operation_id: "op-replay-refine-1",
     ticket_id: ".scratch/engine-inversion/issues/01-drive-verb.md",
-    agent: "dsf-refine",
+    agent: "l3sf-refine",
     status: "succeeded",
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
@@ -213,7 +213,7 @@ test("drive: with no flags dispatches the resolved Sub-agent once (one step)", (
     // 2 with DISPATCH_FAILED on the second call.
     const scriptPath = writeScript(dir, [triageAcceptEnvelope()]);
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
         REPLAY_SCRIPT: scriptPath,
@@ -266,10 +266,10 @@ A ticket primed for the Triage dispatch.
       },
     });
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "drive",
       "01",
@@ -304,7 +304,7 @@ test("drive: --until=current-state is a no-op and exits 0 with already_at_until_
       "drive-verb",
       `Status: spec-awaiting-human\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "drive",
       "01",
@@ -328,7 +328,7 @@ test("drive: --until=invalid-state refuses with INVALID_UNTIL_STATE", () => {
   const dir = makeTempDir();
   try {
     writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "drive",
       "01",
@@ -350,7 +350,7 @@ test("drive: --budget=0 refuses with BUDGET_EXHAUSTED before any dispatch", () =
   const dir = makeTempDir();
   try {
     const ticketPath = writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "drive",
       "01",
@@ -373,7 +373,7 @@ test("drive: --budget=-1 or non-integer refuses with INVALID_BUDGET", () => {
   const dir = makeTempDir();
   try {
     writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
-    const negative = runDsf(
+    const negative = runL3sf(
       {},
       "drive",
       "01",
@@ -385,7 +385,7 @@ test("drive: --budget=-1 or non-integer refuses with INVALID_BUDGET", () => {
     const negativeParsed = JSON.parse(negative.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(negativeParsed.refusalCode, "INVALID_BUDGET");
 
-    const nonInt = runDsf(
+    const nonInt = runL3sf(
       {},
       "drive",
       "01",
@@ -411,7 +411,7 @@ test("drive: --budget=2 with --until=spec-awaiting-human fires T02+T06 in one ca
     ]);
     const ticketPath = writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
         REPLAY_SCRIPT: scriptPath,
@@ -452,7 +452,7 @@ test("drive: a human-gate state stops the loop with AWAITING_HUMAN_DECISION (gat
       "drive-verb",
       `Status: spec-awaiting-human\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "drive",
       "01",
@@ -476,10 +476,10 @@ test("drive: --budget=1 stops at T02 when --until=spec-awaiting-human needs 2 di
   try {
     const ticketPath = writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "drive",
       "01",
@@ -510,7 +510,7 @@ test("drive: --on-gate=report on a gate state prints the gate hint and exits 0",
       "drive-verb",
       `Status: spec-awaiting-human\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "drive",
       "01",
@@ -538,7 +538,7 @@ test("drive: --on-gate=skip on a gate state produces no stdout and exits 0", () 
       "drive-verb",
       `Status: spec-awaiting-human\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "drive",
       "01",
@@ -558,7 +558,7 @@ test("drive: a terminal state (done) refuses with TICKET_TERMINAL and exits 1", 
   const dir = makeTempDir();
   try {
     writeTicket(dir, "engine-inversion", "01", "drive-verb", `Status: done\n\n# 01\n\n## Audit\n`);
-    const result = runDsf({}, "drive", "01", "--feature=engine-inversion", `--cwd=${dir}`);
+    const result = runL3sf({}, "drive", "01", "--feature=engine-inversion", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_TERMINAL");
@@ -572,7 +572,7 @@ test("drive: needs-info refuses with TICKET_NOT_RESUMABLE and writes no audit ev
   const dir = makeTempDir();
   try {
     const ticketPath = writeTicket(dir, "engine-inversion", "01", "drive-verb", `Status: needs-info\n\n# 01\n\n## Audit\n`);
-    const result = runDsf({}, "drive", "01", "--feature=engine-inversion", `--cwd=${dir}`);
+    const result = runL3sf({}, "drive", "01", "--feature=engine-inversion", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_RESUMABLE");
@@ -588,7 +588,7 @@ test("drive: --dry-run prints a prediction without dispatching", () => {
   const dir = makeTempDir();
   try {
     const ticketPath = writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "drive",
       "01",
@@ -613,10 +613,10 @@ test("drive: --max-wallclock=1ms trips TICKET_TIMEOUT and writes no transition e
   const dir = makeTempDir();
   try {
     const ticketPath = writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: writeCannedEnvelope(dir, triageAcceptEnvelope()),
+        L3SF_REPLAY_ENVELOPE: writeCannedEnvelope(dir, triageAcceptEnvelope()),
       },
       "drive",
       "01",
@@ -638,7 +638,7 @@ test("drive: --max-wallclock=1ms trips TICKET_TIMEOUT and writes no transition e
 test("drive: a missing ticket exits 1 with TICKET_NOT_FOUND", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf({}, "drive", "99", "--feature=engine-inversion", `--cwd=${dir}`);
+    const result = runL3sf({}, "drive", "99", "--feature=engine-inversion", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_FOUND");
@@ -657,7 +657,7 @@ test("drive: ambiguous NN across features exits 1 with AMBIGUOUS_TICKET", () => 
     mkdirSync(bDir, { recursive: true });
     writeFileSync(join(bDir, "01-same.md"), FRESH_TICKET);
 
-    const result = runDsf({}, "drive", "01", `--cwd=${dir}`);
+    const result = runL3sf({}, "drive", "01", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "AMBIGUOUS_TICKET");
@@ -667,7 +667,7 @@ test("drive: ambiguous NN across features exits 1 with AMBIGUOUS_TICKET", () => 
 });
 
 test("drive: no NN exits 1 with TICKET_NOT_SPECIFIED", () => {
-  const result = runDsf({}, "drive");
+  const result = runL3sf({}, "drive");
   assert.equal(result.status, 1);
   const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
   assert.equal(parsed.refusalCode, "TICKET_NOT_SPECIFIED");
@@ -683,10 +683,10 @@ test("drive: a dispatch rejection mid-loop surfaces BUDGET_EXHAUSTED and writes 
     // the same single-shot envelope is exhausted, the next dispatch
     // fails. The verb stops and surfaces BUDGET_EXHAUSTED with the
     // dispatch's refusal code.
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "drive",
       "01",
@@ -714,10 +714,10 @@ test("drive: the per-ticket .lock and .tmp are cleaned up after a successful dis
   try {
     const ticketPath = writeTicket(dir, "engine-inversion", "01", "drive-verb", FRESH_TICKET);
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "drive",
       "01",

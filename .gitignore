@@ -1,5 +1,5 @@
 # opencode CLI auto-created plugin runtime artifacts under .opencode/.
-# Our project-level DSF bundle lives in `agents/` and `skills/` at the repo root;
+# Our project-level L3SF bundle lives in `agents/` and `skills/` at the repo root;
 # `agents/`, `agents/*.md`, and `skills/.gitkeep` are tracked separately.
 # Anything opencode itself writes into `.opencode/` (its plugin manager's
 # scaffolding) is ignored here.
@@ -9,21 +9,20 @@
 /.opencode/package-lock.json
 # opencode CLI auth token written at service start
 /.opencode/service.json
-# symlink created by postinstall to wire DSF skills into opencode
+# symlink created by postinstall to wire L3SF skills into opencode
 /.opencode/skills
-# harness-written config with absolute $DSF_HOME path; regenerated per spawn
+# harness-written config with absolute $L3SF_HOME path; regenerated per spawn
 /.opencode/opencode.json
 
 # Node / TypeScript dev tooling
 /node_modules/
-/package-lock.json
 /tsconfig.tsbuildinfo
 
 # local provider credentials; committed template lives in /.env.example
 /.env
 /.env.local
 
-# DSF ticket runtime artifacts (per ADR-0004).
+# L3SF ticket runtime artifacts (per ADR-0004).
 # The Orchestrator writes per-ticket transient files via lib/ticket-file.ts.
 # These files hold no durable design content and must not appear in git.
 /.scratch/**/*.lock

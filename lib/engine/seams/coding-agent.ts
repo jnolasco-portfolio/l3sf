@@ -10,8 +10,8 @@
 import { z } from "zod";
 
 // The Zod schema for a coding agent's *config* (per-call options the Engine
-// can validate). Absent a per-role `model` field in `dsf.config.json`, the
-// provider falls back to `DSF_MODEL` / its own default.
+// can validate). Absent a per-role `model` field in `l3sf.config.json`, the
+// provider falls back to `L3SF_MODEL` / its own default.
 export const CodingAgentConfigSchema = z
   .object({
     model: z.string().min(1).optional(),

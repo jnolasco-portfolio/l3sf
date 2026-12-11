@@ -1,11 +1,11 @@
-// Minimal `.env` loader for the DSF CLI (ticket 25 follow-up). The
-// engine reads provider credentials from `process.env` (DSF_MODEL,
-// DSF_OPENAI_BASE_URL, DSF_OPENAI_API_KEY, ANTHROPIC_API_KEY) at
-// `getModel()` time. `bin/dsf.ts` historically expected the user to
+// Minimal `.env` loader for the L3SF CLI (ticket 25 follow-up). The
+// engine reads provider credentials from `process.env` (L3SF_MODEL,
+// L3SF_OPENAI_BASE_URL, L3SF_OPENAI_API_KEY, ANTHROPIC_API_KEY) at
+// `getModel()` time. `bin/l3sf.ts` historically expected the user to
 // `source .env` in the parent shell, which is easy to forget and
 // produces a confusing `SPAWN_FAILED` refusal with no hint about
 // the missing env. This loader reads the `.env` file at the resolved
-// repo (the same path the engine resolves for `dsf.config.json` and
+// repo (the same path the engine resolves for `l3sf.config.json` and
 // the per-target docs surface) and applies the entries to
 // `process.env` ONLY when the existing value is empty — already-set
 // values (from the parent shell) win, so a CI runner with explicit
@@ -86,7 +86,7 @@ function applyDotenvFile(envPath: string): DotenvLoadResult {
       }
     }
     // Already-set values win. A CI / cron script that exports
-    // DSF_OPENAI_API_KEY explicitly should not be silently
+    // L3SF_OPENAI_API_KEY explicitly should not be silently
     // overwritten by a stale `.env` from a prior interactive run.
     if (process.env[key] !== undefined && process.env[key] !== "") {
       continue;

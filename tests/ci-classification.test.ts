@@ -199,7 +199,7 @@ test("classifyCiSteps: a missing command (exit 127, not found) is infrastructure
 
 // Ticket 26: env-class error patterns in step stderr/stdout override the
 // step's nominal kind (e.g. static-analysis for `npx tsc`) and route to
-// infrastructure (T16). The DSF gate blocks `npm install`, so the Implement
+// infrastructure (T16). The L3SF gate blocks `npm install`, so the Implement
 // Sub-agent cannot fix a missing package — only a human can adjust the
 // environment. Run17 implement was the canonical case: node_modules absent,
 // `npx tsc` produced TS2307 errors, the only path forward is human-decision.

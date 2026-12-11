@@ -1,4 +1,4 @@
-// The harness A/B: DSF's own harness against opencode, on one task.
+// The harness A/B: L3SF's own harness against opencode, on one task.
 //
 // The measurement that motivated the harness-migration plan was confounded
 // four ways, and every one of the four was a defect in THIS harness rather
@@ -11,7 +11,7 @@
 //      not require a commit.
 //   3. It ran opencode with its own repeated-failure detector
 //      (`doom_loop`) switched off, because that detector is a permission.
-//   4. It gave opencode a shell allowlist DSF does not impose.
+//   4. It gave opencode a shell allowlist L3SF does not impose.
 //
 // This script fixes all four and is the thing the plan says belongs in the
 // repository. Every line it prints carries the route, the engine commit
@@ -25,16 +25,16 @@
 //                                 [--route <host:port>] [--engine <path>]
 //
 // The target must be a git repository holding the task. The harness resets
-// it to `--base` before each run and scores the result on DSF's own T11
+// it to `--base` before each run and scores the result on L3SF's own T11
 // criterion: a commit landed, the suite is green, and the source in the
 // tree matches the commit.
 //
 // Arms:
 //
-//   dsf                DSF's own dispatch
+//   l3sf                L3SF's own dispatch
 //   opencode           opencode, minimal protocol
-//   opencode-protocol  opencode, DSF's full protocol
-//   opencode-a1        opencode, DSF's own 24 KB prompt
+//   opencode-protocol  opencode, L3SF's full protocol
+//   opencode-a1        opencode, L3SF's own 24 KB prompt
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -45,7 +45,7 @@ import {
   buildA1AgentPrompt,
   buildMinimalAgentPrompt,
   buildProtocolAgentPrompt,
-  readDsfImplementPrompt,
+  readL3sfImplementPrompt,
 } from "./harness-ab-agents.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -63,7 +63,7 @@ export interface HarnessOptions {
   readonly feature: string;
   /** The model route, `host:port`. */
   readonly route: string;
-  /** The DSF engine under test — a checkout of the repository. */
+  /** The L3SF engine under test — a checkout of the repository. */
   readonly engine: string;
   /** The command that runs the target's test suite. */
   readonly testCommand: readonly string[];
@@ -81,7 +81,7 @@ export interface RunOutcome {
   readonly landed: "LANDED-GREEN" | "LANDED-RED" | "LANDED-DIRTY" | "NO-COMMIT";
   /** The tests at the resulting tree: `green` or `RED`. */
   readonly tests: "green" | "RED";
-  /** The engine's own verdict, for the DSF arm. */
+  /** The engine's own verdict, for the L3SF arm. */
   readonly engineVerdict: string;
   /** The commit the run left at HEAD, if any. */
   readonly head: string;
@@ -118,7 +118,7 @@ function git(cwd: string, ...args: readonly string[]): string {
 }
 
 /**
- * The outcome of a run, on DSF's own T11 criterion.
+ * The outcome of a run, on L3SF's own T11 criterion.
  *
  * The criterion is three things, and all three matter:
  *
@@ -200,12 +200,12 @@ export function installOpencodeArm(
     buildProviderConfig(route),
     "utf8",
   );
-  const dsfPrompt = readDsfImplementPrompt(engineRoot);
+  const l3sfPrompt = readL3sfImplementPrompt(engineRoot);
   const body =
     arm === "opencode-a1"
-      ? buildA1AgentPrompt(dsfPrompt)
+      ? buildA1AgentPrompt(l3sfPrompt)
       : arm === "opencode-protocol"
-        ? buildProtocolAgentPrompt(dsfPrompt)
+        ? buildProtocolAgentPrompt(l3sfPrompt)
         : buildMinimalAgentPrompt();
   const agent = AGENT_FILES[arm] ?? AGENT_FILES["opencode"]!;
   writeFileSync(join(agentDir, agent.file), body, "utf8");
@@ -237,7 +237,7 @@ function parseArgs(argv: readonly string[]): HarnessOptions {
   const arm = args.get("arm");
   if (!target || !arm) {
     throw new Error(
-      "usage: harness-ab.ts --target <path> --arm <dsf|opencode|opencode-protocol|opencode-a1> [--runs 1,2,3] [--base <sha>] [--feature <slug>] [--route <host:port>] [--engine <path>]",
+      "usage: harness-ab.ts --target <path> --arm <l3sf|opencode|opencode-protocol|opencode-a1> [--runs 1,2,3] [--base <sha>] [--feature <slug>] [--route <host:port>] [--engine <path>]",
     );
   }
   return {
@@ -283,7 +283,7 @@ function runArm(options: HarnessOptions, runIndex: number): RunOutcome {
   const started = Date.now();
   const seed = resetTarget(options.target, options.base);
 
-  if (options.arm === "dsf") {
+  if (options.arm === "l3sf") {
     const envFile = join(options.engine, ".env");
     const env: Record<string, string | undefined> = {};
     if (existsSync(envFile)) {
@@ -294,12 +294,12 @@ function runArm(options: HarnessOptions, runIndex: number): RunOutcome {
         }
       }
     }
-    env["DSF_OPENAI_BASE_URL"] = `http://${options.route}/v1`;
-    env["DSF_TRACE_CARRIER"] = "1";
+    env["L3SF_OPENAI_BASE_URL"] = `http://${options.route}/v1`;
+    env["L3SF_TRACE_CARRIER"] = "1";
     const logPath = join(options.target, "..", `harness-ab-${options.arm}-${runIndex}.log`);
     const result = run(
       "npx",
-      ["tsx", join(options.engine, "bin", "dsf.ts"), "dispatch", "01", `--feature=${options.feature}`],
+      ["tsx", join(options.engine, "bin", "l3sf.ts"), "dispatch", "01", `--feature=${options.feature}`],
       { cwd: options.target, env },
     );
     writeFileSync(logPath, `${result.stdout}\n${result.stderr}`, "utf8");
@@ -308,7 +308,7 @@ function runArm(options: HarnessOptions, runIndex: number): RunOutcome {
       /"refusalCode":"([^"]+)"/.exec(result.stdout)?.[1] ??
       "NO-TRANSITION";
     // The carrier writes a per-step line and a `loop end steps=N` summary to
-    // stderr under DSF_TRACE_CARRIER (the native loop's `loop ended: steps=`
+    // stderr under L3SF_TRACE_CARRIER (the native loop's `loop ended: steps=`
     // line retired with it, ticket /32).
     const steps =
       Number.parseInt(/loop end steps=(\d+)/.exec(result.stderr)?.[1] ?? "0", 10) ||

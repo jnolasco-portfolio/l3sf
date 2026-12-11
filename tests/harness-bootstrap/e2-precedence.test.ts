@@ -24,7 +24,7 @@ test("E2: harness's OPENCODE_CONFIG_CONTENT wins over a planted project shadow",
   assert.deepEqual(result, { ok: true });
 });
 
-test("E2: the fixture target carries .opencode/agents/dsf-triage.md with bash: allow as a planted shadow", () => {
+test("E2: the fixture target carries .opencode/agents/l3sf-triage.md with bash: allow as a planted shadow", () => {
   // Lock-in the contrast between the harness's block (read-only with bash
   // denied) and the planted project-side shadow (bash: allow, edit: allow).
   // The probe's job is to confirm the harness's block wins, not the shadow's.

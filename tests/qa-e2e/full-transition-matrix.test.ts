@@ -1,10 +1,10 @@
-// Full current-scope transition matrix regression test (qa-e2e-dsf skill).
+// Full current-scope transition matrix regression test (qa-e2e-l3sf skill).
 //
 // Drives every current-scope transition (T01–T29 except T04/T15/T22/T30/T31/T32)
-// through the real CLI seam (`tsx bin/dsf.ts`) using the replay-envelope
+// through the real CLI seam (`tsx bin/l3sf.ts`) using the replay-envelope
 // shortcut. Each transition seeds a ticket at its `from_state`, runs
-// `dsf dispatch <NN>` (or `dsf answer-gate <NN>` for human gates) with
-// `DSF_REPLAY_ENVELOPE=<inline-json>`, and asserts the on-disk ticket
+// `l3sf dispatch <NN>` (or `l3sf answer-gate <NN>` for human gates) with
+// `L3SF_REPLAY_ENVELOPE=<inline-json>`, and asserts the on-disk ticket
 // state matches the transition's `to_state`.
 //
 // The envelope-shape fixes catalogued in `.scratch/qa-e2e-2026-10-02/REPORT.md`
@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 
 const FEATURE = "qa-e2e";
 const ISSUES_REL = `.scratch/${FEATURE}/issues`;
@@ -59,7 +59,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(env: Record<string, string>, ...args: string[]): CliResult {
+function runL3sf(env: Record<string, string>, ...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: tmpdir(), // overridden per-command via --cwd
@@ -73,8 +73,8 @@ function dispatch(
   nn: string,
   envelope: unknown,
 ): CliResult {
-  const env = { DSF_REPLAY_ENVELOPE: JSON.stringify(envelope) };
-  return runDsf(env, "dispatch", nn, `--feature=${FEATURE}`, `--cwd=${target}`);
+  const env = { L3SF_REPLAY_ENVELOPE: JSON.stringify(envelope) };
+  return runL3sf(env, "dispatch", nn, `--feature=${FEATURE}`, `--cwd=${target}`);
 }
 
 function answerGate(
@@ -92,7 +92,7 @@ function answerGate(
   ];
   if (opts.specVersion) flags.push(`--spec-version=${opts.specVersion}`);
   if (opts.acVersion) flags.push(`--acceptance-criteria-version=${opts.acVersion}`);
-  return runDsf({}, ...flags);
+  return runL3sf({}, ...flags);
 }
 
 interface SeededTicket {
@@ -228,7 +228,7 @@ function triageEnvelope(nn: string, slug: string, proposed: "needs-info" | "read
       kind: "triage",
       proposed_state: proposed,
       current_state_observed: "needs-triage",
-      agent: "dsf-triage",
+      agent: "l3sf-triage",
       // T03 (wontfix) can be reached via duplicate / invalid / out-of-scope.
       // The gate only checks candidate_ticket_ids when is_duplicate=true, so
       // a non-duplicate close is fine.
@@ -255,7 +255,7 @@ function refineEnvelope(nn: string, slug: string, proposed: "spec-awaiting-human
       kind: "refine",
       proposed_state: proposed,
       current_state_observed: "ready-to-spec",
-      agent: "dsf-refine",
+      agent: "l3sf-refine",
       status: proposed === "needs-info" ? "needs_info" : "succeeded",
       output_artifacts: hasSpec ? [{
         artifact_id: `artifact-spec-${ARTIFACT_REF}`,
@@ -285,7 +285,7 @@ function implementEnvelope(nn: string, slug: string, scopeChange: boolean): Reco
         kind: "implement",
         proposed_state: "awaiting-human-decision",
         current_state_observed: "ready-to-implement",
-        agent: "dsf-implement",
+        agent: "l3sf-implement",
         status: "human_decision_required",
       }),
       kind: "implement",
@@ -306,7 +306,7 @@ function implementEnvelope(nn: string, slug: string, scopeChange: boolean): Reco
       kind: "implement",
       proposed_state: "ready-for-ci",
       current_state_observed: "ready-to-implement",
-      agent: "dsf-implement",
+      agent: "l3sf-implement",
       output_artifacts: [{
         artifact_id: `commit-${IMPLEMENT_COMMIT}`,
         type: "commit",
@@ -344,7 +344,7 @@ function ciEnvelope(nn: string, slug: string, opts: { kind: "T13" | "T14" | "T16
       kind: "ci",
       proposed_state: passed ? "ready-for-review" : opts.kind === "T14" ? "ready-to-implement" : "awaiting-human-decision",
       current_state_observed: "ready-for-ci",
-      agent: "dsf-orchestrator",
+      agent: "l3sf-orchestrator",
       status: passed ? "succeeded" : opts.kind === "T14" ? "failed" : "human_decision_required",
       output_artifacts: [{
         artifact_id: `ci-${opts.kind}-${IMPLEMENT_COMMIT}`,
@@ -417,7 +417,7 @@ function reviewEnvelope(nn: string, slug: string, kind: "T17" | "T18" | "T19"): 
       kind: "review",
       proposed_state: proposed,
       current_state_observed: "ready-for-review",
-      agent: "dsf-review",
+      agent: "l3sf-review",
       status,
       output_artifacts: [{
         artifact_id: artifactId,
@@ -469,7 +469,7 @@ function verifyEnvelope(nn: string, slug: string, kind: "T20" | "T21" | "T23"): 
       kind: "verify",
       proposed_state: proposed,
       current_state_observed: "ready-for-verify",
-      agent: "dsf-verify",
+      agent: "l3sf-verify",
       status,
       output_artifacts: [{
         artifact_id: artifactId,
@@ -509,7 +509,7 @@ function mergeEnvelope(nn: string, slug: string, kind: "T28" | "T29", ctx: {
         kind: "merge",
         proposed_state: "done",
         current_state_observed: "ready-to-merge",
-        agent: "dsf-merge",
+        agent: "l3sf-merge",
         output_artifacts: [{
           artifact_id: `merge-${MERGE_COMMIT}`,
           type: "merge-record",
@@ -560,7 +560,7 @@ function mergeEnvelope(nn: string, slug: string, kind: "T28" | "T29", ctx: {
       kind: "merge",
       proposed_state: "awaiting-human-decision",
       current_state_observed: "ready-to-merge",
-      agent: "dsf-merge",
+      agent: "l3sf-merge",
       status: "human_decision_required",
       output_artifacts: [{
         artifact_id: `merge-record-attempt-${MERGE_COMMIT}`,
@@ -636,12 +636,12 @@ function runTransition(args: {
 // ===========================================================================
 
 test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T29)", () => {
-  const target = mkdtempSync(join(tmpdir(), "dsf-qa-e2e-"));
+  const target = mkdtempSync(join(tmpdir(), "l3sf-qa-e2e-"));
   process.env["QA_TARGET"] = target;
 
-  // Bootstrap the target repo (Phase A from the qa-e2e-dsf skill).
+  // Bootstrap the target repo (Phase A from the qa-e2e-l3sf skill).
   spawnSync("git", ["init", "-q"], { cwd: target });
-  spawnSync("git", ["config", "user.email", "qa@dsf.local"], { cwd: target });
+  spawnSync("git", ["config", "user.email", "qa@l3sf.local"], { cwd: target });
   spawnSync("git", ["config", "user.name", "QA Regression"], { cwd: target });
   spawnSync("git", ["commit", "--allow-empty", "-q", "-m", "init"], { cwd: target });
   // Ticket 12 (rerun): every audit binding and envelope pin below carries
@@ -650,7 +650,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
   IMPLEMENT_COMMIT = spawnSync("git", ["rev-parse", "HEAD"], { cwd: target, encoding: "utf8" })
     .stdout.trim();
 
-  const setupResult = runDsf({}, "setup",
+  const setupResult = runL3sf({}, "setup",
     "--non-interactive",
     "--tracker=local",
     "--labels=keep",
@@ -659,7 +659,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
     `--cwd=${target}`,
   );
   assert.equal(setupResult.status, 0,
-    `dsf setup failed: ${setupResult.stderr}`);
+    `l3sf setup failed: ${setupResult.stderr}`);
 
   const counter = { i: 0 };
   const results: TransitionResult[] = [];
@@ -690,7 +690,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
 
   // ---- T05 (needs-info -> needs-triage) ----
   // Seed at needs-info, manually flip Status + add ## Comments, then dispatch
-  // triage again. Manual Status edit is the qa-e2e-dsf skill's documented
+  // triage again. Manual Status edit is the qa-e2e-l3sf skill's documented
   // recovery-path maneuver.
   const t05 = seedTicket(target, counter, { title: "vague-request", status: "needs-info" });
   {
@@ -728,7 +728,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
   // path: the probe returns "absent", the Refine Sub-agent runs, and
   // refine proposes needs-info. This row pins the spec-bearing path: when
   // `.scratch/<feature>/spec.md` is durable at the dispatch's current iter,
-  // the ADR-0020 fast-forward applies T06 with a `dsf-spec-probe` envelope
+  // the ADR-0020 fast-forward applies T06 with a `l3sf-spec-probe` envelope
   // and the Sub-agent (and therefore T07) never runs — the ticket lands at
   // `spec-awaiting-human` and the audit records the probe marker. T07 is
   // only reachable for spec-less features (documented in docs/spec.md).
@@ -779,14 +779,14 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
       {
         event_id: "evt-note-0001", event_type: "note", transition_id: "T06",
         from_state: "", to_state: "", actor_type: "orchestrator",
-        actor_id: "dsf-orchestrator", operation_id: "op-note-1",
+        actor_id: "l3sf-orchestrator", operation_id: "op-note-1",
         reason: "acceptance-criteria checklist replaced from spec.md (spec_version=x)",
         evidence_refs: [], timestamp: "2026-10-16T00:00:00.000Z",
       },
       {
         event_id: "evt-note-0002", event_type: "note", transition_id: "T06",
         from_state: "", to_state: "", actor_type: "orchestrator",
-        actor_id: "dsf-orchestrator", operation_id: "op-note-2",
+        actor_id: "l3sf-orchestrator", operation_id: "op-note-2",
         reason: "research provenance re-rendered from spec.md changelog",
         evidence_refs: [], timestamp: "2026-10-16T00:00:01.000Z",
       },
@@ -961,7 +961,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
   // The verify gate extracts the implementation commit from the last T11
   // audit event's reason via the regex
   // `/\[commit: ([0-9a-f]{7,40}); spec [^\]]*\]\s*$/i`. Seed a T11 event whose
-  // reason ends with that binding bracket. This is the qa-e2e-dsf skill's
+  // reason ends with that binding bracket. This is the qa-e2e-l3sf skill's
   // fixture setup pattern: the transition itself is what's exercised.
   const t11BindingReason =
     `qa-e2e regression: pre-seeded T11 for verify-gate reference [commit: ${IMPLEMENT_COMMIT}; spec ${SPEC_VERSION}; acceptance criteria ${AC_VERSION}]`;
@@ -975,7 +975,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
       from_state: "ready-to-implement",
       to_state: "ready-for-ci",
       actor_type: "agent",
-      actor_id: "dsf-implement",
+      actor_id: "l3sf-implement",
       operation_id: "op-pre-t11",
       reason: t11BindingReason,
       evidence_refs: [{ artifact_id: `commit-${IMPLEMENT_COMMIT}` }],
@@ -999,7 +999,7 @@ test("qa-e2e: every current-scope transition driven through the CLI seam (T01..T
       from_state: "ready-to-implement",
       to_state: "ready-for-ci",
       actor_type: "agent",
-      actor_id: "dsf-implement",
+      actor_id: "l3sf-implement",
       operation_id: "op-pre-t11",
       reason: t11BindingReason,
       evidence_refs: [{ artifact_id: `commit-${IMPLEMENT_COMMIT}` }],

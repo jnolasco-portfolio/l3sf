@@ -1,8 +1,8 @@
-// CLI-driven tests for `dsf resume <NN> [--feature=<slug>]` (ticket 04). The
+// CLI-driven tests for `l3sf resume <NN> [--feature=<slug>]` (ticket 04). The
 // verb inspects a ticket's current state and routes to whatever is pending:
 // a Sub-agent dispatch (delegated to the `dispatch` verb handler), a
 // human-gate answer (a printed hint + exit 1), or a refusal when nothing is
-// resumable. These tests drive the real `bin/dsf.ts` binary with a mock
+// resumable. These tests drive the real `bin/l3sf.ts` binary with a mock
 // opencode binary (the replay driver) so the dispatch-delegation path is
 // exercised end-to-end without an LLM:
 //   1. needs-triage resumes by dispatching the Triage Sub-agent (T02)
@@ -31,14 +31,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const DRIVER_PATH = join(PROJECT_ROOT, "tests", "engine", "replay-driver.mjs");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-resume-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-resume-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -75,7 +75,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(
+function runL3sf(
   env: Record<string, string>,
   ...args: string[]
 ): CliResult {
@@ -95,7 +95,7 @@ function triageAcceptEnvelope(): object {
   return {
     operation_id: "op-replay-triage-1",
     ticket_id: ".scratch/engine-inversion/issues/03-dispatch-verb-triage-only.md",
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",
@@ -155,10 +155,10 @@ test("resume: needs-triage resumes by dispatching the Triage Sub-agent (T02)", (
     );
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "resume",
       "04",
@@ -203,7 +203,7 @@ test("resume: spec-awaiting-human prints the answer-gate hint and exits 1", () =
       "resume-verb",
       `Status: spec-awaiting-human\n\n# 04\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "resume",
       "04",
@@ -215,7 +215,7 @@ test("resume: spec-awaiting-human prints the answer-gate hint and exits 1", () =
     const summary = JSON.parse(result.stdout.trim());
     assert.equal(summary.kind, "awaiting_human_decision");
     assert.equal(summary.state, "spec-awaiting-human");
-    assert.match(summary.next_command, /dsf answer-gate 04 --decision=<decision>/);
+    assert.match(summary.next_command, /l3sf answer-gate 04 --decision=<decision>/);
   } finally {
     cleanup();
   }
@@ -231,7 +231,7 @@ test("resume: done refuses with TICKET_TERMINAL", () => {
       "resume-verb",
       `Status: done\n\n# 04\n\n## Audit\n`,
     );
-    const result = runDsf({}, "resume", "04", "--feature=engine-inversion", `--cwd=${dir}`);
+    const result = runL3sf({}, "resume", "04", "--feature=engine-inversion", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_TERMINAL");
@@ -253,7 +253,7 @@ test("resume: a mid-workflow state with no next verb refuses with TICKET_NOT_RES
       "resume-verb",
       `Status: needs-info\n\n# 04\n\n## Audit\n`,
     );
-    const result = runDsf({}, "resume", "04", "--feature=engine-inversion", `--cwd=${dir}`);
+    const result = runL3sf({}, "resume", "04", "--feature=engine-inversion", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_RESUMABLE");
@@ -266,7 +266,7 @@ test("resume: a mid-workflow state with no next verb refuses with TICKET_NOT_RES
 test("resume: a missing ticket exits 1 with TICKET_NOT_FOUND", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf({}, "resume", "99", "--feature=engine-inversion", `--cwd=${dir}`);
+    const result = runL3sf({}, "resume", "99", "--feature=engine-inversion", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_FOUND");
@@ -276,7 +276,7 @@ test("resume: a missing ticket exits 1 with TICKET_NOT_FOUND", () => {
 });
 
 test("resume: no NN exits 1 with TICKET_NOT_SPECIFIED", () => {
-  const result = runDsf({}, "resume");
+  const result = runL3sf({}, "resume");
   assert.equal(result.status, 1);
   const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
   assert.equal(parsed.refusalCode, "TICKET_NOT_SPECIFIED");
@@ -292,7 +292,7 @@ test("resume: ambiguous NN across features exits 1 with AMBIGUOUS_TICKET", () =>
     mkdirSync(bDir, { recursive: true });
     writeFileSync(join(bDir, "04-same-slug.md"), `Status: needs-triage\n\n# 04\n\n## Audit\n`);
 
-    const result = runDsf({}, "resume", "04", `--cwd=${dir}`);
+    const result = runL3sf({}, "resume", "04", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "AMBIGUOUS_TICKET");

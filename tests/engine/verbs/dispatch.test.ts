@@ -1,11 +1,11 @@
-// CLI-driven tests for `dsf dispatch <NN>` refine hydration (ticket 17). The
+// CLI-driven tests for `l3sf dispatch <NN>` refine hydration (ticket 17). The
 // refine worker delivers the spec either as a file it wrote (canonical
 // `uri` + `content_sha256`) or — when the harness leaves it no usable write
 // tool — as inline `content` in the envelope's `output_artifacts`. The
 // `hydrateSpecArtifacts` step in `lib/engine/verbs/dispatch.ts` materializes
 // the inline shape to `.scratch/<feature>/spec.md` and canonicalizes the
 // artifact before the T06 decision runs. These tests drive the real
-// `bin/dsf.ts` binary with the mock opencode replay driver and a canned refine
+// `bin/l3sf.ts` binary with the mock opencode replay driver and a canned refine
 // envelope asserted:
 //   1. inline content -> spec.md written at `.scratch/<feature>/spec.md` with
 //      the exact content, dispatch applies T06 (exit 0), and the transition
@@ -32,17 +32,17 @@ import { fileURLToPath } from "node:url";
 import { SPEC_ELEMENTS } from "../../../lib/refine-analysis.ts";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const DRIVER_PATH = join(PROJECT_ROOT, "tests", "engine", "replay-driver.mjs");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
-const FEATURE = "dsf-hydrate";
+const FEATURE = "l3sf-hydrate";
 const TICKET_ID = `.scratch/${FEATURE}/issues/01-trailing-braces.md`;
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-hydrate-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-hydrate-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -59,7 +59,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(env: Record<string, string>, ...args: string[]): CliResult {
+function runL3sf(env: Record<string, string>, ...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -192,7 +192,7 @@ function refineEnvelope(overrides: {
   return {
     operation_id: "op-refine-hydrate-1",
     ticket_id: TICKET_ID,
-    agent: "dsf-refine",
+    agent: "l3sf-refine",
     status: "succeeded",
     proposed_state: overrides.proposed_state ?? "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
@@ -238,10 +238,10 @@ test("dispatch: refine with inline spec content hydrates spec.md and applies T06
     seedTicket(dir);
     const envelopePath = writeCannedEnvelope(dir, refineEnvelope({}));
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -312,10 +312,10 @@ test("dispatch: a specification artifact that names a written file is hashed by 
       }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -343,10 +343,10 @@ test("dispatch: refine honors a real artifact uri over the spec.md fallback", ()
       refineEnvelope({ uri }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -384,10 +384,10 @@ test("dispatch: a canonical (uri + sha) refine artifact is accepted without hydr
       }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -438,10 +438,10 @@ test("dispatch: T06 renders the body checklist from spec.md (replace mode)", () 
       }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -493,10 +493,10 @@ test("dispatch: refine hydrates a stray uri outside .scratch to the canonical fa
       refineEnvelope({ uri: strayUri }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -540,8 +540,8 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
       dir,
       refineEnvelope({ proposed_state: "wontfix" }),
     );
-    const rejectResult = runDsf(
-      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: rejectPath },
+    const rejectResult = runL3sf(
+      { OPENCODE_BIN: DRIVER_PATH, L3SF_REPLAY_ENVELOPE: rejectPath },
       "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
     );
     // The reject path exits non-zero (refused); we only need its audit event.
@@ -551,8 +551,8 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
     // inline spec hydration path — the envelope itself is trivial, the point
     // is to capture the transition event's ticket_id).
     const transitionPath = writeCannedEnvelope(dir, refineEnvelope({}));
-    const transResult = runDsf(
-      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: transitionPath },
+    const transResult = runL3sf(
+      { OPENCODE_BIN: DRIVER_PATH, L3SF_REPLAY_ENVELOPE: transitionPath },
       "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
     );
     assert.equal(transResult.status, 0, `transition should succeed; stderr: ${transResult.stderr}`);
@@ -597,7 +597,7 @@ test("dispatch: both transition and rejection events share relative ticket_id fo
 
 test("dispatch: event_ids are unique across multiple dispatches on the same ticket", () => {
   // QA r3 Bug 06 part (a): `makeEventIdGenerator()` was a per-call closure
-  // starting at 0, so every `dsf dispatch` process restarted at
+  // starting at 0, so every `l3sf dispatch` process restarted at
   // `evt-dispatch-0001` and collided with prior runs. Production now seeds
   // the counter from the ticket's existing audit log.
   const dir = makeTempDir();
@@ -616,8 +616,8 @@ test("dispatch: event_ids are unique across multiple dispatches on the same tick
         dir,
         refineEnvelope({ proposed_state: "wontfix" }),
       );
-      const result = runDsf(
-        { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: envelopePath },
+      const result = runL3sf(
+        { OPENCODE_BIN: DRIVER_PATH, L3SF_REPLAY_ENVELOPE: envelopePath },
         "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
       );
       assert.notEqual(result.status, 0, `dispatch ${i} should refuse`);
@@ -663,8 +663,8 @@ test("dispatch: audit events are non-decreasing by timestamp", () => {
     // AC checklist note) so the log contains both a note and a transition
     // event with strict timestamp ordering.
     const envelopePath = writeCannedEnvelope(dir, refineEnvelope({}));
-    const result = runDsf(
-      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: envelopePath },
+    const result = runL3sf(
+      { OPENCODE_BIN: DRIVER_PATH, L3SF_REPLAY_ENVELOPE: envelopePath },
       "dispatch", "01", `--feature=${FEATURE}`, `--cwd=${dir}`,
     );
     assert.equal(result.status, 0, `transition should succeed; stderr: ${result.stderr}`);
@@ -714,7 +714,7 @@ test("dispatch: audit events are non-decreasing by timestamp", () => {
 });
 // The T06 gate must be backed by the file, not only by the envelope's claim.
 // `decideTransition` is a pure function with no filesystem access, so the
-// file-side check the Refine prompt promises (`dsf-refine.md`: "The Orchestrator
+// file-side check the Refine prompt promises (`l3sf-refine.md`: "The Orchestrator
 // reads the file you claim and checks `specMetadataMatches` before dispatching")
 // lives in the dispatch verb. These three tests are the QA r3 Bug 04 regression:
 // a run that claims every version and section while the file says otherwise must
@@ -742,10 +742,10 @@ The parser silently mis-handles trailing closing braces in arithmetic.
       refineEnvelope({ specContent: thinSpec }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -795,10 +795,10 @@ test("dispatch: T06 is refused when the spec file's versions differ from the cla
       }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -837,10 +837,10 @@ test("dispatch: a refine refusal (needs-info) is not blocked by the spec-claim c
       }),
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "dispatch",
       "01",
@@ -880,15 +880,15 @@ test("dispatch: an implement dispatch refuses a ticket with no acceptance criter
 # 05: FR-3 — static assets
 
 **What to build:** Express serves static assets at \`/\` and \`/static/app.js\`.
-**Source:** .scratch/dsf-hydrate/spec.md
+**Source:** .scratch/l3sf-hydrate/spec.md
 
 ## Audit
 `,
       "utf8",
     );
 
-    const result = runDsf(
-      { OPENCODE_BIN: DRIVER_PATH, DSF_REPLAY_ENVELOPE: "/nonexistent" },
+    const result = runL3sf(
+      { OPENCODE_BIN: DRIVER_PATH, L3SF_REPLAY_ENVELOPE: "/nonexistent" },
       "dispatch",
       "01",
       `--feature=${FEATURE}`,

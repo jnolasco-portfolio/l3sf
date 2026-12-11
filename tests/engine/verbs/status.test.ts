@@ -12,13 +12,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-status-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-status-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -60,7 +60,7 @@ function makeAuditEvent(timestamp: string): object {
     from_state: "needs-triage",
     to_state: "needs-info",
     actor_type: "agent",
-    actor_id: "dsf-triage",
+    actor_id: "l3sf-triage",
     operation_id: "op-1",
     reason: "stub",
     evidence_refs: [],
@@ -74,7 +74,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(...args: string[]): CliResult {
+function runL3sf(...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -93,7 +93,7 @@ test("status: lists every ticket across all features by default", () => {
     writeTicket(dir, "alpha", "02", "second", "ready-to-spec");
     writeTicket(dir, "beta", "01", "third", "done");
 
-    const result = runDsf("status", `--cwd=${dir}`);
+    const result = runL3sf("status", `--cwd=${dir}`);
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
     const out = result.stdout;
     assert.match(out, /01-first\.md/);
@@ -113,7 +113,7 @@ test("status: --feature=<slug> restricts output to that feature", () => {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
     writeTicket(dir, "beta", "01", "third", "done");
 
-    const result = runDsf("status", "--feature=alpha", `--cwd=${dir}`);
+    const result = runL3sf("status", "--feature=alpha", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /01-first\.md/);
     assert.doesNotMatch(result.stdout, /01-third\.md/);
@@ -129,7 +129,7 @@ test("status: shows the last audit timestamp when present", () => {
       makeAuditEvent("2026-09-18T12:00:00Z"),
     ]);
 
-    const result = runDsf("status", `--cwd=${dir}`);
+    const result = runL3sf("status", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /2026-09-18T12:00:00Z/);
   } finally {
@@ -142,7 +142,7 @@ test("status: --format=json emits line-delimited JSON rows", () => {
   try {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
 
-    const result = runDsf("status", "--format=json", `--cwd=${dir}`);
+    const result = runL3sf("status", "--format=json", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const lines = result.stdout.trim().split("\n");
     assert.equal(lines.length, 1);
@@ -161,7 +161,7 @@ test("status: --format=json emits line-delimited JSON rows", () => {
 test("status: prints '(no tickets)' when no .scratch/ exists", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf("status", `--cwd=${dir}`);
+    const result = runL3sf("status", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /no tickets/);
   } finally {
@@ -169,7 +169,7 @@ test("status: prints '(no tickets)' when no .scratch/ exists", () => {
   }
 });
 
-// QA r3 F4: `dsf status` used to ignore a positional ticket id, listing
+// QA r3 F4: `l3sf status` used to ignore a positional ticket id, listing
 // every ticket even when the caller passed one. The CLI implied a filter
 // it did not apply. With a positional, status now narrows to that single
 // NN and refuses with the same codes the other read verbs use when the
@@ -181,7 +181,7 @@ test("status: a positional NN filters the listing to that one ticket", () => {
     writeTicket(dir, "alpha", "02", "second", "spec-awaiting-human");
     writeTicket(dir, "alpha", "03", "third", "ready-to-implement");
 
-    const result = runDsf("status", "02", `--cwd=${dir}`);
+    const result = runL3sf("status", "02", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const lines = result.stdout.trim().split("\n");
     assert.equal(lines.length, 1);
@@ -197,7 +197,7 @@ test("status: a positional NN with no match exits 1 with TICKET_NOT_FOUND", () =
   const dir = makeTempDir();
   try {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
-    const result = runDsf("status", "99", `--cwd=${dir}`);
+    const result = runL3sf("status", "99", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_FOUND");
@@ -211,7 +211,7 @@ test("status: a positional NN matching multiple features exits 1 with AMBIGUOUS_
   try {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
     writeTicket(dir, "beta", "01", "first", "needs-triage");
-    const result = runDsf("status", "01", `--cwd=${dir}`);
+    const result = runL3sf("status", "01", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "AMBIGUOUS_TICKET");
@@ -226,7 +226,7 @@ test("status: a positional NN combined with --feature still narrows to one row",
   try {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
     writeTicket(dir, "beta", "01", "first", "needs-triage");
-    const result = runDsf("status", "01", "--feature=alpha", `--cwd=${dir}`);
+    const result = runL3sf("status", "01", "--feature=alpha", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /01-first/);
   } finally {

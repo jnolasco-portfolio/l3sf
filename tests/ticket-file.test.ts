@@ -41,7 +41,7 @@ import { serializeAuditEvent, type AuditEvent } from "../lib/audit-log.ts";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-ticket-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-ticket-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -55,13 +55,13 @@ function cleanup(): void {
 function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
   return {
     event_id: "evt-001",
-    ticket_id: ".scratch/dsf-v0/issues/01-x.md",
+    ticket_id: ".scratch/l3sf-v0/issues/01-x.md",
     event_type: "transition",
     transition_id: "T01",
     from_state: "needs-triage",
     to_state: "needs-info",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-001",
     reason: "Missing information",
     evidence_refs: [],

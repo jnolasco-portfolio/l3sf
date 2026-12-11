@@ -38,7 +38,7 @@ function captureStreams(): { stdout: CaptureStream; stderr: CaptureStream } {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-router-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-router-"));
   tempDirs.push(dir);
   return dir;
 }

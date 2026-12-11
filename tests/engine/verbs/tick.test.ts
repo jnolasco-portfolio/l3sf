@@ -1,6 +1,6 @@
-// CLI-driven tests for `dsf tick <NN> [--feature=<slug>] [--on-gate=<mode>]
+// CLI-driven tests for `l3sf tick <NN> [--feature=<slug>] [--on-gate=<mode>]
 // [--dry-run] [--json] [--max-wallclock=<duration>]` (F1 of the
-// dsf-automation-features plan). The verb reads a ticket's state and:
+// l3sf-automation-features plan). The verb reads a ticket's state and:
 //   - dispatches the resolved Sub-agent once (when the state is
 //     dispatchable),
 //   - reports / pauses / skips a human-gate state (--on-gate=report|pause|skip),
@@ -8,7 +8,7 @@
 //   - prints a dry-run prediction without running a worker,
 //   - caps the wallclock the dispatch is allowed to consume.
 //
-// These tests drive the real `bin/dsf.ts` binary with the mock opencode
+// These tests drive the real `bin/l3sf.ts` binary with the mock opencode
 // replay driver so the dispatch path is exercised end-to-end without an
 // LLM, mirroring the resume / dispatch verb test shape.
 
@@ -28,14 +28,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const DRIVER_PATH = join(PROJECT_ROOT, "tests", "engine", "replay-driver.mjs");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-tick-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-tick-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -72,7 +72,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(
+function runL3sf(
   env: Record<string, string>,
   ...args: string[]
 ): CliResult {
@@ -110,7 +110,7 @@ function triageAcceptEnvelope(): object {
   return {
     operation_id: "op-replay-triage-1",
     ticket_id: ".scratch/engine-inversion/issues/01-tick-verb.md",
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",
@@ -153,10 +153,10 @@ test("tick: needs-triage dispatches the Triage Sub-agent and exits 0", () => {
     );
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "tick",
       "01",
@@ -194,7 +194,7 @@ test("tick: spec-awaiting-human with --on-gate=report prints the gate hint and e
       "tick-verb",
       `Status: spec-awaiting-human\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -206,7 +206,7 @@ test("tick: spec-awaiting-human with --on-gate=report prints the gate hint and e
     const summary = JSON.parse(result.stdout.trim());
     assert.equal(summary.kind, "awaiting_human_decision");
     assert.equal(summary.state, "spec-awaiting-human");
-    assert.match(summary.next_command, /dsf answer-gate 01 --decision=/);
+    assert.match(summary.next_command, /l3sf answer-gate 01 --decision=/);
     // No audit event written.
     const events = auditEvents(readFileSync(ticketPath, "utf8"));
     assert.equal(events.length, 0);
@@ -226,7 +226,7 @@ test("tick: spec-awaiting-human with --on-gate=pause produces no stdout and exit
       "tick-verb",
       `Status: spec-awaiting-human\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -252,7 +252,7 @@ test("tick: spec-awaiting-human with --on-gate=skip produces no stdout and exits
       "tick-verb",
       `Status: spec-awaiting-human\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -278,7 +278,7 @@ test("tick: a terminal state (done) refuses with TICKET_TERMINAL and exits 1", (
       "tick-verb",
       `Status: done\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -303,7 +303,7 @@ test("tick: a terminal state (wontfix) refuses with TICKET_TERMINAL and exits 1"
       "tick-verb",
       `Status: wontfix\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -329,7 +329,7 @@ test("tick: awaiting-human-decision follows the --on-gate branch (no dispatch)",
       "tick-verb",
       `Status: awaiting-human-decision\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -359,7 +359,7 @@ test("tick: needs-info refuses with TICKET_NOT_RESUMABLE and writes no audit eve
       "tick-verb",
       `Status: needs-info\n\n# 01\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -388,7 +388,7 @@ test("tick: --dry-run prints a prediction and writes nothing", () => {
       "tick-verb",
       FRESH_TICKET,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -414,7 +414,7 @@ test("tick: --dry-run prints a prediction and writes nothing", () => {
 test("tick: a missing ticket exits 1 with TICKET_NOT_FOUND", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "99",
@@ -439,7 +439,7 @@ test("tick: ambiguous NN across features exits 1 with AMBIGUOUS_TICKET", () => {
     mkdirSync(bDir, { recursive: true });
     writeFileSync(join(bDir, "01-same.md"), FRESH_TICKET);
 
-    const result = runDsf({}, "tick", "01", `--cwd=${dir}`);
+    const result = runL3sf({}, "tick", "01", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "AMBIGUOUS_TICKET");
@@ -450,7 +450,7 @@ test("tick: ambiguous NN across features exits 1 with AMBIGUOUS_TICKET", () => {
 });
 
 test("tick: no NN exits 1 with TICKET_NOT_SPECIFIED", () => {
-  const result = runDsf({}, "tick");
+  const result = runL3sf({}, "tick");
   assert.equal(result.status, 1);
   const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
   assert.equal(parsed.refusalCode, "TICKET_NOT_SPECIFIED");
@@ -469,10 +469,10 @@ test("tick: --max-wallclock=1ms trips TICKET_TIMEOUT and writes no transition ev
     );
     // Use the real worker path but with a 1ms wallclock; the dispatch
     // cannot complete in 1ms so the verb must surface TICKET_TIMEOUT.
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: writeCannedEnvelope(dir, triageAcceptEnvelope()),
+        L3SF_REPLAY_ENVELOPE: writeCannedEnvelope(dir, triageAcceptEnvelope()),
       },
       "tick",
       "01",
@@ -514,7 +514,7 @@ test("tick: dispatch rejection surfaces DISPATCH_REJECTED on stderr", () => {
     const refine = {
       operation_id: "op-tick-refine-1",
       ticket_id: ".scratch/engine-inversion/issues/01-tick-verb.md",
-      agent: "dsf-refine",
+      agent: "l3sf-refine",
       status: "succeeded",
       proposed_state: "spec-awaiting-human",
       current_state_observed: "ready-to-spec",
@@ -540,10 +540,10 @@ test("tick: dispatch rejection surfaces DISPATCH_REJECTED on stderr", () => {
         elements: [],
       },
     };
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: writeCannedEnvelope(dir, refine),
+        L3SF_REPLAY_ENVELOPE: writeCannedEnvelope(dir, refine),
       },
       "tick",
       "01",
@@ -562,7 +562,7 @@ test("tick: dispatch rejection surfaces DISPATCH_REJECTED on stderr", () => {
 test("tick: a Policy:-flagged ticket at spec-awaiting-human still routes to the gate branch (auto-fire is the gate verb's concern, not tick's)", () => {
   // The tick verb does not itself auto-fire T08/T26; that's a
   // state-machine concern handled by dispatchUnderLock's policy guard on
-  // a hand-driven `dsf answer-gate --decision=approve_refinement` call.
+  // a hand-driven `l3sf answer-gate --decision=approve_refinement` call.
   // tick is a thin wrapper; the spec-awaiting-human state still routes
   // to the --on-gate branch regardless of Policy. The integration test
   // for auto-fire lives in tests/policy-guard.test.ts. Here we just
@@ -585,7 +585,7 @@ Policy:
 ## Audit
 `,
     );
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "tick",
       "01",
@@ -619,10 +619,10 @@ test("tick: the per-ticket .lock and .tmp are cleaned up after a successful disp
       FRESH_TICKET,
     );
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "tick",
       "01",

@@ -12,7 +12,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
-      message: "usage: dsf ticket <NN> [--feature=<slug>]",
+      message: "usage: l3sf ticket <NN> [--feature=<slug>]",
     });
     return 1;
   }
@@ -24,7 +24,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       : null;
 
   // QA r3 F1: match the read-verb parity other verbs (status, tickets,
-  // policy) ship today. `dsf ticket` always wrote markdown; both `--format=json`
+  // policy) ship today. `l3sf ticket` always wrote markdown; both `--format=json`
   // and `--json=true` now emit the parsed ticket as JSON so consumers can
   // join on `status`, `auditEvents`, and `body` without re-parsing.
   const formatFlag = args.flags["format"];

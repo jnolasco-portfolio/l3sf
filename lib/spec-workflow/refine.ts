@@ -1,6 +1,6 @@
-// `dsf_refine` bridge implementation (ticket 01 of the off-engine spec
+// `l3sf_refine` bridge implementation (ticket 01 of the off-engine spec
 // workflow bridge; see
-// `/home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md`).
+// `plan/off-engine-spec-workflow-bridge.md`).
 //
 // Reads `.scratch/<feature>/intent.md`, lifts the prose under the 18 canonical
 // `SPEC_SECTION_HEADINGS`, runs the research phase (context7 calls per
@@ -12,11 +12,11 @@
 // engine's T06 fast-forward uses).
 //
 // Why this lives in the bridge and not in the engine: the off-engine path
-// (opencode against a target repo, no `dsf run` / `dsf tui`) cannot invoke
+// (opencode against a target repo, no `l3sf run` / `l3sf tui`) cannot invoke
 // `skill_run`, so it cannot drive the full engine pipeline. The bridge
 // mirrors the engine's refine step's surface — same 18 sections, same
-// frontmatter, same changelog shape — so a subsequent `dsf run --prompt`
-// can `dsf intake` the resulting spec unchanged. The bridge is deliberately
+// frontmatter, same changelog shape — so a subsequent `l3sf run --prompt`
+// can `l3sf intake` the resulting spec unchanged. The bridge is deliberately
 // a *third* tool set (alongside `READ_ONLY_TOOL_NAMES` and
 // `STATE_MUTATING_TOOL_NAMES`); it does not relax the engine's precondition
 // guard or re-host `skill_run`.
@@ -255,8 +255,8 @@ function renderSpec(args: {
   // Raw contents of the prior spec.md (if any). Used to (a) diff the
   // 18 canonical sections against this round's bodies so the new
   // changelog entry records what actually changed, and (b) preserve the
-  // prior changelog entries so successive `dsf_refine` calls accumulate
-  // rather than overwrite. Ticket 02 (qa-e2e-dsf G2).
+  // prior changelog entries so successive `l3sf_refine` calls accumulate
+  // rather than overwrite. Ticket 02 (qa-e2e-l3sf G2).
   priorSpec: string | null;
 }): string {
   const priorSections = extractPriorSpecSections(args.priorSpec);
@@ -272,7 +272,7 @@ function renderSpec(args: {
   out.push(`# ${args.feature} — Off-engine refined spec`);
   out.push("");
   out.push(
-    `> Refined by the off-engine \`dsf_refine\` bridge on ${DATE_ISO()}. ` +
+    `> Refined by the off-engine \`l3sf_refine\` bridge on ${DATE_ISO()}. ` +
       `Intent lifted from ${args.intentPath}. ` +
       `Research phase counts: ${formatResearchProvenance(args.research)}.`,
   );
@@ -462,7 +462,7 @@ function formatChangelogEntry(args: FormatEntryArgs): string {
   lines.push(`### [${args.specVersion}] ${args.date}`);
   lines.push("");
   lines.push(`**Summary:** ${formatEntrySummary(args.diff, args.hadPriorSpec)}`);
-  // Contract (`skills/dsf-refine/envelope.md` § changelog entry format):
+  // Contract (`skills/l3sf-refine/envelope.md` § changelog entry format):
   // "comma-separated SPEC_ELEMENTS keys that changed". `lifted` sections are
   // verbatim carry-overs from the prior spec, so listing them would report
   // the whole spec as affected on every re-refine (QA 2026-10-16-full, bug 03).
@@ -491,7 +491,7 @@ function formatEntrySummary(
   hadPriorSpec: boolean,
 ): string {
   if (!hadPriorSpec) {
-    return "Initial spec refined from intent.md via the off-engine `dsf_refine` bridge.";
+    return "Initial spec refined from intent.md via the off-engine `l3sf_refine` bridge.";
   }
   const counts: Record<SectionDiffMarker, number> = {
     appended: 0,
@@ -764,8 +764,8 @@ export class MissingIntentError extends Error {
   constructor(intentPath: string) {
     super(
       `intent.md not found at '${intentPath}'. Write the intent first ` +
-        `(hand-authored, or via /dsf-to-spec in dsf tui / dsf run --prompt), ` +
-        `then re-run dsf_refine.`,
+        `(hand-authored, or via /l3sf-to-spec in l3sf tui / l3sf run --prompt), ` +
+        `then re-run l3sf_refine.`,
     );
     this.name = "MissingIntentError";
     this.intentPath = intentPath;

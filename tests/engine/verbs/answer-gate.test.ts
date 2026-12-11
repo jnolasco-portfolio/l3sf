@@ -1,7 +1,7 @@
-// CLI-driven tests for `dsf answer-gate <NN> --decision=<decision>
+// CLI-driven tests for `l3sf answer-gate <NN> --decision=<decision>
 // [--feature=<slug>]` (ticket 04). The verb records a human-gate decision via
 // the 13-step procedure (no LLM involved — the decision is supplied on the
-// CLI), so these tests drive the real `bin/dsf.ts` binary against fixture
+// CLI), so these tests drive the real `bin/l3sf.ts` binary against fixture
 // tickets on disk and assert:
 //   1. a late-stage transition (spec-awaiting-human -> ready-to-implement via
 //      T08) exits 0, rewrites the Status line, and appends exactly one
@@ -30,13 +30,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-answer-gate-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-answer-gate-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -67,7 +67,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(...args: string[]): CliResult {
+function runL3sf(...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -118,7 +118,7 @@ test("answer-gate: approve_refinement on a spec-awaiting-human ticket transition
       "answer-gate-verb",
       SPEC_GATE_TICKET,
     );
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "04",
       "--decision=approve_refinement",
@@ -169,7 +169,7 @@ test("answer-gate: ship on an awaiting-human-decision ticket transitions via T26
       "answer-gate-verb",
       HUMAN_DECISION_TICKET,
     );
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "04",
       "--decision=ship",
@@ -204,7 +204,7 @@ test("answer-gate: reject on a spec-awaiting-human ticket transitions via T10 to
       "answer-gate-verb",
       SPEC_GATE_TICKET,
     );
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "04",
       "--decision=reject",
@@ -240,7 +240,7 @@ test("answer-gate: approve_refinement without --spec-version exits 1 with SPEC_V
       "answer-gate-verb",
       SPEC_GATE_TICKET,
     );
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "04",
       "--decision=approve_refinement",
@@ -278,7 +278,7 @@ test("answer-gate: an illegal decision for the current state exits 1 with INVALI
       "answer-gate-verb",
       SPEC_GATE_TICKET,
     );
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "04",
       "--decision=ship",
@@ -319,7 +319,7 @@ test("answer-gate: a non-human-gate state exits 1 with TICKET_NOT_AT_HUMAN_GATE"
       "answer-gate-verb",
       `Status: needs-triage\n\n# 04\n\n## Audit\n`,
     );
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "04",
       "--decision=approve_refinement",
@@ -339,7 +339,7 @@ test("answer-gate: a non-human-gate state exits 1 with TICKET_NOT_AT_HUMAN_GATE"
 test("answer-gate: a missing ticket exits 1 with TICKET_NOT_FOUND", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "99",
       "--decision=approve_refinement",
@@ -364,7 +364,7 @@ test("answer-gate: an unknown --decision exits 1 with INVALID_DECISION", () => {
       "answer-gate-verb",
       SPEC_GATE_TICKET,
     );
-    const result = runDsf(
+    const result = runL3sf(
       "answer-gate",
       "04",
       "--decision=bogus",
@@ -380,7 +380,7 @@ test("answer-gate: an unknown --decision exits 1 with INVALID_DECISION", () => {
 });
 
 test("answer-gate: no NN exits 1 with TICKET_NOT_SPECIFIED", () => {
-  const result = runDsf("answer-gate", "--decision=ship");
+  const result = runL3sf("answer-gate", "--decision=ship");
   assert.equal(result.status, 1);
   const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
   assert.equal(parsed.refusalCode, "TICKET_NOT_SPECIFIED");

@@ -184,10 +184,10 @@ const COMMAND_NOT_FOUND = /not found|no such file/i;
 // step's `kind` (e.g. `static-analysis`) and route to `infrastructure` (T16,
 // awaiting-human-decision) because no in-scope implementation pass can fix a
 // missing node_modules, an undeclared `@types/X`, or a tool that's not on
-// PATH. The DSF gate blocks `npm install` so an Implement Sub-agent cannot
+// PATH. The L3SF gate blocks `npm install` so an Implement Sub-agent cannot
 // recover from these — they need a human to adjust the environment. The
 // run17 implement stderr ("Typecheck requires node_modules to be installed;
-// the DSF gate blocks npm install commands") is the canonical example.
+// the L3SF gate blocks npm install commands") is the canonical example.
 const ENV_CLASS_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
   {
     pattern: /error TS2307: Cannot find module ['"][^'"]+['"]/,
@@ -233,7 +233,7 @@ function envClassFromStepOutput(stderr: string, stdout: string): string | null {
 // missing command (exit 127), OR a step whose stderr/stdout shows a known
 // environment-class error pattern (ticket 26 — missing node_modules, missing
 // @types, etc.). The first two could always be fixed by an in-scope
-// implementation pass were one available; the third cannot, because the DSF
+// implementation pass were one available; the third cannot, because the L3SF
 // gate blocks `npm install`.
 export function classifyCiSteps(
   steps: readonly CiStepResult[],
@@ -295,7 +295,7 @@ export function classifyCiSteps(
   // Environment-class override (ticket 26): the step spawned successfully but
   // its output matches a known environment error pattern. The step's nominal
   // `kind` (e.g. `static-analysis` for `npx tsc`) would route T14 (retry),
-  // but the Implement Sub-agent cannot recover — the DSF gate blocks the
+  // but the Implement Sub-agent cannot recover — the L3SF gate blocks the
   // environment fix. Route T16 instead so a human decides.
   if (firstFailing !== undefined) {
     const envReason = envClassFromStepOutput(firstFailing.stderr, firstFailing.stdout);

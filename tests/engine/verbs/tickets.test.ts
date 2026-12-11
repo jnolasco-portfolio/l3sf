@@ -12,13 +12,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-tickets-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-tickets-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -50,7 +50,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(...args: string[]): CliResult {
+function runL3sf(...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -68,7 +68,7 @@ test("tickets: lists every ticket across features with path and status", () => {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
     writeTicket(dir, "beta", "02", "second", "ready-to-spec");
 
-    const result = runDsf("tickets", `--cwd=${dir}`);
+    const result = runL3sf("tickets", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const out = result.stdout;
     assert.match(out, /\.scratch\/alpha\/issues\/01-first\.md/);
@@ -86,7 +86,7 @@ test("tickets: --feature=<slug> restricts to one feature", () => {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
     writeTicket(dir, "beta", "02", "second", "ready-to-spec");
 
-    const result = runDsf("tickets", "--feature=alpha", `--cwd=${dir}`);
+    const result = runL3sf("tickets", "--feature=alpha", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const out = result.stdout;
     assert.match(out, /01-first\.md/);
@@ -101,7 +101,7 @@ test("tickets: --format=json emits line-delimited JSON with feature, nn, slug, p
   try {
     writeTicket(dir, "alpha", "01", "first", "needs-triage");
 
-    const result = runDsf("tickets", "--format=json", `--cwd=${dir}`);
+    const result = runL3sf("tickets", "--format=json", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const row = JSON.parse(result.stdout.trim());
     assert.deepEqual(row, {
@@ -119,7 +119,7 @@ test("tickets: --format=json emits line-delimited JSON with feature, nn, slug, p
 test("tickets: prints '(no tickets)' when .scratch/ has no features", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf("tickets", `--cwd=${dir}`);
+    const result = runL3sf("tickets", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /no tickets/);
   } finally {

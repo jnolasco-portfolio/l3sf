@@ -1,13 +1,13 @@
 // Role-card reference audit.
 //
-// `agents/dsf-<role>.md` is the doc-only audit surface for each role: the
+// `agents/l3sf-<role>.md` is the doc-only audit surface for each role: the
 // place a reviewer who does not read the source goes to learn which module
 // enforces what. That only works if the paths it names resolve.
 //
 // The drift this pins: the engine's cut-over deleted the six model-loop
 // LangGraph subgraphs (`lib/engine/langgraph/subgraphs/{triage,refine,
 // implement,review,verify,research}.ts`) and the prompt-skill consolidation
-// deleted every runtime role's `skills/dsf-<role>/SKILL.md`. The role cards
+// deleted every runtime role's `skills/l3sf-<role>/SKILL.md`. The role cards
 // kept pointing at all of them. A reviewer following a card landed on a
 // missing file with no signal that the card was stale.
 //
@@ -33,7 +33,7 @@ const NON_REPO_PREFIXES = [".scratch/", "agents/factory/"];
 
 function roleCards(): string[] {
   return readdirSync(join(ROOT, "agents"))
-    .filter((e) => e.startsWith("dsf-") && e.endsWith(".md"))
+    .filter((e) => e.startsWith("l3sf-") && e.endsWith(".md"))
     .sort();
 }
 
@@ -68,13 +68,13 @@ test("role cards: each card names the role's bundled prompt", () => {
   // The bundled prompt is the role's single source of truth. A card that
   // does not name it cannot tell a reviewer where the contract lives.
   for (const card of roleCards()) {
-    const role = card.replace(/^dsf-/, "").replace(/\.md$/, "");
+    const role = card.replace(/^l3sf-/, "").replace(/\.md$/, "");
     if (role === "orchestrator") continue; // the router doc names no role prompt
     const src = readFileSync(join(ROOT, "agents", card), "utf8");
     assert.match(
       src,
-      new RegExp(`lib/engine/langgraph/prompts/dsf-${role}\\.md`),
-      `agents/${card} must reference the bundled prompt lib/engine/langgraph/prompts/dsf-${role}.md`,
+      new RegExp(`lib/engine/langgraph/prompts/l3sf-${role}\\.md`),
+      `agents/${card} must reference the bundled prompt lib/engine/langgraph/prompts/l3sf-${role}.md`,
     );
   }
 });

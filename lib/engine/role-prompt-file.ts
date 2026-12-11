@@ -10,39 +10,39 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 
-const ROLE_PROMPT_FILENAME = (role: string): string => `dsf-${role}.md`;
+const ROLE_PROMPT_FILENAME = (role: string): string => `l3sf-${role}.md`;
 
 // The bundled role prompts live in the engine at
 // `lib/engine/langgraph/prompts/` — the only canonical location after the
 // opencode-era `agents/` + `.opencode/agents/` layouts were retired.
 const ROLE_PROMPT_SEARCH_DIRS = ["lib/engine/langgraph/prompts"] as const;
 
-// The role prompt lookup walks up from `DSF_HOME` (the resolved install root)
+// The role prompt lookup walks up from `L3SF_HOME` (the resolved install root)
 // looking for the first directory that contains a `package.json` — the
 // "package root" that ships the bundled role prompts. The search dirs are
 // then resolved relative to that root, so a dispatch with a `--cwd` outside
 // the install still resolves the bundled prompts.
-export function findPackageRoot(dsfHome: string): string {
-  let dir = resolvePath(dsfHome);
+export function findPackageRoot(l3sfHome: string): string {
+  let dir = resolvePath(l3sfHome);
   for (let i = 0; i < 8; i += 1) {
     if (existsSync(resolvePath(dir, "package.json"))) return dir;
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  return resolvePath(dsfHome);
+  return resolvePath(l3sfHome);
 }
 
 /** The bundled prompt file for a role, or `null` when it cannot be found. */
 export function readRolePrompt(
   role: string,
   cwd: string | undefined,
-  dsfHome: string,
+  l3sfHome: string,
 ): string | null {
   const workerCwd = cwd ?? process.cwd();
-  const packageRoot = findPackageRoot(dsfHome);
+  const packageRoot = findPackageRoot(l3sfHome);
   const searchRoots = [
-    ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(dsfHome, d)),
+    ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(l3sfHome, d)),
     ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(workerCwd, d)),
     ...ROLE_PROMPT_SEARCH_DIRS.map((d) => resolvePath(packageRoot, d)),
   ];

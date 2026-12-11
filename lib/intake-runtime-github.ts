@@ -1,5 +1,5 @@
-// Production runtime for `dsf answer-gate` on the GitHub-tracker path
-// (ticket 20 — dsf-as-harness). Closes the deferred gap at
+// Production runtime for `l3sf answer-gate` on the GitHub-tracker path
+// (ticket 20 — l3sf-as-harness). Closes the deferred gap at
 // `lib/intake-runtime.ts:37-39` (the comment in `intake-runtime.ts`
 // notes the GitHub case is not wired today; this runtime is that
 // wiring).
@@ -143,7 +143,7 @@ const PrViewSchema = z.object({
   headRefOid: z.string().min(7),
 });
 
-/** The production runtime for `dsf answer-gate` on the GH path.
+/** The production runtime for `l3sf answer-gate` on the GH path.
  *  See module header for the five-step pipeline. */
 export async function runProductionAnswerGate(
   opts: ProductionAnswerGateOptions,
@@ -217,7 +217,7 @@ export async function runProductionAnswerGate(
   // 5. Build the locked-transition arguments + the audit anchor.
   const operationId = `op-gh-answer-gate-${randomUUID()}`;
   const rationale =
-    `human gate decision via dsf answer-gate on PR-B #${opts.issueNumber}: ` +
+    `human gate decision via l3sf answer-gate on PR-B #${opts.issueNumber}: ` +
     `${prView.url} (head ${prView.headRefOid})`;
 
   if (opts.decision === undefined) {
@@ -302,7 +302,7 @@ function buildAuditAnchorBody(args: {
   prUrl: string;
 }): string {
   return [
-    `## ${args.transitionId} (human gate) — dsf answer-gate applied`,
+    `## ${args.transitionId} (human gate) — l3sf answer-gate applied`,
     ``,
     `- transition: ${args.transitionId}`,
     `- decision: ${args.decision}`,

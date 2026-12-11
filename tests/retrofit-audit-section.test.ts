@@ -66,7 +66,7 @@ Status: needs-triage
 const tempDirs: string[] = [];
 
 function makeRepo(): string {
-  const root = mkdtempSync(join(tmpdir(), "dsf-retrofit-audit-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-retrofit-audit-"));
   tempDirs.push(root);
   mkdirSync(join(root, ".scratch", "test-feature", "issues"), { recursive: true });
   return root;
@@ -224,11 +224,11 @@ test("retrofit-audit-section: a file outside .scratch/ is skipped and unmodified
 test("retrofit-audit-section: isRealTicketPath recognises .scratch/<feature>/issues/*.md", () => {
   const repo = makeRepo();
   assert.equal(
-    isRealTicketPath(join(repo, ".scratch", "dsf-as-harness", "issues", "01-a.md"), repo),
+    isRealTicketPath(join(repo, ".scratch", "l3sf-as-harness", "issues", "01-a.md"), repo),
     true,
   );
   assert.equal(
-    isRealTicketPath(join(repo, ".scratch", "dsf-github-tracker", "issues", "11-b.md"), repo),
+    isRealTicketPath(join(repo, ".scratch", "l3sf-github-tracker", "issues", "11-b.md"), repo),
     true,
   );
   assert.equal(

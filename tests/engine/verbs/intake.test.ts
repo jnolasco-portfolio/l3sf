@@ -1,10 +1,10 @@
-// CLI-driven tests for `dsf intake --feature=<slug> --identity=<id>
+// CLI-driven tests for `l3sf intake --feature=<slug> --identity=<id>
 // [--explicit-nn=<NN>]` (ticket 04). The verb adopts a brand-new ticket from a
 // raw body file through the existing intake pipeline and immediately dispatches
-// the Triage worker. These tests drive the real `bin/dsf.ts` binary with the
+// the Triage worker. These tests drive the real `bin/l3sf.ts` binary with the
 // mock opencode binary (replay driver) so the triage dispatch is exercised
 // end-to-end:
-//   1. a readable non-DSF body intakes and dispatches (T02) in one verb
+//   1. a readable non-L3SF body intakes and dispatches (T02) in one verb
 //   2. --explicit-nn pins the NN used for the mirror filename
 //   3. a wayfinder body refuses before anything is staged
 //   4. a refuse body during dispatch parks the ticket at needs-triage and
@@ -29,14 +29,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const DRIVER_PATH = join(PROJECT_ROOT, "tests", "engine", "replay-driver.mjs");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-intake-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-intake-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -53,7 +53,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(env: Record<string, string>, ...args: string[]): CliResult {
+function runL3sf(env: Record<string, string>, ...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -83,7 +83,7 @@ function triageAcceptEnvelope(): object {
   return {
     operation_id: "op-replay-triage-1",
     ticket_id: ".scratch/engine-inversion/issues/04-intake-verb.md",
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",
@@ -138,10 +138,10 @@ test("intake: a readable body intakes and dispatches the Triage Sub-agent (T02)"
     const bodyPath = writeBody(dir, SIMPLE_BODY);
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "intake",
       "--feature=engine-inversion",
@@ -192,10 +192,10 @@ test("intake: --explicit-nn pins the mirror filename NN", () => {
     const bodyPath = writeBody(dir, SIMPLE_BODY);
     const envelopePath = writeCannedEnvelope(dir, triageAcceptEnvelope());
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "intake",
       "--feature=engine-inversion",
@@ -235,7 +235,7 @@ test("intake: a wayfinder body refuses before anything is staged", () => {
   const dir = makeTempDir();
   try {
     const bodyPath = writeBody(dir, WAYFINDER_BODY);
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "intake",
       "--feature=engine-inversion",
@@ -246,7 +246,7 @@ test("intake: a wayfinder body refuses before anything is staged", () => {
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "INTAKE_REFUSED");
-    assert.match(parsed.message, /intake\.not_a_dsf_ticket/);
+    assert.match(parsed.message, /intake\.not_a_l3sf_ticket/);
 
     const issuesDir = join(dir, ".scratch", "engine-inversion", "issues");
     assert.ok(
@@ -269,10 +269,10 @@ test("intake: a rejected triage dispatch rolls back the staged ticket and exits 
     };
     const envelopePath = writeCannedEnvelope(dir, rejectingEnvelope);
 
-    const result = runDsf(
+    const result = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "intake",
       "--feature=engine-inversion",
@@ -301,10 +301,10 @@ test("intake: a rejected triage dispatch rolls back the staged ticket and exits 
     // (INTAKE_DISPATCH_REFUSED from the same rejecting envelope) instead of
     // being blocked by a stale ticket as INTAKE_WRITE_FAILED — the regression
     // that rollback fixes.
-    const retry = runDsf(
+    const retry = runL3sf(
       {
         OPENCODE_BIN: DRIVER_PATH,
-        DSF_REPLAY_ENVELOPE: envelopePath,
+        L3SF_REPLAY_ENVELOPE: envelopePath,
       },
       "intake",
       "--feature=engine-inversion",
@@ -324,7 +324,7 @@ test("intake: missing --feature exits 1 with INTAKE_FEATURE_REQUIRED", () => {
   const dir = makeTempDir();
   try {
     const bodyPath = writeBody(dir, SIMPLE_BODY);
-    const result = runDsf({}, "intake", `--identity=${bodyPath}`, `--cwd=${dir}`);
+    const result = runL3sf({}, "intake", `--identity=${bodyPath}`, `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "INTAKE_FEATURE_REQUIRED");
@@ -336,7 +336,7 @@ test("intake: missing --feature exits 1 with INTAKE_FEATURE_REQUIRED", () => {
 test("intake: missing --identity exits 1 with INTAKE_IDENTITY_REQUIRED", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf({}, "intake", "--feature=engine-inversion", `--cwd=${dir}`);
+    const result = runL3sf({}, "intake", "--feature=engine-inversion", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "INTAKE_IDENTITY_REQUIRED");
@@ -348,7 +348,7 @@ test("intake: missing --identity exits 1 with INTAKE_IDENTITY_REQUIRED", () => {
 test("intake: a missing identity file exits 1 with INTAKE_SOURCE_NOT_FOUND", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf(
+    const result = runL3sf(
       {},
       "intake",
       "--feature=engine-inversion",
@@ -374,7 +374,7 @@ test("intake: a colliding --explicit-nn exits 1 with INTAKE_WRITE_FAILED", () =>
       "Status: needs-triage\n\n# 42\n\n## Audit\n",
     );
 
-    const result = runDsf(
+    const result = runL3sf(
       { OPENCODE_BIN: DRIVER_PATH },
       "intake",
       "--feature=engine-inversion",

@@ -69,13 +69,13 @@ function auditEventFor(
 ): AuditEvent {
   return {
     event_id: "evt-1",
-    ticket_id: ".scratch/dsf-v0/issues/08-x.md",
+    ticket_id: ".scratch/l3sf-v0/issues/08-x.md",
     event_type: "transition",
     transition_id: transitionId,
     from_state: "ready-to-implement",
     to_state: "ready-for-ci",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-1",
     reason,
     evidence_refs: [],

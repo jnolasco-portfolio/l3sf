@@ -8,7 +8,7 @@
 //
 // The parts that can be wrong silently are:
 //
-//   - the tool-name mapping, which must not leave a DSF tool name in the
+//   - the tool-name mapping, which must not leave a L3SF tool name in the
 //     generated prompt (the arm would ask for a tool that does not exist);
 //   - the semantic adaptations, which must not leave a sentence that
 //     states a renamed tool's old semantics (the prompt would contradict
@@ -36,13 +36,13 @@ import {
 } from "../../scripts/harness-ab.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const DSF_PROMPT = readFileSync(
-  join(REPO_ROOT, "lib", "engine", "langgraph", "prompts", "dsf-implement.md"),
+const L3SF_PROMPT = readFileSync(
+  join(REPO_ROOT, "lib", "engine", "langgraph", "prompts", "l3sf-implement.md"),
   "utf8",
 );
 
-test("harness-ab: the A1 prompt maps every DSF tool name to opencode's", () => {
-  const generated = buildA1AgentPrompt(DSF_PROMPT);
+test("harness-ab: the A1 prompt maps every L3SF tool name to opencode's", () => {
+  const generated = buildA1AgentPrompt(L3SF_PROMPT);
   for (const [from] of TOOL_NAME_MAP) {
     assert.doesNotMatch(
       generated,
@@ -52,8 +52,8 @@ test("harness-ab: the A1 prompt maps every DSF tool name to opencode's", () => {
   }
 });
 
-test("harness-ab: the A1 prompt keeps the DSF prompt's substance", () => {
-  const generated = buildA1AgentPrompt(DSF_PROMPT);
+test("harness-ab: the A1 prompt keeps the L3SF prompt's substance", () => {
+  const generated = buildA1AgentPrompt(L3SF_PROMPT);
   // The sections that carry the protocol.
   for (const heading of [
     "## Envelope rules",
@@ -69,8 +69,8 @@ test("harness-ab: the A1 prompt keeps the DSF prompt's substance", () => {
 });
 
 test("harness-ab: the A1 prompt does not contradict itself about the shell", () => {
-  const generated = buildA1AgentPrompt(DSF_PROMPT);
-  // DSF's `run_command` has no shell and opencode's `shell` does. A bare
+  const generated = buildA1AgentPrompt(L3SF_PROMPT);
+  // L3SF's `run_command` has no shell and opencode's `shell` does. A bare
   // rename would leave "There is no shell" next to a shell tool.
   assert.doesNotMatch(
     generated,
@@ -85,7 +85,7 @@ test("harness-ab: the A1 prompt does not contradict itself about the shell", () 
 });
 
 test("harness-ab: the A1 prompt does not claim the shell returns a SHA", () => {
-  const generated = buildA1AgentPrompt(DSF_PROMPT);
+  const generated = buildA1AgentPrompt(L3SF_PROMPT);
   assert.doesNotMatch(
     generated,
     /`shell`'s `sha` field/,
@@ -103,7 +103,7 @@ test("harness-ab: the audit-row instruction says the row is written with edit", 
   // opencode has no such tool, so the row is written by hand — and the
   // prompt has to say so, or the role will look for a tool that is not
   // there.
-  const generated = buildA1AgentPrompt(DSF_PROMPT);
+  const generated = buildA1AgentPrompt(L3SF_PROMPT);
   assert.match(
     generated,
     /existing single `## Audit` block, written with `edit`/,
@@ -115,10 +115,10 @@ test("harness-ab: every semantic adaptation matches the prompt it was written fo
   // An adaptation whose pattern no longer matches is dead code, and it
   // means a sentence in the prompt now states a renamed tool's OLD
   // semantics. That is how the prompt ends up contradicting itself.
-  const generated = buildA1AgentPrompt(DSF_PROMPT);
+  const generated = buildA1AgentPrompt(L3SF_PROMPT);
   // The patterns are written against the prompt AFTER the names are
   // mapped, so apply the mapping before testing them.
-  let mapped = DSF_PROMPT;
+  let mapped = L3SF_PROMPT;
   for (const [from, to] of TOOL_NAME_MAP) {
     mapped = mapped.split(`\`${from}\``).join(`\`${to}\``);
   }
@@ -140,7 +140,7 @@ test("harness-ab: every semantic adaptation matches the prompt it was written fo
 
 test("harness-ab: the permission block enables doom_loop and leaves the shell open", () => {
   // Both were wrong in the first version of the harness, and both made the
-  // opencode arms look worse than DSF for reasons DSF does not share.
+  // opencode arms look worse than L3SF for reasons L3SF does not share.
   assert.match(
     AGENT_PERMISSION_BLOCK,
     /doom_loop: allow/,
@@ -149,12 +149,12 @@ test("harness-ab: the permission block enables doom_loop and leaves the shell op
   assert.match(
     AGENT_PERMISSION_BLOCK,
     /shell: allow/,
-    "DSF's policy gate leaves the shell unrestricted by default",
+    "L3SF's policy gate leaves the shell unrestricted by default",
   );
   assert.doesNotMatch(
     AGENT_PERMISSION_BLOCK,
     /"node \*": allow/,
-    "a narrow command allowlist penalises opencode for a restriction DSF does not impose",
+    "a narrow command allowlist penalises opencode for a restriction L3SF does not impose",
   );
 });
 
@@ -166,7 +166,7 @@ test("harness-ab: the minimal prompt states the procedure and the tool set", () 
 });
 
 test("harness-ab: the protocol prompt keeps the protocol's obligations", () => {
-  const prompt = buildProtocolAgentPrompt(DSF_PROMPT);
+  const prompt = buildProtocolAgentPrompt(L3SF_PROMPT);
   for (const heading of ["## Envelope rules", "## Hard rules", "## Per-call directive"]) {
     assert.ok(prompt.includes(heading), `the protocol prompt must keep ${heading}`);
   }
@@ -199,7 +199,7 @@ test("harness-ab: the outcome classifier requires a commit", () => {
 
 test("harness-ab: the outcome line carries the provenance", () => {
   const line = formatOutcome({
-    arm: "dsf",
+    arm: "l3sf",
     run: 1,
     exitCode: 0,
     steps: 9,

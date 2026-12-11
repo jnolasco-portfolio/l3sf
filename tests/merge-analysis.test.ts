@@ -42,7 +42,7 @@ function allPassingGuards(): MergeGuardCheck[] {
   return MERGE_GUARDS.map(passingGuard);
 }
 
-const TICKET_ID = ".scratch/dsf-v0/issues/09-merge-sub-agent.md";
+const TICKET_ID = ".scratch/l3sf-v0/issues/09-merge-sub-agent.md";
 
 function makeRecord(
   overrides: Partial<MergeRecord> = {},
@@ -92,7 +92,7 @@ function auditEventFor(
     from_state: "ready-to-merge",
     to_state: "done",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: `op-${transitionId}`,
     reason: `${transitionId}`,
     evidence_refs:

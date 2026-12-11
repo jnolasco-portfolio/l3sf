@@ -1,4 +1,4 @@
-// `dsf resume <NN> [--feature=<slug>]` — continue a ticket from its current
+// `l3sf resume <NN> [--feature=<slug>]` — continue a ticket from its current
 // state, dispatching whichever Sub-agent or human-gate answer the workflow is
 // blocking on (ticket 04; spec ID #23). The verb:
 //
@@ -10,16 +10,16 @@
 //          which resolves the role for the current state (triage, refine,
 //          implement, ci, review, verify, merge) and runs the Sub-agent.
 //        - human-gate states         → the human must answer via
-//                                       `dsf answer-gate <NN> --decision=<d>`;
+//                                       `l3sf answer-gate <NN> --decision=<d>`;
 //                                       resume prints the actionable error.
 //        - terminal states (done, wontfix) → refused: nothing to resume.
 //        - needs-info / wontfix (non-terminal) → refused: no current-scope Sub-agent
 //          runs from those states.
 //   3. Idempotency: when the next verb is `dispatch`, resume calls the dispatch
 //      verb handler under the same arguments; the dispatch verb holds the
-//      per-ticket `flock` for its full lifecycle, so re-running `dsf resume`
+//      per-ticket `flock` for its full lifecycle, so re-running `l3sf resume`
 //      against a mid-dispatch ticket races the same way as re-running
-//      `dsf dispatch` would. When the next verb is a human gate, resume simply
+//      `l3sf dispatch` would. When the next verb is a human gate, resume simply
 //      refuses with a clear `AWAITING_HUMAN_DECISION` message — no state
 //      change happens, and the human can re-run with the right --decision.
 //
@@ -32,7 +32,7 @@
 //   TICKET_NOT_RESUMABLE      — current state has no next verb in the current scope.
 //   AWAITING_HUMAN_DECISION   — current state is a human-gate state and the
 //                               human must record the decision via
-//                               `dsf answer-gate`. Exits 1 so the user
+//                               `l3sf answer-gate`. Exits 1 so the user
 //                               notices the actionable hint printed to stdout.
 import { readFile } from "node:fs/promises";
 
@@ -62,7 +62,7 @@ function gateDirections(state: string): string {
     case "awaiting-human-decision":
       return "recording the ship / iterate / kill / scope-change decision (T24/T25/T26/T27)";
     case "ready-to-merge":
-      return "running the Merge Sub-agent: invoke `dsf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
+      return "running the Merge Sub-agent: invoke `l3sf dispatch <NN>` after CI / review / verification are green; the merge gate is not a human gate in the current scope (T28 / T29)";
     default:
       return "(unknown)";
   }
@@ -76,7 +76,7 @@ export const handle: VerbHandler = async (
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
-      message: "usage: dsf resume <NN> [--feature=<slug>]",
+      message: "usage: l3sf resume <NN> [--feature=<slug>]",
     });
     return 1;
   }
@@ -122,7 +122,7 @@ export const handle: VerbHandler = async (
       return 1;
     }
 
-    // Human-gate states: route the user to `dsf answer-gate` with the legal
+    // Human-gate states: route the user to `l3sf answer-gate` with the legal
     // decisions. We don't auto-record a decision; the human must pick.
     if (isHumanGateState(state)) {
       args.stdout.write(
@@ -133,7 +133,7 @@ export const handle: VerbHandler = async (
           // Each human-gate state has a finite set of legal decisions; the
           // verb refuses out-of-set choices via INVALID_DECISION_FOR_STATE.
           next_command:
-            `dsf answer-gate ${nn} --decision=<decision>` +
+            `l3sf answer-gate ${nn} --decision=<decision>` +
             (feature !== null ? ` --feature=${feature}` : ""),
         }) + "\n",
       );
@@ -147,7 +147,7 @@ export const handle: VerbHandler = async (
     // same arguments. Since ticket 05 the dispatch verb resolves the role from
     // the ticket's state (`roleForState`) and runs every current-scope Sub-agent —
     // triage, refine, implement, ci, review, verify, merge — so a resumeable
-    // ticket is simply handed to `dsf dispatch`.
+    // ticket is simply handed to `l3sf dispatch`.
     const role = roleForState(state);
     if (role !== null) {
       // `dispatch` reads its own positional/flags from VerbArgs, so we hand
@@ -160,7 +160,7 @@ export const handle: VerbHandler = async (
 
     // States with no dispatchable role (needs-info, wontfix; the gates and
     // terminal states are handled above). Fail with a clear hint so a user
-    // running `dsf resume` against such a ticket knows what to do.
+    // running `l3sf resume` against such a ticket knows what to do.
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "TICKET_NOT_RESUMABLE",
@@ -168,7 +168,7 @@ export const handle: VerbHandler = async (
         `ticket is in state '${state}'; no Sub-agent dispatch lands from this ` +
         "state (needs-info and wontfix have no current-scope Sub-agent to run). " +
         "For human-gate states, pass the human decision via " +
-        "`dsf answer-gate <NN> --decision=<decision>`.",
+        "`l3sf answer-gate <NN> --decision=<decision>`.",
     });
     return 1;
   } catch (err) {

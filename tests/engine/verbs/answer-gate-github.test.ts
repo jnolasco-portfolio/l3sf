@@ -1,4 +1,4 @@
-// Tests for the GitHub-path runtime wiring on `dsf answer-gate` (ticket 22).
+// Tests for the GitHub-path runtime wiring on `l3sf answer-gate` (ticket 22).
 //
 // The wiring extends `lib/engine/verbs/answer-gate.ts` to detect a
 // `docs/agents/issue-tracker.md` declaring `# Issue tracker: GitHub` and
@@ -40,7 +40,7 @@ import type {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-answer-gate-gh-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-answer-gate-gh-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -143,7 +143,7 @@ function withMockedRuntime(
 
 const SPEC_GATE_TICKET = `Status: spec-awaiting-human
 
-# 22: dsf answer-gate github runtime wiring
+# 22: l3sf answer-gate github runtime wiring
 
 The Refine Sub-agent proposed a spec; the human must approve.
 
@@ -157,9 +157,9 @@ test("answer-gate-gh: GH path with --gh-repo and pre-supplied --decision calls t
       writeIssueTrackerDoc(dir, "github");
       writeTicket(
         dir,
-        "dsf-as-harness",
+        "l3sf-as-harness",
         "22",
-        "dsf-answer-gate-github-runtime-wiring",
+        "l3sf-answer-gate-github-runtime-wiring",
         SPEC_GATE_TICKET,
       );
       const { args, stdout, stderr } = makeVerbArgs({
@@ -167,7 +167,7 @@ test("answer-gate-gh: GH path with --gh-repo and pre-supplied --decision calls t
         positional: ["22"],
         flags: {
           decision: "approve_refinement",
-          feature: "dsf-as-harness",
+          feature: "l3sf-as-harness",
           "spec-version": "1.0.0",
           "acceptance-criteria-version": "1.0.0",
           rationale: "spec looks complete",
@@ -181,7 +181,7 @@ test("answer-gate-gh: GH path with --gh-repo and pre-supplied --decision calls t
       const call = runtimeCalls[0] as unknown as ProductionAnswerGateOptions;
       assert.equal(call.issueNumber, 22);
       assert.equal(call.repo, "acme/widgets");
-      assert.equal(call.feature, "dsf-as-harness");
+      assert.equal(call.feature, "l3sf-as-harness");
       assert.equal(call.decision, "approve_refinement");
       // shellOut is the production `defaultGhShellOut` — just assert
       // it's a function (the runtime test surface covers its
@@ -216,9 +216,9 @@ test("answer-gate-gh: GH path surfaces runtime warnings on stdout JSON when comm
       writeIssueTrackerDoc(dir, "github");
       writeTicket(
         dir,
-        "dsf-as-harness",
+        "l3sf-as-harness",
         "22",
-        "dsf-answer-gate-github-runtime-wiring",
+        "l3sf-answer-gate-github-runtime-wiring",
         `Status: awaiting-human-decision
 
 # 22: gh-path runtime warning surface
@@ -233,7 +233,7 @@ A verify stop raised a human decision.
         positional: ["22"],
         flags: {
           decision: "ship",
-          feature: "dsf-as-harness",
+          feature: "l3sf-as-harness",
           rationale: "ship it",
           "gh-repo": "acme/widgets",
         },
@@ -265,9 +265,9 @@ test("answer-gate-gh: GH runtime refusal surfaces as GH_RUNTIME_REFUSED (exit 1)
       writeIssueTrackerDoc(dir, "github");
       writeTicket(
         dir,
-        "dsf-as-harness",
+        "l3sf-as-harness",
         "22",
-        "dsf-answer-gate-github-runtime-wiring",
+        "l3sf-answer-gate-github-runtime-wiring",
         SPEC_GATE_TICKET,
       );
       const { args, stderr } = makeVerbArgs({
@@ -275,7 +275,7 @@ test("answer-gate-gh: GH runtime refusal surfaces as GH_RUNTIME_REFUSED (exit 1)
         positional: ["22"],
         flags: {
           decision: "approve_refinement",
-          feature: "dsf-as-harness",
+          feature: "l3sf-as-harness",
           "spec-version": "1.0.0",
           "acceptance-criteria-version": "1.0.0",
           rationale: "ship",
@@ -307,9 +307,9 @@ test("answer-gate-gh: tracker is github but --gh-repo is missing exits 1 with GH
     writeIssueTrackerDoc(dir, "github");
     writeTicket(
       dir,
-      "dsf-as-harness",
+      "l3sf-as-harness",
       "22",
-      "dsf-answer-gate-github-runtime-wiring",
+      "l3sf-answer-gate-github-runtime-wiring",
       SPEC_GATE_TICKET,
     );
     const { args, stderr } = makeVerbArgs({
@@ -317,7 +317,7 @@ test("answer-gate-gh: tracker is github but --gh-repo is missing exits 1 with GH
       positional: ["22"],
       flags: {
         decision: "approve_refinement",
-        feature: "dsf-as-harness",
+        feature: "l3sf-as-harness",
         "spec-version": "1.0.0",
         "acceptance-criteria-version": "1.0.0",
       },
@@ -338,9 +338,9 @@ test("answer-gate-gh: --gh-repo on a local-tracker repo exits 1 with GH_REPO_NOT
     writeIssueTrackerDoc(dir, "local");
     writeTicket(
       dir,
-      "dsf-as-harness",
+      "l3sf-as-harness",
       "22",
-      "dsf-answer-gate-github-runtime-wiring",
+      "l3sf-answer-gate-github-runtime-wiring",
       SPEC_GATE_TICKET,
     );
     const { args, stderr } = makeVerbArgs({
@@ -348,7 +348,7 @@ test("answer-gate-gh: --gh-repo on a local-tracker repo exits 1 with GH_REPO_NOT
       positional: ["22"],
       flags: {
         decision: "approve_refinement",
-        feature: "dsf-as-harness",
+        feature: "l3sf-as-harness",
         "spec-version": "1.0.0",
         "acceptance-criteria-version": "1.0.0",
         "gh-repo": "acme/widgets",
@@ -375,9 +375,9 @@ test("answer-gate-gh: tracker-doc missing falls through to the local path unchan
     // Intentionally do NOT call writeIssueTrackerDoc.
     writeTicket(
       dir,
-      "dsf-as-harness",
+      "l3sf-as-harness",
       "22",
-      "dsf-answer-gate-github-runtime-wiring",
+      "l3sf-answer-gate-github-runtime-wiring",
       SPEC_GATE_TICKET,
     );
     const { args, stdout, stderr } = makeVerbArgs({
@@ -385,7 +385,7 @@ test("answer-gate-gh: tracker-doc missing falls through to the local path unchan
       positional: ["22"],
       flags: {
         decision: "approve_refinement",
-        feature: "dsf-as-harness",
+        feature: "l3sf-as-harness",
         "spec-version": "1.0.0",
         "acceptance-criteria-version": "1.0.0",
         rationale: "ship",
@@ -408,9 +408,9 @@ test("answer-gate-gh: GH path with non-integer NN exits 1 with INVALID_ISSUE_NUM
       writeIssueTrackerDoc(dir, "github");
       writeTicket(
         dir,
-        "dsf-as-harness",
+        "l3sf-as-harness",
         "22",
-        "dsf-answer-gate-github-runtime-wiring",
+        "l3sf-answer-gate-github-runtime-wiring",
         SPEC_GATE_TICKET,
       );
       // The runtime's issueNumber is the integer parse of NN; a
@@ -422,7 +422,7 @@ test("answer-gate-gh: GH path with non-integer NN exits 1 with INVALID_ISSUE_NUM
         positional: ["not-a-number"],
         flags: {
           decision: "approve_refinement",
-          feature: "dsf-as-harness",
+          feature: "l3sf-as-harness",
           "spec-version": "1.0.0",
           "acceptance-criteria-version": "1.0.0",
           "gh-repo": "acme/widgets",

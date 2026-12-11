@@ -1,6 +1,6 @@
 // Role-prompt section parser (ticket 02; ADR-0011 + ADR-0026).
 //
-// Role-prompt files under `lib/engine/langgraph/prompts/dsf-<role>.md`
+// Role-prompt files under `lib/engine/langgraph/prompts/l3sf-<role>.md`
 // carry one named top-level H2 section in addition to the role's main
 // prose:
 //

@@ -1,9 +1,9 @@
 // Opt-in end-to-end runs (--e2e=<role>). Unlike the HTTP probes — which
-// measure a route's wire behavior in isolation — E2E drives the real `dsf`
+// measure a route's wire behavior in isolation — E2E drives the real `l3sf`
 // binary against a throwaway target repo so a probe pass is backed by a
 // landed transition.
 //
-// Only `triage` is wired: it is the one role whose full path (`dsf intake`
+// Only `triage` is wired: it is the one role whose full path (`l3sf intake`
 // → Triage dispatch → T01/T02/T03) can be exercised from a cold, empty repo
 // with no approved spec. Write-role E2E (refine/implement/review/verify)
 // needs a ticket driven to the role's entry state first; until that is wired,
@@ -15,12 +15,12 @@ import { join, resolve } from "node:path";
 
 import type { ProbeResult } from "./schemas.ts";
 import type { RoleName } from "./schemas.ts";
-import { DEFAULT_TICKET_BODY, dsfHomeRoot } from "./roles.ts";
+import { DEFAULT_TICKET_BODY, l3sfHomeRoot } from "./roles.ts";
 
 export interface E2eEnv {
-  // The full DSF model id (`provider/<id>`), passed through to `DSF_MODEL`
-  // verbatim — the dsf subprocess resolves the provider itself.
-  readonly dsfModelId: string;
+  // The full L3SF model id (`provider/<id>`), passed through to `L3SF_MODEL`
+  // verbatim — the l3sf subprocess resolves the provider itself.
+  readonly l3sfModelId: string;
   readonly baseUrl: string;
   readonly apiKey: string;
 }
@@ -28,7 +28,7 @@ export interface E2eEnv {
 const DEFAULT_E2E_TIMEOUT_MS = 600_000;
 
 function e2eTimeoutMs(): number {
-  const raw = Number(process.env["DSF_EVAL_E2E_TIMEOUT_MS"] ?? "");
+  const raw = Number(process.env["L3SF_EVAL_E2E_TIMEOUT_MS"] ?? "");
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_E2E_TIMEOUT_MS;
 }
 
@@ -50,15 +50,15 @@ export async function runE2e(role: RoleName, env: E2eEnv): Promise<ProbeResult> 
       id,
       status: "skip",
       detail:
-        "e2e is wired for triage (dsf intake) only; write-role e2e needs a ticket " +
+        "e2e is wired for triage (l3sf intake) only; write-role e2e needs a ticket " +
         "driven to the role's entry state (not wired yet)",
     };
   }
 
-  const root = dsfHomeRoot();
+  const root = l3sfHomeRoot();
   const tsx = resolve(root, "node_modules", ".bin", "tsx");
-  const bin = resolve(root, "bin", "dsf.ts");
-  const dir = await mkdtemp(join(tmpdir(), "dsf-eval-e2e-"));
+  const bin = resolve(root, "bin", "l3sf.ts");
+  const dir = await mkdtemp(join(tmpdir(), "l3sf-eval-e2e-"));
   const t0 = Date.now();
 
   const git = async (args: string[]): Promise<void> => {
@@ -67,8 +67,8 @@ export async function runE2e(role: RoleName, env: E2eEnv): Promise<ProbeResult> 
 
   try {
     await git(["init", "-q"]);
-    await git(["config", "user.email", "eval@dsf.local"]);
-    await git(["config", "user.name", "dsf eval-model"]);
+    await git(["config", "user.email", "eval@l3sf.local"]);
+    await git(["config", "user.name", "l3sf eval-model"]);
     await git(["commit", "-q", "--allow-empty", "-m", "init"]);
 
     const identity = join(dir, "request.md");
@@ -83,10 +83,10 @@ export async function runE2e(role: RoleName, env: E2eEnv): Promise<ProbeResult> 
         timeout: e2eTimeoutMs(),
         env: {
           ...process.env,
-          DSF_HOME: root,
-          DSF_MODEL: env.dsfModelId,
-          DSF_OPENAI_BASE_URL: env.baseUrl,
-          DSF_OPENAI_API_KEY: env.apiKey,
+          L3SF_HOME: root,
+          L3SF_MODEL: env.l3sfModelId,
+          L3SF_OPENAI_BASE_URL: env.baseUrl,
+          L3SF_OPENAI_API_KEY: env.apiKey,
         },
       },
     );
@@ -115,7 +115,7 @@ export async function runE2e(role: RoleName, env: E2eEnv): Promise<ProbeResult> 
     return {
       id,
       status: "pass",
-      detail: `dsf intake landed ${transition} → ${toState}`,
+      detail: `l3sf intake landed ${transition} → ${toState}`,
       durationMs: Date.now() - t0,
     };
   } catch (err) {

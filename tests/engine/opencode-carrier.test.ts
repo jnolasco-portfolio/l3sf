@@ -1,7 +1,7 @@
 // The opencode carrier (ADR-0030, ticket `corridor-2026-10-22/25`).
 //
 // The carrier writes a per-dispatch config outside the workspace, spawns
-// `opencode run --agent dsf-<role>` against it, and reads the envelope the MCP
+// `opencode run --agent l3sf-<role>` against it, and reads the envelope the MCP
 // bridge validated. These tests pin the config contract, the stream tally and
 // the two refusal paths, with the spawn injected so no model runs.
 import { test } from "node:test";
@@ -66,7 +66,7 @@ You are triage.
 
 Triage the ticket.
 
-### Context (rendered by dsf dispatch)
+### Context (rendered by l3sf dispatch)
 
 - ticket_path: .scratch/todo-app/issues/01-static-assets.md
 `;
@@ -75,10 +75,10 @@ Triage the ticket.
 // runs under a defined route. The route is set here rather than per test
 // because a test that forgets it would fail on the route rather than on the
 // behavior it is about.
-process.env.DSF_MODEL ??= "Ornith-1.5-35B-A3B-GGUF-Q4_K_M";
-process.env.DSF_OPENAI_BASE_URL ??= "http://lemonade:13305/v1";
-process.env.DSF_OPENAI_API_KEY ??= "sk-dummy";
-delete process.env.DSF_OPENCODE_MODEL;
+process.env.L3SF_MODEL ??= "Ornith-1.5-35B-A3B-GGUF-Q4_K_M";
+process.env.L3SF_OPENAI_BASE_URL ??= "http://lemonade:13305/v1";
+process.env.L3SF_OPENAI_API_KEY ??= "sk-dummy";
+delete process.env.L3SF_OPENCODE_MODEL;
 
 function spawnResult(stdout: string): SpawnResult {
   return { stdout, stderr: "", exitCode: 0, durationMs: 1234, killedByTimeout: false };
@@ -93,14 +93,14 @@ function fakeSpawn(
     const configPath = options.env?.OPENCODE_CONFIG;
     assert.ok(configPath, "the carrier must pass OPENCODE_CONFIG");
     const config = JSON.parse(readFileSync(configPath, "utf8")) as {
-      mcp: Record<string, { environment: { DSF_ENVELOPE_OUT: string } }>;
+      mcp: Record<string, { environment: { L3SF_ENVELOPE_OUT: string } }>;
     };
-    const envelopeOut = Object.values(config.mcp)[0]!.environment.DSF_ENVELOPE_OUT;
+    const envelopeOut = Object.values(config.mcp)[0]!.environment.L3SF_ENVELOPE_OUT;
     write(envelopeOut);
     return spawnResult(
       [
         JSON.stringify({ type: "step_finish", part: { reason: "tool-calls", tokens: { input: 100, output: 10 } } }),
-        JSON.stringify({ type: "tool_use", part: { tool: "dsf_read_file", state: { status: "completed" } } }),
+        JSON.stringify({ type: "tool_use", part: { tool: "l3sf_read_file", state: { status: "completed" } } }),
         JSON.stringify({ type: "step_finish", part: { reason: "stop", tokens: { input: 200, output: 20 } } }),
       ].join("\n"),
     );
@@ -141,7 +141,7 @@ test("carrier: the config scopes the bridge to one role", () => {
   const config = buildOpencodeConfig({
     role: "triage",
     workspaceRoot: "/tmp/ws",
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     envelopeOut: "/tmp/env.json",
     ticketPath: "/tmp/ws/.scratch/todo-app/issues/01-static-assets.md",
   }) as {
@@ -149,19 +149,19 @@ test("carrier: the config scopes the bridge to one role", () => {
   };
   const server = Object.values(config.mcp)[0]!;
   assert.equal(server.cwd, "/tmp/ws");
-  assert.equal(server.command[server.command.length - 1], "/opt/dsf/bin/dsf-mcp.ts");
-  assert.equal(server.environment.DSF_DISPATCH_ROLE, "triage");
-  assert.equal(server.environment.DSF_ENVELOPE_OUT, "/tmp/env.json");
-  assert.equal(server.environment.DSF_WORKSPACE, "/tmp/ws");
+  assert.equal(server.command[server.command.length - 1], "/opt/l3sf/bin/l3sf-mcp.ts");
+  assert.equal(server.environment.L3SF_DISPATCH_ROLE, "triage");
+  assert.equal(server.environment.L3SF_ENVELOPE_OUT, "/tmp/env.json");
+  assert.equal(server.environment.L3SF_WORKSPACE, "/tmp/ws");
   assert.equal(
-    server.environment.DSF_TICKET_PATH,
+    server.environment.L3SF_TICKET_PATH,
     "/tmp/ws/.scratch/todo-app/issues/01-static-assets.md",
   );
 });
 
 test("carrier: the invocation always names the model the route resolved", async () => {
   // Bug 01 of the 2026-10-24 sweep: the invocation named a model only when
-  // `DSF_OPENCODE_MODEL` was set, so the documented configuration produced a
+  // `L3SF_OPENCODE_MODEL` was set, so the documented configuration produced a
   // dispatch the harness routed to a provider the operator never configured.
   // The flag is now unconditional.
   const runtime = fakeRuntime();
@@ -172,7 +172,7 @@ test("carrier: the invocation always names the model the route resolved", async 
     role: "triage",
     prompt: PROMPT,
     workspaceRoot: process.cwd(),
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     runtime,
     threadId: "thread-model",
     spawn: async (options) => {
@@ -183,7 +183,7 @@ test("carrier: the invocation always names the model the route resolved", async 
 
   const flag = argv.indexOf("--model");
   assert.notEqual(flag, -1, "the invocation names a model");
-  assert.equal(argv[flag + 1], "dsf-openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
+  assert.equal(argv[flag + 1], "l3sf-openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
 });
 
 test("carrier: the agent file carries the system prompt and the builtin denials", () => {
@@ -204,8 +204,8 @@ test("carrier: the stream tally matches the native instrument", () => {
   const tally = tallyStream(
     [
       JSON.stringify({ type: "step_finish", part: { reason: "tool-calls", tokens: { input: 100, output: 10 } } }),
-      JSON.stringify({ type: "tool_use", part: { tool: "dsf_read_file", state: { status: "completed" } } }),
-      JSON.stringify({ type: "tool_use", part: { tool: "dsf_search_files", state: { status: "error" } } }),
+      JSON.stringify({ type: "tool_use", part: { tool: "l3sf_read_file", state: { status: "completed" } } }),
+      JSON.stringify({ type: "tool_use", part: { tool: "l3sf_search_files", state: { status: "error" } } }),
       JSON.stringify({ type: "step_finish", part: { reason: "stop", tokens: { input: 200, output: 20 } } }),
       JSON.stringify({ type: "error", error: { message: "boom" } }),
       "not json",
@@ -219,7 +219,7 @@ test("carrier: the stream tally matches the native instrument", () => {
   assert.equal(tally.outputTokens, 30);
   assert.deepEqual(tally.errors, ["boom"]);
   assert.ok(lines.some((l) => l.startsWith("step 1 in=100 out=10")));
-  assert.ok(lines.some((l) => l.includes("tool dsf_search_files status=error")));
+  assert.ok(lines.some((l) => l.includes("tool l3sf_search_files status=error")));
 });
 
 test("carrier: a submitted envelope is returned with its measurements", async () => {
@@ -227,7 +227,7 @@ test("carrier: a submitted envelope is returned with its measurements", async ()
     role: "triage",
     prompt: PROMPT,
     workspaceRoot: process.cwd(),
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     runtime: fakeRuntime(),
     threadId: "thread-1",
     spawn: fakeSpawn((out) => writeFileSync(out, JSON.stringify(triageEnvelope()), "utf8")),
@@ -245,7 +245,7 @@ test("carrier: a run without submit_envelope is a typed refusal", async () => {
         role: "triage",
         prompt: PROMPT,
         workspaceRoot: process.cwd(),
-        dsfHome: "/opt/dsf",
+        l3sfHome: "/opt/l3sf",
         runtime: fakeRuntime(),
         threadId: "thread-2",
         spawn: fakeSpawn(() => {}),
@@ -264,7 +264,7 @@ test("carrier: an envelope that fails its schema carries the issues", async () =
         role: "triage",
         prompt: PROMPT,
         workspaceRoot: process.cwd(),
-        dsfHome: "/opt/dsf",
+        l3sfHome: "/opt/l3sf",
         runtime: fakeRuntime(),
         threadId: "thread-3",
         spawn: fakeSpawn((out) => {
@@ -277,7 +277,7 @@ test("carrier: an envelope that fails its schema carries the issues", async () =
   );
 });
 
-test("carrier: a DSF thread id becomes a valid dispatch-directory key", () => {
+test("carrier: a L3SF thread id becomes a valid dispatch-directory key", () => {
   assert.equal(opencodeSessionId("triage-01"), "ses_triage_01");
   assert.equal(opencodeSessionId("ses_existing"), "ses_existing");
   assert.equal(opencodeSessionId("a/b c"), "ses_a_b_c");
@@ -301,17 +301,17 @@ test("carrier: the tally reports cache tokens alongside input and output", () =>
 test("carrier: the guidance names the exact code-mode call for every tool", () => {
   const guidance = carrierToolGuidance("triage");
   for (const tool of ["read_file", "search_files", "search_content", "write_todo"]) {
-    assert.match(guidance, new RegExp(`tools\\.dsf\\.${tool}\\(`));
+    assert.match(guidance, new RegExp(`tools\\.l3sf\\.${tool}\\(`));
   }
   // The prefixed name is what the tool list shows; the code-mode call drops it,
   // and the block says so rather than leaving the model to try it.
-  assert.match(guidance, /`dsf_read_file`/);
-  assert.match(guidance, /`tools\.dsf\.dsf_read_file` does not\s+exist/);
+  assert.match(guidance, /`l3sf_read_file`/);
+  assert.match(guidance, /`tools\.l3sf\.l3sf_read_file` does not\s+exist/);
 });
 
 test("carrier: the guidance shows the envelope called with its fields at the top level", () => {
   const guidance = carrierToolGuidance("triage");
-  assert.match(guidance, /tools\.dsf\.submit_envelope\(\{/);
+  assert.match(guidance, /tools\.l3sf\.submit_envelope\(\{/);
   assert.match(guidance, /at the top level/);
   assert.match(guidance, /`\{ envelope: \{ \.\.\. \} \}` is rejected/);
 });
@@ -340,9 +340,9 @@ test("carrier: review is sized and its read-only toolset is mapped", () => {
     "write_todo",
     "context7_query",
   ]) {
-    assert.match(guidance, new RegExp(`tools\\.dsf\\.${tool}\\(`));
+    assert.match(guidance, new RegExp(`tools\\.l3sf\\.${tool}\\(`));
   }
-  assert.doesNotMatch(guidance, /tools\.dsf\.(shell|run_command|edit_file)\(/);
+  assert.doesNotMatch(guidance, /tools\.l3sf\.(shell|run_command|edit_file)\(/);
 });
 
 test("carrier: verify is sized and its command-running tools are mapped", () => {
@@ -360,7 +360,7 @@ test("carrier: verify is sized and its command-running tools are mapped", () => 
     "read_artifact",
     "write_todo",
   ]) {
-    assert.match(guidance, new RegExp(`tools\\.dsf\\.${tool}\\(`));
+    assert.match(guidance, new RegExp(`tools\\.l3sf\\.${tool}\\(`));
   }
   // run_command must be explicit because the model failed three times in the
   // corridor by passing the whole command line as the binary name.
@@ -379,30 +379,30 @@ test("carrier: the role prompt's frontmatter is stripped from the agent body", (
   // starts with `---` also reached the opencode CLI as a flag.
   const prompt = [
     "---",
-    "description: Implement Sub-agent for the Dark Software Factory",
+    "description: Implement Sub-agent for the Local LLM Software Factory",
     "---",
     "",
-    "# DSF Implement Sub-agent",
+    "# L3SF Implement Sub-agent",
     "",
     "Body.",
   ].join("\n");
   const stripped = stripPromptFrontmatter(prompt);
   assert.ok(!stripped.startsWith("---"));
-  assert.match(stripped, /^# DSF Implement Sub-agent/);
+  assert.match(stripped, /^# L3SF Implement Sub-agent/);
   // A prompt with no frontmatter is untouched.
-  assert.equal(stripPromptFrontmatter("# DSF Triage Sub-agent\n"), "# DSF Triage Sub-agent\n");
+  assert.equal(stripPromptFrontmatter("# L3SF Triage Sub-agent\n"), "# L3SF Triage Sub-agent\n");
 });
 
 test("carrier: the config sets no compaction policy of its own", () => {
   // ADR-0030 risk 4. The corridor never reached the harness's compaction
   // threshold (peak 83,162 of 131,072 tokens on implement, zero compaction
-  // events), so DSF's own 24k-char elision policy was retired without a
+  // events), so L3SF's own 24k-char elision policy was retired without a
   // replacement. This pins that the carrier writes no override either: if
   // opencode's default changes, that is a visible decision, not a silent one.
   const config = buildOpencodeConfig({
     role: "implement",
     workspaceRoot: "/tmp/ws",
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     envelopeOut: "/tmp/env.json",
   });
   assert.equal("compaction" in config, false);
@@ -411,16 +411,16 @@ test("carrier: the config sets no compaction policy of its own", () => {
 test("carrier: a replay cassette returns the canned envelope without spawning", async () => {
   // The default flip (ticket /32) makes the carrier the only path, so the
   // replay seam has to reach it. Without this the ~17 test files that drive
-  // dispatch through DSF_REPLAY_ENVELOPE would spawn a real opencode.
-  const previous = process.env.DSF_REPLAY_ENVELOPE;
+  // dispatch through L3SF_REPLAY_ENVELOPE would spawn a real opencode.
+  const previous = process.env.L3SF_REPLAY_ENVELOPE;
   try {
-    process.env.DSF_REPLAY_ENVELOPE = JSON.stringify(triageEnvelope());
+    process.env.L3SF_REPLAY_ENVELOPE = JSON.stringify(triageEnvelope());
     let spawned = false;
     const result = await runOpencodeDispatch({
       role: "triage",
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
-      dsfHome: "/opt/dsf",
+      l3sfHome: "/opt/l3sf",
       runtime: fakeRuntime(),
       threadId: "thread-replay",
       spawn: async () => {
@@ -433,8 +433,8 @@ test("carrier: a replay cassette returns the canned envelope without spawning", 
     assert.equal(result.steps, 0);
     assert.equal(result.inputTokens, 0);
   } finally {
-    if (previous === undefined) delete process.env.DSF_REPLAY_ENVELOPE;
-    else process.env.DSF_REPLAY_ENVELOPE = previous;
+    if (previous === undefined) delete process.env.L3SF_REPLAY_ENVELOPE;
+    else process.env.L3SF_REPLAY_ENVELOPE = previous;
   }
 });
 
@@ -442,7 +442,7 @@ test("carrier: a replay script hands out one envelope per dispatch", async () =>
   // REPLAY_SCRIPT is a JSON array with a sidecar cursor. The native path
   // advanced it when it built the stub model; the carrier must advance it
   // once per dispatch, or a two-dispatch cassette replays the same envelope.
-  const dir = mkdtempSync(join(tmpdir(), "dsf-carrier-replay-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-carrier-replay-"));
   const scriptPath = join(dir, "script.json");
   const previous = process.env.REPLAY_SCRIPT;
   try {
@@ -455,7 +455,7 @@ test("carrier: a replay script hands out one envelope per dispatch", async () =>
       role: "triage",
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
-      dsfHome: "/opt/dsf",
+      l3sfHome: "/opt/l3sf",
       runtime: fakeRuntime(),
       threadId: "thread-replay-1",
       spawn: async () => {
@@ -466,7 +466,7 @@ test("carrier: a replay script hands out one envelope per dispatch", async () =>
       role: "triage",
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
-      dsfHome: "/opt/dsf",
+      l3sfHome: "/opt/l3sf",
       runtime: fakeRuntime(),
       threadId: "thread-replay-2",
       spawn: async () => {
@@ -486,7 +486,7 @@ test("carrier: a replay script hands out one envelope per dispatch", async () =>
 test("carrier: the prompt is not sent until the bridge reports connected", async () => {
   // Ticket /33: the carrier used to spawn `run --standalone`, which started
   // serving the first prompt while the MCP client was still initializing. The
-  // first `execute` then failed with `Unknown tool 'dsf.read_file'` on every
+  // first `execute` then failed with `Unknown tool 'l3sf.read_file'` on every
   // dispatch. The gate is the fix: poll until connected, then prompt.
   const runtime = fakeRuntime([false, false, true]);
   const inner = fakeSpawn((out) => writeFileSync(out, JSON.stringify(triageEnvelope()), "utf8"));
@@ -497,7 +497,7 @@ test("carrier: the prompt is not sent until the bridge reports connected", async
     role: "triage",
     prompt: PROMPT,
     workspaceRoot: process.cwd(),
-    dsfHome: "/opt/dsf",
+    l3sfHome: "/opt/l3sf",
     runtime,
     threadId: "thread-gate",
     spawn: async (options) => {
@@ -515,18 +515,18 @@ test("carrier: the prompt is not sent until the bridge reports connected", async
 });
 
 test("carrier: a bridge that never connects refuses before the prompt", async () => {
-  const previous = process.env.DSF_BRIDGE_READY_TIMEOUT_MS;
+  const previous = process.env.L3SF_BRIDGE_READY_TIMEOUT_MS;
   const runtime = fakeRuntime([false]);
   let prompted = false;
   try {
-    process.env.DSF_BRIDGE_READY_TIMEOUT_MS = "300";
+    process.env.L3SF_BRIDGE_READY_TIMEOUT_MS = "300";
     await assert.rejects(
       async () =>
         runOpencodeDispatch({
           role: "triage",
           prompt: PROMPT,
           workspaceRoot: process.cwd(),
-          dsfHome: "/opt/dsf",
+          l3sfHome: "/opt/l3sf",
           runtime,
           threadId: "thread-gate-timeout",
           spawn: async () => {
@@ -544,8 +544,8 @@ test("carrier: a bridge that never connects refuses before the prompt", async ()
     assert.equal(prompted, false);
     assert.equal(runtime.stopped, 1);
   } finally {
-    if (previous === undefined) delete process.env.DSF_BRIDGE_READY_TIMEOUT_MS;
-    else process.env.DSF_BRIDGE_READY_TIMEOUT_MS = previous;
+    if (previous === undefined) delete process.env.L3SF_BRIDGE_READY_TIMEOUT_MS;
+    else process.env.L3SF_BRIDGE_READY_TIMEOUT_MS = previous;
   }
 });
 
@@ -554,7 +554,7 @@ test("carrier: an exhausted replay script refuses, it does not spawn", async () 
   // subgraph turned that into SPAWN_FAILED. The carrier must refuse the same
   // way: falling through to a real spawn would make a replay test quietly
   // depend on a live model (and on its latency).
-  const dir = mkdtempSync(join(tmpdir(), "dsf-carrier-replay-empty-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-carrier-replay-empty-"));
   const scriptPath = join(dir, "script.json");
   const previous = process.env.REPLAY_SCRIPT;
   try {
@@ -565,7 +565,7 @@ test("carrier: an exhausted replay script refuses, it does not spawn", async () 
       role: "triage",
       prompt: PROMPT,
       workspaceRoot: process.cwd(),
-      dsfHome: "/opt/dsf",
+      l3sfHome: "/opt/l3sf",
       runtime: fakeRuntime(),
       threadId: "thread-replay-exhaust-1",
       spawn: async () => {
@@ -579,7 +579,7 @@ test("carrier: an exhausted replay script refuses, it does not spawn", async () 
           role: "triage",
           prompt: PROMPT,
           workspaceRoot: process.cwd(),
-          dsfHome: "/opt/dsf",
+          l3sfHome: "/opt/l3sf",
           runtime: fakeRuntime(),
           threadId: "thread-replay-exhaust-2",
           spawn: async () => {

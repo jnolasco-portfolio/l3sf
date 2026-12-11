@@ -4,12 +4,12 @@
 // touching a provider.
 //
 // Resolution precedence (first match wins):
-//   1. `DSF_MODEL` env var (a full "provider/model" id, e.g.
+//   1. `L3SF_MODEL` env var (a full "provider/model" id, e.g.
 //      `anthropic/claude-sonnet-4-5`).
-//   2. `dsf.config.json` `model` field, walked up from `cwd`
+//   2. `l3sf.config.json` `model` field, walked up from `cwd`
 //      (`<role>` key first, then a top-level string). Mirrors the spec's
 //      open-question recommendation (spec § Further Notes): per-role config
-//      beats the single default, and `DSF_MODEL` is the ambient escape
+//      beats the single default, and `L3SF_MODEL` is the ambient escape
 //      hatch.
 //   3. A sensible per-role default (`DEFAULT_MODEL_IDS`), shared today.
 //
@@ -35,7 +35,7 @@ import { z } from "zod";
 import { AiError } from "./errors.ts";
 
 // The default provider and the shared fallback model. Keep the id in the
-// `provider/model` form so `DSF_MODEL`/config examples stay copy-pasteable.
+// `provider/model` form so `L3SF_MODEL`/config examples stay copy-pasteable.
 export const DEFAULT_PROVIDER = "openai";
 export const DEFAULT_MODEL_ID = "openai/agnes-2.5-flash";
 
@@ -44,7 +44,7 @@ export const DEFAULT_MODEL_ID = "openai/agnes-2.5-flash";
 // fetch timeout must exceed that ceiling so the tool-loop's step budget,
 // not a hard socket timeout, decides when the call aborts. Default 30 min
 // matches the longest empirically observed role turn; bump with
-// DSF_OPENAI_TIMEOUT_MS.
+// L3SF_OPENAI_TIMEOUT_MS.
 function parseTimeoutMs(value: string | undefined): number {
   const n = Number.parseInt(value ?? "", 10);
   if (Number.isFinite(n) && n > 0) return n;
@@ -53,7 +53,7 @@ function parseTimeoutMs(value: string | undefined): number {
 
 // OpenAI-compatible endpoint. Read from env so a local freellmapi gateway
 // (or any OpenAI-compatible proxy) can be used without editing source.
-// `DSF_OPENAI_*` takes precedence over the bare `OPENAI_*` aliases.
+// `L3SF_OPENAI_*` takes precedence over the bare `OPENAI_*` aliases.
 export function resolveOpenAIConfig(): {
   readonly baseURL: string;
   readonly apiKey: string;
@@ -62,35 +62,35 @@ export function resolveOpenAIConfig(): {
   readonly timeoutMs: number;
 } {
   const baseURL =
-    process.env.DSF_OPENAI_BASE_URL?.trim() ?? process.env.OPENAI_BASE_URL?.trim();
+    process.env.L3SF_OPENAI_BASE_URL?.trim() ?? process.env.OPENAI_BASE_URL?.trim();
   const apiKey =
-    process.env.DSF_OPENAI_API_KEY?.trim() ?? process.env.OPENAI_API_KEY?.trim();
+    process.env.L3SF_OPENAI_API_KEY?.trim() ?? process.env.OPENAI_API_KEY?.trim();
   if (baseURL === undefined || baseURL.length === 0) {
     throw new AiError(
       "MODEL_NOT_CONFIGURED",
-      "no OpenAI-compatible endpoint configured: set DSF_OPENAI_BASE_URL " +
+      "no OpenAI-compatible endpoint configured: set L3SF_OPENAI_BASE_URL " +
         "(or OPENAI_BASE_URL) before using an openai/ model id.",
     );
   }
   if (apiKey === undefined || apiKey.length === 0) {
     throw new AiError(
       "MODEL_NOT_CONFIGURED",
-      "no OpenAI-compatible API key configured: set DSF_OPENAI_API_KEY " +
+      "no OpenAI-compatible API key configured: set L3SF_OPENAI_API_KEY " +
         "(or OPENAI_API_KEY) before using an openai/ model id.",
     );
   }
   const maxOutputTokens = clampOutputTokens(
     parsePositiveInt(
-      process.env.DSF_OPENAI_MAX_OUTPUT_TOKENS,
+      process.env.L3SF_OPENAI_MAX_OUTPUT_TOKENS,
       DEFAULT_OUTPUT_TOKENS,
     ),
   );
   const contextWindow = parsePositiveInt(
-    process.env.DSF_OPENAI_CONTEXT_WINDOW,
+    process.env.L3SF_OPENAI_CONTEXT_WINDOW,
     DEFAULT_CONTEXT_WINDOW,
   );
   const timeoutMs = parseTimeoutMs(
-    process.env.DSF_OPENAI_TIMEOUT_MS,
+    process.env.L3SF_OPENAI_TIMEOUT_MS,
   );
   return { baseURL, apiKey, maxOutputTokens, contextWindow, timeoutMs };
 }
@@ -103,7 +103,7 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
 }
 
 // Output-token safe guard. The default is raised from 4096 to 16384
-// because DSF's primary workload runs against local reasoning models
+// because L3SF's primary workload runs against local reasoning models
 // (Ornith-1.5-35B, Qwen, Llama-3, Mistral) rather than frontier models
 // — local models produce longer sub-agent envelopes per turn and need
 // more headroom than frontier models do. Values are clamped to
@@ -136,16 +136,16 @@ const DEFAULT_MODEL_IDS: Readonly<Record<string, string>> = {
   merge: DEFAULT_MODEL_ID,
 };
 
-// The slice of `dsf.config.json` this module reads. Unknown keys (policy,
+// The slice of `l3sf.config.json` this module reads. Unknown keys (policy,
 // workspace, ...) are ignored — later tickets own them.
-const DsfModelConfigSchema = z
+const L3sfModelConfigSchema = z
   .object({
     model: z.union([z.string().min(1), z.record(z.string(), z.string().min(1))])
       .optional(),
   })
   .passthrough();
 
-type DsfModelConfig = z.infer<typeof DsfModelConfigSchema>;
+type L3sfModelConfig = z.infer<typeof L3sfModelConfigSchema>;
 
 // Lazily-created provider handles. Construction is side-effect free (no env
 // read, no network), but keeping a single instance per provider avoids
@@ -158,9 +158,9 @@ let openaiProvider: OpenAIProvider | undefined;
  * Used by the tool loop to cap individual `generateText` calls so a
  * runaway model cannot exhaust the network timeout.
  *
- * Bug 05 fix: a per-role override `DSF_OPENAI_MAX_OUTPUT_TOKENS_<ROLE>`
- * (e.g. `DSF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW`) is honored before the
- * global `DSF_OPENAI_MAX_OUTPUT_TOKENS` / `DEFAULT_OUTPUT_TOKENS` (16384)
+ * Bug 05 fix: a per-role override `L3SF_OPENAI_MAX_OUTPUT_TOKENS_<ROLE>`
+ * (e.g. `L3SF_OPENAI_MAX_OUTPUT_TOKENS_REVIEW`) is honored before the
+ * global `L3SF_OPENAI_MAX_OUTPUT_TOKENS` / `DEFAULT_OUTPUT_TOKENS` (16384)
  * fallback. The review role's envelope (flat frame + `review_analysis` +
  * `findings[]`) can exceed the default on a non-trivial diff and was
  * producing a fatal `finishReason: "length"` truncation; the override lets
@@ -168,7 +168,7 @@ let openaiProvider: OpenAIProvider | undefined;
  */
 export function getOpenAIOutputLimit(role?: string): number {
   if (role !== undefined) {
-    const perRole = process.env[`DSF_OPENAI_MAX_OUTPUT_TOKENS_${role.toUpperCase()}`];
+    const perRole = process.env[`L3SF_OPENAI_MAX_OUTPUT_TOKENS_${role.toUpperCase()}`];
     // `0` is the invalid sentinel; `parsePositiveInt` returns the fallback
     // when the value is missing or unparseable, so a non-positive result
     // means "no usable per-role override" and we fall through.
@@ -296,7 +296,7 @@ export function parseModelId(id: string): ParsedModelId {
 }
 
 // Resolves the model id string for a role without constructing a model.
-// Reads `DSF_MODEL` from the ambient env and `dsf.config.json` walked up
+// Reads `L3SF_MODEL` from the ambient env and `l3sf.config.json` walked up
 // from `cwd` (default `process.cwd()`).
 export function resolveModelId(roleHint?: string, cwd?: string): string {
   return resolveModelIdWithSource(roleHint, cwd).id;
@@ -305,8 +305,8 @@ export function resolveModelId(roleHint?: string, cwd?: string): string {
 /**
  * Where a resolved model id came from.
  *
- * `env` — the `DSF_MODEL` environment variable.
- * `config` — the `model` field of a `dsf.config.json`.
+ * `env` — the `L3SF_MODEL` environment variable.
+ * `config` — the `model` field of a `l3sf.config.json`.
  * `default` — the built-in fallback, used when neither is set.
  */
 export type ModelIdSource = "env" | "config" | "default";
@@ -328,10 +328,10 @@ export function resolveModelIdWithSource(
   roleHint?: string,
   cwd?: string,
 ): ResolvedModelId {
-  const envModel = process.env.DSF_MODEL?.trim();
+  const envModel = process.env.L3SF_MODEL?.trim();
   if (envModel !== undefined && envModel.length > 0) return { id: envModel, source: "env" };
 
-  const config = readDsfModelConfig(cwd ?? process.cwd());
+  const config = readL3sfModelConfig(cwd ?? process.cwd());
   if (config !== null && config.model !== undefined) {
     if (typeof config.model === "string") return { id: config.model, source: "config" };
     if (roleHint !== undefined) {
@@ -358,22 +358,22 @@ export function getModel(roleHint?: string, cwd?: string): LanguageModelV4 {
     throw new AiError(
       "MODEL_NOT_CONFIGURED",
       `no @ai-sdk provider registered for '${provider}' (resolved from '${id}'); ` +
-        `known providers: [anthropic, openai]. Set DSF_MODEL or dsf.config.json "model" to a "provider/model" id.`,
+        `known providers: [anthropic, openai]. Set L3SF_MODEL or l3sf.config.json "model" to a "provider/model" id.`,
     );
   }
   return factory(modelId);
 }
 
-// Reads the `model` section from the nearest `dsf.config.json` at or above
+// Reads the `model` section from the nearest `l3sf.config.json` at or above
 // `cwd`. Returns null when no config file (or no usable `model` field) is
 // found — resolution then falls through to the next precedence level.
-function readDsfModelConfig(cwd: string): DsfModelConfig | null {
+function readL3sfModelConfig(cwd: string): L3sfModelConfig | null {
   let dir = resolvePath(cwd);
   for (let i = 0; i < 16; i += 1) {
-    const candidate = join(dir, "dsf.config.json");
+    const candidate = join(dir, "l3sf.config.json");
     if (existsSync(candidate)) {
       try {
-        const parsed = DsfModelConfigSchema.parse(
+        const parsed = L3sfModelConfigSchema.parse(
           JSON.parse(readFileSync(candidate, "utf8")),
         );
         if (parsed.model !== undefined) return parsed;

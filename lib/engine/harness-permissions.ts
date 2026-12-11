@@ -1,9 +1,9 @@
-// Harness per-role permission blocks (ticket 06, ADR-0009). Each DSF role's
+// Harness per-role permission blocks (ticket 06, ADR-0009). Each L3SF role's
 // permission surface is the engine's policy contract: `harness-gate.ts`
 // evaluates these tables (pure policy — no opencode dependency) and the same
-// tables ship as `.opencode/plugins/dsf-gate.ts` into the human-facing
-// `dsf tui` sessions (the plugin enforces the per-command allow-lists below
-// from `DSF_ROLE`). The per-spawn `OPENCODE_CONFIG_CONTENT` /
+// tables ship as `.opencode/plugins/l3sf-gate.ts` into the human-facing
+// `l3sf tui` sessions (the plugin enforces the per-command allow-lists below
+// from `L3SF_ROLE`). The per-spawn `OPENCODE_CONFIG_CONTENT` /
 // `OPENCODE_PERMISSION` env surface the dispatch primitive used to ship was
 // deleted with ticket 13 / ADR-0011 — the engine no longer spawns a worker
 // binary at all.

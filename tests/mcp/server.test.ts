@@ -190,7 +190,7 @@ test("mcp: initialize returns protocolVersion, serverInfo, capabilities", async 
     capabilities: { tools: unknown };
   };
   assert.equal(typeof result.protocolVersion, "string");
-  assert.equal(result.serverInfo.name, "dsf-mcp");
+  assert.equal(result.serverInfo.name, "l3sf-mcp");
   assert.ok(result.capabilities.tools !== undefined);
 });
 
@@ -310,7 +310,7 @@ test("mcp: web_search is denied when the gate's webSearch opt-in is absent (AC-4
 test("mcp: web_search with allowAllGate (no policy config) also denies (AC-4)", async () => {
   // The seam's opt-in posture is enforced at the call site, not via the
   // generic gate. With `allowAllGate` (the seam's pre-ticket-12 default
-  // and the default when `dsf.config.json` has no `policy` section),
+  // and the default when `l3sf.config.json` has no `policy` section),
   // web_search is still denied because the seam client itself fails open
   // — but the MCP server's gate check is stricter. We model that here
   // by routing through `defaultPolicyGate({})` (a config-driven gate
@@ -375,7 +375,7 @@ test("mcp: skill_run returns a typed ToolNotAvailable (AC-5)", async () => {
   const server = createMcpServer();
   const response = parseResponse(
     await server.handleLine(
-      JSON.stringify(request(30, "tools/call", { name: "skill_run", arguments: { name: "dsf-refine" } })),
+      JSON.stringify(request(30, "tools/call", { name: "skill_run", arguments: { name: "l3sf-refine" } })),
     ),
   );
   assert.equal(response?.id, 30);
@@ -435,7 +435,7 @@ test("mcp: unknown tool name returns ToolNotAvailable, not a method error", asyn
 // --- read_file / search_files / search_content ---------------------------
 
 test("mcp: read_file reads workspace-relative files", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-ws-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-ws-"));
   try {
     writeFileSync(join(dir, "hello.txt"), "hello world", "utf8");
     const server = createMcpServer({ workspaceRoot: dir });
@@ -454,7 +454,7 @@ test("mcp: read_file reads workspace-relative files", async () => {
 });
 
 test("mcp: read_file refuses to escape the workspace root", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-ws-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-ws-"));
   try {
     const server = createMcpServer({ workspaceRoot: dir });
     const response = parseResponse(
@@ -474,7 +474,7 @@ test("mcp: read_file refuses to escape the workspace root", async () => {
 });
 
 test("mcp: read_file returns an internal error for a missing path", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-ws-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-ws-"));
   try {
     const server = createMcpServer({ workspaceRoot: dir });
     const response = parseResponse(
@@ -494,7 +494,7 @@ test("mcp: read_file returns an internal error for a missing path", async () => 
 });
 
 test("mcp: search_content finds matches and reports file:line:text", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-ws-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-ws-"));
   try {
     writeFileSync(join(dir, "a.txt"), "alpha\nbeta\ngamma", "utf8");
     const server = createMcpServer({ workspaceRoot: dir });
@@ -584,7 +584,7 @@ test("mcp: wrong-type optional arg surfaces typed InvalidParams (QA bug 06)", as
 });
 
 test("mcp: search_files returns matching entries (glob)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-ws-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-ws-"));
   try {
     writeFileSync(join(dir, "foo.md"), "x", "utf8");
     writeFileSync(join(dir, "bar.md"), "y", "utf8");
@@ -609,7 +609,7 @@ test("mcp: search_files returns matching entries (glob)", async () => {
 // --- list_artifacts / read_artifact --------------------------------------
 
 test("mcp: list_artifacts returns summary records", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-art-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-art-"));
   const artifacts = join(dir, ".artifacts");
   try {
     const server = createMcpServer({ workspaceRoot: dir, artifactRoot: artifacts });
@@ -652,7 +652,7 @@ test("mcp: list_artifacts returns summary records", async () => {
 });
 
 test("mcp: read_artifact returns the bytes as text", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-art-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-art-"));
   const artifacts = join(dir, ".artifacts");
   try {
     const { LocalArtifactStore } = await import("../../lib/engine/seams/artifact-store/local.ts");
@@ -679,7 +679,7 @@ test("mcp: read_artifact returns the bytes as text", async () => {
 });
 
 test("mcp: read_artifact on a missing id returns ArtifactNotFound", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-mcp-art-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-mcp-art-"));
   const artifacts = join(dir, ".artifacts");
   try {
     const server = createMcpServer({ workspaceRoot: dir, artifactRoot: artifacts });
@@ -707,7 +707,7 @@ test("mcp: ToolNotAvailableError carries the rejected tool name", () => {
   assert.equal(err.name, "ToolNotAvailableError");
   assert.equal(err.toolName, "skill_run");
   assert.match(err.message, /skill_run/);
-  assert.match(err.message, /dsf run --prompt|dsf tui/);
+  assert.match(err.message, /l3sf run --prompt|l3sf tui/);
 });
 
 // --- harness fails open (AC: harness that fails to bind) -----------------
@@ -730,11 +730,11 @@ test("mcp: a malformed-but-valid-JSON message is a request error, not a crash", 
 
 // --- MCP_SERVER_NAME is stable for the opencode.json key -----------------
 
-test("mcp: MCP_SERVER_NAME is the literal 'dsf'", () => {
-  assert.equal(MCP_SERVER_NAME, "dsf");
+test("mcp: MCP_SERVER_NAME is the literal 'l3sf'", () => {
+  assert.equal(MCP_SERVER_NAME, "l3sf");
 });
 
-// --- dsf_refine (ticket 01) ----------------------------------------------
+// --- l3sf_refine (ticket 01) ----------------------------------------------
 
 const SAMPLE_INTENT = `## Problem Statement
 
@@ -753,7 +753,7 @@ Auth, billing, multi-tenant.
 
 As a developer, I want to refine an intent into a spec from my coding CLI.
 
-As a maintainer, I want the spec to be parseable by dsf intake.
+As a maintainer, I want the spec to be parseable by l3sf intake.
 
 ## Functional Requirements
 
@@ -783,7 +783,7 @@ Vitest + supertest; fixture intent.md.
 
 ## External Dependencies
 
-- dsf runtime via dsf run --prompt.
+- l3sf runtime via l3sf run --prompt.
 
 ## Codebase Anchors
 
@@ -823,8 +823,8 @@ function buildSampleWorkspace(root: string): LocalWorkspace {
   return new LocalWorkspace({ cwd: root });
 }
 
-test("mcp: dsf_refine happy path writes a typed RefineResult-shaped response (ticket 01)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+test("mcp: l3sf_refine happy path writes a typed RefineResult-shaped response (ticket 01)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-test-"));
   try {
     const workspace = buildSampleWorkspace(tmp);
     const server = createMcpServer({
@@ -836,7 +836,7 @@ test("mcp: dsf_refine happy path writes a typed RefineResult-shaped response (ti
     const response = parseResponse(
       await server.handleLine(
         JSON.stringify(request(10, "tools/call", {
-          name: "dsf_refine",
+          name: "l3sf_refine",
           arguments: { feature: "sample-feature" },
         })),
       ),
@@ -861,8 +861,8 @@ test("mcp: dsf_refine happy path writes a typed RefineResult-shaped response (ti
   }
 });
 
-test("mcp: dsf_refine maps an unavailable brave seam to a typed BraveSearchUnavailable (Bug 06)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+test("mcp: l3sf_refine maps an unavailable brave seam to a typed BraveSearchUnavailable (Bug 06)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-test-"));
   try {
     buildSampleWorkspace(tmp);
     const brave = makeFakeBrave();
@@ -879,7 +879,7 @@ test("mcp: dsf_refine maps an unavailable brave seam to a typed BraveSearchUnava
     const response = parseResponse(
       await server.handleLine(
         JSON.stringify(request(12, "tools/call", {
-          name: "dsf_refine",
+          name: "l3sf_refine",
           arguments: { feature: "sample-feature" },
         })),
       ),
@@ -899,14 +899,14 @@ test("mcp: dsf_refine maps an unavailable brave seam to a typed BraveSearchUnava
   }
 });
 
-test("mcp: dsf_refine missing feature is a typed INVALID_PARAMS-style refusal (ticket 01)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+test("mcp: l3sf_refine missing feature is a typed INVALID_PARAMS-style refusal (ticket 01)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-test-"));
   try {
     const server = createMcpServer({ workspaceRoot: tmp });
     const response = parseResponse(
       await server.handleLine(
         JSON.stringify(request(11, "tools/call", {
-          name: "dsf_refine",
+          name: "l3sf_refine",
           arguments: {},
         })),
       ),
@@ -925,14 +925,14 @@ test("mcp: dsf_refine missing feature is a typed INVALID_PARAMS-style refusal (t
   }
 });
 
-test("mcp: dsf_refine missing intent is a typed MissingIntent error (ticket 01)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-refine-test-"));
+test("mcp: l3sf_refine missing intent is a typed MissingIntent error (ticket 01)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-refine-test-"));
   try {
     const server = createMcpServer({ workspaceRoot: tmp });
     const response = parseResponse(
       await server.handleLine(
         JSON.stringify(request(12, "tools/call", {
-          name: "dsf_refine",
+          name: "l3sf_refine",
           arguments: { feature: "no-such-feature" },
         })),
       ),
@@ -947,8 +947,8 @@ test("mcp: dsf_refine missing intent is a typed MissingIntent error (ticket 01)"
   }
 });
 
-test("mcp: dsf_to_tickets happy path writes a typed ToTicketsResult (ticket 02)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+test("mcp: l3sf_to_tickets happy path writes a typed ToTicketsResult (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-test-"));
   try {
     const specDir = join(tmp, ".scratch", "sliced");
     mkdirSync(specDir, { recursive: true });
@@ -961,7 +961,7 @@ test("mcp: dsf_to_tickets happy path writes a typed ToTicketsResult (ticket 02)"
     const response = parseResponse(
       await server.handleLine(
         JSON.stringify(request(20, "tools/call", {
-          name: "dsf_to_tickets",
+          name: "l3sf_to_tickets",
           arguments: { feature: "sliced" },
         })),
       ),
@@ -982,14 +982,14 @@ test("mcp: dsf_to_tickets happy path writes a typed ToTicketsResult (ticket 02)"
   }
 });
 
-test("mcp: dsf_to_tickets missing feature is a typed INVALID_PARAMS-style refusal (ticket 02)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+test("mcp: l3sf_to_tickets missing feature is a typed INVALID_PARAMS-style refusal (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-test-"));
   try {
     const server = createMcpServer({ workspaceRoot: tmp });
     const response = parseResponse(
       await server.handleLine(
         JSON.stringify(request(21, "tools/call", {
-          name: "dsf_to_tickets",
+          name: "l3sf_to_tickets",
           arguments: {},
         })),
       ),
@@ -1007,14 +1007,14 @@ test("mcp: dsf_to_tickets missing feature is a typed INVALID_PARAMS-style refusa
   }
 });
 
-test("mcp: dsf_to_tickets missing spec is a typed SpecNotFound error (ticket 02)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-test-"));
+test("mcp: l3sf_to_tickets missing spec is a typed SpecNotFound error (ticket 02)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-test-"));
   try {
     const server = createMcpServer({ workspaceRoot: tmp });
     const response = parseResponse(
       await server.handleLine(
         JSON.stringify(request(22, "tools/call", {
-          name: "dsf_to_tickets",
+          name: "l3sf_to_tickets",
           arguments: { feature: "no-spec-here" },
         })),
       ),
@@ -1054,26 +1054,26 @@ None.
 
 // Ticket `mcp-eof-close-race/01` (sweep qa-e2e-quick-2026-10-19-rerun, bug 05):
 // the bridge binary used to `process.exit(0)` on stdin EOF while
-// `handleLine` promises were still pending — the slow `dsf_refine` call
+// `handleLine` promises were still pending — the slow `l3sf_refine` call
 // (live context7 HTTP per external dependency) lost the race and produced
 // no response at all. The close handler must await every pending handler
 // promise (settled) before exiting; a rejecting in-flight call still emits
 // its typed error envelope via the existing `.catch` path. Source-level
 // pin per the STEP_CEILING wiring-pin precedent; a spawn-based test cannot
 // force a slow response without live network.
-test("bin/dsf-mcp.ts collects pending handleLine promises and stays until they settle (mcp-eof-close-race/01)", () => {
+test("bin/l3sf-mcp.ts collects pending handleLine promises and stays until they settle (mcp-eof-close-race/01)", () => {
   const source = readFileSync(
-    join(import.meta.dirname, "../../bin/dsf-mcp.ts"),
+    join(import.meta.dirname, "../../bin/l3sf-mcp.ts"),
     "utf8",
   );
   assert.match(
     source,
     /pending\.push\(\s*server\s*\.handleLine/,
-    "bin/dsf-mcp.ts main() must push every handleLine promise into a pending list",
+    "bin/l3sf-mcp.ts main() must push every handleLine promise into a pending list",
   );
   assert.match(
     source,
     /await\s+Promise\.allSettled\(pending\)/,
-    "bin/dsf-mcp.ts rl.on(close) must await Promise.allSettled(pending) before process.exit",
+    "bin/l3sf-mcp.ts rl.on(close) must await Promise.allSettled(pending) before process.exit",
   );
 });

@@ -1,4 +1,4 @@
-// Tickets 04 + 05 — `dsf dispatch` GitHub-path surface + fast-forward.
+// Tickets 04 + 05 — `l3sf dispatch` GitHub-path surface + fast-forward.
 //
 // Ticket 04 tests: verb-surface refusal logic + ghRepo threading into
 // dispatchUnderLock. Mirrors the CLI-spawn pattern in
@@ -44,15 +44,15 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin/dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin/l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules/.bin/tsx");
 
-const FEATURE = "dsf-dispatch-gh-path";
+const FEATURE = "l3sf-dispatch-gh-path";
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-gh-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-gh-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -69,7 +69,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(cwd: string, ...args: string[]): CliResult {
+function runL3sf(cwd: string, ...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -83,7 +83,7 @@ function runDsf(cwd: string, ...args: string[]): CliResult {
 }
 
 function dispatch(cwd: string, ...extra: string[]): CliResult {
-  return runDsf(cwd, "dispatch", ...extra, `--cwd=${cwd}`);
+  return runL3sf(cwd, "dispatch", ...extra, `--cwd=${cwd}`);
 }
 
 const AGENT_DOCS_DIR = `docs/agents`;
@@ -460,7 +460,7 @@ function genEvents(): () => string {
 // covered. We import dispatchUnderLock for the integration tests
 // further down; for the buildGhProbeEnvelope direct call we rely on the
 // integration test's success to confirm the shape.
-test("ticket 05: buildGhProbeEnvelope returns dsf-spec-probe envelope (AC-5)", async () => {
+test("ticket 05: buildGhProbeEnvelope returns l3sf-spec-probe envelope (AC-5)", async () => {
   // Drive dispatchUnderLock with a cassette that returns durable; the
   // envelope's shape is what we assert here. (The buildGhProbeEnvelope
   // helper is internal to dispatch.ts, so the only entry point is
@@ -520,9 +520,9 @@ test("ticket 05: buildGhProbeEnvelope returns dsf-spec-probe envelope (AC-5)", a
     );
 
     // Audit log on the ticket records the fast-forward marker. The
-    // audit event itself carries `actor_id: "dsf-refine"` (the role's
+    // audit event itself carries `actor_id: "l3sf-refine"` (the role's
     // actor), but the `reason` text identifies it as a spec-probe
-    // fast-forward so a `grep "dsf-spec-probe"` against the audit log
+    // fast-forward so a `grep "l3sf-spec-probe"` against the audit log
     // finds the GH-path fast-forwards.
     const ticketContent = readFileSync(ticketPath, "utf8");
     assert.match(
@@ -537,7 +537,7 @@ test("ticket 05: buildGhProbeEnvelope returns dsf-spec-probe envelope (AC-5)", a
     );
     assert.match(
       ticketContent,
-      /evidence_refs.*artifact-spec-fast-forward-gh-dsf-dispatch-gh-path-01-iter-1/,
+      /evidence_refs.*artifact-spec-fast-forward-gh-l3sf-dispatch-gh-path-01-iter-1/,
       "audit log must carry the canonical spec artifact as evidence_refs",
     );
 
@@ -547,7 +547,7 @@ test("ticket 05: buildGhProbeEnvelope returns dsf-spec-probe envelope (AC-5)", a
     assert.match(recorded[1]!, /gh pr view 17 --repo acme\/widgets --json headRefOid/);
     assert.match(
       recorded[2]!,
-      /gh api repos\/acme\/widgets\/contents\/.scratch\/dsf-dispatch-gh-path\/spec\.md\?ref=abc123def456/,
+      /gh api repos\/acme\/widgets\/contents\/.scratch\/l3sf-dispatch-gh-path\/spec\.md\?ref=abc123def456/,
     );
   } finally {
     cleanup();
@@ -705,7 +705,7 @@ test("ticket 05: post-render can read the GH-path-written spec.md (AC-8)", async
 // The dispatch's spec_probe envelope's `output_artifacts: []` does not
 // abort the post-render. Verified by the existing
 // tests/engine/ticket-file-regenerate-ac.test.ts independence test
-// (which now also covers a `RefineEnvelope` with `agent: "dsf-spec-probe"`);
+// (which now also covers a `RefineEnvelope` with `agent: "l3sf-spec-probe"`);
 // this AC is covered by the typecheck (no regression in the dispatch
 // post-render shape) and by AC-1's successful T06 application with the
 // GH-path envelope.
@@ -728,7 +728,7 @@ function makeSubagentEnvelope(specContent: string): ReturnType<typeof JSON.parse
     kind: "refine",
     operation_id: "op-subagent-canned",
     ticket_id: `.scratch/${FEATURE}/issues/01-gh-subagent-fallthrough.md`,
-    agent: "dsf-refine",
+    agent: "l3sf-refine",
     status: "succeeded",
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
@@ -774,7 +774,7 @@ function makeSubagentEnvelope(specContent: string): ReturnType<typeof JSON.parse
 
 // AC-2 (06): GH-path absent → runAgent + proposeT06FromGhPath. Verifies
 // the dispatch calls proposeT06FromGhPath via the cassette and applies
-// T06 with the seam's envelope (agent: dsf-refine, the local Refine
+// T06 with the seam's envelope (agent: l3sf-refine, the local Refine
 // Sub-agent identity; the GH path is a `gh` CLI seam, not a
 // dedicated GitHub Sub-agent).
 test("ticket 06: GH-path absent routes to proposeT06FromGhPath (AC-2)", async () => {
@@ -864,17 +864,17 @@ test("ticket 06: GH-path absent routes to proposeT06FromGhPath (AC-2)", async ()
     const ticketContent = readFileSync(ticketPath, "utf8");
     assert.match(
       ticketContent,
-      /T06 \(dsf-refine via proposeT06FromGhPath\): spec written to .* committed on spec\/1-gh-subagent-fallthrough, PR-A opened at https:\/\/github\.com\/acme\/widgets\/pull\/42/,
+      /T06 \(l3sf-refine via proposeT06FromGhPath\): spec written to .* committed on spec\/1-gh-subagent-fallthrough, PR-A opened at https:\/\/github\.com\/acme\/widgets\/pull\/42/,
       "audit log reason must record proposeT06FromGhPath's PR-A URL + agent marker",
     );
     assert.match(
       ticketContent,
-      /T06 \(dsf-refine via proposeT06FromGhPath\):/,
+      /T06 \(l3sf-refine via proposeT06FromGhPath\):/,
       "audit log reason must reference proposeT06FromGhPath so a grep finds GH-path fallthrough envelopes",
     );
 
     // The integration branch is resolved (config base branch, else `main`),
-    // never the retired `master` literal. This repo has no dsf.config.json,
+    // never the retired `master` literal. This repo has no l3sf.config.json,
     // so the pipeline cites `main`.
     assert.ok(
       recorded.some((c) => c.includes("git rev-parse main")),
@@ -933,15 +933,15 @@ test("ticket 06: proposeT06FromGhPath refused → DISPATCH_REJECTED (AC-4)", asy
   }
 });
 
-// AC (01): the integration branch is resolved from `dsf.config.json`
+// AC (01): the integration branch is resolved from `l3sf.config.json`
 // `workspace.baseBranch` when present — the GH pipeline never hardcodes a
 // branch name.
-test("gh-path: integration branch resolves from dsf.config.json workspace.baseBranch", async () => {
+test("gh-path: integration branch resolves from l3sf.config.json workspace.baseBranch", async () => {
   const dir = makeTempDir();
   try {
     seedGhTrackerRepo(dir);
     writeFileSync(
-      join(dir, "dsf.config.json"),
+      join(dir, "l3sf.config.json"),
       JSON.stringify({ workspace: { baseBranch: "trunk" } }),
       "utf8",
     );
@@ -1037,13 +1037,13 @@ test("ticket 06: local path honors runAgentOverride as a test seam (AC-5, revise
 // AC-1 (06, revised): the GH-path fallthrough has no dedicated agent
 // card — the issue tracker is abstracted via the `gh` CLI seam
 // (`proposeT06FromGhPath`), and the envelope stamps `agent:
-// "dsf-refine"` (the local Refine Sub-agent identity). This test
+// "l3sf-refine"` (the local Refine Sub-agent identity). This test
 // asserts the seam stamps that identity and the agents/ directory
 // does NOT carry a GitHub-specific card.
-test("ticket 06: GH-path seam stamps agent: dsf-refine; no GitHub agent card (AC-1)", () => {
+test("ticket 06: GH-path seam stamps agent: l3sf-refine; no GitHub agent card (AC-1)", () => {
   const agentsDir = join(PROJECT_ROOT, "agents");
   assert.equal(
-    existsSync(join(agentsDir, "dsf-github-tracker-refine.md")),
+    existsSync(join(agentsDir, "l3sf-github-tracker-refine.md")),
     false,
     "no GitHub-specific agent card; the issue tracker is abstracted via the gh CLI seam",
   );
@@ -1051,12 +1051,12 @@ test("ticket 06: GH-path seam stamps agent: dsf-refine; no GitHub agent card (AC
   const seamSrc = readFileSync(seamPath, "utf8");
   assert.match(
     seamSrc,
-    /agent:\s*"dsf-refine"/,
-    "refine-github-path seam must stamp agent: dsf-refine on the envelope",
+    /agent:\s*"l3sf-refine"/,
+    "refine-github-path seam must stamp agent: l3sf-refine on the envelope",
   );
   assert.doesNotMatch(
     seamSrc,
-    /dsf-github-tracker-refine/,
+    /l3sf-github-tracker-refine/,
     "refine-github-path seam must not reference the removed agent identity",
   );
 });

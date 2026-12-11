@@ -30,12 +30,12 @@ import { dispatchUnderLock } from "../../../lib/engine/verbs/dispatch.ts";
 import { implementationBearingPaths } from "../../../lib/engine/t11-commit-completeness.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 
-const FEATURE = "dsf-t11-carries-implementation";
+const FEATURE = "l3sf-t11-carries-implementation";
 const AGENT_DOCS_DIR = "docs/agents";
 
 const tempDirs: string[] = [];
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-t11-carries-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-t11-carries-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -79,7 +79,7 @@ function makeImplementEnvelope(commitSha: string): Envelope {
   return {
     operation_id: "op-t11-carries-implementation",
     ticket_id: `.scratch/${FEATURE}/issues/01-fr-7.md`,
-    agent: "dsf-implement",
+    agent: "l3sf-implement",
     status: "succeeded",
     proposed_state: "ready-for-ci",
     current_state_observed: "ready-to-implement",

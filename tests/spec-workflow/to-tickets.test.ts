@@ -58,7 +58,7 @@ function writeSpec(root: string, feature: string, content: string): void {
 }
 
 test("to-tickets: happy path writes 4 numbered ticket files (FRs first, then stories)", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-"));
   try {
     writeSpec(tmp, "sample", FIXTURE_SPEC);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -76,7 +76,7 @@ test("to-tickets: happy path writes 4 numbered ticket files (FRs first, then sto
       assert.ok(existsSync(abs), `${abs} must exist`);
     }
     const firstTicket = readFileSync(join(tmp, result.issue_paths[0]!), "utf8");
-    // Ticket 08: bridge must match the canonical `/dsf-to-tickets` template.
+    // Ticket 08: bridge must match the canonical `/l3sf-to-tickets` template.
     // Plain `Status:` (not bolded), AC checklist lifted from spec, no `## Comments`.
     assert.match(firstTicket, /^Status: needs-triage$/m);
     assert.ok(!firstTicket.includes("**Status:**"), "must not use bolded Status form");
@@ -100,7 +100,7 @@ test("to-tickets: happy path writes 4 numbered ticket files (FRs first, then sto
 });
 
 test("to-tickets: missing spec is a typed SpecNotFoundError", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-"));
   try {
     const workspace = new LocalWorkspace({ cwd: tmp });
     await assert.rejects(
@@ -114,7 +114,7 @@ test("to-tickets: missing spec is a typed SpecNotFoundError", async () => {
 });
 
 test("to-tickets: idempotent re-run keeps numbering stable", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-"));
   try {
     writeSpec(tmp, "idem", FIXTURE_SPEC);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -158,7 +158,7 @@ None.
 `;
 
 test("to-tickets: body AC checklist matches the engine's projection with markers stripped", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-markers-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-markers-"));
   try {
     writeSpec(tmp, "markers", FIXTURE_SPEC_WITH_MARKERS);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -239,7 +239,7 @@ None.
 `;
 
 test("to-tickets: empty AC section omits the checklist field", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-no-ac-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-no-ac-"));
   try {
     writeSpec(tmp, "no-ac", FIXTURE_SPEC_NO_AC);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -286,7 +286,7 @@ None.
 `;
 
 test("to-tickets: labelled ACs are projected verbatim, never doubled", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-labelled-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-labelled-"));
   try {
     writeSpec(tmp, "labelled", FIXTURE_SPEC_LABELLED_ACS);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -367,7 +367,7 @@ None.
 `;
 
 test("to-tickets: research provenance is derived from the spec, not hardcoded zeros", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-provenance-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-provenance-"));
   try {
     writeSpec(tmp, "provenance", FIXTURE_SPEC_WITH_PROVENANCE);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -398,7 +398,7 @@ test("to-tickets: research provenance is derived from the spec, not hardcoded ze
 
 test("to-tickets: research and libraries lines are omitted when the spec cannot supply them", async () => {
   // FIXTURE_SPEC has no changelog and no External Dependencies section.
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-no-provenance-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-no-provenance-"));
   try {
     writeSpec(tmp, "no-prov", FIXTURE_SPEC);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -462,7 +462,7 @@ None.
 `;
 
 test("to-tickets: grouped spec yields one ticket per group with group pointer", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-grouped-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-grouped-"));
   try {
     writeSpec(tmp, "grouped", FIXTURE_SPEC_GROUPED);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -501,7 +501,7 @@ test("to-tickets: grouped spec yields one ticket per group with group pointer", 
 // field differently the pointer resolves to nothing and every ticket falls
 // back to the full criteria list — the slice scoping silently does nothing.
 test("to-tickets: the producer's pointer field is the one the engine reads", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-pointer-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-pointer-"));
   try {
     writeSpec(tmp, "pointer", FIXTURE_SPEC_GROUPED);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -525,7 +525,7 @@ test("to-tickets: the producer's pointer field is the one the engine reads", asy
 });
 
 test("to-tickets: ungrouped spec keeps old behavior with no pointer", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-ungrouped-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-ungrouped-"));
   try {
     writeSpec(tmp, "ungrouped", FIXTURE_SPEC);
     const workspace = new LocalWorkspace({ cwd: tmp });
@@ -545,7 +545,7 @@ test("to-tickets: ungrouped spec keeps old behavior with no pointer", async () =
 });
 
 test("to-tickets: re-running grouped spec is deterministic", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "dsf-to-tickets-grouped-idem-"));
+  const tmp = mkdtempSync(join(tmpdir(), "l3sf-to-tickets-grouped-idem-"));
   try {
     writeSpec(tmp, "grouped-idem", FIXTURE_SPEC_GROUPED);
     const workspace = new LocalWorkspace({ cwd: tmp });

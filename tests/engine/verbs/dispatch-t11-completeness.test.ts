@@ -22,12 +22,12 @@ import { execSync } from "node:child_process";
 import { dispatchUnderLock } from "../../../lib/engine/verbs/dispatch.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 
-const FEATURE = "dsf-t11-completeness";
+const FEATURE = "l3sf-t11-completeness";
 const AGENT_DOCS_DIR = "docs/agents";
 
 const tempDirs: string[] = [];
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-t11-completeness-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-t11-completeness-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -67,7 +67,7 @@ function makeImplementEnvelope(commitSha: string): Envelope {
   return {
     operation_id: "op-t11-completeness",
     ticket_id: `.scratch/${FEATURE}/issues/01-fr-7.md`,
-    agent: "dsf-implement",
+    agent: "l3sf-implement",
     status: "succeeded",
     proposed_state: "ready-for-ci",
     current_state_observed: "ready-to-implement",

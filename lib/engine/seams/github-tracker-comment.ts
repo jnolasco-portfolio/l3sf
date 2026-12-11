@@ -1,4 +1,4 @@
-// Shared `gh issue comment` write seam (ticket 20 — dsf-as-harness).
+// Shared `gh issue comment` write seam (ticket 20 — l3sf-as-harness).
 //
 // The dispatch arms for the GitHub tracker (tickets 02 / 03 / 04 /
 // 06 / 07 / 08 / 09 / 10) all build the same

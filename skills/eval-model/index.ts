@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
-// eval-model — CLI entry (bundled with DSF for operator convenience; see
-// SKILL.md's Provenance block — this is not a DSF-runtime skill and is not
+// eval-model — CLI entry (bundled with L3SF for operator convenience; see
+// SKILL.md's Provenance block — this is not a L3SF-runtime skill and is not
 // reachable from the orchestrator).
 //
 // Usage: npm run eval-model -- --model=<id> --base-url=<url> [flags]
@@ -39,24 +39,24 @@ import {
 import { evaluateGlobal, evaluateRole, renderReport } from "./report.ts";
 import { runE2e } from "./e2e.ts";
 
-const USAGE = `dsf eval-model — evaluate a model route against the DSF role probe matrix
+const USAGE = `l3sf eval-model — evaluate a model route against the L3SF role probe matrix
 
 Usage:
   npm run eval-model -- --model=<id> --base-url=<url> [flags]
 
 Flags:
-  --model=<id>               DSF model id, e.g. openai/Ornith-1.5-35B. The
+  --model=<id>               L3SF model id, e.g. openai/Ornith-1.5-35B. The
                              provider prefix is stripped for the wire; only
                              'openai' (OpenAI-compatible) routes are probed
-                             (default: $DSF_MODEL)
+                             (default: $L3SF_MODEL)
   --base-url=<url>           OpenAI-compatible base URL, e.g. http://localhost:13305/v1
-                             (default: $DSF_OPENAI_BASE_URL)
-  --api-key=<key>            API key (default: $DSF_OPENAI_API_KEY, then "sk-no-key")
+                             (default: $L3SF_OPENAI_BASE_URL)
+  --api-key=<key>            API key (default: $L3SF_OPENAI_API_KEY, then "sk-no-key")
   --roles=a,b,c              roles to evaluate (default: triage,implement)
   --all                      evaluate all five LLM-bound roles
                              (triage, refine, implement, review, verify)
-  --e2e=<role>               additionally drive the real dsf verb for <role>
-                             (triage only, runs dsf intake against a temp repo)
+  --e2e=<role>               additionally drive the real l3sf verb for <role>
+                             (triage only, runs l3sf intake against a temp repo)
   --ticket=<path>            ticket body file for the read_file stub + quote check
   --max-phase1-latency-ms=N  tool-phase mean latency budget (default: 30000)
   --min-read-file-rate=F     minimum read_file-call rate 0..1 (default: 0.8)
@@ -69,10 +69,10 @@ Flags:
   --help                     print this message
 
 Env:
-  DSF_EVAL_VRAM_GB           VRAM in GiB for the informational size-fit check
-  DSF_EVAL_REQUEST_TIMEOUT_MS  per-request timeout (default: 900000; production
+  L3SF_EVAL_VRAM_GB           VRAM in GiB for the informational size-fit check
+  L3SF_EVAL_REQUEST_TIMEOUT_MS  per-request timeout (default: 900000; production
                              sends no max_tokens, so a reasoning model can be slow)
-  DSF_EVAL_E2E_TIMEOUT_MS    e2e verb timeout (default: 600000)
+  L3SF_EVAL_E2E_TIMEOUT_MS    e2e verb timeout (default: 600000)
 
 Exit codes: 0 pass · 1 conditional · 2 fail · 3 usage error
 `;
@@ -111,9 +111,9 @@ function buildInput(
   flags: Map<string, string>,
   bools: Set<string>,
 ): { input?: EvalInput; error?: string } {
-  const model = flags.get("model") ?? process.env["DSF_MODEL"] ?? "";
-  const baseUrl = flags.get("base-url") ?? process.env["DSF_OPENAI_BASE_URL"] ?? "";
-  const apiKey = flags.get("api-key") ?? process.env["DSF_OPENAI_API_KEY"] ?? "sk-no-key";
+  const model = flags.get("model") ?? process.env["L3SF_MODEL"] ?? "";
+  const baseUrl = flags.get("base-url") ?? process.env["L3SF_OPENAI_BASE_URL"] ?? "";
+  const apiKey = flags.get("api-key") ?? process.env["L3SF_OPENAI_API_KEY"] ?? "sk-no-key";
 
   let roles: RoleName[] | undefined;
   if (bools.has("all")) {
@@ -217,7 +217,7 @@ async function main(): Promise<number> {
   const roles: RoleName[] = [...input.roles];
   if (input.e2e !== undefined && !roles.includes(input.e2e)) roles.push(input.e2e);
 
-  const timeoutRaw = Number(process.env["DSF_EVAL_REQUEST_TIMEOUT_MS"] ?? "");
+  const timeoutRaw = Number(process.env["L3SF_EVAL_REQUEST_TIMEOUT_MS"] ?? "");
   const env: ProbeEnv = {
     baseUrl: input.baseUrl.replace(/\/+$/, ""),
     apiKey: input.apiKey,
@@ -254,7 +254,7 @@ async function main(): Promise<number> {
     if (input.e2e === ctx.meta.role) {
       if (input.verbose) process.stderr.write(`eval-model: e2e ${ctx.meta.role}...\n`);
       const e2eResult = await runE2e(ctx.meta.role, {
-        dsfModelId: input.model,
+        l3sfModelId: input.model,
         baseUrl: input.baseUrl,
         apiKey: input.apiKey,
       });

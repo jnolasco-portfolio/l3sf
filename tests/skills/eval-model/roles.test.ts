@@ -1,5 +1,5 @@
 // Tests for the eval-model role metadata: the table must import every role
-// contract from DSF's own source, so a probe can never drift from production.
+// contract from L3SF's own source, so a probe can never drift from production.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -9,7 +9,7 @@ import {
   ROLE_META,
   DEFAULT_TICKET_BODY,
   buildProbePrompt,
-  dsfHomeRoot,
+  l3sfHomeRoot,
   probeTicketPath,
   readRolePrompt,
   toWireModel,
@@ -37,7 +37,7 @@ test("every role's tool surface is a subset of the canonical catalog", () => {
 });
 
 test("every role's prompt file exists and reads with frontmatter intact", () => {
-  const root = dsfHomeRoot();
+  const root = l3sfHomeRoot();
   for (const role of ROLE_NAMES) {
     const file = resolve(root, "lib", "engine", "langgraph", "prompts", ROLE_META[role].promptFile);
     assert.ok(existsSync(file), `${role} prompt missing: ${file}`);

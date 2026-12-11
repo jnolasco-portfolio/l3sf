@@ -1,5 +1,5 @@
 // GitHub tracker T10 (reject refinement) dispatch entry (ticket 04 —
-// dsf-github-tracker). Consumes the typed `readPrReviewState` from
+// l3sf-github-tracker). Consumes the typed `readPrReviewState` from
 // ticket 01 (lib/engine/seams/repository-gh.ts) and, when the PR is
 // closed without being merged (`closed_without_merge`), proposes a
 // `human_gate` envelope that drives the T10 transition
@@ -8,7 +8,7 @@
 // Why a separate seam: the workflow `dispatch` verb resolves the role
 // from the ticket's current state via `roleForState`; `spec-awaiting-
 // human` has no dispatchable role (human-gate states). The GitHub
-// tracker poll is the engine-side counterpart to `dsf answer-gate`: it
+// tracker poll is the engine-side counterpart to `l3sf answer-gate`: it
 // reads PR-A's review state via `gh`, mirrors the close event into a
 // `human_gate` envelope, and runs the same `decide()` procedure the
 // answer-gate verb uses. Tickets 02 (T08 merge), 03 (T09 changes),
@@ -25,7 +25,7 @@
 // `gh issue comment <n> --body <body>` through the injected `shellOut`.
 //
 // The spec branch is NOT deleted on this path. Close-without-merge
-// leaves it for human cleanup — DSF never issues
+// leaves it for human cleanup — L3SF never issues
 // `git push origin --delete <branch>` for the T10 arm. The T08 arm
 // (ticket 02) owns the branch-deletion step; the T10 seam is purely
 // transition + audit anchor.
@@ -99,7 +99,7 @@ export type GitHubTrackerT10Outcome =
  *
  *   - `t10_proposed` — apply the envelope, persist the transition, post
  *     the audit-anchor comment. The spec branch is left for human
- *     cleanup (DSF does NOT delete it on this path).
+ *     cleanup (L3SF does NOT delete it on this path).
  *   - `no_transition` — skip; another dispatch tick will see the next
  *     state. A MERGED PR that GitHub closed returns
  *     `reason: "approved"` here so the T08 arm (ticket 02) owns the
@@ -201,7 +201,7 @@ export function buildT10Envelope(args: {
     kind: "human_gate",
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-github-tracker-t10",
+    agent: "l3sf-github-tracker-t10",
     status: "succeeded",
     proposed_state: "wontfix",
     current_state_observed: "spec-awaiting-human",
@@ -251,7 +251,7 @@ export function buildT10AuditCommentBody(args: {
     `- pr_url: ${args.prUrl}`,
     `- operation_id: ${args.operationId}`,
     "",
-    "Spec branch is left for human cleanup (DSF does NOT auto-delete on the T10 path).",
+    "Spec branch is left for human cleanup (L3SF does NOT auto-delete on the T10 path).",
   ].join("\n");
 }
 
@@ -288,7 +288,7 @@ export async function postT10AuditAnchor(args: {
  * existing dispatch-entry plumbing for ticket 04's integration).
  *
  * The spec branch is NOT deleted here. The T10 path is purely
- * transition + audit anchor; branch cleanup is a human action. DSF
+ * transition + audit anchor; branch cleanup is a human action. L3SF
  * never invokes `git push origin --delete` from this file.
  */
 export async function applyT10Transition(args: {

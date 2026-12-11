@@ -2,7 +2,7 @@ export const AUDIT_EVENT_TYPES = [
   "transition",
   "rejection",
   "note",
-  // ADR-0025: emitted by the dsf policy verb when it writes or clears a
+  // ADR-0025: emitted by the l3sf policy verb when it writes or clears a
   // ticket's Policy: field. The reason carries the directive, scope, and
   // resulting policy; evidence_refs carry the matching ticket ids.
   "policy_write",

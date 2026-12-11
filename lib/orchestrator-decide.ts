@@ -151,10 +151,10 @@ const CORRECTIVE_REFINE_OFF_ENGINE_PROMPT = loadCorrectiveRefineOffEnginePrompt(
 function loadCorrectiveBodyQuotePrompt(): string {
   // The corrective prompt lives next to the role prompts and is
   // resolved the same way the engine resolves a role prompt (see
-  // `lib/engine/dispatch.ts:readRolePrompt`): walk up from `DSF_HOME`
+  // `lib/engine/dispatch.ts:readRolePrompt`): walk up from `L3SF_HOME`
   // looking for the package root that ships the `prompts/` directory.
-  // In production this resolves to `<DSF_HOME>/lib/engine/langgraph/
-  // prompts/corrective-triage-body-quote.md`. In tests, `DSF_HOME` is
+  // In production this resolves to `<L3SF_HOME>/lib/engine/langgraph/
+  // prompts/corrective-triage-body-quote.md`. In tests, `L3SF_HOME` is
   // the harness install root; the walk handles symlinks.
   const here = dirname(fileURLToPath(import.meta.url));
   const candidates: string[] = [];
@@ -532,7 +532,7 @@ function evidenceUriKey(uri: string): string {
 }
 
 // The off-engine skill contract (docs/agents/off-engine-skill-contract.md) is
-// a property of the *caller*, not of a ticket. When the DSF engine dispatches
+// a property of the *caller*, not of a ticket. When the L3SF engine dispatches
 // Refine, the role's full tool surface — including `skill_run` — is bound, so a
 // refusal justified by a missing tool surface is a false
 // positive. QA 2026-10-16 (bug 06) observed exactly this: a refine envelope
@@ -545,8 +545,8 @@ function evidenceUriKey(uri: string): string {
 // Only Refine (and a research role, if ever dispatched as its own agent) can
 // emit this refusal; every other role's T07 carries a substantive reason.
 const OFF_ENGINE_CALLER_AGENTS: ReadonlySet<string> = new Set([
-  "dsf-refine",
-  "dsf-research",
+  "l3sf-refine",
+  "l3sf-research",
 ]);
 
 // Phrases that name the off-engine contract or a missing/empty tool surface.

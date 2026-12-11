@@ -1,6 +1,6 @@
 // Replay-seam model (ticket 04). The legacy replay harness feeds canned
 // envelopes to a mock worker binary via OPENCODE_BIN/REPLAY_SCRIPT/
-// DSF_REPLAY_ENVELOPE (tests/engine/replay-driver.mjs). Once a role
+// L3SF_REPLAY_ENVELOPE (tests/engine/replay-driver.mjs). Once a role
 // migrates to a LangGraph subgraph it never spawns that binary, so the
 // same seams must feed the subgraph's model slot instead: this module
 // turns the canned envelope source into a language-model stub whose
@@ -21,7 +21,7 @@ export function resolveReplayModel(): ResolvedRoleModel | null {
   if (scriptPath !== undefined && scriptPath.trim().length > 0) {
     return makeScriptReplayModel(scriptPath);
   }
-  const singleValue = process.env["DSF_REPLAY_ENVELOPE"];
+  const singleValue = process.env["L3SF_REPLAY_ENVELOPE"];
   if (singleValue !== undefined && singleValue.trim().length > 0) {
     // First, try to parse the value directly as a JSON string (inline envelope).
     // This enables QA sweeps and tests to inject envelopes without writing
@@ -57,7 +57,7 @@ export function resolveReplayModel(): ResolvedRoleModel | null {
 export function isReplayActive(): boolean {
   const scriptPath = process.env["REPLAY_SCRIPT"];
   if (scriptPath !== undefined && scriptPath.trim().length > 0) return true;
-  const singleValue = process.env["DSF_REPLAY_ENVELOPE"];
+  const singleValue = process.env["L3SF_REPLAY_ENVELOPE"];
   if (singleValue !== undefined && singleValue.trim().length > 0) {
     const trimmed = singleValue.trim();
     try {
@@ -72,9 +72,9 @@ export function isReplayActive(): boolean {
 
 // For deterministic roles (merge — ticket 09) the replay cassette must be
 // consumed directly as the envelope, not fed through a model slot. Returns
-// the raw JSON string when DSF_REPLAY_ENVELOPE is set, or null otherwise.
+// the raw JSON string when L3SF_REPLAY_ENVELOPE is set, or null otherwise.
 export function resolveReplayEnvelope(): string | null {
-  const singleValue = process.env["DSF_REPLAY_ENVELOPE"];
+  const singleValue = process.env["L3SF_REPLAY_ENVELOPE"];
   if (singleValue !== undefined && singleValue.trim().length > 0) {
     // First, try to parse the value directly as a JSON string (inline envelope).
     const trimmed = singleValue.trim();

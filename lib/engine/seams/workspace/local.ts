@@ -214,7 +214,7 @@ export class LocalWorkspace implements Workspace {
     // normalise here rather than surfacing an unrecoverable tool error (QA
     // 2026-10-16-full, bug 04).
     const diff = patch.diff.endsWith("\n") ? patch.diff : `${patch.diff}\n`;
-    const tmp = join(tmpdir(), `.dsf-patch-${randomUUID()}.diff`);
+    const tmp = join(tmpdir(), `.l3sf-patch-${randomUUID()}.diff`);
     await writeFile(tmp, diff, "utf8");
     try {
       const result = await this.run("git", ["apply", "--whitespace=nowarn", tmp]);
@@ -257,7 +257,7 @@ export class LocalWorkspace implements Workspace {
     // "no result" to the model; the command, the silence and the fact that a
     // timeout — not an exit code — ended it are the usable part.
     const note =
-      `[dsf] killed after ${Math.round(result.durationMs / 1000)}s with no output: ` +
+      `[l3sf] killed after ${Math.round(result.durationMs / 1000)}s with no output: ` +
       `${command} ${args.join(" ")}`.trim() +
       " — a command silent that long is hung (a server left listening, a prompt " +
       "waiting on stdin). It was stopped so it cannot consume the dispatch's budget; " +

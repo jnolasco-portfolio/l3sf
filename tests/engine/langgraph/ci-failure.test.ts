@@ -78,10 +78,10 @@ test("ci subgraph failure: failing static-analysis step also routes to T14", asy
 });
 
 test("ci subgraph failure: end-to-end real project with failing test", async () => {
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-ci-failure-e2e-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-ci-failure-e2e-"));
   try {
     writeFileSync(join(repoDir, "package.json"), JSON.stringify({
-      name: "dsf-ci-failure-e2e",
+      name: "l3sf-ci-failure-e2e",
       version: "1.0.0",
       scripts: {
         test: "node -e \"process.exit(1)\"",

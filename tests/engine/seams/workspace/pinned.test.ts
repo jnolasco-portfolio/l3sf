@@ -37,13 +37,13 @@ import {
 function makeTempRepo(): {
   repo: string;
   pinnedSha: string;
-  dsfHome: string;
+  l3sfHome: string;
 } {
-  const repo = mkdtempSync(join(tmpdir(), "dsf-pinned-repo-"));
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-pinned-home-"));
+  const repo = mkdtempSync(join(tmpdir(), "l3sf-pinned-repo-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-pinned-home-"));
   execSync("git init -q", { cwd: repo });
-  execSync('git config user.name "DSF Test"', { cwd: repo });
-  execSync('git config user.email "dsf-test@example.com"', { cwd: repo });
+  execSync('git config user.name "L3SF Test"', { cwd: repo });
+  execSync('git config user.email "l3sf-test@example.com"', { cwd: repo });
   mkdirSync(join(repo, "src"), { recursive: true });
   writeFileSync(join(repo, "src", "a.ts"), "export const a = 1;\n", "utf8");
   execSync("git add -A && git commit -qm first", { cwd: repo });
@@ -54,13 +54,13 @@ function makeTempRepo(): {
   writeFileSync(join(repo, "src", "b.ts"), "export const b = 2;\n", "utf8");
   writeFileSync(join(repo, "later.test.ts"), "test\n", "utf8");
   execSync("git add -A && git commit -qm second", { cwd: repo });
-  return { repo, pinnedSha, dsfHome };
+  return { repo, pinnedSha, l3sfHome };
 }
 
 test("PinnedCheckoutWorkspace: the checkout carries exactly the pinned commit's tree", async () => {
-  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+  const { repo, pinnedSha, l3sfHome } = makeTempRepo();
   try {
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, l3sfHome });
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     assert.equal(ws.sha, pinnedSha);
@@ -75,17 +75,17 @@ test("PinnedCheckoutWorkspace: the checkout carries exactly the pinned commit's 
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: an untracked file in the working tree is invisible", async () => {
-  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+  const { repo, pinnedSha, l3sfHome } = makeTempRepo();
   try {
     // The exact shape of the 2026-10-20 defect: the implement dispatch
     // wrote the ticket's own test file and never committed it.
     writeFileSync(join(repo, "uncommitted.test.ts"), "test\n", "utf8");
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, l3sfHome });
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     assert.ok(
       !existsSync(join(ws.path, "uncommitted.test.ts")),
@@ -97,12 +97,12 @@ test("PinnedCheckoutWorkspace: an untracked file in the working tree is invisibl
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
-test("PinnedCheckoutWorkspace: the DSF state directory is the current one", async () => {
-  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+test("PinnedCheckoutWorkspace: the L3SF state directory is the current one", async () => {
+  const { repo, pinnedSha, l3sfHome } = makeTempRepo();
   try {
     // The state at the pinned commit, and the state now. The role must read
     // the current one — the live ticket with its audit trail.
@@ -111,18 +111,18 @@ test("PinnedCheckoutWorkspace: the DSF state directory is the current one", asyn
     execSync("git add -A && git commit -qm state", { cwd: repo });
     writeFileSync(join(repo, ".scratch", "feature", "issues", "01.md"), "current\n", "utf8");
 
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, l3sfHome });
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     const read = await ws.readFile(".scratch/feature/issues/01.md");
     assert.equal(read, "current\n", "the state overlay carries the live ticket");
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: dependencies are linked when the repository does not track them", async () => {
-  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+  const { repo, pinnedSha, l3sfHome } = makeTempRepo();
   try {
     // A repository that gitignores its dependencies: the checkout has none,
     // and the verification's commands would fail before they ran.
@@ -131,7 +131,7 @@ test("PinnedCheckoutWorkspace: dependencies are linked when the repository does 
     writeFileSync(join(repo, ".gitignore"), "node_modules\n", "utf8");
     execSync("git add -A && git commit -qm ignore-deps", { cwd: repo });
 
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, l3sfHome });
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     assert.ok(
       existsSync(join(ws.path, "node_modules", "some-dep", "index.js")),
@@ -139,31 +139,31 @@ test("PinnedCheckoutWorkspace: dependencies are linked when the repository does 
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: a repository that tracks its dependencies needs no link", async () => {
-  const { repo, dsfHome } = makeTempRepo();
+  const { repo, l3sfHome } = makeTempRepo();
   try {
     mkdirSync(join(repo, "node_modules", "tracked-dep"), { recursive: true });
     writeFileSync(join(repo, "node_modules", "tracked-dep", "index.js"), "module.exports = 1;\n", "utf8");
     execSync("git add -A && git commit -qm tracked-deps", { cwd: repo });
     const sha = execSync("git rev-parse HEAD", { cwd: repo }).toString().trim();
 
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha, l3sfHome });
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     assert.ok(existsSync(join(ws.path, "node_modules", "tracked-dep", "index.js")));
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: the checkout is removed from the repository", async () => {
-  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+  const { repo, pinnedSha, l3sfHome } = makeTempRepo();
   try {
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, l3sfHome });
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     const path = ws.path;
     assert.ok(existsSync(path));
@@ -173,58 +173,58 @@ test("PinnedCheckoutWorkspace: the checkout is removed from the repository", asy
     assert.ok(!worktrees.includes(path), "the worktree must be deregistered");
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: a commit that does not resolve refuses with a typed error", async () => {
-  const { repo, dsfHome } = makeTempRepo();
+  const { repo, l3sfHome } = makeTempRepo();
   try {
     await assert.rejects(
-      () => PinnedCheckoutWorkspace.create({ repoDir: repo, sha: "0".repeat(40), dsfHome }),
+      () => PinnedCheckoutWorkspace.create({ repoDir: repo, sha: "0".repeat(40), l3sfHome }),
       (err: unknown) => err instanceof PinnedCheckoutError,
       "a checkout that cannot be created must refuse, not fall back to the working tree",
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: an empty pin refuses with a typed error", async () => {
-  const { repo, dsfHome } = makeTempRepo();
+  const { repo, l3sfHome } = makeTempRepo();
   try {
     await assert.rejects(
-      () => PinnedCheckoutWorkspace.create({ repoDir: repo, sha: "   ", dsfHome }),
+      () => PinnedCheckoutWorkspace.create({ repoDir: repo, sha: "   ", l3sfHome }),
       (err: unknown) => err instanceof PinnedCheckoutError,
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: the checkout's HEAD is the pinned commit", async () => {
-  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+  const { repo, pinnedSha, l3sfHome } = makeTempRepo();
   try {
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, l3sfHome });
     assert.ok(ws !== null, "the checkout must be created in a git repository");
     const head = execSync("git rev-parse HEAD", { cwd: ws.path }).toString().trim();
     assert.equal(head, pinnedSha);
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("PinnedCheckoutWorkspace: a target that is not a git repository has no pin to enforce", async () => {
-  const plain = mkdtempSync(join(tmpdir(), "dsf-pinned-plain-"));
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-pinned-plain-home-"));
+  const plain = mkdtempSync(join(tmpdir(), "l3sf-pinned-plain-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-pinned-plain-home-"));
   try {
     const ws = await PinnedCheckoutWorkspace.create({
       repoDir: plain,
       sha: "abc1234",
-      dsfHome,
+      l3sfHome,
     });
     assert.equal(
       ws,
@@ -233,7 +233,7 @@ test("PinnedCheckoutWorkspace: a target that is not a git repository has no pin 
     );
   } finally {
     rmSync(plain, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
@@ -241,7 +241,7 @@ test("PinnedCheckoutWorkspace: a target that is not a git repository has no pin 
 //
 // The `send` module that Express's `res.sendFile` delegates to refuses a
 // path with a dot-directory component when no `root` option is given. The
-// checkout used to live under `<DSF_HOME>/.worktrees/`, so every
+// checkout used to live under `<L3SF_HOME>/.worktrees/`, so every
 // `res.sendFile` route in the target 404'd while every `express.static`
 // route worked. The CI gate failed a commit that was perfectly good.
 
@@ -265,9 +265,9 @@ test("PinnedCheckoutWorkspace: the checkout path is outside the target's tree", 
 });
 
 test("PinnedCheckoutWorkspace: the checkout is created at a path with no dot component", async () => {
-  const { repo, pinnedSha, dsfHome } = makeTempRepo();
+  const { repo, pinnedSha, l3sfHome } = makeTempRepo();
   try {
-    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, dsfHome });
+    const ws = await PinnedCheckoutWorkspace.create({ repoDir: repo, sha: pinnedSha, l3sfHome });
     assert.ok(ws !== null);
     for (const component of ws!.path.split("/").filter((c) => c.length > 0)) {
       assert.ok(
@@ -278,6 +278,6 @@ test("PinnedCheckoutWorkspace: the checkout is created at a path with no dot com
     await ws!.remove();
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });

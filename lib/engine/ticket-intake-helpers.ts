@@ -1,4 +1,4 @@
-// Helper for `dsf run --prompt` (ticket 12). Reads a ticket file from disk
+// Helper for `l3sf run --prompt` (ticket 12). Reads a ticket file from disk
 // and returns its status, or null when the file does not exist (e.g. an
 // intake refusal wiped the staged mirror).
 

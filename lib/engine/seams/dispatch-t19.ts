@@ -1,5 +1,5 @@
 // GitHub tracker dispatch seam — T19 trigger detector (ticket 10 of
-// dsf-github-tracker). The T19 transition
+// l3sf-github-tracker). The T19 transition
 // (`ready-for-review` -> `awaiting-human-decision`) fires when the
 // implementation PR (PR-B) has a review whose body contains the
 // `[decision-required]` marker — the GH-side signal the reviewer
@@ -22,7 +22,7 @@
 //
 // The implementation branch is NOT deleted on this path — a human will
 // revisit (either implement the decision or close the PR). Mirrors the
-// T10 close-without-merge policy: DSF never issues
+// T10 close-without-merge policy: L3SF never issues
 // `git push origin --delete` from this path.
 //
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI
@@ -316,7 +316,7 @@ function buildHumanGateEnvelope(args: {
   const base = {
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-gh-t19",
+    agent: "l3sf-gh-t19",
     status: "succeeded" as const,
     proposed_state: "awaiting-human-decision",
     current_state_observed: "ready-for-review",

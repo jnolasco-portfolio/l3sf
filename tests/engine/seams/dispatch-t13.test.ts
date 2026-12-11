@@ -1,4 +1,4 @@
-// Ticket 07 seam tests (dsf-github-tracker) — the GitHub-path T13 dispatch.
+// Ticket 07 seam tests (l3sf-github-tracker) — the GitHub-path T13 dispatch.
 //
 //   - dispatchT13FromInlineCi(options): the typed CI-result-driven
 //     dispatch entry. Runs the same inline CI recipe (`ci-runner.ts`)
@@ -35,7 +35,7 @@ import type { CiStepResult } from "../../../lib/ci-classification.ts";
 const ISSUE_NUMBER = 42;
 const REPO = "acme/widgets";
 const TICKET_PATH =
-  ".scratch/dsf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
+  ".scratch/l3sf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
 const COMMIT_SHA = "fedcba9876543210fedcba9876543210fedcba98";
 const SPEC_VERSION = "1.0.0";
 const AC_VERSION = "1.1.0";

@@ -3,7 +3,7 @@
 // defined in `lib/engine/envelope_impl/schemas.ts` (commit, specification,
 // review-record, verification-record, merge-record, approval, diff,
 // ...). Current scope declares the interface; the concrete store (a directory tree
-// under `<DSF_HOME>/.artifacts/` or the ticket's `.dsf-debug/`) lands with
+// under `<L3SF_HOME>/.artifacts/` or the ticket's `.l3sf-debug/`) lands with
 // the role adapters that write it.
 //
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI SDK.

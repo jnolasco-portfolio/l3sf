@@ -109,7 +109,7 @@ test("parseRefineSpec strips quotes from frontmatter values", () => {
 
 test("specMetadataMatches is true when versions align and every section is present", () => {
   const analysis = buildRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
   });
@@ -121,7 +121,7 @@ test("specMetadataMatches is true when versions align and every section is prese
 
 test("specMetadataMatches is false when the spec version diverges", () => {
   const analysis = buildRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.1.0",
     acceptance_criteria_version: "1.0.0",
   });
@@ -133,7 +133,7 @@ test("specMetadataMatches is false when the spec version diverges", () => {
 
 test("specMetadataMatches is false when a required section is missing", () => {
   const analysis = buildRefineAnalysis({
-    spec_path: ".scratch/dsf-v0/spec.md",
+    spec_path: ".scratch/l3sf-v0/spec.md",
     spec_version: "1.0.0",
     acceptance_criteria_version: "1.0.0",
   });
@@ -284,7 +284,7 @@ Body.
 
 // QA bug 07 (refine-changelog-overwrite). The Refine Sub-agent re-writes
 // the spec body during its tool loop and does not reliably preserve the
-// prior `## Changelog` entries, so successive `dsf_refine` calls lose the
+// prior `## Changelog` entries, so successive `l3sf_refine` calls lose the
 // audit trail. `mergePriorChangelog` re-emits the prior entries into the
 // new body so two successive calls produce two entries in the file.
 

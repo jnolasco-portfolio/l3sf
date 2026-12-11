@@ -54,16 +54,16 @@ test("dotenv: loads a .env with KEY=value into process.env when the key is unset
   const result = runChild(
     `import { loadDotenv } from "${PROJECT_ROOT}lib/boot/dotenv.ts";
 // Confirm the key is unset before loadDotenv.
-const before = process.env["DSF_TEST_DOTENV_KEY"];
+const before = process.env["L3SF_TEST_DOTENV_KEY"];
 // Write a temp .env to a temp dir.
 const { mkdtempSync, writeFileSync } = await import("node:fs");
 const { join } = await import("node:path");
-const dir = mkdtempSync("/tmp/dsf-dotenv-");
-writeFileSync(join(dir, ".env"), "DSF_TEST_DOTENV_KEY=hello\\n");
+const dir = mkdtempSync("/tmp/l3sf-dotenv-");
+writeFileSync(join(dir, ".env"), "L3SF_TEST_DOTENV_KEY=hello\\n");
 // Load.
 const r = loadDotenv({ toplevel: dir });
 // Verify process.env was updated.
-const after = process.env["DSF_TEST_DOTENV_KEY"];
+const after = process.env["L3SF_TEST_DOTENV_KEY"];
 console.log(JSON.stringify({ before, after, applied: r.appliedKeys, loaded: r.loaded, path: r.path }));
 `,
   );
@@ -71,7 +71,7 @@ console.log(JSON.stringify({ before, after, applied: r.appliedKeys, loaded: r.lo
   const parsed = JSON.parse(result.stdout.trim()) as Record<string, unknown>;
   assert.equal(parsed["before"], undefined);
   assert.equal(parsed["after"], "hello");
-  assert.deepEqual(parsed["applied"], ["DSF_TEST_DOTENV_KEY"]);
+  assert.deepEqual(parsed["applied"], ["L3SF_TEST_DOTENV_KEY"]);
   assert.equal(parsed["loaded"], true);
   assert.ok(typeof parsed["path"] === "string" && (parsed["path"] as string).endsWith(".env"));
 });
@@ -80,15 +80,15 @@ test("dotenv: already-set values are NOT overwritten", () => {
   const result = runChild(
     `import { loadDotenv } from "${PROJECT_ROOT}lib/boot/dotenv.ts";
 // Set a value BEFORE loadDotenv runs.
-process.env["DSF_TEST_PRECEDENCE"] = "from-shell";
+process.env["L3SF_TEST_PRECEDENCE"] = "from-shell";
 // Write a .env that would set it to a different value.
 const { mkdtempSync, writeFileSync } = await import("node:fs");
 const { join } = await import("node:path");
-const dir = mkdtempSync("/tmp/dsf-dotenv-");
-writeFileSync(join(dir, ".env"), "DSF_TEST_PRECEDENCE=from-file\\n");
+const dir = mkdtempSync("/tmp/l3sf-dotenv-");
+writeFileSync(join(dir, ".env"), "L3SF_TEST_PRECEDENCE=from-file\\n");
 const r = loadDotenv({ toplevel: dir });
 // process.env must still hold the shell value.
-const after = process.env["DSF_TEST_PRECEDENCE"];
+const after = process.env["L3SF_TEST_PRECEDENCE"];
 console.log(JSON.stringify({ after, applied: r.appliedKeys }));
 `,
   );
@@ -103,24 +103,24 @@ test("dotenv: comment lines and blank lines are skipped", () => {
     `import { loadDotenv } from "${PROJECT_ROOT}lib/boot/dotenv.ts";
 const { mkdtempSync, writeFileSync } = await import("node:fs");
 const { join } = await import("node:path");
-const dir = mkdtempSync("/tmp/dsf-dotenv-");
+const dir = mkdtempSync("/tmp/l3sf-dotenv-");
 writeFileSync(join(dir, ".env"), [
   "# this is a comment",
   "",
-  "DSF_TEST_FOO=bar",
+  "L3SF_TEST_FOO=bar",
   "  # indented comment",
   "",
-  "DSF_TEST_BAZ=qux",
+  "L3SF_TEST_BAZ=qux",
 ].join("\\n"));
 const r = loadDotenv({ toplevel: dir });
-console.log(JSON.stringify({ foo: process.env["DSF_TEST_FOO"], baz: process.env["DSF_TEST_BAZ"], applied: r.appliedKeys }));
+console.log(JSON.stringify({ foo: process.env["L3SF_TEST_FOO"], baz: process.env["L3SF_TEST_BAZ"], applied: r.appliedKeys }));
 `,
   );
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
   const parsed = JSON.parse(result.stdout.trim()) as Record<string, unknown>;
   assert.equal(parsed["foo"], "bar");
   assert.equal(parsed["baz"], "qux");
-  assert.deepEqual((parsed["applied"] as string[]).sort(), ["DSF_TEST_BAZ", "DSF_TEST_FOO"].sort());
+  assert.deepEqual((parsed["applied"] as string[]).sort(), ["L3SF_TEST_BAZ", "L3SF_TEST_FOO"].sort());
 });
 
 test("dotenv: surrounding quotes are stripped", () => {
@@ -128,17 +128,17 @@ test("dotenv: surrounding quotes are stripped", () => {
     `import { loadDotenv } from "${PROJECT_ROOT}lib/boot/dotenv.ts";
 const { mkdtempSync, writeFileSync } = await import("node:fs");
 const { join } = await import("node:path");
-const dir = mkdtempSync("/tmp/dsf-dotenv-");
+const dir = mkdtempSync("/tmp/l3sf-dotenv-");
 writeFileSync(join(dir, ".env"), [
-  'DSF_TEST_DOUBLE="hello world"',
-  "DSF_TEST_SINGLE='foo bar'",
-  "DSF_TEST_NONE=baz",
+  'L3SF_TEST_DOUBLE="hello world"',
+  "L3SF_TEST_SINGLE='foo bar'",
+  "L3SF_TEST_NONE=baz",
 ].join("\\n"));
 const r = loadDotenv({ toplevel: dir });
 console.log(JSON.stringify({
-  dq: process.env["DSF_TEST_DOUBLE"],
-  sq: process.env["DSF_TEST_SINGLE"],
-  none: process.env["DSF_TEST_NONE"],
+  dq: process.env["L3SF_TEST_DOUBLE"],
+  sq: process.env["L3SF_TEST_SINGLE"],
+  none: process.env["L3SF_TEST_NONE"],
   applied: r.appliedKeys,
 }));
 `,
@@ -155,18 +155,18 @@ test("dotenv: malformed lines (no `=`) are skipped without error", () => {
     `import { loadDotenv } from "${PROJECT_ROOT}lib/boot/dotenv.ts";
 const { mkdtempSync, writeFileSync } = await import("node:fs");
 const { join } = await import("node:path");
-const dir = mkdtempSync("/tmp/dsf-dotenv-");
+const dir = mkdtempSync("/tmp/l3sf-dotenv-");
 writeFileSync(join(dir, ".env"), [
   "this-is-not-a-valid-line",
   "=missing-key",
-  "DSF_TEST_OK=value",
+  "L3SF_TEST_OK=value",
 ].join("\\n"));
 const r = loadDotenv({ toplevel: dir });
-console.log(JSON.stringify({ ok: process.env["DSF_TEST_OK"], applied: r.appliedKeys }));
+console.log(JSON.stringify({ ok: process.env["L3SF_TEST_OK"], applied: r.appliedKeys }));
 `,
   );
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
   const parsed = JSON.parse(result.stdout.trim()) as Record<string, unknown>;
   assert.equal(parsed["ok"], "value");
-  assert.deepEqual(parsed["applied"], ["DSF_TEST_OK"]);
+  assert.deepEqual(parsed["applied"], ["L3SF_TEST_OK"]);
 });

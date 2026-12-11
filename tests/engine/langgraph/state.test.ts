@@ -15,7 +15,7 @@ import {
 const validBaseState = {
   role: "planner",
   prompt: "render the dispatch plan for ticket t-1",
-  cwd: "/tmp/dsf-sandbox",
+  cwd: "/tmp/l3sf-sandbox",
   operation_id: "op-planner-1",
 };
 
@@ -46,7 +46,7 @@ test("BaseSubgraphStateSchema: tolerates no extra keys (unknown keys are strippe
 const validEnvelope = {
   operation_id: "op-planner-1",
   ticket_id: "t-1",
-  agent: "dsf-planner",
+  agent: "l3sf-planner",
   status: "succeeded",
   proposed_state: null,
   current_state_observed: "ready-to-implement",
@@ -73,7 +73,7 @@ test("FlattenedEnvelopeSchema: accepts a planner-shaped flattened envelope (all 
 test("FlattenedEnvelopeSchema: accepts an envelope with a real analysis block filled in", () => {
   const withTriage = {
     ...validEnvelope,
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     current_state_observed: "needs-triage",
     triage_analysis: {
       classification: {

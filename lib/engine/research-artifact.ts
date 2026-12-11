@@ -1,6 +1,6 @@
 // The research artifact's envelope shape, and how to unwrap it.
 //
-// Research is invoked from refine through `skill_run('dsf-research', …)` and
+// Research is invoked from refine through `skill_run('l3sf-research', …)` and
 // produces a `ResearchArtifact` — four arrays, no envelope frame. The
 // dispatch primitive returns it wrapped in a synthetic envelope so the runner
 // stays uniform, and the caller unwraps it again.
@@ -23,7 +23,7 @@ export function researchArtifactEnvelope(artifact: unknown): Envelope {
     kind: "refine" as const,
     operation_id: null,
     ticket_id: null,
-    agent: "dsf-research",
+    agent: "l3sf-research",
     status: "succeeded" as const,
     proposed_state: null,
     current_state_observed: null,

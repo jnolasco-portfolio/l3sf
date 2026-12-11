@@ -1,4 +1,4 @@
-// GitHub repository seam (ticket 01 — dsf-github-tracker). The typed
+// GitHub repository seam (ticket 01 — l3sf-github-tracker). The typed
 // surface that reads PR review state from the `gh` CLI. Today the seam
 // exposes one read (`readPrReviewState`); future tickets (02/03/04) wire
 // the returned enum to the T08/T09/T10 transitions, and ticket 05 uses

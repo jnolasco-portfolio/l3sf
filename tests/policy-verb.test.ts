@@ -161,7 +161,7 @@ test("buildPolicyWriteEvent: produces a policy_write event with directive + poli
     "op-policy-apply-001",
   );
   assert.equal(event.event_type, "policy_write");
-  assert.equal(event.actor_id, "dsf-policy-verb");
+  assert.equal(event.actor_id, "l3sf-policy-verb");
   assert.equal(event.ticket_id, ".scratch/auto-policy/issues/01-x.md");
   assert.match(event.reason, /feature=auto-policy/);
   assert.match(event.reason, /status=ready-to-merge/);

@@ -1,21 +1,21 @@
-// `dsf tui` — wrap opencode's interactive TUI in the target repo with the
-// harness env exported (ADR-0009, ticket 11). `dsf tui` never writes
+// `l3sf tui` — wrap opencode's interactive TUI in the target repo with the
+// harness env exported (ADR-0009, ticket 11). `l3sf tui` never writes
 // `.scratch/` or the audit log; the canonical state remains engine-only.
 // When `process.cwd()` is not in a git worktree (and `--repo` is omitted),
 // the verb refuses with `not_in_git_repo` before spawning. The verb's exit
 // code matches opencode's.
 //
-// The retired `dsf scaffold` verb (and the `dsf tui --scaffold` flag chain)
+// The retired `l3sf scaffold` verb (and the `l3sf tui --scaffold` flag chain)
 // was removed in the ADR-0009 amendment; the per-target docs surface is now
 // written by the vendored `setup-matt-pocock-skills` skill on the adopter's
 // coding CLI before the first verb runs.
 import { spawn } from "node:child_process";
 
-import { resolveDsfHome } from "../dsf-home.ts";
+import { resolveL3sfHome } from "../l3sf-home.ts";
 import { resolveOpencodeBinary } from "../tui-runtime.ts";
 import { writeRefusal } from "../ticket-index.ts";
 import {
-  ensureDsfSkillRegistration,
+  ensureL3sfSkillRegistration,
   ensureTargetSkillRegistration,
 } from "./opencode-skill-config.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
@@ -23,14 +23,14 @@ import type { VerbArgs, VerbHandler } from "../router.ts";
 export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   const repoPath = args.cwd;
 
-  // Resolve the opencode binary + DSF_HOME; both are required for the TUI
+  // Resolve the opencode binary + L3SF_HOME; both are required for the TUI
   // spawn. The TUI env carries `OPENCODE_CONFIG_DIR` so the worker sees
-  // the harness's agents (E1). To make the 15 DSF skills discoverable in a
+  // the harness's agents (E1). To make the 15 L3SF skills discoverable in a
   // target repo (where the project-level `.opencode/skills` walk finds
-  // nothing), we write `<DSF_HOME>/.opencode/opencode.json` with a `skills`
-  // array pointing at <DSF_HOME>/skills. The file is loaded by opencode
+  // nothing), we write `<L3SF_HOME>/.opencode/opencode.json` with a `skills`
+  // array pointing at <L3SF_HOME>/skills. The file is loaded by opencode
   // whenever it reads the harness's config dir (which it does because of
-  // OPENCODE_CONFIG_DIR). A vanilla opencode session without `dsf tui`
+  // OPENCODE_CONFIG_DIR). A vanilla opencode session without `l3sf tui`
   // does not see the file and stays clean.
   let opencodeBin: string;
   try {
@@ -43,16 +43,16 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     });
     return 1;
   }
-  const dsfHome = resolveDsfHome().resolved;
-  ensureDsfSkillRegistration(dsfHome);
+  const l3sfHome = resolveL3sfHome().resolved;
+  ensureL3sfSkillRegistration(l3sfHome);
   // Per-target opencode.json so the long-running opencode service picks up
-  // DSF skills in the target repo via its cwd-relative config walk. The
+  // L3SF skills in the target repo via its cwd-relative config walk. The
   // helper is idempotent: a re-run with no path change is a no-op, but if
-  // $DSF_HOME has moved since the last call the new path replaces the old.
-  // `dsf tui` deliberately does NOT touch .gitignore — that's `dsf setup`'s
+  // $L3SF_HOME has moved since the last call the new path replaces the old.
+  // `l3sf tui` deliberately does NOT touch .gitignore — that's `l3sf setup`'s
   // job (the maintainer explicitly chose the per-target config file over
   // a global symlink, ADR-0009).
-  ensureTargetSkillRegistration(dsfHome, repoPath);
+  ensureTargetSkillRegistration(l3sfHome, repoPath);
 
   // Spawn opencode with no subcommand: `opencode` opens the TUI in cwd by
   // default. Passing `tui` as argv[0] crashes some Bun-bundled opencode
@@ -66,7 +66,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     stdio: ["inherit", "inherit", "pipe"],
     env: {
       ...process.env,
-      OPENCODE_CONFIG_DIR: `${dsfHome}/.opencode`,
+      OPENCODE_CONFIG_DIR: `${l3sfHome}/.opencode`,
       OPENCODE_PERMISSION: JSON.stringify({ external_directory: "allow", doom_loop: "allow" }),
     },
   });
@@ -80,13 +80,13 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     child.on("close", (code) => {
       if ((code ?? 0) !== 0 && capturedStderr.length > 0) {
         args.stderr.write(
-          `dsf tui: opencode exited with code ${code}:\n${capturedStderr}\n`,
+          `l3sf tui: opencode exited with code ${code}:\n${capturedStderr}\n`,
         );
       }
       resolve(code ?? 0);
     });
     child.on("error", (err) => {
-      args.stderr.write(`dsf tui: opencode spawn failed: ${err.message}\n`);
+      args.stderr.write(`l3sf tui: opencode spawn failed: ${err.message}\n`);
       resolve(1);
     });
   });

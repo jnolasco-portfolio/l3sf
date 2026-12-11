@@ -111,7 +111,7 @@ export function evaluateGlobal(
 
   if (globalVerdict === "pass") {
     recommendations.push(
-      `Adopt as the default: set DSF_MODEL for the evaluated role(s) ` +
+      `Adopt as the default: set L3SF_MODEL for the evaluated role(s) ` +
         `(${passed.map((r) => r.role).join(", ")}).`,
     );
   } else if (globalVerdict === "conditional") {
@@ -126,7 +126,7 @@ export function evaluateGlobal(
       `Re-run with --verbose after addressing the per-role notes before adopting this route as the default.`,
     );
   } else {
-    recommendations.push(`Do not adopt as DSF_MODEL. Failing roles: ${failed.map((r) => r.role).join(", ")}.`);
+    recommendations.push(`Do not adopt as L3SF_MODEL. Failing roles: ${failed.map((r) => r.role).join(", ")}.`);
     if (conditional.length > 0) {
       recommendations.push(`Conditional roles: ${conditional.map((r) => r.role).join(", ")}.`);
     }
@@ -170,7 +170,7 @@ function probeLine(probe: ProbeResult): string {
 
 function renderText(output: EvalOutput): string {
   const lines: string[] = [];
-  lines.push("DSF model evaluation");
+  lines.push("L3SF model evaluation");
   lines.push(`  model:    ${output.model}`);
   lines.push(`  baseUrl:  ${output.baseUrl}`);
   lines.push(`  verdict:  ${VERDICT_LABEL[output.globalVerdict]}`);
@@ -208,7 +208,7 @@ function renderText(output: EvalOutput): string {
 
 function renderMarkdown(output: EvalOutput): string {
   const lines: string[] = [];
-  lines.push(`# DSF model evaluation — ${VERDICT_LABEL[output.globalVerdict]}`);
+  lines.push(`# L3SF model evaluation — ${VERDICT_LABEL[output.globalVerdict]}`);
   lines.push("");
   lines.push(`- **model:** \`${output.model}\``);
   lines.push(`- **baseUrl:** \`${output.baseUrl}\``);

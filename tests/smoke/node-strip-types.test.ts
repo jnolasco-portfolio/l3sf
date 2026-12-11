@@ -1,16 +1,16 @@
-// Guards against Node strip-types rejection (the bug behind the dsf-setup
+// Guards against Node strip-types rejection (the bug behind the l3sf-setup
 // crash: the bin script is .ts and runs under node's built-in loader, which
 // does type erasure only and rejects parameter properties, enums, namespaces,
 // and other syntax that requires a full transpiler). When a new file under
 // lib/ uses a syntax the strip-types loader rejects, this test fails before
-// a user hits it in the wild via the global `dsf` symlink.
+// a user hits it in the wild via the global `l3sf` symlink.
 //
-// Scope: library code under lib/ only. The bin/ entry points (dsf.ts,
-// dsf-mcp.ts, etc.) have top-level side effects — they call loadDotenv(),
+// Scope: library code under lib/ only. The bin/ entry points (l3sf.ts,
+// l3sf-mcp.ts, etc.) have top-level side effects — they call loadDotenv(),
 // dispatch route(), and process.exit() at import time — so importing them
 // here would terminate the smoke child. Their parse-time validity is
 // covered transitively by the lib/ sweep (each bin file is a thin shell
-// that imports from lib/), and any user invocation of `dsf <verb>` is the
+// that imports from lib/), and any user invocation of `l3sf <verb>` is the
 // real validation of their runtime.
 //
 // Module-resolution errors (e.g. extension-less relative imports that `tsx`

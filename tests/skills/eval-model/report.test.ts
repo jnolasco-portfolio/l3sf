@@ -193,7 +193,7 @@ function sampleOutput(globalVerdict: GlobalVerdict = "pass"): EvalOutput {
 
 test("renderReport text includes the verdict, roles, and recommendations", () => {
   const text = renderReport(sampleOutput(), "text");
-  assert.match(text, /DSF model evaluation/);
+  assert.match(text, /L3SF model evaluation/);
   assert.match(text, /verdict:\s+PASS/);
   assert.match(text, /triage/);
   assert.match(text, /Recommendations/);
@@ -208,6 +208,6 @@ test("renderReport json round-trips through EvalOutputSchema", () => {
 
 test("renderReport markdown renders a role table", () => {
   const md = renderReport(sampleOutput("conditional"), "markdown");
-  assert.match(md, /^# DSF model evaluation — CONDITIONAL/);
+  assert.match(md, /^# L3SF model evaluation — CONDITIONAL/);
   assert.match(md, /\| Role \| Verdict \|/);
 });

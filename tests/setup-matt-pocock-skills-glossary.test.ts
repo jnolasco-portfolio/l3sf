@@ -1,11 +1,11 @@
-// Tests that the DSF fork of `setup-matt-pocock-skills` ships the v1.3
+// Tests that the L3SF fork of `setup-matt-pocock-skills` ships the v1.3
 // consumer-repo convention (`GLOSSARY.md` / `GLOSSARY-MAP.md`) — see
 // ticket 03. Upstream v1.3 renames CONTEXT.md/CONTEXT-MAP.md across the
-// skill body and the seed `domain.md` template; the DSF fork must apply
-// the same rename while preserving the DSF customizations (provenance
+// skill body and the seed `domain.md` template; the L3SF fork must apply
+// the same rename while preserving the L3SF customizations (provenance
 // note, Section B bridge, single-context default).
 //
-// Scoped to `skills/dsf-setup-matt-pocock-skills/` — the vendored skill
+// Scoped to `skills/l3sf-setup-matt-pocock-skills/` — the vendored skill
 // folder the runtime copies into target repos. The test is a thin grep
 // guard so a future fork drift toward CONTEXT.md fails CI loudly.
 
@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SKILL_DIR = fileURLToPath(
-  new URL("../skills/dsf-setup-matt-pocock-skills", import.meta.url),
+  new URL("../skills/l3sf-setup-matt-pocock-skills", import.meta.url),
 );
 
 // Recursively collect every text file under the skill folder, excluding
@@ -72,20 +72,20 @@ test("setup-matt-pocock-skills: SKILL.md ships the v1.3 Domain docs header wordi
   );
 });
 
-test("setup-matt-pocock-skills: SKILL.md preserves the DSF provenance note", () => {
+test("setup-matt-pocock-skills: SKILL.md preserves the L3SF provenance note", () => {
   const skill = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
   assert.match(
     skill,
-    /\*\*Provenance:\*\* a vendored, modified fork of matt-pocock's `setup-matt-pocock-skills` skill/,
+    /\*\*Provenance:\*\* a vendored, modified fork of mattpocock's `setup-matt-pocock-skills` skill/,
   );
 });
 
-test("setup-matt-pocock-skills: SKILL.md Section B preserves the DSF Canonical-states bridge", () => {
+test("setup-matt-pocock-skills: SKILL.md Section B preserves the L3SF Canonical-states bridge", () => {
   const skill = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
   assert.match(
     skill,
     /`ready-to-spec`, `spec-awaiting-human`/,
-    "Section B must still describe the DSF Canonical-states mapping",
+    "Section B must still describe the L3SF Canonical-states mapping",
   );
 });
 

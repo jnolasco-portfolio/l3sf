@@ -30,7 +30,7 @@ import { PinnedCheckoutError } from "../../lib/engine/seams/workspace/pinned.ts"
 const VERIFY_ENVELOPE = {
   operation_id: "op-pinned-verify",
   ticket_id: ".scratch/feature/issues/01-x.md",
-  agent: "dsf-verify",
+  agent: "l3sf-verify",
   status: "succeeded",
   proposed_state: "awaiting-human-decision",
   current_state_observed: "ready-for-verify",
@@ -56,22 +56,22 @@ const VERIFY_ENVELOPE = {
   },
 };
 
-function makeTempRepo(): { repo: string; sha: string; dsfHome: string } {
-  const repo = mkdtempSync(join(tmpdir(), "dsf-pinned-verify-"));
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-pinned-verify-home-"));
+function makeTempRepo(): { repo: string; sha: string; l3sfHome: string } {
+  const repo = mkdtempSync(join(tmpdir(), "l3sf-pinned-verify-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-pinned-verify-home-"));
   execSync("git init -q", { cwd: repo });
-  execSync('git config user.name "DSF Test"', { cwd: repo });
-  execSync('git config user.email "dsf-test@example.com"', { cwd: repo });
+  execSync('git config user.name "L3SF Test"', { cwd: repo });
+  execSync('git config user.email "l3sf-test@example.com"', { cwd: repo });
   mkdirSync(join(repo, "src"), { recursive: true });
   writeFileSync(join(repo, "src", "a.ts"), "export const a = 1;\n", "utf8");
   execSync("git add -A && git commit -qm first", { cwd: repo });
   execSync("git branch -M main", { cwd: repo });
   const sha = execSync("git rev-parse HEAD", { cwd: repo }).toString().trim();
-  return { repo, sha, dsfHome };
+  return { repo, sha, l3sfHome };
 }
 
 test("verify dispatch: the dispatch consults pinnedCommitSha and refuses an unresolvable commit", async () => {
-  const { repo, dsfHome } = makeTempRepo();
+  const { repo, l3sfHome } = makeTempRepo();
   try {
     // A pin that cannot be checked out must refuse, not quietly verify the
     // working tree — that fallback is the defect the pin exists to stop.
@@ -81,44 +81,44 @@ test("verify dispatch: the dispatch consults pinnedCommitSha and refuses an unre
           role: "verify",
           prompt: "verify the ticket against the pinned commit",
           cwd: repo,
-          dsfHomeOverride: dsfHome,
+          l3sfHomeOverride: l3sfHome,
           pinnedCommitSha: "0".repeat(40),
         }),
       (err: unknown) => err instanceof PinnedCheckoutError,
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("verify dispatch: the pinned checkout is removed when the dispatch ends", async () => {
-  const { repo, sha, dsfHome } = makeTempRepo();
-  const previous = process.env.DSF_REPLAY_ENVELOPE;
+  const { repo, sha, l3sfHome } = makeTempRepo();
+  const previous = process.env.L3SF_REPLAY_ENVELOPE;
   try {
     // The replay cassette short-circuits the carrier, so the assertion is
     // about the dispatch surface: the checkout the role would run in is
     // created, and it is gone when the dispatch returns.
-    process.env.DSF_REPLAY_ENVELOPE = JSON.stringify(VERIFY_ENVELOPE);
+    process.env.L3SF_REPLAY_ENVELOPE = JSON.stringify(VERIFY_ENVELOPE);
     writeFileSync(join(repo, "uncommitted.test.ts"), "test\n", "utf8");
 
     const envelope = await runAgent({
       role: "verify",
       prompt: "verify the ticket against the pinned commit",
       cwd: repo,
-      dsfHomeOverride: dsfHome,
+      l3sfHomeOverride: l3sfHome,
       pinnedCommitSha: sha,
     });
     assert.equal(envelope.kind, "verify");
 
     const worktrees = execSync("git worktree list", { cwd: repo }).toString();
     assert.ok(
-      !worktrees.includes(join(dsfHome, ".worktrees")),
+      !worktrees.includes(join(l3sfHome, ".worktrees")),
       `the pinned checkout must be deregistered; worktrees:\n${worktrees}`,
     );
     assert.equal(
-      existsSync(join(dsfHome, ".worktrees"))
-        ? readdirSync(join(dsfHome, ".worktrees")).length
+      existsSync(join(l3sfHome, ".worktrees"))
+        ? readdirSync(join(l3sfHome, ".worktrees")).length
         : 0,
       0,
       "no pinned checkout directory may survive the dispatch",
@@ -128,9 +128,9 @@ test("verify dispatch: the pinned checkout is removed when the dispatch ends", a
       "the working tree must be left alone",
     );
   } finally {
-    if (previous === undefined) delete process.env.DSF_REPLAY_ENVELOPE;
-    else process.env.DSF_REPLAY_ENVELOPE = previous;
+    if (previous === undefined) delete process.env.L3SF_REPLAY_ENVELOPE;
+    else process.env.L3SF_REPLAY_ENVELOPE = previous;
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });

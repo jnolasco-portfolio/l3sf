@@ -9,14 +9,14 @@
 import { z } from "zod";
 
 import { makeSkill, type Skill, type SkillContext } from "./skill.ts";
-import { triageSkill } from "../../../skills/dsf-triage/schemas.ts";
-import { refineSkill } from "../../../skills/dsf-refine/schemas.ts";
-import { researchSkill } from "../../../skills/dsf-research/schemas.ts";
-import { implementSkill } from "../../../skills/dsf-implement/schemas.ts";
-import { reviewSkill } from "../../../skills/dsf-review/schemas.ts";
-import { verifySkill } from "../../../skills/dsf-verify/schemas.ts";
-import { mergeSkill } from "../../../skills/dsf-merge/schemas.ts";
-import { ciSkill } from "../../../skills/dsf-ci/schemas.ts";
+import { triageSkill } from "../../../skills/l3sf-triage/schemas.ts";
+import { refineSkill } from "../../../skills/l3sf-refine/schemas.ts";
+import { researchSkill } from "../../../skills/l3sf-research/schemas.ts";
+import { implementSkill } from "../../../skills/l3sf-implement/schemas.ts";
+import { reviewSkill } from "../../../skills/l3sf-review/schemas.ts";
+import { verifySkill } from "../../../skills/l3sf-verify/schemas.ts";
+import { mergeSkill } from "../../../skills/l3sf-merge/schemas.ts";
+import { ciSkill } from "../../../skills/l3sf-ci/schemas.ts";
 
 export class SkillNotFoundError extends Error {
   readonly skillName: string;

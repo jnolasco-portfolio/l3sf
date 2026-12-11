@@ -1,4 +1,4 @@
-// Telemetry layer for DSF agent lifecycle (Q5). Captures per-step metrics
+// Telemetry layer for L3SF agent lifecycle (Q5). Captures per-step metrics
 // from the model's step lifecycle. No external hosting dependency.
 // Matches AI SDK v7 `onStepEnd({ stepNumber, usage, finishReason })` pattern.
 

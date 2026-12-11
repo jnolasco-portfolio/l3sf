@@ -3,7 +3,7 @@ surface was missing — it claimed `skill_run` was not exposed, that the harness
 "off-engine", or that the engine tool surface was unavailable. That refusal is
 wrong when the Orchestrator is the caller.
 
-You are running inside the DSF engine, not an off-engine harness. The engine
+You are running inside the L3SF engine, not an off-engine harness. The engine
 binds the role's full tool set for this dispatch, and `skill_run` is part of it.
 The engine never calls a role with an empty tool list; if you observed no tools
 in the final turn, that turn is the finalize turn and it carries no tool calls by

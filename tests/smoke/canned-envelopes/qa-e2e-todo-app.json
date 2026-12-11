@@ -2,7 +2,7 @@
   {
     "operation_id": "op-01-triage-01",
     "ticket_id": ".scratch/todo-app/issues/01-greeting-endpoint.md",
-    "agent": "dsf-triage",
+    "agent": "l3sf-triage",
     "status": "succeeded",
     "proposed_state": "ready-to-spec",
     "current_state_observed": "needs-triage",
@@ -22,7 +22,7 @@
   {
     "operation_id": "op-02-triage-02",
     "ticket_id": ".scratch/todo-app/issues/02-vague-request.md",
-    "agent": "dsf-triage",
+    "agent": "l3sf-triage",
     "status": "succeeded",
     "proposed_state": "needs-info",
     "current_state_observed": "needs-triage",
@@ -42,7 +42,7 @@
   {
     "operation_id": "op-03-triage-03",
     "ticket_id": ".scratch/todo-app/issues/03-duplicate-greeting.md",
-    "agent": "dsf-triage",
+    "agent": "l3sf-triage",
     "status": "succeeded",
     "proposed_state": "wontfix",
     "current_state_observed": "needs-triage",
@@ -62,7 +62,7 @@
   {
     "operation_id": "op-04-triage-04",
     "ticket_id": ".scratch/todo-app/issues/04-already-shipped.md",
-    "agent": "dsf-triage",
+    "agent": "l3sf-triage",
     "status": "succeeded",
     "proposed_state": "wontfix",
     "current_state_observed": "needs-triage",
@@ -82,7 +82,7 @@
   {
     "operation_id": "op-05-refine-01",
     "ticket_id": ".scratch/todo-app/issues/01-greeting-endpoint.md",
-    "agent": "dsf-refine",
+    "agent": "l3sf-refine",
     "status": "succeeded",
     "proposed_state": "spec-awaiting-human",
     "current_state_observed": "ready-to-spec",
@@ -106,7 +106,7 @@
   {
     "operation_id": "op-06-implement-01",
     "ticket_id": ".scratch/todo-app/issues/01-greeting-endpoint.md",
-    "agent": "dsf-implement",
+    "agent": "l3sf-implement",
     "status": "succeeded",
     "proposed_state": "ready-for-ci",
     "current_state_observed": "ready-to-implement",
@@ -127,7 +127,7 @@
   {
     "operation_id": "op-07-ci-01",
     "ticket_id": ".scratch/todo-app/issues/01-greeting-endpoint.md",
-    "agent": "dsf-ci",
+    "agent": "l3sf-ci",
     "status": "succeeded",
     "proposed_state": "ready-for-review",
     "current_state_observed": "ready-for-ci",
@@ -147,7 +147,7 @@
   {
     "operation_id": "op-08-review-01",
     "ticket_id": ".scratch/todo-app/issues/01-greeting-endpoint.md",
-    "agent": "dsf-review",
+    "agent": "l3sf-review",
     "status": "succeeded",
     "proposed_state": "ready-for-verify",
     "current_state_observed": "ready-for-review",
@@ -167,7 +167,7 @@
   {
     "operation_id": "op-09-verify-01",
     "ticket_id": ".scratch/todo-app/issues/01-greeting-endpoint.md",
-    "agent": "dsf-verify",
+    "agent": "l3sf-verify",
     "status": "succeeded",
     "proposed_state": "awaiting-human-decision",
     "current_state_observed": "ready-for-verify",
@@ -187,7 +187,7 @@
   {
     "operation_id": "op-10-merge-01",
     "ticket_id": ".scratch/todo-app/issues/01-greeting-endpoint.md",
-    "agent": "dsf-merge",
+    "agent": "l3sf-merge",
     "status": "succeeded",
     "proposed_state": "done",
     "current_state_observed": "ready-to-merge",

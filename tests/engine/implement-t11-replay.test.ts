@@ -1,7 +1,7 @@
 // T11 implement component-harness (ticket 24 verification).
 //
 // Pins the engine's behavior on the *actual run17 implement envelope body*
-// (`.scratch/todo-app/.dsf-debug/implement-2026-09-21T15-39-12-464Z.stdout`,
+// (`.scratch/todo-app/.l3sf-debug/implement-2026-09-21T15-39-12-464Z.stdout`,
 //  the body the engine refused with `output_artifacts.0: Invalid input`).
 //
 // Why this exists:
@@ -37,7 +37,7 @@ test("T11 harness: schema preprocess fills commit-<sha> for run17's commit-recor
   const parsedEnvelope = {
     operation_id: "dispatch-implement-01",
     ticket_id: "/tmp/capstone-todo/.scratch/todo-app/issues/01.md",
-    agent: "dsf-implement",
+    agent: "l3sf-implement",
     status: "succeeded",
     proposed_state: "ready-for-ci",
     current_state_observed: "ready-to-implement",
@@ -97,7 +97,7 @@ test("T11 harness: implement_analysis commits-branch is mutually consistent (run
   const parsedEnvelope = {
     operation_id: "dispatch-implement-01",
     ticket_id: "/tmp/capstone-todo/.scratch/todo-app/issues/01.md",
-    agent: "dsf-implement",
+    agent: "l3sf-implement",
     status: "succeeded",
     proposed_state: "ready-for-ci",
     current_state_observed: "ready-to-implement",

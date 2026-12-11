@@ -30,7 +30,7 @@ import {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-verify-smoke-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-verify-smoke-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -52,13 +52,13 @@ function resetCounter(): void {
   eventCounter = 0;
 }
 
-const VERIFY_TICKET_ID = ".scratch/dsf-v0/issues/08-verify-sub-agent.md";
+const VERIFY_TICKET_ID = ".scratch/l3sf-v0/issues/08-verify-sub-agent.md";
 
 function makeAgentResult(overrides: Partial<FlattenedEnvelope> = {}): FlattenedEnvelope {
   return {
     operation_id: "op-default",
     ticket_id: VERIFY_TICKET_ID,
-    agent: "dsf-verify",
+    agent: "l3sf-verify",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "ready-for-verify",
@@ -93,7 +93,7 @@ function t11Event(): AuditEvent {
     from_state: "ready-to-implement",
     to_state: "ready-for-ci",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-t11",
     reason:
       "implemented AC-001 [commit: abc1234; spec 1.0.0; acceptance criteria 1.1.0]",
@@ -115,14 +115,14 @@ const TICKET_BODY = `# 08: Verify Sub-agent
 `;
 
 function ticketPathIn(dir: string): string {
-  return join(dir, ".scratch", "dsf-v0", "issues", "08-verify-sub-agent.md");
+  return join(dir, ".scratch", "l3sf-v0", "issues", "08-verify-sub-agent.md");
 }
 
 function verificationArtifact(id = "verification-1"): OutputArtifact {
   return {
     artifact_id: id,
     type: "verification",
-    uri: "file:///.scratch/dsf-v0/verifications/08-verify-sub-agent/verification.txt",
+    uri: "file:///.scratch/l3sf-v0/verifications/08-verify-sub-agent/verification.txt",
     content_sha256: "abc",
     created_at: "2025-01-01T00:00:01Z",
   };
@@ -182,7 +182,7 @@ function inputs(overrides: Partial<DecideInputs>): DecideInputs {
       evidenceRecordedAt: null,
     },
     agentResult: makeAgentResult(),
-    actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+    actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
     timestamp: "2025-01-01T00:00:01Z",
     generateEventId: nextEventId,
     ...overrides,
@@ -206,7 +206,7 @@ async function recordDecision(
 
 function createVerifyTicket(dir: string): string {
   const ticketPath = ticketPathIn(dir);
-  mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+  mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
   writeFileSync(
     ticketPath,
     "Status: ready-for-verify\n\n" + TICKET_BODY + "## Audit\n" + t11AuditLine() + "\n",
@@ -239,7 +239,7 @@ test("smoke: ready-for-verify -> verification passes (T20) -> awaiting-human-dec
         created_at: "2025-01-01T00:00:01Z",
         verification_analysis: makeVerification(),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -286,7 +286,7 @@ test("verify: the exact-commit pin accepts a full-length SHA with the audited 7-
         created_at: "2025-01-01T00:00:02Z",
         verification_analysis: makeVerification({ commit_sha: fullSha }),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -334,7 +334,7 @@ test("smoke: ready-for-verify -> verification fails a criterion (T21) -> ready-t
           ],
         }),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -397,7 +397,7 @@ test("smoke: ready-for-verify -> verification blocked by the environment (T23) -
           ],
         }),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });

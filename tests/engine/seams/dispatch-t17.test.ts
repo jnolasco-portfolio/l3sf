@@ -1,4 +1,4 @@
-// Ticket 08 seam tests (dsf-github-tracker) — the GitHub-path T17 dispatch.
+// Ticket 08 seam tests (l3sf-github-tracker) — the GitHub-path T17 dispatch.
 //
 //   - dispatchT17FromPrChangesRequested(options): the typed T17 trigger
 //     detector and envelope builder. Reads PR-B review state via the same
@@ -30,7 +30,7 @@ import type { GhPrReviewView } from "../../../lib/engine/seams/repository-gh.ts"
 const ISSUE_NUMBER = 42;
 const REPO = "acme/widgets";
 const TICKET_PATH =
-  ".scratch/dsf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
+  ".scratch/l3sf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
 const IMPLEMENTATION_BRANCH = "ticket/06-gh-tracker-t11-implement-pr";
 const PR_REVIEW_URL = "https://github.com/acme/widgets/pull/99#pullrequestreview-7";
 const COMMIT_SHA = "fedcba9876543210fedcba9876543210fedcba98";
@@ -202,7 +202,7 @@ test("dispatch-t17: T17 Issue comment records T-number, decision, commit_sha, ve
   assert.match(body, new RegExp(`\\b${OPERATION_ID}\\b`), `must contain operation_id: ${body}`);
 });
 
-test("dispatch-t17: after T17 fires, DSF deletes the implementation branch via git push origin --delete", async () => {
+test("dispatch-t17: after T17 fires, L3SF deletes the implementation branch via git push origin --delete", async () => {
   const { fn, recorded } = recordingShellOutWithReviewView(CHANGES_REQUESTED_VIEW);
   await dispatchT17FromPrChangesRequested(baseOptions({ shellOut: fn }));
 

@@ -9,7 +9,7 @@ const CONSUMED = readFileSync(
   "utf8",
 );
 const CUSTOMIZED = readFileSync(
-  new URL("../skills/dsf-setup-matt-pocock-skills/triage-labels.md", import.meta.url),
+  new URL("../skills/l3sf-setup-matt-pocock-skills/triage-labels.md", import.meta.url),
   "utf8",
 );
 
@@ -70,7 +70,7 @@ function referenceStates(markdown: string): string[] {
 
 // --- Consumed doc: docs/agents/triage-labels.md ----------------------------
 // Tracks the upstream matt pocock `triage` skill vocabulary. Two-column
-// (role, meaning) reference; no mapping, no DSF references.
+// (role, meaning) reference; no mapping, no L3SF references.
 
 test("triage-labels (consumed): first table is the five matt-pocock roles, in order", () => {
   assert.deepEqual(
@@ -86,8 +86,8 @@ test("triage-labels (consumed): every role has a non-empty meaning", () => {
   }
 });
 
-// --- Customized template: skills/dsf-setup-matt-pocock-skills/triage-labels.md ---
-// DSF-specific fork that maps the five roles onto Canonical ticket states and
+// --- Customized template: skills/l3sf-setup-matt-pocock-skills/triage-labels.md ---
+// L3SF-specific fork that maps the five roles onto Canonical ticket states and
 // lists the full 13-state vocabulary.
 
 test("triage-labels (customized): first table maps the five matt-pocock roles, in order", () => {
@@ -112,7 +112,7 @@ test("triage-labels (customized): every mapping value is a canonical ticket stat
   }
 });
 
-test("triage-labels (customized): legacy AFK/human roles map to the triage-faithful DSF states", () => {
+test("triage-labels (customized): legacy AFK/human roles map to the triage-faithful L3SF states", () => {
   const byRole = new Map(
     firstTable(CUSTOMIZED).map((row) => [row[0]!, row[1]!] as const),
   );

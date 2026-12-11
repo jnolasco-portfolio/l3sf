@@ -5,7 +5,7 @@
 // place — file present, parseable frontmatter, every template section
 // present, and `iter` matching the dispatch's current iter — the probe
 // returns `"durable"` and the dispatch applies T06 directly with a
-// `dsf-spec-probe` envelope. The Sub-agent is skipped.
+// `l3sf-spec-probe` envelope. The Sub-agent is skipped.
 //
 // The invariant (iter match + 18 sections + parseability) is pure and
 // tested once in `validateSpec`. Two adapters wrap it:
@@ -42,7 +42,7 @@ type SpecValidateResult =
 
 /**
  * The result of a spec durability check. Carries the full metadata the
- * dispatch needs to build a `dsf-spec-probe` envelope, including the raw
+ * dispatch needs to build a `l3sf-spec-probe` envelope, including the raw
  * spec bytes so the fast-forward branch can write the file without
  * re-fetching.
  *

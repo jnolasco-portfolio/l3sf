@@ -3,7 +3,7 @@
 // has the target as its cwd; if opencode writes session state, snapshots, or
 // any internal data cwd-relative, those files leak into the target. The
 // probe is fail-closed: any new file in the target is a leak; the harness
-// cannot ship the "no DSF implementation files in the target repo" promise
+// cannot ship the "no L3SF implementation files in the target repo" promise
 // until the leak is mitigated.
 
 import { test } from "node:test";
@@ -41,7 +41,7 @@ test("E4: opencode run --dir=<empty-tmp> writes no cwd-relative state", () => {
 test("E4: opencode tui --dir=<empty-tmp> (exited cleanly) writes no cwd-relative state", () => {
   // The same probe against the interactive TUI mode. Both `opencode run`
   // and `opencode tui` must leave the target repo untouched. The harness's
-  // `dsf tui` verb (T11) is the consumer of this guarantee.
+  // `l3sf tui` verb (T11) is the consumer of this guarantee.
   const target = makeProbeTarget();
   try {
     const fixture = buildProbeFixture();

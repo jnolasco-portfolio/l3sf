@@ -11,7 +11,7 @@ import { ensureGitToplevel, resolveGitToplevel } from "../lib/git-toplevel.ts";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-git-toplevel-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-git-toplevel-"));
   tempDirs.push(dir);
   return dir;
 }

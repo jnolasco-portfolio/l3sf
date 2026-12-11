@@ -5,8 +5,8 @@
 // importing the SDK.
 //
 // Codes:
-//   MODEL_NOT_CONFIGURED — no model id resolved (missing DSF_MODEL /
-//                          dsf.config.json `model`) or the id names a
+//   MODEL_NOT_CONFIGURED — no model id resolved (missing L3SF_MODEL /
+//                          l3sf.config.json `model`) or the id names a
 //                          provider with no `@ai-sdk` adapter wired in
 //                          `lib/ai/provider.ts`. Construction-time refusal.
 //   RATE_LIMITED         — the provider is throttling (429 / quota).

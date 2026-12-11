@@ -55,12 +55,12 @@ test("ci subgraph policy: missing command (exit 127) is infrastructure", async (
 });
 
 test("ci subgraph policy: missing node_modules is infrastructure (env-class override)", async () => {
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-ci-policy-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-ci-policy-"));
   try {
     // No package.json / no node_modules — the require will fail with
     // MODULE_NOT_FOUND, which classifyCiSteps routes to infrastructure.
     writeFileSync(join(repoDir, "package.json"), JSON.stringify({
-      name: "dsf-ci-policy",
+      name: "l3sf-ci-policy",
       version: "1.0.0",
     }));
 

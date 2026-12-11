@@ -1,14 +1,14 @@
-// DSF harness gate (ticket 18). opencode v1.18.31 hides a tool from the agent
+// L3SF harness gate (ticket 18). opencode v1.18.31 hides a tool from the agent
 // entirely when its `permission` object contains a `"*": "deny"` rule — the
 // specific `allow` entries never get a chance to run. The gate plugin
-// (`dsf-gate`, shipped via the human-facing `dsf tui` config) therefore
+// (`l3sf-gate`, shipped via the human-facing `l3sf tui` config) therefore
 // flattens *visibility* permissions (tool visible <=> the role may use it at
 // all) and a `tool.execute.before` plugin enforces the real per-command
 // allow/deny tables here. The policy tables stay in
 // `harness-permissions.ts` (single source of truth); this module only
 // evaluates them. (The per-spawn `buildHarnessSpawnEnv` env shipper was
 // deleted with ticket 13 / ADR-0011 — the dispatch primitive no longer spawns
-// workers; the gate tables still govern `dsf tui` human sessions and the
+// workers; the gate tables still govern `l3sf tui` human sessions and the
 // Engine's policy-checking seams.)
 
 import { getRolePermissionBlock } from "./harness-permissions.ts";
@@ -83,14 +83,14 @@ export function evaluateRuleTable(
 }
 
 function toolReason(role: string, tool: string, target: string, action: string): string {
-  return `DSF gate: ${role} role may not ${action === "deny" ? "run" : "use"}${tool} on \`${target}\``;
+  return `L3SF gate: ${role} role may not ${action === "deny" ? "run" : "use"}${tool} on \`${target}\``;
 }
 
 export function evaluateBashCommand(role: string, command: string): GateDecision {
   const table = getRolePermissionBlock(role).permission.bash;
   const segments = normalizeBashSegments(command);
   if (segments.length === 0) {
-    return { ok: false, reason: `DSF gate: empty bash command for role ${role}` };
+    return { ok: false, reason: `L3SF gate: empty bash command for role ${role}` };
   }
   for (const segment of segments) {
     const action = evaluateRuleTable(typeof table === "string" ? undefined : table, segment);

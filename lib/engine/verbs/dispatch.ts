@@ -1,4 +1,4 @@
-// `dsf dispatch <NN>` — run one Sub-agent dispatch through the dispatch
+// `l3sf dispatch <NN>` — run one Sub-agent dispatch through the dispatch
 // primitive and apply the result via the 13-step decision procedure. After
 // ticket 05 the verb dispatches every Sub-agent role the engine knows —
 // triage, refine, implement, ci, review, verify, merge (the human gates and
@@ -67,7 +67,7 @@ import { roleForState } from "../../state-machine.ts";
 import { runAgent, DispatchError, type DispatchErrorCode } from "../dispatch.ts";
 import { isReplayActive } from "../replay-cassette.ts";
 import { resolveModelId } from "../../ai/provider.ts";
-import { resolveDsfHome } from "../dsf-home.ts";
+import { resolveL3sfHome } from "../l3sf-home.ts";
 import { defaultPolicyGate } from "../seams/policy-gate.ts";
 import { buildDispatchWorkspace } from "../seams/workspace/factory.ts";
 import { GitRepository } from "../seams/repository/local.ts";
@@ -94,18 +94,18 @@ import {
 } from "../ticket-index.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
 import { loadTrackerKind, defaultGhShellOut } from "./answer-gate-github.ts";
-import { readDsfConfig } from "../dsf-config.ts";
+import { readL3sfConfig } from "../l3sf-config.ts";
 
 // The GitHub-path integration branch: the configured base branch
-// (`dsf.config.json` `workspace.baseBranch`), else `main` — the same default
+// (`l3sf.config.json` `workspace.baseBranch`), else `main` — the same default
 // the local repository seam (`seams/repository/local.ts`) and the merge
 // subgraph (`langgraph/subgraphs/merge.ts`) use. Never hardcode a branch name:
 // the trunk is `main` on repos created since git 2.28.
 function resolveIntegrationBranch(cwd: string): string {
-  return readDsfConfig(cwd)?.workspace?.baseBranch ?? "main";
+  return readL3sfConfig(cwd)?.workspace?.baseBranch ?? "main";
 }
 
-// Rerun ticket 06: the dispatch's workspace routing (`dsf.config.json`
+// Rerun ticket 06: the dispatch's workspace routing (`l3sf.config.json`
 // `workspace.kind`, default `local`). Under a `worktree` routing the
 // implement commit lands on the per-ticket worktree branch, and the T11
 // guards evaluate against that branch's tree via
@@ -174,14 +174,14 @@ function dispatchRefusalCode(err: unknown): string {
 }
 
 const ROLE_ACTOR_IDS: Record<Role, string> = {
-  triage: "dsf-triage",
-  refine: "dsf-refine",
-  research: "dsf-research",
-  implement: "dsf-implement",
-  ci: "dsf-orchestrator",
-  review: "dsf-review",
-  verify: "dsf-verify",
-  merge: "dsf-merge",
+  triage: "l3sf-triage",
+  refine: "l3sf-refine",
+  research: "l3sf-research",
+  implement: "l3sf-implement",
+  ci: "l3sf-orchestrator",
+  review: "l3sf-review",
+  verify: "l3sf-verify",
+  merge: "l3sf-merge",
 };
 
 function actorForRole(role: string): DecisionActor {
@@ -205,12 +205,12 @@ function t06RoundCount(events: readonly AuditEvent[]): number {
 // Builds the synthetic Refine envelope the dispatch uses on the T06 fast-
 // forward path (ADR-0020, ticket `t06-fast-forward/01`). Mirrors the shape
 // the Refine Sub-agent would emit on a normal T06 run, but with
-// `agent: "dsf-spec-probe"` so a `grep` against the audit log distinguishes
-// fast-forwards from `agent: "dsf-refine"` Sub-agent envelopes. The
+// `agent: "l3sf-spec-probe"` so a `grep` against the audit log distinguishes
+// fast-forwards from `agent: "l3sf-refine"` Sub-agent envelopes. The
 // `output_artifacts` is empty: the spec.md is already on disk from a prior
 // Refine Sub-agent run, and `decide` (T06) reads it from
 // `refine_analysis.spec_path` directly. The audit trail records the
-// `agent: "dsf-spec-probe"` marker on the transition event for grep-ability.
+// `agent: "l3sf-spec-probe"` marker on the transition event for grep-ability.
 function buildProbeEnvelope(args: {
   probe: Extract<SpecProbeResult, { kind: "durable" }>;
   ticket: ParsedTicket;
@@ -240,7 +240,7 @@ function buildProbeEnvelope(args: {
     kind: "refine",
     operation_id: operationId,
     ticket_id: ticket.filePath,
-    agent: "dsf-spec-probe",
+    agent: "l3sf-spec-probe",
     status: "succeeded",
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
@@ -272,7 +272,7 @@ function buildProbeEnvelope(args: {
 }
 
 // GH-path counterpart of `buildProbeEnvelope` (ticket 05). Same envelope
-// shape (RefineEnvelope with `agent: "dsf-spec-probe"`, populated
+// shape (RefineEnvelope with `agent: "l3sf-spec-probe"`, populated
 // `refine_analysis`); the `reason` text names PR-A URL and head SHA
 // from the durable probe result so a `grep` against the audit log
 // distinguishes GH-path fast-forwards from local-path ones. The
@@ -310,7 +310,7 @@ function buildGhProbeEnvelope(args: {
     kind: "refine",
     operation_id: operationId,
     ticket_id: ticket.filePath,
-    agent: "dsf-spec-probe",
+    agent: "l3sf-spec-probe",
     status: "succeeded",
     proposed_state: "spec-awaiting-human",
     current_state_observed: "ready-to-spec",
@@ -361,7 +361,7 @@ type DecisionOutcome =
 // Builds a fresh per-call event-id generator so each dispatch run produces
 // a stable sequence (`evt-dispatch-0001`, `evt-dispatch-0002`, ...) without
 // holding module-scope state. Seeding the counter from the ticket's existing
-// audit log keeps IDs unique across multiple `dsf dispatch` invocations on
+// audit log keeps IDs unique across multiple `l3sf dispatch` invocations on
 // the same ticket (QA r3, Bug 06). Production callers pass no explicit
 // generator and rely on the default inside `dispatchUnderLock`, which seeds
 // from `readTicketFromDisk(args.ticketPath).auditEvents`. Tests inject
@@ -390,7 +390,7 @@ async function readTicketFromDisk(filePath: string): Promise<ParsedTicket> {
 }
 
 // Renders the per-ticket context block the dispatch primitive passes to the
-// worker as `promptArgs`. The shape matches what `agents/dsf-triage.md` reads
+// worker as `promptArgs`. The shape matches what `agents/l3sf-triage.md` reads
 // (`ticket_path`, `feature_slug`, current state) plus an audit tail so the
 // worker sees the recent transitions in addition to its own procedure body.
 // The leading `NN` of a ticket filename (`<NN>-<slug>.md` in the tracker
@@ -447,7 +447,7 @@ export function renderPromptArgs(args: {
     // H3 (not H2) so role-prompt sections don't get misclassified when
     // the parser walks the file looking for the `## Phase-1 user prompt`
     // boundary — see ticket 03.
-    "### Context (rendered by dsf dispatch)",
+    "### Context (rendered by l3sf dispatch)",
     "",
     `- ticket_path: ${ticketPath}`,
     `- spec_path: ${specRelativePath(args.feature)}`,
@@ -504,18 +504,18 @@ export function renderPromptArgs(args: {
 // multiple verify runs accumulate distinct records for audit.
 export async function persistFeedback(args: {
   envelope: Envelope;
-  dsfHome: string;
+  l3sfHome: string;
   feature: string;
   ticketNN: string;
 }): Promise<void> {
-  const { envelope, dsfHome, feature, ticketNN } = args;
+  const { envelope, l3sfHome, feature, ticketNN } = args;
   if (
     envelope.feedback === undefined ||
     Object.keys(envelope.feedback).length === 0
   ) {
     return;
   }
-  const feedbackRoot = resolve(dsfHome, ".artifacts", "feedback", feature);
+  const feedbackRoot = resolve(l3sfHome, ".artifacts", "feedback", feature);
   const timestamp = envelope.created_at ?? new Date().toISOString();
   const feedbackPath = resolve(
     feedbackRoot,
@@ -623,7 +623,7 @@ function isUnderScratch(resolved: string, cwd: string): boolean {
 // which would re-acquire the same lock and deadlock against itself.
 //
 // `cwd` is passed through so the worker's subprocess is rooted at the
-// ticket's repo, not at wherever the `dsf` CLI was invoked from. The role
+// ticket's repo, not at wherever the `l3sf` CLI was invoked from. The role
 // prompt lookup is handled inside `lib/engine/dispatch.ts` via a package-
 // root walk so it stays correct regardless of the worker's cwd.
 export async function dispatchUnderLock(args: {
@@ -655,11 +655,11 @@ export async function dispatchUnderLock(args: {
   // dispatchUnderLock uses; the override is a hook for test cassettes
   // (mirroring the spec-probe / refine-github-path seam pattern).
   runAgentOverride?: (input: import("../dispatch.ts").RunAgentInput) => Promise<Envelope>;
-  // Test seam (rerun ticket 13). Pins the `DSF_HOME` the worker workspace
+  // Test seam (rerun ticket 13). Pins the `L3SF_HOME` the worker workspace
   // (and its per-ticket worktree under `workspace.kind: "worktree"`) is
-  // rooted at; matches `RunAgentInput.dsfHomeOverride`. Production callers
+  // rooted at; matches `RunAgentInput.l3sfHomeOverride`. Production callers
   // leave this undefined and get the resolved engine anchor.
-  dsfHomeOverride?: string;
+  l3sfHomeOverride?: string;
 }): Promise<DecisionOutcome> {  return await withTicketLock(args.ticketPath, async () => {
     const ticket = await readTicketFromDisk(args.ticketPath);
     // Default event-id generator seeds from the ticket's existing audit log
@@ -690,7 +690,7 @@ export async function dispatchUnderLock(args: {
         message:
           `dispatch is not available for state '${ticket.status}'; ` +
           "this state has no dispatchable role (human gates run via " +
-          "`dsf answer-gate`; needs-info and wontfix are resolved by other verbs)",
+          "`l3sf answer-gate`; needs-info and wontfix are resolved by other verbs)",
       };
     }
 
@@ -775,7 +775,7 @@ export async function dispatchUnderLock(args: {
       // T06 fast-forward (ADR-0020, ticket `t06-fast-forward/01`): when the
       // ticket is in `ready-to-spec` and the durable `.scratch/<feature>/spec.md`
       // is already durable (probe returns `"durable"`), skip the Sub-agent
-      // and apply T06 directly with a `dsf-spec-probe` envelope. Every
+      // and apply T06 directly with a `l3sf-spec-probe` envelope. Every
       // other transition (T07, T08, T09, T11, T13/14/15/16, T17–T29) is
       // unchanged — the probe is T06-only.
       //
@@ -786,7 +786,7 @@ export async function dispatchUnderLock(args: {
       // dispatch's current iter; the dispatch then writes the probe's
       // `spec_content` to `cwd/.scratch/<feature>/spec.md` so the
       // post-render regenerateAcceptanceChecklist step reads it, and
-      // builds a `dsf-spec-probe` envelope via buildGhProbeEnvelope. The
+      // builds a `l3sf-spec-probe` envelope via buildGhProbeEnvelope. The
       // GH branch lives BEFORE the local branch so a ticket with both a
       // local spec.md and a remote PR-A routes to the GH path on the GH
       // tracker.
@@ -863,7 +863,7 @@ export async function dispatchUnderLock(args: {
         // dispatch then reads it, calls proposeT06FromGhPath to open
         // PR-A, and uses the seam's envelope on the decision. The
         // Sub-agent's envelope is dropped (it carries a transient
-        // marker; the seam's envelope stamps `agent: "dsf-refine"`
+        // marker; the seam's envelope stamps `agent: "l3sf-refine"`
         // since the local Refine Sub-agent is the worker that
         // produced the spec content). The issue-tracker side
         // effects are the seam's — abstracted via `gh`/`git` CLI
@@ -981,7 +981,7 @@ export async function dispatchUnderLock(args: {
         // primitive uses — idempotent, so a pre-existing worktree resumes).
         const replayActive =
           process.env["REPLAY_SCRIPT"] !== undefined ||
-          process.env["DSF_REPLAY_ENVELOPE"] !== undefined;
+          process.env["L3SF_REPLAY_ENVELOPE"] !== undefined;
 
         const guardApplicable = role === "implement" || role === "review";
         // Ticket 13: the staleness guard is live in worktree mode too (its
@@ -1025,7 +1025,7 @@ export async function dispatchUnderLock(args: {
         // Ticket 13: open the worker workspace before the agent runs so
         // both guards see the tree the worker actually commits in. Under
         // worktree routing this creates (or reuses)
-        // `<DSF_HOME>/.worktrees/<feature>/<NN>/`; the dispatch's own
+        // `<L3SF_HOME>/.worktrees/<feature>/<NN>/`; the dispatch's own
         // surface resolution opens the same tree again. A null
         // `workingHeadSha` (non-git target) no-ops the newness guard; the
         // commit-completeness guard records a `not evaluated` note instead.
@@ -1033,9 +1033,9 @@ export async function dispatchUnderLock(args: {
           guardApplicable && !guardSkippedForRole
             ? await buildDispatchWorkspace({
                 cwd: args.cwd,
-                dsfHome: args.dsfHomeOverride ?? resolveDsfHome().resolved,
-                workspaceConfig: readDsfConfig(args.cwd)?.workspace,
-                policyGate: defaultPolicyGate(readDsfConfig(args.cwd)?.policy),
+                l3sfHome: args.l3sfHomeOverride ?? resolveL3sfHome().resolved,
+                workspaceConfig: readL3sfConfig(args.cwd)?.workspace,
+                policyGate: defaultPolicyGate(readL3sfConfig(args.cwd)?.policy),
                 ticketScope: { feature: args.feature, nn: ticketNN },
               })
             : null;
@@ -1068,7 +1068,7 @@ export async function dispatchUnderLock(args: {
                 `[commit: ${binding}] is stale — the worker tree's ` +
                 `current HEAD is ${reviewHead.slice(0, 7)}. The review ` +
                 "would evaluate a commit that no longer carries the " +
-                "implementation. Re-run dsf dispatch so the implement " +
+                "implementation. Re-run l3sf dispatch so the implement " +
                 "agent commits the implementation under review.";
               const event: AuditEvent = {
                 event_id: generateEventId(),
@@ -1108,7 +1108,7 @@ export async function dispatchUnderLock(args: {
           }),
           // Ticket 12: give the dispatch this ticket's scope so a
           // `workspace.kind: "worktree"` config isolates the worker inside
-          // `<DSF_HOME>/.worktrees/<feature>/<NN>/`.
+          // `<L3SF_HOME>/.worktrees/<feature>/<NN>/`.
           ticketScope: { feature: args.feature, nn: ticketNN },
           // The commit the verify role and the CI gate must describe
           // (ticket `implementation-ground-truth/04`). Null for every
@@ -1179,7 +1179,7 @@ export async function dispatchUnderLock(args: {
               refusalReason =
                 `implement commit_sha '${sha.slice(0, 7)}' matches the spawn-time ` +
                 `HEAD '${shortSpawn}' — create_commit never produced a new ` +
-                "commit in this dispatch. Re-run dsf dispatch to let the " +
+                "commit in this dispatch. Re-run l3sf dispatch to let the " +
                 "implement agent commit.";
             } else {
               // The SHA does not match the current HEAD — something unexpected
@@ -1187,7 +1187,7 @@ export async function dispatchUnderLock(args: {
               refusalReason =
                 `implement commit_sha '${sha.slice(0, 7)}' matches the spawn-time ` +
                 `HEAD '${shortSpawn}' — create_commit never produced a new ` +
-                "commit in this dispatch. Re-run dsf dispatch to let the " +
+                "commit in this dispatch. Re-run l3sf dispatch to let the " +
                 "implement agent commit.";
             }
           } else if (!(await workerRepository.commitExists(sha))) {
@@ -1354,7 +1354,7 @@ export async function dispatchUnderLock(args: {
                 `implement T11 refused: the worker tree still carries files the commit ` +
                 `does not contain: ${drift.join(", ")}. The commit is the ticket's ` +
                 "exact-commit pin — a file left out of it is a file the verification " +
-                "pin does not describe. Re-run dsf dispatch and commit these files on " +
+                "pin does not describe. Re-run l3sf dispatch and commit these files on " +
                 "top of the current HEAD — that commit is the ticket's implementation " +
                 "commit — or leave them out of the tree.";
               const event: AuditEvent = {
@@ -1430,7 +1430,7 @@ export async function dispatchUnderLock(args: {
       if (envelope.feedback && Object.keys(envelope.feedback).length > 0) {
         await persistFeedback({
           envelope,
-          dsfHome: args.dsfHomeOverride ?? resolveDsfHome().resolved,
+          l3sfHome: args.l3sfHomeOverride ?? resolveL3sfHome().resolved,
           feature: args.feature,
           ticketNN,
         });
@@ -1461,7 +1461,7 @@ export async function dispatchUnderLock(args: {
       // T06 must be backed by the spec it claims. The 13-step procedure
       // validates the envelope's `refine_analysis` (versions + element list)
       // but is a pure function with no filesystem access, so the file-side
-      // check the Refine prompt promises — `dsf-refine.md`: "The Orchestrator
+      // check the Refine prompt promises — `l3sf-refine.md`: "The Orchestrator
       // reads the file you claim and checks `specMetadataMatches` before
       // dispatching; a mismatch is rejected" — has to happen here, where the
       // file is already read for the checklist render. Without it the claim is
@@ -1723,7 +1723,7 @@ export async function dispatchUnderLock(args: {
       if (envelope.feedback && Object.keys(envelope.feedback).length > 0) {
         await persistFeedback({
           envelope,
-          dsfHome: args.dsfHomeOverride ?? resolveDsfHome().resolved,
+          l3sfHome: args.l3sfHomeOverride ?? resolveL3sfHome().resolved,
           feature: args.feature,
           ticketNN,
         });
@@ -1831,7 +1831,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "TICKET_NOT_SPECIFIED",
-      message: "usage: dsf dispatch <NN> [--feature=<slug>]",
+      message: "usage: l3sf dispatch <NN> [--feature=<slug>]",
     });
     return 1;
   }
@@ -1842,7 +1842,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       ? featureFlag
       : null;
 
-  // GH-path dispatch (ticket 04; mirrors `dsf answer-gate`:530-560).
+  // GH-path dispatch (ticket 04; mirrors `l3sf answer-gate`:530-560).
   // The --gh-repo flag threads the GitHub repo slug through to
   // dispatchUnderLock; the tracker-kind detection refuses mismatches
   // before any dispatch work runs.

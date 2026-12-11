@@ -1,6 +1,6 @@
-// Regression pin for the DSF-runtime prompt consolidation
+// Regression pin for the L3SF-runtime prompt consolidation
 // (.scratch/prompt-skill-consolidation/). Each prompt file at
-// `lib/engine/langgraph/prompts/dsf-<role>.md` is the single source of truth
+// `lib/engine/langgraph/prompts/l3sf-<role>.md` is the single source of truth
 // for its role's instructions; the prior `skills/<role>/SKILL.md` files are
 // deleted. This test enforces the contract that lets prompts absorb the SKILL
 // content: every prompt carries a Preconditions section, references
@@ -22,31 +22,31 @@ const PROJECT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 // review, verify, merge) are exclusively in-process subgraphs.
 const PROMPT_ROLE_REQUIREMENTS = {
   triage: {
-    path: "lib/engine/langgraph/prompts/dsf-triage.md",
+    path: "lib/engine/langgraph/prompts/l3sf-triage.md",
     requiresStandaloneContract: true,
   },
   research: {
-    path: "lib/engine/langgraph/prompts/dsf-research.md",
+    path: "lib/engine/langgraph/prompts/l3sf-research.md",
     requiresStandaloneContract: true,
   },
   refine: {
-    path: "lib/engine/langgraph/prompts/dsf-refine.md",
+    path: "lib/engine/langgraph/prompts/l3sf-refine.md",
     requiresStandaloneContract: true,
   },
   implement: {
-    path: "lib/engine/langgraph/prompts/dsf-implement.md",
+    path: "lib/engine/langgraph/prompts/l3sf-implement.md",
     requiresStandaloneContract: false,
   },
   review: {
-    path: "lib/engine/langgraph/prompts/dsf-review.md",
+    path: "lib/engine/langgraph/prompts/l3sf-review.md",
     requiresStandaloneContract: false,
   },
   verify: {
-    path: "lib/engine/langgraph/prompts/dsf-verify.md",
+    path: "lib/engine/langgraph/prompts/l3sf-verify.md",
     requiresStandaloneContract: false,
   },
   merge: {
-    path: "lib/engine/langgraph/prompts/dsf-merge.md",
+    path: "lib/engine/langgraph/prompts/l3sf-merge.md",
     requiresStandaloneContract: false,
   },
 } as const;

@@ -13,24 +13,24 @@
 // event, not a unit-test regression — the message names the pivot so the
 // next ticket knows what to change.
 export const FALLBACK_MESSAGES = {
-  E1: "E1: skill discovery via <DSF_HOME>/.opencode/opencode.json did not return the DSF runtime skills; " +
+  E1: "E1: skill discovery via <L3SF_HOME>/.opencode/opencode.json did not return the L3SF runtime skills; " +
     "the design falls back to inlined SKILL.md bodies in promptArgs",
   E2: "E2: OPENCODE_CONFIG_CONTENT precedence did not pin the per-role permission block; " +
     "the dispatch primitive must rely on env-var overrides only and stop trusting " +
-    "project-side .opencode/agents/dsf-*.md files",
-  E3: "E3: DSF_HOME symlink resolution diverged from the canonical install; the engine " +
-    "must realpathSync DSF_HOME at startup before any path lookup walks it",
-  E4: "E4: opencode wrote cwd-relative state to the target repo; the harness leaks DSF " +
+    "project-side .opencode/agents/l3sf-*.md files",
+  E3: "E3: L3SF_HOME symlink resolution diverged from the canonical install; the engine " +
+    "must realpathSync L3SF_HOME at startup before any path lookup walks it",
+  E4: "E4: opencode wrote cwd-relative state to the target repo; the harness leaks L3SF " +
     "implementation files. Mitigation is required before T06 lands. Candidate mitigations: " +
     "drive opencode via OPENCODE_DATA_DIR (or equivalent) to a global data dir, or refuse " +
     "non-tmp working trees",
 } as const;
 
-// The six DSF runtime skill names the harness ships under
-// `<DSF_HOME>/.opencode/skills/`. The opencode worker must surface these to its prompt
+// The six L3SF runtime skill names the harness ships under
+// `<L3SF_HOME>/.opencode/skills/`. The opencode worker must surface these to its prompt
 // when the harness env is set, so the worker can `/skill triage`, `/skill
 // implement`, etc. at runtime.
-export const DSF_RUNTIME_SKILL_NAMES = [
+export const L3SF_RUNTIME_SKILL_NAMES = [
   "triage",
   "refine",
   "implement",
@@ -41,11 +41,11 @@ export const DSF_RUNTIME_SKILL_NAMES = [
 
 // The test seam. `buildSkillResolutionLog()` returns the string a worker would
 // observe on its `available skills` surface when the harness's per-install
-// `<DSF_HOME>/.opencode/opencode.json` carries `skills: ["<DSF_HOME>/skills"]`
-// and opencode reads it via `OPENCODE_CONFIG_DIR=<DSF_HOME>/.opencode`. The
+// `<L3SF_HOME>/.opencode/opencode.json` carries `skills: ["<L3SF_HOME>/skills"]`
+// and opencode reads it via `OPENCODE_CONFIG_DIR=<L3SF_HOME>/.opencode`. The
 // harness can't shell out to opencode in CI (no LLM, no network), so the
 // bootstrap probe consumes a canned fixture matching what an opencode
-// `dsf-triage` worker would print on `list available skills`. The fixture is
+// `l3sf-triage` worker would print on `list available skills`. The fixture is
 // the contract; if real opencode diverges the probe fails and the design
 // pivots.
 export interface SkillResolutionLog {
@@ -55,7 +55,7 @@ export interface SkillResolutionLog {
 
 export function buildSkillResolutionLog(
   source: SkillResolutionLog["source"],
-  skillNames: readonly string[] = DSF_RUNTIME_SKILL_NAMES,
+  skillNames: readonly string[] = L3SF_RUNTIME_SKILL_NAMES,
 ): SkillResolutionLog {
   return { source, availableSkills: [...skillNames] };
 }
@@ -63,7 +63,7 @@ export function buildSkillResolutionLog(
 export function probeSkillDiscovery(
   log: SkillResolutionLog,
 ): { ok: true } | { ok: false; reason: string } {
-  const missing = DSF_RUNTIME_SKILL_NAMES.filter(
+  const missing = L3SF_RUNTIME_SKILL_NAMES.filter(
     (name) => !log.availableSkills.includes(name),
   );
   if (log.source !== "HARNESS_OPENCODE_JSON") {

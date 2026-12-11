@@ -1,4 +1,4 @@
-// GitHub-path runtime wiring for `dsf answer-gate` (ticket 22).
+// GitHub-path runtime wiring for `l3sf answer-gate` (ticket 22).
 //
 // `lib/intake-runtime-github.ts`'s `runProductionAnswerGate` accepts a
 // `shellOut` callback so the runtime stays pure-typed. This module

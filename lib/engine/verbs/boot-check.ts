@@ -6,7 +6,7 @@ import type { VerbArgs, VerbHandler } from "../router.ts";
 
 const NOT_IN_GIT_REPO_MESSAGE =
   "Refusing to boot: this directory is not inside a git repository. " +
-  "DSF requires a git-managed target so the workflow can be reviewed " +
+  "L3SF requires a git-managed target so the workflow can be reviewed " +
   "through normal git tooling. Initialize a git repo (e.g. 'git init'), " +
   "commit the target, and retry.";
 

@@ -1,4 +1,4 @@
-// Ticket 05 seam tests (dsf-github-tracker) — the GitHub-path Refine seam.
+// Ticket 05 seam tests (l3sf-github-tracker) — the GitHub-path Refine seam.
 //
 // Drives `proposeT06FromGhPath(options)` end-to-end via a `shellOut`
 // cassette (mirrors the `dispatch-t08.test.ts` pattern): cuts the spec
@@ -104,8 +104,8 @@ function makeSpecFileContent(specVersion: string, acVersion: string): string {
 
 const TICKET_NUMBER = 5;
 const TICKET_SLUG = "gh-tracker-t06-branch-and-pr";
-const TICKET_PATH = `.scratch/dsf-github-tracker/issues/${TICKET_NUMBER}-${TICKET_SLUG}.md`;
-const FEATURE_SLUG = "dsf-github-tracker";
+const TICKET_PATH = `.scratch/l3sf-github-tracker/issues/${TICKET_NUMBER}-${TICKET_SLUG}.md`;
+const FEATURE_SLUG = "l3sf-github-tracker";
 const SPEC_PATH = `.scratch/${FEATURE_SLUG}/spec.md`;
 const BRANCH_NAME = `spec/${TICKET_NUMBER}-${TICKET_SLUG}`;
 const INTEGRATION_BRANCH = "master";

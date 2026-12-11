@@ -1,5 +1,5 @@
-// DSF harness gate (ticket 18) unit tests. The gate is the engine's per-command
-// policy layer that ships as `.opencode/plugins/dsf-gate.ts` (via
+// L3SF harness gate (ticket 18) unit tests. The gate is the engine's per-command
+// policy layer that ships as `.opencode/plugins/l3sf-gate.ts` (via
 // `OPENCODE_CONFIG_CONTENT.plugin`) once opencode ships only flat *visibility*
 // permissions. This module is the pure policy — no opencode dependency — so the
 // allow/deny tables in `harness-permissions.ts` are unit-testable here.
@@ -75,7 +75,7 @@ test("gate: refine write is restricted to .scratch/<feature>/spec.md", () => {
   assert.equal(evaluateWritePath("refine", "src/index.ts").ok, false);
 });
 
-test("gate: verify bash surface matches dsf-verify (broad git, sha256sum, tsc, npm)", () => {
+test("gate: verify bash surface matches l3sf-verify (broad git, sha256sum, tsc, npm)", () => {
   assert.equal(evaluateBashCommand("verify", "git reset --hard HEAD~1").ok, true);
   assert.equal(evaluateBashCommand("verify", "git push origin main").ok, true);
   assert.equal(evaluateBashCommand("verify", "sha256sum spec.md").ok, true);

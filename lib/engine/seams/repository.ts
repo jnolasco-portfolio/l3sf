@@ -11,7 +11,7 @@
 import { z } from "zod";
 
 // The Zod schema for a repository's *config* (validated from
-// `dsf.config.json` + per-call options).
+// `l3sf.config.json` + per-call options).
 export const RepositoryConfigSchema = z
   .object({
     // The base branch new feature branches split from. Defaults to the

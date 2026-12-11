@@ -14,7 +14,7 @@ export function resolveGitToplevel(cwd: string): string | null {
 }
 
 // Like resolveGitToplevel, but calls `git init` when no repo exists yet.
-// Returns the resolved toplevel in both cases. Used only by `dsf setup` so
+// Returns the resolved toplevel in both cases. Used only by `l3sf setup` so
 // the first bootstrap step is seamless — callers must still run `git add`
 // / `git commit` before other verbs will accept the target.
 export function ensureGitToplevel(cwd: string): string | null {

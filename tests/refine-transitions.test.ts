@@ -32,7 +32,7 @@ import {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-refine-smoke-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-refine-smoke-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -57,8 +57,8 @@ function resetCounter(): void {
 function makeAgentResult(overrides: Partial<FlattenedEnvelope>): FlattenedEnvelope {
   return {
     operation_id: "op-default",
-    ticket_id: ".scratch/dsf-v0/issues/05-refine-sub-agent.md",
-    agent: "dsf-refine",
+    ticket_id: ".scratch/l3sf-v0/issues/05-refine-sub-agent.md",
+    agent: "l3sf-refine",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "ready-to-spec",
@@ -104,11 +104,11 @@ function buildSpecContent(specVersion: string, acVersion: string): string {
 }
 
 function ticketPathIn(dir: string): string {
-  return join(dir, ".scratch", "dsf-v0", "issues", "05-refine-sub-agent.md");
+  return join(dir, ".scratch", "l3sf-v0", "issues", "05-refine-sub-agent.md");
 }
 
 function specPathIn(dir: string): string {
-  return join(dir, ".scratch", "dsf-v0", "spec.md");
+  return join(dir, ".scratch", "l3sf-v0", "spec.md");
 }
 
 async function recordDecision(
@@ -127,7 +127,7 @@ async function recordDecision(
 async function seedReadyToSpec(path: string): Promise<void> {
   const triageResult = makeAgentResult({
     operation_id: "op-triage-seed",
-    agent: "dsf-triage",
+    agent: "l3sf-triage",
     proposed_state: "ready-to-spec",
     current_state_observed: "needs-triage",
     reason: "request accepted for specification",
@@ -142,7 +142,7 @@ async function seedReadyToSpec(path: string): Promise<void> {
   const decision = decideTransition({
     ticket: initial,
     agentResult: triageResult,
-    actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+    actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
     timestamp: "2025-01-01T00:00:00Z",
     generateEventId: nextEventId,
   });
@@ -154,7 +154,7 @@ test("smoke: ready-to-spec -> spec written -> spec-awaiting-human -> human appro
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: needs-triage\n\n" + REFINE_TICKET_BODY + "## Audit\n",
@@ -171,11 +171,11 @@ test("smoke: ready-to-spec -> spec written -> spec-awaiting-human -> human appro
     const acVersion = "1.1.0";
     const specContent = buildSpecContent(specVersion, acVersion);
     const specFile = specPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0"), { recursive: true });
     writeFileSync(specFile, specContent, "utf8");
 
     const refineAnalysis = buildRefineAnalysis({
-      spec_path: ".scratch/dsf-v0/spec.md",
+      spec_path: ".scratch/l3sf-v0/spec.md",
       spec_version: specVersion,
       acceptance_criteria_version: acVersion,
     });
@@ -189,7 +189,7 @@ test("smoke: ready-to-spec -> spec written -> spec-awaiting-human -> human appro
 
     const refineResult = makeAgentResult({
       operation_id: "op-refine-001",
-      agent: "dsf-refine",
+      agent: "l3sf-refine",
       status: "succeeded",
       proposed_state: "spec-awaiting-human",
       current_state_observed: "ready-to-spec",
@@ -198,7 +198,7 @@ test("smoke: ready-to-spec -> spec written -> spec-awaiting-human -> human appro
         {
           artifact_id: "spec-artifact-1",
           type: "specification",
-          uri: "file:///.scratch/dsf-v0/spec.md",
+          uri: "file:///.scratch/l3sf-v0/spec.md",
           content_sha256: "abc",
           created_at: "2025-01-01T00:00:02Z",
         },
@@ -211,7 +211,7 @@ test("smoke: ready-to-spec -> spec written -> spec-awaiting-human -> human appro
     const refineDecision = decideTransition({
       ticket,
       agentResult: refineResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -294,7 +294,7 @@ test("smoke: human request_changes returns the ticket to ready-to-spec (T09)", a
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: spec-awaiting-human\n\n" + REFINE_TICKET_BODY + "## Audit\n",
@@ -356,7 +356,7 @@ test("smoke: Refine cannot build an honest spec and proposes needs-info (T07)", 
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-to-spec\n\n" + REFINE_TICKET_BODY + "## Audit\n",
@@ -368,7 +368,7 @@ test("smoke: Refine cannot build an honest spec and proposes needs-info (T07)", 
 
     const refineResult = makeAgentResult({
       operation_id: "op-refine-info",
-      agent: "dsf-refine",
+      agent: "l3sf-refine",
       status: "succeeded",
       proposed_state: "needs-info",
       current_state_observed: "ready-to-spec",
@@ -380,7 +380,7 @@ test("smoke: Refine cannot build an honest spec and proposes needs-info (T07)", 
     const decision = decideTransition({
       ticket: initial,
       agentResult: refineResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -404,7 +404,7 @@ test("smoke: Refine proposing T06 without refine_analysis is rejected and leaves
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-to-spec\n\n" + REFINE_TICKET_BODY + "## Audit\n",
@@ -424,7 +424,7 @@ test("smoke: Refine proposing T06 without refine_analysis is rejected and leaves
         {
           artifact_id: "spec-artifact-bad",
           type: "specification",
-          uri: "file:///.scratch/dsf-v0/spec.md",
+          uri: "file:///.scratch/l3sf-v0/spec.md",
           content_sha256: "abc",
           created_at: "2025-01-01T00:00:01Z",
         },
@@ -436,7 +436,7 @@ test("smoke: Refine proposing T06 without refine_analysis is rejected and leaves
     const decision = decideTransition({
       ticket: initial,
       agentResult: refineResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });

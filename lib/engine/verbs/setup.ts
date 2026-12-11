@@ -1,7 +1,7 @@
-// `dsf setup` — CLI launcher for the DSF fork of `setup-matt-pocock-skills`
+// `l3sf setup` — CLI launcher for the L3SF fork of `setup-matt-pocock-skills`
 // (ticket 17). Interactive by default: from a TTY with no decision flags, the
 // verb spawns `opencode tui` in the target repo with the harness env exported
-// (same wiring as `dsf tui`) and prints a banner naming the skill. The skill
+// (same wiring as `l3sf tui`) and prints a banner naming the skill. The skill
 // itself remains the source of truth for what gets written — the verb never
 // embeds the interview.
 //
@@ -27,11 +27,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { resolveDsfHome } from "../dsf-home.ts";
+import { resolveL3sfHome } from "../l3sf-home.ts";
 import { resolveOpencodeBinary } from "../tui-runtime.ts";
 import { writeRefusal } from "../ticket-index.ts";
 import {
-  ensureDsfSkillRegistration,
+  ensureL3sfSkillRegistration,
   ensureTargetSkillRegistration,
 } from "./opencode-skill-config.ts";
 import type { VerbArgs, VerbHandler } from "../router.ts";
@@ -63,28 +63,28 @@ interface SetupPlan {
   readonly skippedEnvExample: boolean;
 }
 
-// `.env.example` template — provider/model env keys a fresh DSF target
-// needs before the first `dsf run`. Comments mark each block so users
+// `.env.example` template — provider/model env keys a fresh L3SF target
+// needs before the first `l3sf run`. Comments mark each block so users
 // pick one provider and remove (or comment out) the other. The template
 // is commit-friendly (no real keys); users copy `.env.example` → `.env`
 // (gitignored) and fill in the credentials.
-const DSF_ENV_EXAMPLE_STUB = `# DSF provider/model env vars. Pick one provider and remove
+const L3SF_ENV_EXAMPLE_STUB = `# L3SF provider/model env vars. Pick one provider and remove
 # the unused block. .env.example is committed; copy to .env (gitignored)
-# and fill in credentials before running \`dsf run\`.
+# and fill in credentials before running \`l3sf run\`.
 #
-# The DSF CLI auto-loads this file from the resolved target repo
+# The L3SF CLI auto-loads this file from the resolved target repo
 # (lib/boot/dotenv.ts: loadDotenv before any verb runs). Already-set
 # values from the parent shell win, so a CI runner with explicit env
 # still overrides a stale .env.
 
 # --- OpenAI-compatible gateway (default: local Lemonade) ---
-DSF_MODEL=openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M
-DSF_OPENAI_BASE_URL=http://localhost:13305/v1
-DSF_OPENAI_API_KEY=
-DSF_OPENAI_TIMEOUT_MS=1800000
+L3SF_MODEL=openai/Ornith-1.5-35B-A3B-GGUF-Q4_K_M
+L3SF_OPENAI_BASE_URL=http://localhost:13305/v1
+L3SF_OPENAI_API_KEY=
+L3SF_OPENAI_TIMEOUT_MS=1800000
 
 # --- Anthropic (built-in adapter; no base URL needed) ---
-# DSF_MODEL=anthropic/claude-sonnet-4-5
+# L3SF_MODEL=anthropic/claude-sonnet-4-5
 # ANTHROPIC_API_KEY=
 `;
 
@@ -93,14 +93,14 @@ DSF_OPENAI_TIMEOUT_MS=1800000
 // bootstrap behavior is identical. Returns whether the file already
 // existed (true) or was just written (false). --force does NOT overwrite
 // — overwriting a user-edited template silently would be a footgun;
-// delete the file and re-run `dsf setup` to re-scaffold.
-function ensureDsfEnvExampleStub(repoPath: string): {
+// delete the file and re-run `l3sf setup` to re-scaffold.
+function ensureL3sfEnvExampleStub(repoPath: string): {
   readonly path: string;
   readonly existed: boolean;
 } {
   const path = join(repoPath, ".env.example");
   if (existsSync(path)) return { path, existed: true };
-  writeFileSync(path, DSF_ENV_EXAMPLE_STUB);
+  writeFileSync(path, L3SF_ENV_EXAMPLE_STUB);
   return { path, existed: false };
 }
 
@@ -123,21 +123,21 @@ function appendEnvGitignoreEntry(repoPath: string): void {
 
 // Interactive banner naming the skill the human should invoke. Single line.
 const INTERACTIVE_BANNER =
-  "dsf setup: launching opencode tui — invoke the dsf-setup-matt-pocock-skills skill to scaffold this repo's docs.\n";
+  "l3sf setup: launching opencode tui — invoke the l3sf-setup-matt-pocock-skills skill to scaffold this repo's docs.\n";
 
 // Resolve the per-target scaffold plan from explicit flags. Refuses with a
 // typed JSON error if any required piece is missing. Returns the list of
 // file writes plus the agent file to edit. Does not touch the filesystem.
 function planWrites(args: {
   repo: string;
-  dsfHome: string;
+  l3sfHome: string;
   tracker: Tracker;
   trackerDesc: string | null;
   labels: Labels;
   layout: Layout;
   agentFileDefault: "claude" | "agents";
 }): SetupPlan | { refusal: { code: string; message: string } } {
-  const { repo, dsfHome, tracker, trackerDesc, labels, layout, agentFileDefault } = args;
+  const { repo, l3sfHome, tracker, trackerDesc, labels, layout, agentFileDefault } = args;
 
   // Validate --labels=override early: it's interactive-only by design.
   // The non-interactive path always uses the seed mapping. This check
@@ -148,7 +148,7 @@ function planWrites(args: {
       refusal: {
         code: "SETUP_LABELS_OVERRIDE_REQUIRES_INTERACTIVE",
         message:
-          "Refusing to run: --labels=override requires the interactive dsf-setup-matt-pocock-skills interview. " +
+          "Refusing to run: --labels=override requires the interactive l3sf-setup-matt-pocock-skills interview. " +
           "Re-run without --non-interactive and pass --labels=override in the TUI.",
       },
     };
@@ -166,8 +166,8 @@ function planWrites(args: {
   else if (existsSync(agentsPath)) agentFile = "AGENTS.md";
   else agentFile = agentFileDefault === "claude" ? "CLAUDE.md" : "AGENTS.md";
 
-  // Resolve seed template paths from <DSF_HOME>/skills/dsf-setup-matt-pocock-skills/.
-  const skillDir = join(dsfHome, "skills", "dsf-setup-matt-pocock-skills");
+  // Resolve seed template paths from <L3SF_HOME>/skills/l3sf-setup-matt-pocock-skills/.
+  const skillDir = join(l3sfHome, "skills", "l3sf-setup-matt-pocock-skills");
   const writes: Array<{ path: string; source: string; content: string }> = [];
 
   // docs/agents/issue-tracker.md
@@ -262,7 +262,7 @@ function planWrites(args: {
     writes.push({
       path: envExamplePath,
       source: "<builtin .env.example stub>",
-      content: DSF_ENV_EXAMPLE_STUB,
+      content: L3SF_ENV_EXAMPLE_STUB,
     });
   }
 
@@ -384,7 +384,7 @@ function autoCommit(repoPath: string, args: VerbArgs): void {
   spawnSync("git", ["add", "."], { cwd: repoPath });
   const commitResult = spawnSync(
     "git",
-    ["commit", "-q", "-m", "chore: initial commit with dsf scaffold"],
+    ["commit", "-q", "-m", "chore: initial commit with l3sf scaffold"],
     { cwd: repoPath },
   );
   if (commitResult.status !== 0) {
@@ -404,12 +404,12 @@ function autoCommit(repoPath: string, args: VerbArgs): void {
 
 // Append the per-target opencode.json entry to <repo>/.gitignore. Creates the
 // file when absent; skips the append when the entry is already present (NFR-4).
-// The entry points at the absolute `<DSF_HOME>` path baked into the per-target
+// The entry points at the absolute `<L3SF_HOME>` path baked into the per-target
 // config; committing it would pin every developer to one install location.
 // The comment must be on its own line: `.gitignore` has no trailing-comment
 // syntax, so `pattern  # note` becomes the literal pattern and never matches.
 const PER_TARGET_GITIGNORE_BLOCK =
-  "# DSF runtime artifact; machine-specific path\n/.opencode/opencode.json";
+  "# L3SF runtime artifact; machine-specific path\n/.opencode/opencode.json";
 function appendPerTargetGitignoreEntry(repoPath: string): void {
   const gitignorePath = join(repoPath, ".gitignore");
   const existing = existsSync(gitignorePath)
@@ -431,7 +431,7 @@ async function applyPlan(
   plan: SetupPlan,
   force: boolean,
   repoPath: string,
-  dsfHome: string,
+  l3sfHome: string,
 ): Promise<number> {
   for (const w of plan.writes) {
     if (existsSync(w.path) && !force) {
@@ -480,9 +480,9 @@ async function applyPlan(
   // If git user config is missing, stage the files and refuse with a clear message.
   autoCommit(repoPath, args);
   // Per-target opencode.json so the long-running opencode service picks up
-  // DSF skills from the target repo's cwd-relative config walk. The file
-  // carries an absolute $DSF_HOME path, so it must be added to .gitignore.
-  ensureTargetSkillRegistration(dsfHome, repoPath);
+  // L3SF skills from the target repo's cwd-relative config walk. The file
+  // carries an absolute $L3SF_HOME path, so it must be added to .gitignore.
+  ensureTargetSkillRegistration(l3sfHome, repoPath);
   appendPerTargetGitignoreEntry(repoPath);
   // `.env.example` is the committed template; `.env` carries real keys and
   // must be gitignored so a `cp .env.example .env && edit .env` never leaks.
@@ -542,7 +542,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
       kind: "refused",
       refusalCode: "SETUP_TRACKER_REQUIRED",
       message:
-        "usage: dsf setup --non-interactive --tracker=<github|gitlab|local|other> " +
+        "usage: l3sf setup --non-interactive --tracker=<github|gitlab|local|other> " +
         "--labels=<keep|override> --layout=<single|multi> [--tracker-desc=\"...\"] [--force] [--dry-run]",
     });
     return 1;
@@ -608,10 +608,10 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
   // to 'agents'. We only refuse on a non-empty string that isn't a known
   // value.
 
-  const dsfHome = resolveDsfHome().resolved;
+  const l3sfHome = resolveL3sfHome().resolved;
   const planned = planWrites({
     repo: repoPath,
-    dsfHome,
+    l3sfHome,
     tracker,
     trackerDesc,
     labels,
@@ -632,7 +632,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     return emitDryRun(args, planned);
   }
 
-  return await applyPlan(args, planned, force, repoPath, dsfHome);
+  return await applyPlan(args, planned, force, repoPath, l3sfHome);
 };
 
 // Spawn `opencode tui` in the target repo with the harness env exported.
@@ -652,18 +652,18 @@ async function spawnInteractiveTui(
     });
     return 1;
   }
-  const dsfHome = resolveDsfHome().resolved;
-  ensureDsfSkillRegistration(dsfHome);
+  const l3sfHome = resolveL3sfHome().resolved;
+  ensureL3sfSkillRegistration(l3sfHome);
   // Per-target opencode.json so the long-running opencode service picks up
-  // DSF skills in the target repo. .gitignore is appended so the absolute
-  // $DSF_HOME path is not committed.
-  ensureTargetSkillRegistration(dsfHome, repoPath);
+  // L3SF skills in the target repo. .gitignore is appended so the absolute
+  // $L3SF_HOME path is not committed.
+  ensureTargetSkillRegistration(l3sfHome, repoPath);
   appendPerTargetGitignoreEntry(repoPath);
   // Drop the .env.example template before the TUI starts so it lands
   // regardless of how the interview ends (success, cancellation, opencode
   // not installed). Idempotent — skipped when the user already owns the
   // file.
-  ensureDsfEnvExampleStub(repoPath);
+  ensureL3sfEnvExampleStub(repoPath);
   // `.env` carries real keys; keep it out of the next `git add`.
   appendEnvGitignoreEntry(repoPath);
 
@@ -672,10 +672,10 @@ async function spawnInteractiveTui(
   // Spawn opencode with no subcommand: `opencode` opens the TUI in cwd by
   // default. Passing `tui` as argv[0] crashes some Bun-bundled opencode
   // builds (ENOENT: chdir '<cwd>' -> 'tui' inside the binary), so we omit it.
-  // `ensureDsfSkillRegistration` wrote `<DSF_HOME>/.opencode/opencode.json`
-  // with a `skills: ["<DSF_HOME>/skills"]` array. With `OPENCODE_CONFIG_DIR`
+  // `ensureL3sfSkillRegistration` wrote `<L3SF_HOME>/.opencode/opencode.json`
+  // with a `skills: ["<L3SF_HOME>/skills"]` array. With `OPENCODE_CONFIG_DIR`
   // pointing at that directory, opencode loads the harness config and the
-  // background service's watcher re-scans on every config tick — DSF skills
+  // background service's watcher re-scans on every config tick — L3SF skills
   // become visible without polluting a global opencode config.
   const child = spawn(opencodeBin, [], {
     cwd: repoPath,
@@ -686,7 +686,7 @@ async function spawnInteractiveTui(
     stdio: ["inherit", "inherit", "pipe"],
     env: {
       ...process.env,
-      OPENCODE_CONFIG_DIR: `${dsfHome}/.opencode`,
+      OPENCODE_CONFIG_DIR: `${l3sfHome}/.opencode`,
       OPENCODE_PERMISSION: JSON.stringify({
         external_directory: "allow",
         doom_loop: "allow",
@@ -703,13 +703,13 @@ async function spawnInteractiveTui(
     child.on("close", (code) => {
       if ((code ?? 0) !== 0 && capturedStderr.length > 0) {
         args.stderr.write(
-          `dsf setup: opencode exited with code ${code}:\n${capturedStderr}\n`,
+          `l3sf setup: opencode exited with code ${code}:\n${capturedStderr}\n`,
         );
       }
       resolve(code ?? 0);
     });
     child.on("error", (err) => {
-      args.stderr.write(`dsf setup: opencode spawn failed: ${err.message}\n`);
+      args.stderr.write(`l3sf setup: opencode spawn failed: ${err.message}\n`);
       resolve(1);
     });
   });

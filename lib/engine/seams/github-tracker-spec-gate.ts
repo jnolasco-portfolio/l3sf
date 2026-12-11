@@ -1,4 +1,4 @@
-// GitHub tracker spec-gate dispatch entry (ticket 03 — dsf-github-tracker).
+// GitHub tracker spec-gate dispatch entry (ticket 03 — l3sf-github-tracker).
 //
 // Consumes the typed `readPrReviewState` from ticket 01 (lib/engine/seams/
 // repository-gh.ts) and, when the latest non-dismissed review is
@@ -8,7 +8,7 @@
 // Why a separate seam: the workflow `dispatch` verb resolves the role from
 // the ticket's current state via `roleForState`; `spec-awaiting-human` has
 // no dispatchable role (human-gate states). The GitHub tracker poll is
-// the engine-side counterpart to `dsf answer-gate`: it reads PR-A's review
+// the engine-side counterpart to `l3sf answer-gate`: it reads PR-A's review
 // state via `gh`, mirrors the decision into a `human_gate` envelope, and
 // runs the same `decide()` procedure the answer-gate verb uses. Tickets
 // 02 (T08 merge), 04 (T10 reject) share this seam shape but read different
@@ -187,7 +187,7 @@ export function buildT09Envelope(args: {
     kind: "human_gate",
     operation_id: args.operationId,
     ticket_id: args.ticketPath,
-    agent: "dsf-github-tracker-spec-gate",
+    agent: "l3sf-github-tracker-spec-gate",
     status: "succeeded",
     proposed_state: "ready-to-spec",
     current_state_observed: "spec-awaiting-human",
@@ -255,7 +255,7 @@ export async function applyT09Transition(args: {
     const decision = decide({
       envelope: args.envelope,
       ticket,
-      actor: { actorType: "agent", actorId: "dsf-github-tracker-spec-gate" },
+      actor: { actorType: "agent", actorId: "l3sf-github-tracker-spec-gate" },
       timestamp: ts,
       generateEventId: () => `evt-gh-t09-${(counter.value += 1).toString().padStart(4, "0")}`,
     });

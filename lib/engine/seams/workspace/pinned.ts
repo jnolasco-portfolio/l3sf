@@ -13,8 +13,8 @@
 //
 // Two things are overlaid onto the checkout, and only two:
 //
-//   - the DSF state directory (`.scratch/`), so the role reads the live
-//     ticket with its audit trail and the live spec. The state is DSF's
+//   - the L3SF state directory (`.scratch/`), so the role reads the live
+//     ticket with its audit trail and the live spec. The state is L3SF's
 //     own; the implementation is the commit's.
 //   - the dependency directory, when the repository does not track it. A
 //     checkout of a commit in a repository that gitignores its
@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { run as spawnRun, type SpawnOptions } from "../../spawn.ts";
-import { resolveDsfHome } from "../../dsf-home.ts";
+import { resolveL3sfHome } from "../../l3sf-home.ts";
 import { LocalWorkspace } from "./local.ts";
 import type { PolicyGate } from "../policy-gate.ts";
 import type {
@@ -42,8 +42,8 @@ import type {
   WorkingTreeEntry,
 } from "../workspace.ts";
 
-/** The state directory DSF owns. Overlaid onto the checkout. */
-export const DSF_STATE_DIRECTORY = ".scratch";
+/** The state directory L3SF owns. Overlaid onto the checkout. */
+export const L3SF_STATE_DIRECTORY = ".scratch";
 
 /** The dependency directory, when the repository does not track it. */
 export const DEPENDENCY_DIRECTORY = "node_modules";
@@ -53,14 +53,14 @@ export interface PinnedCheckoutOptions {
   readonly repoDir: string;
   /** The pinned commit. */
   readonly sha: string;
-  /** Root for `.worktrees/`. Defaults to `resolveDsfHome().resolved`. */
-  readonly dsfHome?: string;
+  /** Root for `.worktrees/`. Defaults to `resolveL3sfHome().resolved`. */
+  readonly l3sfHome?: string;
   /** Policy gate consulted by the workspace's ops. Defaults to allow-all. */
   readonly policyGate?: PolicyGate;
   readonly config?: WorkspaceConfig;
   /** Subprocess runner override (test seam). Defaults to `spawn.run`. */
   readonly runner?: (options: SpawnOptions) => Promise<RunResult>;
-  /** Overlays the DSF state directory from the repository. Default true. */
+  /** Overlays the L3SF state directory from the repository. Default true. */
   readonly overlayState?: boolean;
   /** Links the dependency directory when the checkout has none. Default true. */
   readonly linkDependencies?: boolean;
@@ -112,7 +112,7 @@ export class PinnedCheckoutWorkspace implements Workspace {
     options: PinnedCheckoutOptions,
   ): Promise<PinnedCheckoutWorkspace | null> {
     const repoDir = resolve(options.repoDir);
-    const dsfHome = resolveDsfHome(options.dsfHome).resolved;
+    const l3sfHome = resolveL3sfHome(options.l3sfHome).resolved;
     const sha = options.sha.trim();
     if (sha.length === 0) {
       throw new PinnedCheckoutError("the pinned commit is empty");
@@ -256,7 +256,7 @@ export class PinnedCheckoutWorkspace implements Workspace {
  */
 export function pinnedCheckoutPath(sha: string, root: string = tmpdir()): string {
   const safe = sha.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 12);
-  return join(root, `dsf-pinned-${safe}-${randomUUID().slice(0, 8)}`);
+  return join(root, `l3sf-pinned-${safe}-${randomUUID().slice(0, 8)}`);
 }
 
 /**
@@ -276,15 +276,15 @@ export async function isGitRepository(
 }
 
 /**
- * Overlays the DSF state directory from the repository onto the checkout.
- * The state is DSF's own — the live ticket, its audit trail, the live spec
+ * Overlays the L3SF state directory from the repository onto the checkout.
+ * The state is L3SF's own — the live ticket, its audit trail, the live spec
  * — and the verify role must read the current one, not the copy the commit
  * happened to carry.
  */
 export function overlayStateDirectory(repoDir: string, checkoutPath: string): void {
-  const source = join(repoDir, DSF_STATE_DIRECTORY);
+  const source = join(repoDir, L3SF_STATE_DIRECTORY);
   if (!existsSync(source)) return;
-  cpSync(source, join(checkoutPath, DSF_STATE_DIRECTORY), { recursive: true });
+  cpSync(source, join(checkoutPath, L3SF_STATE_DIRECTORY), { recursive: true });
 }
 
 /**

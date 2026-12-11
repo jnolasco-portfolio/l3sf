@@ -6,8 +6,8 @@
 //   - unknown roles are refused with a typed `SPAWN_FAILED` DispatchError
 //     naming the known carriers, before any prompt resolution;
 //   - a known workflow role resolves the bundled role prompt
-//     (`lib/engine/langgraph/prompts/dsf-<role>.md`) and returns the typed
-//     envelope its carrier produced (driven by the DSF_REPLAY_ENVELOPE
+//     (`lib/engine/langgraph/prompts/l3sf-<role>.md`) and returns the typed
+//     envelope its carrier produced (driven by the L3SF_REPLAY_ENVELOPE
 //     cassette so no LLM / network is needed).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,8 +19,8 @@ import { DispatchError, runAgent } from "../../lib/engine/dispatch.ts";
 
 const TRIAGE_ENVELOPE_JSON = JSON.stringify({
   operation_id: "op-001",
-  ticket_id: ".scratch/dsf-v0/issues/01-triage.md",
-  agent: "dsf-triage",
+  ticket_id: ".scratch/l3sf-v0/issues/01-triage.md",
+  agent: "l3sf-triage",
   status: "succeeded",
   proposed_state: "ready-to-spec",
   current_state_observed: "needs-triage",
@@ -94,23 +94,23 @@ test("dispatch.runAgent: the unknown-role refusal fires before any prompt resolu
 // --- Bundled role prompt + carrier dispatch (replay cassette) ---
 
 test("dispatch.runAgent: resolves the bundled role prompt and returns the envelope via replay cassette", async () => {
-  // Drives the triage carrier with the DSF_REPLAY_ENVELOPE cassette (no LLM,
+  // Drives the triage carrier with the L3SF_REPLAY_ENVELOPE cassette (no LLM,
   // no network). With no `prompt` override, renderPrompt must resolve the
-  // bundled `lib/engine/langgraph/prompts/dsf-triage.md` — if that file were
+  // bundled `lib/engine/langgraph/prompts/l3sf-triage.md` — if that file were
   // missing, readRolePrompt would raise SPAWN_FAILED before the carrier ran.
-  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-bundle-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-bundle-"));
   const envelopePath = join(dir, "canned-envelope.json");
   writeFileSync(envelopePath, TRIAGE_ENVELOPE_JSON);
-  const previous = process.env["DSF_REPLAY_ENVELOPE"];
-  process.env["DSF_REPLAY_ENVELOPE"] = envelopePath;
+  const previous = process.env["L3SF_REPLAY_ENVELOPE"];
+  process.env["L3SF_REPLAY_ENVELOPE"] = envelopePath;
   try {
     const envelope = await runAgent({ role: "triage" });
     assert.equal(envelope.kind, "triage");
     assert.equal(envelope.proposed_state, "ready-to-spec");
     assert.equal(envelope.operation_id, "op-001");
   } finally {
-    if (previous === undefined) delete process.env["DSF_REPLAY_ENVELOPE"];
-    else process.env["DSF_REPLAY_ENVELOPE"] = previous;
+    if (previous === undefined) delete process.env["L3SF_REPLAY_ENVELOPE"];
+    else process.env["L3SF_REPLAY_ENVELOPE"] = previous;
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -119,19 +119,19 @@ test("dispatch.runAgent: a stale replay cassette surface does not resurrect the 
   // The legacy OPENCODE_BIN / mock-binary seam fed the retired carrier. The
   // carrier path ignores it entirely: a workflow role still returns its
   // carrier envelope (via cassette), never a spawn result.
-  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-cassette-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-cassette-"));
   const envelopePath = join(dir, "canned-envelope.json");
   writeFileSync(envelopePath, TRIAGE_ENVELOPE_JSON);
-  const previousEnvelope = process.env["DSF_REPLAY_ENVELOPE"];
+  const previousEnvelope = process.env["L3SF_REPLAY_ENVELOPE"];
   const previousBin = process.env["OPENCODE_BIN"];
-  process.env["DSF_REPLAY_ENVELOPE"] = envelopePath;
+  process.env["L3SF_REPLAY_ENVELOPE"] = envelopePath;
   process.env["OPENCODE_BIN"] = "/does/not/exist/opencode";
   try {
     const envelope = await runAgent({ role: "triage" });
     assert.equal(envelope.kind, "triage");
   } finally {
-    if (previousEnvelope === undefined) delete process.env["DSF_REPLAY_ENVELOPE"];
-    else process.env["DSF_REPLAY_ENVELOPE"] = previousEnvelope;
+    if (previousEnvelope === undefined) delete process.env["L3SF_REPLAY_ENVELOPE"];
+    else process.env["L3SF_REPLAY_ENVELOPE"] = previousEnvelope;
     if (previousBin === undefined) delete process.env["OPENCODE_BIN"];
     else process.env["OPENCODE_BIN"] = previousBin;
     rmSync(dir, { recursive: true, force: true });

@@ -139,18 +139,18 @@ test("resolved dependencies: an already-resolved bullet yields the package name,
 
 test("resolved dependencies: a prose name with spaces round-trips", () => {
   const records: ResolvedDependency[] = [
-    { ...RESOLVED, name: "dsf runtime", why: "the runtime" },
+    { ...RESOLVED, name: "l3sf runtime", why: "the runtime" },
   ];
   const parsed = parseResolvedDependencies(renderResolvedDependencies(records));
   assert.equal(parsed.length, 1);
-  assert.equal(parsed[0]!.name, "dsf runtime");
+  assert.equal(parsed[0]!.name, "l3sf runtime");
   assert.equal(parsed[0]!.version, "5.3.0");
   assert.equal(parsed[0]!.why, "the runtime");
 });
 
 test("resolved dependencies: a prose bullet keeps its rationale", () => {
-  assert.deepEqual(parseDependencyBullet("dsf runtime: the runtime"), {
-    name: "dsf runtime",
+  assert.deepEqual(parseDependencyBullet("l3sf runtime: the runtime"), {
+    name: "l3sf runtime",
     why: "the runtime",
   });
 });

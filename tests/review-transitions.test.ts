@@ -27,7 +27,7 @@ import {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-review-smoke-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-review-smoke-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -49,13 +49,13 @@ function resetCounter(): void {
   eventCounter = 0;
 }
 
-const REVIEW_TICKET_ID = ".scratch/dsf-v0/issues/07-review-sub-agent.md";
+const REVIEW_TICKET_ID = ".scratch/l3sf-v0/issues/07-review-sub-agent.md";
 
 function makeAgentResult(overrides: Partial<FlattenedEnvelope> = {}): FlattenedEnvelope {
   return {
     operation_id: "op-default",
     ticket_id: REVIEW_TICKET_ID,
-    agent: "dsf-review",
+    agent: "l3sf-review",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "ready-for-review",
@@ -83,14 +83,14 @@ const TICKET_BODY = `# 07: Review Sub-agent
 `;
 
 function ticketPathIn(dir: string): string {
-  return join(dir, ".scratch", "dsf-v0", "issues", "07-review-sub-agent.md");
+  return join(dir, ".scratch", "l3sf-v0", "issues", "07-review-sub-agent.md");
 }
 
 function reviewArtifact(id = "review-1"): OutputArtifact {
   return {
     artifact_id: id,
     type: "review",
-    uri: "file:///.scratch/dsf-v0/reviews/07-review-sub-agent/review.md",
+    uri: "file:///.scratch/l3sf-v0/reviews/07-review-sub-agent/review.md",
     content_sha256: "abc",
     created_at: "2025-01-01T00:00:01Z",
   };
@@ -138,7 +138,7 @@ function inputs(
       evidenceRecordedAt: null,
     },
     agentResult: makeAgentResult(),
-    actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+    actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
     timestamp: "2025-01-01T00:00:01Z",
     generateEventId: nextEventId,
     ...overrides,
@@ -165,7 +165,7 @@ test("smoke: ready-for-review -> review approves with a non-blocking nit (T18) -
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-for-review\n\n" + TICKET_BODY + "## Audit\n",
@@ -189,7 +189,7 @@ test("smoke: ready-for-review -> review approves with a non-blocking nit (T18) -
     const reviewDecision = decideTransition({
       ticket,
       agentResult: reviewResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -222,7 +222,7 @@ test("smoke: ready-for-review -> review finds one blocking finding (T17) -> read
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-for-review\n\n" + TICKET_BODY + "## Audit\n",
@@ -256,7 +256,7 @@ test("smoke: ready-for-review -> review finds one blocking finding (T17) -> read
     const decision = decideTransition({
       ticket,
       agentResult: reviewResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -292,7 +292,7 @@ test("smoke: ready-for-review -> review flags a scope question (T19) -> awaiting
   const dir = makeTempDir();
   try {
     const ticketPath = ticketPathIn(dir);
-    mkdirSync(join(dir, ".scratch", "dsf-v0", "issues"), { recursive: true });
+    mkdirSync(join(dir, ".scratch", "l3sf-v0", "issues"), { recursive: true });
     writeFileSync(
       ticketPath,
       "Status: ready-for-review\n\n" + TICKET_BODY + "## Audit\n",
@@ -326,7 +326,7 @@ test("smoke: ready-for-review -> review flags a scope question (T19) -> awaiting
     const decision = decideTransition({
       ticket,
       agentResult: reviewResult,
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });

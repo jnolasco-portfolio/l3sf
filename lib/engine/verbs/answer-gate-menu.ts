@@ -1,6 +1,6 @@
-// `dsf answer-gate` interactive decision menu (ticket 19).
+// `l3sf answer-gate` interactive decision menu (ticket 19).
 //
-// When `dsf answer-gate <NN>` runs WITHOUT `--decision`, this module
+// When `l3sf answer-gate <NN>` runs WITHOUT `--decision`, this module
 // renders a schema-driven numbered menu of the legal decisions for the
 // ticket's current state (filtered from `HUMAN_GATE_DECISIONS` via the
 // same `DECISION_ROUTES` table the verb uses) and lets the human pick

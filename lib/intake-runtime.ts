@@ -27,11 +27,11 @@ export type ProductionIntakeOptions = Omit<
  * at any sub-step produces an `intake.*` reason in `## Audit`" is satisfied.
  * The recording is best-effort: `classifyIntake` emits the recorded reasons
  * (`intake.audit_heading_missing`, `intake.already_in_flight`) only for bodies
- * it has confirmed parse as a DSF ticket, so `appendAuditEventToTicket`
- * succeeds for them. Only `intake.not_a_dsf_ticket` bodies (wayfinder
+ * it has confirmed parse as a L3SF ticket, so `appendAuditEventToTicket`
+ * succeeds for them. Only `intake.not_a_l3sf_ticket` bodies (wayfinder
  * signature, or any unparseable audit-bearing body) trip the parse and are
  * silently skipped — the refusal is returned to the caller. See
- * `.scratch/dsf-dev-tooling/issues/11-record-intake-refusals.md` for the
+ * `.scratch/l3sf-dev-tooling/issues/11-record-intake-refusals.md` for the
  * design rationale and the documented partial deviation.
  *
  * The local-markdown case is the only one wired today. Remote trackers
@@ -66,9 +66,9 @@ export async function runProductionIntake(
         }),
       );
     } catch {
-      // best-effort: this throws only for intake.not_a_dsf_ticket bodies —
+      // best-effort: this throws only for intake.not_a_l3sf_ticket bodies —
       // `classifyIntake` guarantees the recorded reasons (audit_heading_missing
-      // and already_in_flight) only for bodies that parse as a DSF ticket, so
+      // and already_in_flight) only for bodies that parse as a L3SF ticket, so
       // appendAuditEventToTicket succeeds for them. The refusal is returned to
       // the caller either way; this catch exists only to surface the partial
       // deviation rather than crash the orchestrator.

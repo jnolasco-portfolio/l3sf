@@ -1,7 +1,7 @@
-// Web search seam (ADR-0017). The dsf-research sub-skill calls
+// Web search seam (ADR-0017). The l3sf-research sub-skill calls
 // `web_search` to resolve recent API changes, error lookups, or unindexed
 // information when context7 returns nothing. The seam reads
-// `BRAVE_SEARCH_API_KEY` (the standard Brave env var — no DSF prefix) to
+// `BRAVE_SEARCH_API_KEY` (the standard Brave env var — no L3SF prefix) to
 // authenticate requests.
 //
 // Two implementations exist:
@@ -144,7 +144,7 @@ export class FixtureBraveSearchClient implements BraveSearchClient {
 //
 // Production wiring never instantiates `FixtureBraveSearchClient` (the
 // fixture is reachable only via direct test construction). The factory
-// itself does not throw so the MCP bridge (`bin/dsf-mcp.ts`) and other
+// itself does not throw so the MCP bridge (`bin/l3sf-mcp.ts`) and other
 // eager call sites can build the client before the key is consulted —
 // only `search()` is gated on key availability.
 export function createBraveSearchClient(): BraveSearchClient {

@@ -1,6 +1,6 @@
 // Sqlite checkpointing for LangGraph subgraphs (ticket 11). Every subgraph
 // invocation persists its run state to a Sqlite database rooted at
-// `<DSF_HOME>/.runs/runs.db` via LangGraph's `SqliteSaver`. A crashed
+// `<L3SF_HOME>/.runs/runs.db` via LangGraph's `SqliteSaver`. A crashed
 // process can resume the most recent subgraph from the last good
 // checkpoint by re-invoking with the same `threadId`.
 //
@@ -17,11 +17,11 @@ import { dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 
 export interface CheckpointerOptions {
-  // Override the root for the `.runs/` directory. Defaults to `<DSF_HOME>`.
+  // Override the root for the `.runs/` directory. Defaults to `<L3SF_HOME>`.
   // Production callers leave this undefined; tests pass a temp dir.
-  dsfHome?: string;
+  l3sfHome?: string;
   // Override the Sqlite database file path. Defaults to
-  // `<dsfHome>/.runs/runs.db`. Tests pass a temp file path.
+  // `<l3sfHome>/.runs/runs.db`. Tests pass a temp file path.
   dbPath?: string;
 }
 
@@ -41,37 +41,37 @@ export interface CheckpointerHandle {
 const DEFAULT_RUNS_DIR = ".runs";
 const DEFAULT_DB_FILENAME = "runs.db";
 
-function resolveDsfHome(opts: CheckpointerOptions): string {
-  if (opts.dsfHome !== undefined && opts.dsfHome.trim().length > 0) {
-    return isAbsolute(opts.dsfHome)
-      ? opts.dsfHome
-      : resolvePath(process.cwd(), opts.dsfHome);
+function resolveL3sfHome(opts: CheckpointerOptions): string {
+  if (opts.l3sfHome !== undefined && opts.l3sfHome.trim().length > 0) {
+    return isAbsolute(opts.l3sfHome)
+      ? opts.l3sfHome
+      : resolvePath(process.cwd(), opts.l3sfHome);
   }
-  // Default to <DSF_HOME> from env, or cwd.
-  const envHome = process.env["DSF_HOME"];
+  // Default to <L3SF_HOME> from env, or cwd.
+  const envHome = process.env["L3SF_HOME"];
   if (envHome !== undefined && envHome.trim().length > 0) {
     return isAbsolute(envHome) ? envHome : resolvePath(process.cwd(), envHome);
   }
   return process.cwd();
 }
 
-function resolveDbPath(opts: CheckpointerOptions, dsfHome: string): string {
+function resolveDbPath(opts: CheckpointerOptions, l3sfHome: string): string {
   if (opts.dbPath !== undefined && opts.dbPath.trim().length > 0) {
     return isAbsolute(opts.dbPath)
       ? opts.dbPath
       : resolvePath(process.cwd(), opts.dbPath);
   }
-  return join(dsfHome, DEFAULT_RUNS_DIR, DEFAULT_DB_FILENAME);
+  return join(l3sfHome, DEFAULT_RUNS_DIR, DEFAULT_DB_FILENAME);
 }
 
-// Build a Sqlite-backed checkpointer rooted at `<DSF_HOME>/.runs/runs.db`.
+// Build a Sqlite-backed checkpointer rooted at `<L3SF_HOME>/.runs/runs.db`.
 // The `.runs/` directory is created if missing. The handle must be closed
 // by the caller when the subgraph invocation completes.
 export function buildCheckpointer(
   options: CheckpointerOptions = {},
 ): CheckpointerHandle {
-  const dsfHome = resolveDsfHome(options);
-  const dbPath = resolveDbPath(options, dsfHome);
+  const l3sfHome = resolveL3sfHome(options);
+  const dbPath = resolveDbPath(options, l3sfHome);
   const runsDir = dirname(dbPath);
   mkdirSync(runsDir, { recursive: true });
   const checkpointer = SqliteSaver.fromConnString(dbPath);

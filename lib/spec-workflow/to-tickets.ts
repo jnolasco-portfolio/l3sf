@@ -1,6 +1,6 @@
-// `dsf_to_tickets` bridge implementation (ticket 02 of the off-engine spec
+// `l3sf_to_tickets` bridge implementation (ticket 02 of the off-engine spec
 // workflow bridge; see
-// `/home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md`).
+// `plan/off-engine-spec-workflow-bridge.md`).
 //
 // Reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements`
 // and `## User Stories` sections (each FR or story becomes a candidate
@@ -8,14 +8,14 @@
 // `.scratch/<feature>/issues/NN-<slug>.md`, numbered from `01`, with
 // `**Status:** needs-triage`, `**Source:** <spec.md>`, a body excerpt from
 // the parent spec, and `## Audit` empty. The slicing heuristic mirrors the
-// upstream `dsf-to-tickets` shape (ADR-0018 thin-ticket-source-pointer).
+// upstream `l3sf-to-tickets` shape (ADR-0018 thin-ticket-source-pointer).
 //
 // Why this lives in the bridge and not in the engine: the engine's
-// `dsf-to-tickets` skill (`skills/dsf-to-tickets/`) runs in `dsf tui` or
-// `dsf run --prompt`; the off-engine path (opencode against a target repo,
+// `l3sf-to-tickets` skill (`skills/l3sf-to-tickets/`) runs in `l3sf tui` or
+// `l3sf run --prompt`; the off-engine path (opencode against a target repo,
 // no `skill_run`) needs a parallel surface. The bridge mirrors the engine's
-// slicing shape so the resulting tickets parse under `dsf intake` on the
-// next `dsf run --prompt` and re-enter the canonical pipeline.
+// slicing shape so the resulting tickets parse under `l3sf intake` on the
+// next `l3sf run --prompt` and re-enter the canonical pipeline.
 import { writeFile, mkdir, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
@@ -47,8 +47,8 @@ export class SpecNotFoundError extends Error {
   readonly specPath: string;
   constructor(specPath: string) {
     super(
-      `spec.md not found at '${specPath}'. Run dsf_refine first to produce ` +
-        `the durable spec, then re-run dsf_to_tickets.`,
+      `spec.md not found at '${specPath}'. Run l3sf_refine first to produce ` +
+        `the durable spec, then re-run l3sf_to_tickets.`,
     );
     this.name = "SpecNotFoundError";
     this.specPath = specPath;
@@ -65,7 +65,7 @@ export interface CandidateItem {
 }
 
 // Walks the bullet items under `## Functional Requirements` and
-// `## User Stories` in document order. The engine's `dsf-to-tickets`
+// `## User Stories` in document order. The engine's `l3sf-to-tickets`
 // skill uses the same two-section heuristic (FRs first, then stories).
 function extractCandidateItems(specContent: string): CandidateItem[] {
   const parsed = parseRefineSpec(specContent);
@@ -98,7 +98,7 @@ function extractCandidateItems(specContent: string): CandidateItem[] {
     const bodyEnd = i + 1 < headings.length ? headings[i + 1]!.start : specContent.length;
     const body = specContent.slice(bodyStart, bodyEnd).trim();
     // Numbered list items get parsed as `1. ...`, `2. ...`; bullets as
-    // `- ...`. The engine's `dsf-to-tickets` accepts both shapes.
+    // `- ...`. The engine's `l3sf-to-tickets` accepts both shapes.
     const itemPattern = /^\s*(?:[-*]|\d+\.)\s+(.+?)\s*$/gm;
     let ordinal = 0;
     for (const match of body.matchAll(itemPattern)) {
@@ -126,7 +126,7 @@ function slugify(text: string): string {
 }
 
 // Renders one upstream-shape ticket. The shape mirrors the engine's
-// `dsf-to-tickets` output: plain `Status: needs-triage`, `**Source:**` pointer,
+// `l3sf-to-tickets` output: plain `Status: needs-triage`, `**Source:**` pointer,
 // body excerpt, empty `## Audit` anchor. The AC checklist is lifted from the
 // parent spec's `## Testable Acceptance Criteria` (ADR-0018 Y-shape).
 //

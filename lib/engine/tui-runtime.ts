@@ -1,4 +1,4 @@
-// Helpers for `dsf tui` (ticket 11). Centralises the opencode-binary lookup
+// Helpers for `l3sf tui` (ticket 11). Centralises the opencode-binary lookup
 // so the TUI verb and the test suite share a single resolution path. The
 // provider registry's binary resolution is reused when available; otherwise
 // falls back to `which opencode`.
@@ -12,7 +12,7 @@ export function resolveOpencodeBinary(): string {
     return fromEnv.trim();
   }
   // Fallback: `which opencode` on PATH. A future ticket may add
-  // `dsf.opencodeBin` package.json lookup; for v1 of the harness flow the
+  // `l3sf.opencodeBin` package.json lookup; for v1 of the harness flow the
   // env var + PATH are the two resolution paths.
   try {
     const out = execFileSync("which", ["opencode"], {

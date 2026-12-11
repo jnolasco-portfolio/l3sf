@@ -1,5 +1,5 @@
-// E3: `DSF_HOME` symlink hygiene via `realpathSync`.
-// The probe verifies `realpathSync` resolves a symlinked `DSF_HOME` to the
+// E3: `L3SF_HOME` symlink hygiene via `realpathSync`.
+// The probe verifies `realpathSync` resolves a symlinked `L3SF_HOME` to the
 // canonical install path. A regression where the engine walks the unresolved
 // symlink is caught here. The probe uses `fs.symlinkSync` to create a real
 // symlink in a temp directory, then asserts the resolved path matches.
@@ -16,22 +16,22 @@ import {
 } from "./e3-symlink.ts";
 
 function makeCanonicalInstall(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-e3-canonical-"));
-  // The canonical install has `bin/dsf.ts` and the agent/skill directories the
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-e3-canonical-"));
+  // The canonical install has `bin/l3sf.ts` and the agent/skill directories the
   // engine walks. The probe only checks path resolution; the file contents
   // don't matter.
   mkdirSync(join(dir, "bin"), { recursive: true });
-  writeFileSync(join(dir, "bin", "dsf.ts"), "// canonical bin/dsf.ts\n");
+  writeFileSync(join(dir, "bin", "l3sf.ts"), "// canonical bin/l3sf.ts\n");
   mkdirSync(join(dir, "agents"), { recursive: true });
   mkdirSync(join(dir, "skills"), { recursive: true });
   mkdirSync(join(dir, ".opencode", "agents"), { recursive: true });
   return dir;
 }
 
-test("E3: realpathSync resolves a symlinked DSF_HOME to the canonical install", () => {
+test("E3: realpathSync resolves a symlinked L3SF_HOME to the canonical install", () => {
   const canonical = makeCanonicalInstall();
-  const symlinkParent = mkdtempSync(join(tmpdir(), "dsf-e3-symlink-"));
-  const symlinkPath = join(symlinkParent, "dsf-home");
+  const symlinkParent = mkdtempSync(join(tmpdir(), "l3sf-e3-symlink-"));
+  const symlinkPath = join(symlinkParent, "l3sf-home");
   try {
     symlinkSync(canonical, symlinkPath);
     const probe = buildSymlinkProbe({
@@ -49,7 +49,7 @@ test("E3: realpathSync resolves a symlinked DSF_HOME to the canonical install", 
 });
 
 test("E3: a canonical install resolves to itself (no symlink)", () => {
-  // Sanity check: when DSF_HOME is the canonical install path, `realpathSync`
+  // Sanity check: when L3SF_HOME is the canonical install path, `realpathSync`
   // returns the same path. This is the baseline the symlink case must match.
   const canonical = makeCanonicalInstall();
   try {
@@ -68,13 +68,13 @@ test("E3: a canonical install resolves to itself (no symlink)", () => {
 test("E3: derived paths (role-prompt, OPENCODE_CONFIG_DIR, skills) match across canonical and symlinked installs", () => {
   // The probe asserts the engine's derived paths (the role-prompt lookup, the
   // OPENCODE_CONFIG_DIR env var, the skills directory) are identical whether
-  // DSF_HOME points at the canonical install or its symlink. A regression
+  // L3SF_HOME points at the canonical install or its symlink. A regression
   // where the dispatch primitive builds env vars from the unresolved symlink
   // surfaces here — the opencode subprocess would see a different
   // OPENCODE_CONFIG_DIR than the engine's resolver.
   const canonical = makeCanonicalInstall();
-  const symlinkParent = mkdtempSync(join(tmpdir(), "dsf-e3-symlink-"));
-  const symlinkPath = join(symlinkParent, "dsf-home");
+  const symlinkParent = mkdtempSync(join(tmpdir(), "l3sf-e3-symlink-"));
+  const symlinkPath = join(symlinkParent, "l3sf-home");
   try {
     symlinkSync(canonical, symlinkPath);
     const probe = buildSymlinkProbe({
@@ -82,7 +82,7 @@ test("E3: derived paths (role-prompt, OPENCODE_CONFIG_DIR, skills) match across 
       symlinkedHome: symlinkPath,
     });
     assert.equal(probe.canonicalResolution.resolved, probe.symlinkedResolution.resolved);
-    // The derived paths are built from the canonical resolved DSF_HOME; both
+    // The derived paths are built from the canonical resolved L3SF_HOME; both
     // installs must yield the same env var values and lookup paths.
     const canonicalRe = new RegExp(canonical.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     assert.ok(probe.derivedPaths["rolePromptAgents"] !== undefined);

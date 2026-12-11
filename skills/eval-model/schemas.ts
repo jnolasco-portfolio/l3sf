@@ -1,7 +1,7 @@
-// Local Zod contracts for the eval-model tool (bundled, not a DSF-runtime
+// Local Zod contracts for the eval-model tool (bundled, not a L3SF-runtime
 // skill — see SKILL.md's Provenance block). These schemas describe the CLI
 // input, the per-probe result records, and the final report. They are NOT
-// `Skill<I, O>` contracts: this tool is not registered in the DSF skill
+// `Skill<I, O>` contracts: this tool is not registered in the L3SF skill
 // registry and the orchestrator never invokes it.
 import { z } from "../../lib/zod.ts";
 
@@ -56,7 +56,7 @@ export const PrerequisitesSchema = z.object({
   // True when a repeated identical request reported cached prompt tokens
   // (prompt caching working end-to-end — informational).
   promptCache: z.boolean(),
-  // Model size vs VRAM from /v1/models and DSF_EVAL_VRAM_GB. `unknown` when
+  // Model size vs VRAM from /v1/models and L3SF_EVAL_VRAM_GB. `unknown` when
   // either side could not be measured.
   sizeFit: z.enum(["fit", "over", "unknown"]),
   modelSizeBytes: z.number().nullable(),

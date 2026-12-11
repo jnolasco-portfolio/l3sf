@@ -12,9 +12,9 @@ import { join } from "node:path";
 import { GitRepository } from "../../../lib/engine/seams/repository/local.ts";
 
 function makeRepo(): { repo: GitRepository; dir: string } {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-repo-bug06-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-repo-bug06-"));
   execFileSync("git", ["init", "-q", "--initial-branch=main", dir], { stdio: "pipe" });
-  execFileSync("git", ["-C", dir, "config", "user.email", "qa@dsf"], { stdio: "pipe" });
+  execFileSync("git", ["-C", dir, "config", "user.email", "qa@l3sf"], { stdio: "pipe" });
   execFileSync("git", ["-C", dir, "config", "user.name", "qa"], { stdio: "pipe" });
   execFileSync("git", ["-C", dir, "commit", "--allow-empty", "-q", "-m", "init"], { stdio: "pipe" });
   return { repo: new GitRepository({ cwd: dir }), dir };
@@ -31,10 +31,10 @@ test("branchExists: false for a missing ref, true for main (Bug 06)", async () =
 });
 
 test("isAncestor: older commit is ancestor of HEAD, bogus SHA is not (Bug 06)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-repo-bug06-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-repo-bug06-"));
   try {
     execFileSync("git", ["init", "-q", "--initial-branch=main", dir], { stdio: "pipe" });
-    execFileSync("git", ["-C", dir, "config", "user.email", "qa@dsf"], { stdio: "pipe" });
+    execFileSync("git", ["-C", dir, "config", "user.email", "qa@l3sf"], { stdio: "pipe" });
     execFileSync("git", ["-C", dir, "config", "user.name", "qa"], { stdio: "pipe" });
     execFileSync("git", ["-C", dir, "commit", "--allow-empty", "-q", "-m", "first"], {
       stdio: "pipe",

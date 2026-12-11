@@ -1,4 +1,4 @@
-// Ticket 10 seam tests (dsf-github-tracker) — the GitHub-path T19 dispatch.
+// Ticket 10 seam tests (l3sf-github-tracker) — the GitHub-path T19 dispatch.
 //
 //   - dispatchT19FromReviewDecisionRequiredMarker(options): the typed
 //     T19 trigger detector and envelope builder. Reads PR-B review
@@ -26,7 +26,7 @@ import {
 const ISSUE_NUMBER = 42;
 const REPO = "acme/widgets";
 const TICKET_PATH =
-  ".scratch/dsf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
+  ".scratch/l3sf-github-tracker/issues/06-gh-tracker-t11-implement-pr.md";
 const COMMIT_SHA = "fedcba9876543210fedcba9876543210fedcba98";
 const PR_REVIEW_URL = "https://github.com/acme/widgets/pull/99#pullrequestreview-7";
 const PR_REVIEW_BODY_WITH_MARKER =

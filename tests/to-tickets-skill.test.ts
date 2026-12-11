@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const SKILL = readFileSync(
-  new URL("../skills/dsf-to-tickets/SKILL.md", import.meta.url),
+  new URL("../skills/l3sf-to-tickets/SKILL.md", import.meta.url),
   "utf8",
 );
 
@@ -38,7 +38,7 @@ test("to-tickets-skill: legacy roles never appear as the tracked Status line", (
 });
 
 test("to-tickets-skill: real-tracker branch requests a needs-triage label", () => {
-  // The DSF Adaptation section documents the upstream->DSF divergence by name,
+  // The L3SF Adaptation section documents the upstream->L3SF divergence by name,
   // so the SKILL legitimately references `ready-for-agent` as the contrast.
   // The intent of this test — that local files request `needs-triage` and
   // do not emit `ready-for-agent` as a Status value — is fully covered by the

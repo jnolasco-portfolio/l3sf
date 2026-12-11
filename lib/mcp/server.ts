@@ -4,8 +4,8 @@
 //
 // Why partial, not full: a full bridge would re-host the engine's `skill_run`
 // and re-implement the envelope/audit/state-machine path. That is harness
-// work, duplicates the provenance writer, and is what `dsf tui` /
-// `dsf run --prompt` deliberately leave to the Engine. The partial form is
+// work, duplicates the provenance writer, and is what `l3sf tui` /
+// `l3sf run --prompt` deliberately leave to the Engine. The partial form is
 // cheap, safe, and addresses the highest-value off-Engine pain (ungrounded
 // research) without weakening the precondition guard landed in `f7e72b8`.
 //
@@ -19,7 +19,7 @@
 //
 // Transport: the MCP stdio transport — newline-delimited JSON-RPC 2.0
 // messages on stdin, one JSON response per line on stdout. The bin entry
-// (`bin/dsf-mcp.ts`) wires `createMcpServer()` to the stdio transport.
+// (`bin/l3sf-mcp.ts`) wires `createMcpServer()` to the stdio transport.
 // Tests construct a server with explicit seam overrides and drive it through
 // `handleLine` / `handleRequest` to avoid spawning a subprocess.
 import { randomUUID } from "node:crypto";
@@ -63,11 +63,11 @@ import {
   type ToolName,
 } from "../engine/seams/tools.ts";
 import { RoleEnvelopeSchema } from "../engine/envelope_impl/schemas.ts";
-import { ResearchArtifactSchema } from "../../skills/dsf-research/schemas.ts";
+import { ResearchArtifactSchema } from "../../skills/l3sf-research/schemas.ts";
 import { researchArtifactEnvelope, researchArtifactOf } from "../engine/research-artifact.ts";
 import { readRolePrompt } from "../engine/role-prompt-file.ts";
 import { withInvocationUserTurn } from "../engine/langgraph/role-prompt-sections.ts";
-import { resolveDsfHome } from "../engine/dsf-home.ts";
+import { resolveL3sfHome } from "../engine/l3sf-home.ts";
 import { ROLE_TOOLING, isRole } from "../engine/role-tooling.ts";
 import type { Role } from "../engine/langgraph/roles.ts";
 import { TodoStore } from "../engine/seams/todo-store.ts";
@@ -88,10 +88,10 @@ import {
 import { ErrorRegistry } from "./error-registry.ts";
 
 // The MCP server's name. Used as the `mcp.<name>` key in opencode.json so
-// multiple DSF installs on the same machine don't collide on a hardcoded
-// "dsf" key. The bug report fixes this to a single name; the constant
+// multiple L3SF installs on the same machine don't collide on a hardcoded
+// "l3sf" key. The bug report fixes this to a single name; the constant
 // exists for test assertions and for the opencode.json writer.
-export const MCP_SERVER_NAME = "dsf";
+export const MCP_SERVER_NAME = "l3sf";
 
 // The single source of truth for the read-only subset (AC-1). Order is
 // stable so `tools/list` is deterministic and tests can assert exact
@@ -129,7 +129,7 @@ export const STATE_MUTATING_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName
 
 // The spec-workflow tool set (ticket 01/02 of the off-engine spec workflow
 // bridge; see
-// `/home/jnolasco/.opencode/plan/off-engine-spec-workflow-bridge.md`). A
+// `plan/off-engine-spec-workflow-bridge.md`). A
 // third tool set alongside the read-only and state-mutating sets: writes
 // `spec.md` and ticket files but does not transition engine state, does not
 // touch the audit log, and does not relax the engine's precondition guard.
@@ -137,15 +137,15 @@ export const STATE_MUTATING_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName
 // allowlist — every name the bridge advertises from this set is in
 // `SPEC_WORKFLOW_TOOL_NAMES`, no name outside it is reachable.
 export const SPEC_WORKFLOW_TOOL_NAMES = [
-  "dsf_refine",
-  "dsf_to_tickets",
+  "l3sf_refine",
+  "l3sf_to_tickets",
 ] as const;
 export type SpecWorkflowToolName = (typeof SPEC_WORKFLOW_TOOL_NAMES)[number];
 
 // The envelope sink (ADR-0030). A role dispatch on the opencode carrier
 // submits its envelope as a tool call: the schema is the role's own envelope
 // schema, validation happens at the call boundary, and the validated JSON is
-// written to `DSF_ENVELOPE_OUT` for the engine to read after the run. This
+// written to `L3SF_ENVELOPE_OUT` for the engine to read after the run. This
 // replaces parsing the model's final message and re-prompting on a parse
 // failure.
 export const SUBMIT_ENVELOPE_TOOL_NAME = "submit_envelope";
@@ -158,7 +158,7 @@ export const SUBMIT_ENVELOPE_TOOL_NAME = "submit_envelope";
  */
 export const SUBMIT_RESEARCH_ARTIFACT_TOOL_NAME = "submit_research_artifact";
 
-// A role-scoped bridge (ADR-0030). When `DSF_DISPATCH_ROLE` is set the server
+// A role-scoped bridge (ADR-0030). When `L3SF_DISPATCH_ROLE` is set the server
 // serves one role dispatch: it advertises that role's declared tools plus the
 // envelope sink, and refuses everything else. Without it the bridge keeps its
 // off-engine shape (the three tool sets below).
@@ -196,7 +196,7 @@ const INTERNAL_ERROR = -32603;
 // downward; older clients see a version they may reject (opencode 1.x
 // accepts 2024-11-05).
 const PROTOCOL_VERSION = "2024-11-05";
-const SERVER_INFO = { name: "dsf-mcp", version: "0.0.0" };
+const SERVER_INFO = { name: "l3sf-mcp", version: "0.0.0" };
 
 // The shape of an MCP `tools/list` result entry. We project the engine
 // `TOOL_CATALOG` into this — the engine schemas are Zod objects, MCP wants
@@ -272,7 +272,7 @@ export interface McpServerOptions {
   readonly context7Client?: Context7Client;
   readonly braveSearchClient?: BraveSearchClient;
   // The policy gate. Defaults to `defaultPolicyGate(...)` from
-  // `process.env.DSF_POLICY` JSON; falls through to `allowAllGate` when no
+  // `process.env.L3SF_POLICY` JSON; falls through to `allowAllGate` when no
   // config is present. `web_search` is gated by the same
   // `webSearch: boolean` field the engine uses.
   readonly policyGate?: PolicyGate;
@@ -281,13 +281,13 @@ export interface McpServerOptions {
   // opencode captures it for failure surfacing.
   readonly log?: (level: "debug" | "info" | "warn" | "error", message: string, data?: unknown) => void;
   // The role this bridge serves (ADR-0030). Defaults to
-  // `process.env.DSF_DISPATCH_ROLE`. When set, the server advertises only that
+  // `process.env.L3SF_DISPATCH_ROLE`. When set, the server advertises only that
   // role's declared tools; when unset, the off-engine tool sets apply.
   readonly dispatchRole?: string;
   // Where `submit_envelope` writes the validated envelope. Defaults to
-  // `process.env.DSF_ENVELOPE_OUT`. Without it the tool is not advertised.
+  // `process.env.L3SF_ENVELOPE_OUT`. Without it the tool is not advertised.
   readonly envelopeOut?: string;
-  // The ticket the dispatch is about. Defaults to `process.env.DSF_TICKET_PATH`.
+  // The ticket the dispatch is about. Defaults to `process.env.L3SF_TICKET_PATH`.
   // When set for the triage role, `submit_envelope` checks `body_quote`
   // against the ticket before accepting the envelope.
   readonly ticketPath?: string;
@@ -333,7 +333,7 @@ function buildAdvertisedTools(scope: DispatchScope | null): McpToolDefinition[] 
   // `TOOL_CATALOG`. We project their Zod schemas directly so the
   // `tools/list` response shape is uniform.
   const specWorkflowSchemas: Record<string, { description: string; inputSchema: z.ZodTypeAny }> = {
-    dsf_refine: {
+    l3sf_refine: {
       description:
         "Refine an intent.md into a durable spec.md on disk (off-engine bridge). " +
         "Reads `.scratch/<feature>/intent.md`, lifts the 18 canonical sections, " +
@@ -342,13 +342,13 @@ function buildAdvertisedTools(scope: DispatchScope | null): McpToolDefinition[] 
         "provenance stamp, a `**Source:**` chain pointer, and a `## Changelog` entry.",
       inputSchema: z.object({ feature: z.string().min(1) }),
     },
-    dsf_to_tickets: {
+    l3sf_to_tickets: {
       description:
         "Slice a refined spec.md into per-ticket files (off-engine bridge). " +
         "Reads `.scratch/<feature>/spec.md`, parses the `## Functional Requirements` " +
         "and `## User Stories` sections, and writes one upstream-shape ticket per " +
         "item at `.scratch/<feature>/issues/NN-<slug>.md`. Tickets are parseable by " +
-        "`dsf intake` on the next `dsf run --prompt`.",
+        "`l3sf intake` on the next `l3sf run --prompt`.",
       inputSchema: z.object({ feature: z.string().min(1) }),
     },
   };
@@ -517,7 +517,7 @@ export class ToolNotAvailableError extends Error {
       `tool '${toolName}' is not available on the read-only MCP bridge; ` +
         `the bridge exposes only ${READ_ONLY_TOOL_NAMES.join(", ")} ` +
         `and ${SPEC_WORKFLOW_TOOL_NAMES.join(", ")} (the spec-workflow tool set). ` +
-        `Use dsf run --prompt or dsf tui for state-mutating tools.`,
+        `Use l3sf run --prompt or l3sf tui for state-mutating tools.`,
     );
     this.name = "ToolNotAvailableError";
     this.toolName = toolName;
@@ -546,8 +546,8 @@ export class InvalidParamsError extends Error {
 // Thrown by the spec-workflow dispatcher when a tool in
 // `SPEC_WORKFLOW_TOOL_NAMES` is named but the ticket that implements its
 // body has not yet landed. The first occurrence is ticket 02
-// (`dsf_to_tickets`) — ticket 01 advertises both tools but only wires up
-// `dsf_refine`. The contract test in `tests/mcp/server.test.ts` catches a
+// (`l3sf_to_tickets`) — ticket 01 advertises both tools but only wires up
+// `l3sf_refine`. The contract test in `tests/mcp/server.test.ts` catches a
 // caller that hits the un-wired tool before the second ticket merges.
 export class SpecWorkflowToolNotYetImplementedError extends Error {
   readonly toolName: string;
@@ -665,7 +665,7 @@ mcpErrorRegistry.register(ArtifactNotFoundError, notFoundMapper);
 export function createMcpServer(options: McpServerOptions = {}): McpServer {
   const log = options.log ?? (() => {});
   const workspaceRoot =
-    options.workspaceRoot ?? process.env.DSF_WORKSPACE ?? process.cwd();
+    options.workspaceRoot ?? process.env.L3SF_WORKSPACE ?? process.cwd();
   const artifactRoot = options.artifactRoot ?? `${workspaceRoot}/.artifacts`;
   const workspace = new LocalWorkspace({ cwd: workspaceRoot, policyGate: options.policyGate ?? allowAllGate });
   const artifactStore = new LocalArtifactStore({ root: artifactRoot });
@@ -677,9 +677,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   // The role scope (ADR-0030). A dispatch names the role it serves; an
   // unknown name is refused at construction rather than served as an empty
   // tool list.
-  const dispatchRole = (options.dispatchRole ?? process.env.DSF_DISPATCH_ROLE ?? "").trim();
-  const envelopeOut = (options.envelopeOut ?? process.env.DSF_ENVELOPE_OUT ?? "").trim();
-  const ticketPathRaw = (options.ticketPath ?? process.env.DSF_TICKET_PATH ?? "").trim();
+  const dispatchRole = (options.dispatchRole ?? process.env.L3SF_DISPATCH_ROLE ?? "").trim();
+  const envelopeOut = (options.envelopeOut ?? process.env.L3SF_ENVELOPE_OUT ?? "").trim();
+  const ticketPathRaw = (options.ticketPath ?? process.env.L3SF_TICKET_PATH ?? "").trim();
   let scope: DispatchScope | null = null;
   if (dispatchRole.length > 0) {
     if (!isRole(dispatchRole)) {
@@ -824,7 +824,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
             throw new PolicyDeniedError(
               { tool: "web_search" },
               "deny",
-              "web_search is disabled by the policy gate (set dsf.config.json policy.webSearch: true or DSF_POLICY='{\"webSearch\":true}')",
+              "web_search is disabled by the policy gate (set l3sf.config.json policy.webSearch: true or L3SF_POLICY='{\"webSearch\":true}')",
             );
           }
           const query = stringArg(args, "query");
@@ -886,7 +886,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     }
     if (isSpecWorkflowTool(name)) {
       switch (name) {
-        case "dsf_refine": {
+        case "l3sf_refine": {
           const feature = specWorkflowStringArg(args, "feature");
           const result: RefineResult = await runRefine({
             feature,
@@ -903,7 +903,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
             research: result.research,
           };
         }
-        case "dsf_to_tickets": {
+        case "l3sf_to_tickets": {
           const feature = specWorkflowStringArg(args, "feature");
           const result: ToTicketsResult = await runToTickets({
             feature,
@@ -959,7 +959,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     return { ok: true, event_id: event.event_id };
   }
 
-  // `skill_run`: the only skill in scope is `dsf-research`, and it runs as a
+  // `skill_run`: the only skill in scope is `l3sf-research`, and it runs as a
   // nested carrier dispatch in the same workspace. The research role has no
   // other entry point, so this is where research cuts over with refine.
   //
@@ -971,20 +971,20 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     args: Record<string, unknown>,
   ): Promise<unknown> {
     const name = stringArg(args, "name");
-    if (name !== "dsf-research") {
+    if (name !== "l3sf-research") {
       throw new BridgeScopeError(
         "SkillNotSupported",
-        `this bridge runs one skill, 'dsf-research'; '${name}' is not one of them`,
+        `this bridge runs one skill, 'l3sf-research'; '${name}' is not one of them`,
         { role: scoped.role, skill: name },
       );
     }
     const input = (args["input"] ?? {}) as Record<string, unknown>;
-    const dsfHome = resolveDsfHome().resolved;
-    const rolePrompt = readRolePrompt("research", workspaceRoot, dsfHome);
+    const l3sfHome = resolveL3sfHome().resolved;
+    const rolePrompt = readRolePrompt("research", workspaceRoot, l3sfHome);
     if (rolePrompt === null) {
       throw new BridgeScopeError(
         "RolePromptMissing",
-        `the research role prompt file could not be found under '${dsfHome}'`,
+        `the research role prompt file could not be found under '${l3sfHome}'`,
         { role: scoped.role, skill: name },
       );
     }
@@ -995,7 +995,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       role: "research",
       prompt,
       workspaceRoot,
-      dsfHome,
+      l3sfHome,
       threadId: `research-${scoped.role}-${randomUUID()}`,
       ticketPath: scoped.ticketPath,
     });
@@ -1003,7 +1003,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     if (artifact === undefined) {
       return {
         warnings: [
-          "skill 'dsf-research' produced no research artifact to return",
+          "skill 'l3sf-research' produced no research artifact to return",
         ],
         envelope: result.envelope,
       };
@@ -1023,7 +1023,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     if (scoped.envelopeOut === null) {
       throw new BridgeScopeError(
         "EnvelopeSinkMissing",
-        `this dispatch has no envelope sink; DSF_ENVELOPE_OUT must be set for ` +
+        `this dispatch has no envelope sink; L3SF_ENVELOPE_OUT must be set for ` +
           `'${scoped.role}' to submit an artifact`,
         { role: scoped.role },
       );
@@ -1058,7 +1058,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     if (scoped.envelopeOut === null) {
       throw new BridgeScopeError(
         "EnvelopeSinkMissing",
-        `this dispatch has no envelope sink; DSF_ENVELOPE_OUT must be set for ` +
+        `this dispatch has no envelope sink; L3SF_ENVELOPE_OUT must be set for ` +
           `'${scoped.role}' to submit an envelope`,
         { role: scoped.role },
       );
@@ -1399,7 +1399,7 @@ function ticketStateOf(ticketPath: string | null): string | null {
   }
 }
 
-// Load a policy gate from `process.env.DSF_POLICY` (a JSON-encoded
+// Load a policy gate from `process.env.L3SF_POLICY` (a JSON-encoded
 // `PolicyGateConfig`). Unlike the engine — which falls through to
 // `allowAllGate` on missing config (the pre-ticket-12 default) — the
 // MCP bridge defaults to `defaultPolicyGate({})` so `web_search` is
@@ -1408,9 +1408,9 @@ function ticketStateOf(ticketPath: string | null): string | null {
 // bug report's expected behavior; the engine's fallback to
 // `allowAllGate` is a separate, known gap (it predates the gate
 // actually enforcing the `webSearch` field). Operators that want
-// unrestricted MCP access set `DSF_POLICY='{}'` explicitly.
+// unrestricted MCP access set `L3SF_POLICY='{}'` explicitly.
 function loadPolicyGateFromEnv(): PolicyGate {
-  const raw = process.env["DSF_POLICY"];
+  const raw = process.env["L3SF_POLICY"];
   if (raw === undefined || raw.length === 0) return defaultPolicyGate({});
   try {
     const parsed = JSON.parse(raw) as unknown;

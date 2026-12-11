@@ -8,7 +8,7 @@ import {
   type AuditEvent,
 } from "../lib/audit-log.ts";
 
-// New audit event_type "policy_write" (ADR-0025). Emitted by the dsf policy
+// New audit event_type "policy_write" (ADR-0025). Emitted by the l3sf policy
 // verb when it writes or clears a ticket's Policy: field. Carries the
 // directive, scope, and matching ticket ids in the reason field.
 
@@ -28,7 +28,7 @@ test("validateAuditEvent accepts a policy_write event", () => {
     from_state: "",
     to_state: "",
     actor_type: "agent",
-    actor_id: "dsf-policy-verb",
+    actor_id: "l3sf-policy-verb",
     operation_id: "op-2026-10-06-policy-write-001",
     reason:
       "directive='auto merge all docs tickets from feature xyz'; " +
@@ -49,7 +49,7 @@ test("parseAuditLog round-trips a policy_write event", () => {
     from_state: "",
     to_state: "",
     actor_type: "agent",
-    actor_id: "dsf-policy-verb",
+    actor_id: "l3sf-policy-verb",
     operation_id: "op-2026-10-06-policy-write-001",
     reason: "directive=...; policy={auto_merge:true}",
     evidence_refs: [{ artifact_id: "ticket:01" }],

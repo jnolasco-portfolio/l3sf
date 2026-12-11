@@ -12,13 +12,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-pending-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-pending-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -50,7 +50,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(...args: string[]): CliResult {
+function runL3sf(...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -71,7 +71,7 @@ test("pending: default lists every human-gate state", () => {
     writeTicket(dir, "alpha", "04", "active", "ready-to-implement");
     writeTicket(dir, "alpha", "05", "done", "done");
 
-    const result = runDsf("pending", `--cwd=${dir}`);
+    const result = runL3sf("pending", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const out = result.stdout;
     assert.match(out, /01-spec\.md/);
@@ -91,7 +91,7 @@ test("pending: --approvals filters to spec-awaiting-human and ready-to-merge", (
     writeTicket(dir, "alpha", "02", "merge", "ready-to-merge");
     writeTicket(dir, "alpha", "03", "q", "awaiting-human-decision");
 
-    const result = runDsf("pending", "--approvals", `--cwd=${dir}`);
+    const result = runL3sf("pending", "--approvals", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const out = result.stdout;
     assert.match(out, /01-spec\.md/);
@@ -109,7 +109,7 @@ test("pending: --questions filters to awaiting-human-decision only", () => {
     writeTicket(dir, "alpha", "02", "merge", "ready-to-merge");
     writeTicket(dir, "alpha", "03", "q", "awaiting-human-decision");
 
-    const result = runDsf("pending", "--questions", `--cwd=${dir}`);
+    const result = runL3sf("pending", "--questions", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const out = result.stdout;
     assert.match(out, /03-q\.md/);
@@ -123,7 +123,7 @@ test("pending: --questions filters to awaiting-human-decision only", () => {
 test("pending: --approvals and --questions together is a refusal", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf(
+    const result = runL3sf(
       "pending",
       "--approvals",
       "--questions",
@@ -143,7 +143,7 @@ test("pending: --format=json emits one JSON object per pending ticket", () => {
     writeTicket(dir, "alpha", "01", "spec", "spec-awaiting-human");
     writeTicket(dir, "alpha", "02", "merge", "ready-to-merge");
 
-    const result = runDsf(
+    const result = runL3sf(
       "pending",
       "--approvals",
       "--format=json",
@@ -164,7 +164,7 @@ test("pending: prints '(no pending human gates)' when none match", () => {
   try {
     writeTicket(dir, "alpha", "01", "active", "ready-to-implement");
 
-    const result = runDsf("pending", `--cwd=${dir}`);
+    const result = runL3sf("pending", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /no pending human gates/);
   } finally {

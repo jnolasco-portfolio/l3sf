@@ -77,7 +77,7 @@ test("merge subgraph: conflict_detected routes to human_decision_required (T29 p
   const result = await graph.invoke({
     role: "merge",
     prompt: "merge conflicting",
-    cwd: "/tmp/dsf-sandbox",
+    cwd: "/tmp/l3sf-sandbox",
     operation_id: "op-merge-3",
   });
 
@@ -93,7 +93,7 @@ test("merge subgraph: conflict_detected routes to human_decision_required (T29 p
 
 // Real git repo conflict test
 test("merge subgraph: end-to-end real git repo — conflict routes to T29", async () => {
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-merge-conflict-test-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-merge-conflict-test-"));
   try {
     execSync("git init", { cwd: repoDir, stdio: "ignore" });
     execSync("git config user.email 'test@example.com'", { cwd: repoDir, stdio: "ignore" });

@@ -70,9 +70,9 @@ test("spawn.run: merges env overrides without dropping unrelated keys", async ()
     command: process.execPath,
     args: [
       "-e",
-      "process.stdout.write(process.env.DSF_TEST_VALUE || '');",
+      "process.stdout.write(process.env.L3SF_TEST_VALUE || '');",
     ],
-    env: { DSF_TEST_VALUE: "present", PATH: process.env["PATH"] ?? "" },
+    env: { L3SF_TEST_VALUE: "present", PATH: process.env["PATH"] ?? "" },
     idleTimeoutMs: 10_000,
   });
   assert.equal(result.exitCode, 0);

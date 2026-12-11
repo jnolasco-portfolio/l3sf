@@ -22,7 +22,7 @@ import {
 import { ROLE_TOOLING } from "../../lib/engine/role-tooling.ts";
 
 function makeWorkspace(): string {
-  return mkdtempSync(join(tmpdir(), "dsf-role-scope-"));
+  return mkdtempSync(join(tmpdir(), "l3sf-role-scope-"));
 }
 
 function triageEnvelope(): Record<string, unknown> {
@@ -410,7 +410,7 @@ test("role scope: the bridge refuses a skill it does not run", async () => {
       dispatchRole: "refine",
       envelopeOut: join(dir, "envelope.json"),
     });
-    const response = await call(server, "skill_run", { name: "dsf-not-a-skill" });
+    const response = await call(server, "skill_run", { name: "l3sf-not-a-skill" });
     assert.equal(isError(response), true);
     const payload = JSON.parse(textOf(response)) as { error: string };
     assert.equal(payload.error, "SkillNotSupported");
@@ -479,8 +479,8 @@ test("role scope: the bridge commits what the role wrote", async () => {
   const dir = makeWorkspace();
   try {
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
-    execFileSync("git", ["config", "user.name", "DSF Test"], { cwd: dir });
-    execFileSync("git", ["config", "user.email", "test@dsf.invalid"], { cwd: dir });
+    execFileSync("git", ["config", "user.name", "L3SF Test"], { cwd: dir });
+    execFileSync("git", ["config", "user.email", "test@l3sf.invalid"], { cwd: dir });
     // A first commit, so the second one has a parent: `git diff-tree` reports
     // no files for a root commit, which would make the assertion vacuous.
     writeFileSync(join(dir, "README.md"), "# repo\n", "utf8");
@@ -528,7 +528,7 @@ test("role scope: without a role the off-engine tool sets are unchanged", () => 
   const server = createMcpServer({ workspaceRoot: process.cwd() });
   const names = new Set(server.advertisedTools.map((t) => t.name));
   assert.ok(names.has("context7_query"));
-  assert.ok(names.has("dsf_refine"));
+  assert.ok(names.has("l3sf_refine"));
   assert.ok(!names.has("write_todo"));
   assert.ok(!names.has(SUBMIT_ENVELOPE_TOOL_NAME));
 });

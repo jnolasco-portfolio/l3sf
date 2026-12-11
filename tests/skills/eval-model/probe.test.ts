@@ -97,7 +97,7 @@ const TRIAGE_ENVELOPE = {
   kind: "triage",
   operation_id: "op-1",
   ticket_id: "01-add-a-greeting",
-  agent: "dsf-triage",
+  agent: "l3sf-triage",
   status: "succeeded",
   proposed_state: "ready-to-spec",
   current_state_observed: "needs-triage",
@@ -283,8 +283,8 @@ test("probeSizeFit reads the models endpoint under the /v1 base and flags over-V
       ],
     });
   };
-  const prev = process.env["DSF_EVAL_VRAM_GB"];
-  process.env["DSF_EVAL_VRAM_GB"] = "4";
+  const prev = process.env["L3SF_EVAL_VRAM_GB"];
+  process.env["L3SF_EVAL_VRAM_GB"] = "4";
   try {
     const { result, modelSizeBytes, vramBytes } = await probeSizeFit(envWith(fetchImpl));
     assert.deepEqual(seenUrls, ["http://test.local/v1/models"]);
@@ -293,22 +293,22 @@ test("probeSizeFit reads the models endpoint under the /v1 base and flags over-V
     assert.equal(vramBytes, 4 * 1024 ** 3);
     assert.match(result.detail ?? "", /7\.83 GiB vs 4\.00 GiB/);
   } finally {
-    if (prev === undefined) delete process.env["DSF_EVAL_VRAM_GB"];
-    else process.env["DSF_EVAL_VRAM_GB"] = prev;
+    if (prev === undefined) delete process.env["L3SF_EVAL_VRAM_GB"];
+    else process.env["L3SF_EVAL_VRAM_GB"] = prev;
   }
 });
 
 test("probeSizeFit passes when the model fits in VRAM", async () => {
   const fetchImpl: HttpFetch = async () =>
     respond(200, { data: [{ id: "test-model", size: 2.0 }] });
-  const prev = process.env["DSF_EVAL_VRAM_GB"];
-  process.env["DSF_EVAL_VRAM_GB"] = "4";
+  const prev = process.env["L3SF_EVAL_VRAM_GB"];
+  process.env["L3SF_EVAL_VRAM_GB"] = "4";
   try {
     const { result } = await probeSizeFit(envWith(fetchImpl));
     assert.equal(result.status, "pass");
   } finally {
-    if (prev === undefined) delete process.env["DSF_EVAL_VRAM_GB"];
-    else process.env["DSF_EVAL_VRAM_GB"] = prev;
+    if (prev === undefined) delete process.env["L3SF_EVAL_VRAM_GB"];
+    else process.env["L3SF_EVAL_VRAM_GB"] = prev;
   }
 });
 

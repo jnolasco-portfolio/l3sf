@@ -472,7 +472,7 @@ function removeChangelogSection(body: string): string {
 // Preserves the changelog trail across refine rounds (ADR-0015 / QA bug 07
 // — refine-changelog-overwrite). The Refine Sub-agent re-writes the spec
 // body during its tool loop and does not reliably preserve the prior
-// `## Changelog` entries, so successive `dsf_refine` calls would lose the
+// `## Changelog` entries, so successive `l3sf_refine` calls would lose the
 // audit trail. The emit node reads the pre-Sub-agent spec content via
 // `readSpecFile`, calls this helper to merge the prior changelog into the
 // new body, then hands the merged body to `serializeRefineSpec`. Entries

@@ -10,14 +10,14 @@
 //                              `human_decision_required` by the subgraph)
 //
 // Ticket 01 declares the seam; the default gate implementation configured
-// from `dsf.config.json` `policy` section and the per-tool `guard()` wrapper
+// from `l3sf.config.json` `policy` section and the per-tool `guard()` wrapper
 // land in ticket 12.
 //
 // Pure types + Zod only — no runtime dependency on LangGraph or Vercel AI SDK.
 import { z } from "zod";
 
 // The Zod schema for a policy gate's *config*: the allowlists the default
-// gate enforcement reads from `dsf.config.json` `policy` (ticket 12). Declared
+// gate enforcement reads from `l3sf.config.json` `policy` (ticket 12). Declared
 // here so the per-call options validate up front.
 export const PolicyGateConfigSchema = z
   .object({
@@ -103,7 +103,7 @@ export function evaluateVerdict(
 }
 
 // The default config-driven gate (ticket 12). Built from the `policy` section
-// of `dsf.config.json` (`PolicyGateConfig`): allowlisted `run` command
+// of `l3sf.config.json` (`PolicyGateConfig`): allowlisted `run` command
 // prefixes, allowlisted path prefixes, a max output size, and a max run
 // duration. Each dimension is enforced only when configured — a config that
 // omits `allowCommands` leaves shell commands unrestricted (still routed
@@ -133,8 +133,8 @@ export function defaultPolicyGate(config: PolicyGateConfig | undefined | null): 
           kind: "deny",
           reason:
             `web_search is disabled by the policy gate ` +
-            `(set dsf.config.json policy.webSearch: true or ` +
-            `DSF_POLICY='{"webSearch":true}')`,
+            `(set l3sf.config.json policy.webSearch: true or ` +
+            `L3SF_POLICY='{"webSearch":true}')`,
         };
       }
       if (allowCommands.length > 0 && op.command !== undefined) {

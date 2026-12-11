@@ -50,7 +50,7 @@ import { isGitSha } from "../lib/implement-analysis.ts";
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-phase2-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-phase2-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -89,7 +89,7 @@ function makeAgentResult(overrides: Partial<FlattenedEnvelope> = {}): FlattenedE
   return {
     operation_id: "op-phase2-001",
     ticket_id: ".scratch/test/issues/01-test.md",
-    agent: "dsf-orchestrator",
+    agent: "l3sf-orchestrator",
     status: "succeeded",
     proposed_state: null,
     current_state_observed: "needs-triage",
@@ -115,7 +115,7 @@ function inputs(overrides: Partial<DecideInputs>): DecideInputs {
   return {
     ticket: makeTicket("needs-triage"),
     agentResult: makeAgentResult(),
-    actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+    actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
     timestamp: "2025-01-01T00:00:01Z",
     generateEventId: nextEventId,
     ...overrides,
@@ -154,7 +154,7 @@ test("T04: triage identifies external blocker → blocked with prior_state", asy
         evidence_refs: [{ artifact_id: "external-blocker-1" }],
         output_artifacts: [{ artifact_id: "external-blocker-1", type: "note", uri: "file://blocker", content_sha256: "abc", created_at: "2025-01-01T00:00:00Z" }],
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -201,7 +201,7 @@ test("T15: CI infrastructure failure routes to blocked", async () => {
         evidence_refs: [{ artifact_id: "ci-log-1" }],
         ci_analysis: ciAnalysis,
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -252,7 +252,7 @@ test("T22: verification infrastructure failure routes to blocked", async () => {
         evidence_refs: [{ artifact_id: "verify-log-1" }],
         verification_analysis: verification,
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -304,7 +304,7 @@ test("T30: merge environment failure routes to blocked", async () => {
         evidence_refs: [{ artifact_id: "merge-log-1" }],
         merge_analysis: mergeAnalysis,
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -338,7 +338,7 @@ test("T31: mid-workflow blocker routes to blocked", async () => {
         evidence_refs: [{ artifact_id: "blocker-1" }],
         output_artifacts: [{ artifact_id: "blocker-1", type: "note", uri: "file://blocker", content_sha256: "abc", created_at: "2025-01-01T00:00:00Z" }],
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -373,7 +373,7 @@ test("T32: blocked ticket resumes after blocker resolved", async () => {
         evidence_refs: [],
         output_artifacts: [],
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:02Z",
       generateEventId: nextEventId,
     });
@@ -422,7 +422,7 @@ Evidence-Recorded-At: 2025-01-01T00:00:00Z
         evidence_refs: [{ artifact_id: "review-1" }],
         review_analysis: review,
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -475,7 +475,7 @@ Evidence-Recorded-At: 2025-01-01T00:00:00Z
         evidence_refs: [{ artifact_id: "verify-1" }],
         verification_analysis: verification,
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });
@@ -554,7 +554,7 @@ test("evidence recording: T13 writes evidence_sha on CI pass", async () => {
         evidence_refs: [{ artifact_id: "ci-log-1" }],
         ci_analysis: buildCiAnalysis({ result: "passed", failure_classification: null, reason: "all steps passed", steps: [] }),
       }),
-      actor: { actorType: "orchestrator", actorId: "dsf-orchestrator" },
+      actor: { actorType: "orchestrator", actorId: "l3sf-orchestrator" },
       timestamp: "2025-01-01T00:00:01Z",
       generateEventId: nextEventId,
     });

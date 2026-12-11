@@ -58,8 +58,8 @@ test("ci subgraph: passing CI produces T13 envelope (ready-for-review)", async (
   assert.notStrictEqual(result.envelope, null);
   const envelope = result.envelope as any;
   assert.equal(envelope.kind, "ci");
-  // The audit actor stays `dsf-orchestrator` per ADR-0008.
-  assert.equal(envelope.agent, "dsf-orchestrator");
+  // The audit actor stays `l3sf-orchestrator` per ADR-0008.
+  assert.equal(envelope.agent, "l3sf-orchestrator");
   assert.equal(envelope.status, "succeeded");
   assert.equal(envelope.proposed_state, "ready-for-review");
   assert.equal(envelope.current_state_observed, "ready-for-ci");
@@ -121,10 +121,10 @@ test("ci subgraph: infrastructure failure (missing command) routes to awaiting-h
 
 test("ci subgraph: end-to-end real project — npm test passing", async () => {
   // Create a temp npm project with a passing test.
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-ci-test-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-ci-test-"));
   try {
     writeFileSync(join(repoDir, "package.json"), JSON.stringify({
-      name: "dsf-ci-test",
+      name: "l3sf-ci-test",
       version: "1.0.0",
       scripts: {
         test: "node -e \"console.log('ok')\"",
@@ -155,10 +155,10 @@ test("ci subgraph: end-to-end real project — npm test passing", async () => {
 });
 
 test("ci subgraph: end-to-end real project — npm test failing (T14)", async () => {
-  const repoDir = mkdtempSync(join(tmpdir(), "dsf-ci-fail-test-"));
+  const repoDir = mkdtempSync(join(tmpdir(), "l3sf-ci-fail-test-"));
   try {
     writeFileSync(join(repoDir, "package.json"), JSON.stringify({
-      name: "dsf-ci-fail-test",
+      name: "l3sf-ci-fail-test",
       version: "1.0.0",
       scripts: {
         test: "node -e \"process.exit(1)\"",
@@ -194,7 +194,7 @@ test("ci subgraph: runAgent({role:'ci'}) routing returns Envelope (kind ci)", as
   // Use the dispatch's runAgent to verify the routing path.
   // We need to inject the steps via a custom path — for now, verify the
   // dispatch wiring exists by checking the routing function indirectly.
-  // The full E2E with DSF_REPLAY_ENVELOPE is covered by replay.test.ts.
+  // The full E2E with L3SF_REPLAY_ENVELOPE is covered by replay.test.ts.
   const result = await graph.invoke({
     role: "ci",
     prompt: "run ci",
@@ -226,7 +226,7 @@ test("ci subgraph: the deterministic envelope stands unchanged", async () => {
   const envelope = result.envelope as any;
   assert.equal(envelope.kind, "ci");
   // Audit actor is the deterministic writer's (ADR-0008).
-  assert.equal(envelope.agent, "dsf-orchestrator");
+  assert.equal(envelope.agent, "l3sf-orchestrator");
   // Deterministic verdict unchanged.
   const analysis = envelope.ci_analysis as CiAnalysis;
   assert.equal(analysis.result, "passed");

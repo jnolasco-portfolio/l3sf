@@ -1,35 +1,35 @@
 #!/usr/bin/env node
 // Mock `opencode` binary for the replay tests (tickets 03 and 05). Reads canned
 // envelopes and wraps them in `<agent_result>...</agent_result>` tags on stdout.
-// Ignores the argv shape `opencode run --agent dsf-<role> --prompt <rendered>`
+// Ignores the argv shape `opencode run --agent l3sf-<role> --prompt <rendered>`
 // because the dispatch primitive's wire format is opaque to the worker — only
 // the envelope on stdout matters.
 //
 // Two modes (mutually exclusive; REPLAY_SCRIPT wins if both are set):
 //   REPLAY_SCRIPT=<path to JSON array>  — sequential replay. Each invocation
 //     emits the next envelope from the array, persisting the cursor in a
-//     `<script>.state` file next to the array so `dsf dispatch` calls make
+//     `<script>.state` file next to the array so `l3sf dispatch` calls make
 //     progress across separate subprocesses. `human_gate` entries are skipped:
-//     those envelopes answer `dsf answer-gate`, never a dispatched worker, so
+//     those envelopes answer `l3sf answer-gate`, never a dispatched worker, so
 //     the two human-gate transitions in a happy-path script do not consume a
 //     dispatch. The state file holds the *next index to scan from* (the
 //     persisted cursor already advances past skipped gate entries).
-//   DSF_REPLAY_ENVELOPE=<path to JSON>  — single-shot: emit exactly this
+//   L3SF_REPLAY_ENVELOPE=<path to JSON>  — single-shot: emit exactly this
 //     envelope (legacy mode used by the intake/resume verb tests).
 //
 // Optional behavior knobs (env vars, both modes):
-//   DSF_REPLAY_EXIT_CODE    — override the exit code (default 0).
-//   DSF_REPLAY_STDERR       — text to write to stderr before exiting (optional).
-//   DSF_REPLAY_DELAY_MS     — sleep this long before writing (useful only for
+//   L3SF_REPLAY_EXIT_CODE    — override the exit code (default 0).
+//   L3SF_REPLAY_STDERR       — text to write to stderr before exiting (optional).
+//   L3SF_REPLAY_DELAY_MS     — sleep this long before writing (useful only for
 //                             idle-timeout tests; default 0).
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
 const knobs = {
   delay:
-    Number.parseInt(process.env["DSF_REPLAY_DELAY_MS"] ?? "", 10) || 0,
+    Number.parseInt(process.env["L3SF_REPLAY_DELAY_MS"] ?? "", 10) || 0,
   exitCode:
-    Number.parseInt(process.env["DSF_REPLAY_EXIT_CODE"] ?? "", 10) || 0,
-  stderr: process.env["DSF_REPLAY_STDERR"] ?? "",
+    Number.parseInt(process.env["L3SF_REPLAY_EXIT_CODE"] ?? "", 10) || 0,
+  stderr: process.env["L3SF_REPLAY_STDERR"] ?? "",
 };
 
 const flush = (envelope) => {
@@ -103,10 +103,10 @@ if (scriptPath !== undefined && scriptPath.trim().length > 0) {
   emit(JSON.stringify(script[next]));
 }
 
-const envelopePath = process.env["DSF_REPLAY_ENVELOPE"];
+const envelopePath = process.env["L3SF_REPLAY_ENVELOPE"];
 if (envelopePath === undefined || envelopePath.trim().length === 0) {
   process.stderr.write(
-    "mock opencode: set REPLAY_SCRIPT (sequential replay) or DSF_REPLAY_ENVELOPE (single shot) to a JSON file of envelopes\n",
+    "mock opencode: set REPLAY_SCRIPT (sequential replay) or L3SF_REPLAY_ENVELOPE (single shot) to a JSON file of envelopes\n",
   );
   process.exit(2);
 }

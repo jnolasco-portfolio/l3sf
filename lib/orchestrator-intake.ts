@@ -76,26 +76,26 @@ function isAuditEventShape(obj: unknown): boolean {
 export function classifyIntake(body: string): IntakeClassification {
   // `intake.audit_heading_missing` and `intake.already_in_flight` are the two
   // recorded refusals (the runtime appends a `rejection` event and therefore
-  // must be able to parse the body as a DSF ticket). The body is guaranteed
+  // must be able to parse the body as a L3SF ticket). The body is guaranteed
   // parseable only when `parseTicketContent` succeeds; any audit-bearing body
-  // that fails that check (no `Status:` line, a non-DSF `Status:` value, or a
-  // malformed `## Audit` section) is not a DSF ticket and refuses with
-  // `intake.not_a_dsf_ticket` — the runtime's only silent-skip.
+  // that fails that check (no `Status:` line, a non-L3SF `Status:` value, or a
+  // malformed `## Audit` section) is not a L3SF ticket and refuses with
+  // `intake.not_a_l3sf_ticket` — the runtime's only silent-skip.
   const lines = body.split("\n");
   const auditHeadingIndex = lines.findIndex((l) =>
     /^##\s+Audit\s*$/.test(l.trim()),
   );
-  const parseableDsfTicket = isParseableDsfTicket(body);
+  const parseableL3sfTicket = isParseableL3sfTicket(body);
 
   if (auditHeadingIndex < 0) {
     if (isWayfinderTicket(body)) {
-      return { kind: "refusal", reason: "intake.not_a_dsf_ticket" };
+      return { kind: "refusal", reason: "intake.not_a_l3sf_ticket" };
     }
     if (hasOrphanAuditEvents(body)) {
-      if (parseableDsfTicket) {
+      if (parseableL3sfTicket) {
         return { kind: "refusal", reason: "intake.audit_heading_missing" };
       }
-      return { kind: "refusal", reason: "intake.not_a_dsf_ticket" };
+      return { kind: "refusal", reason: "intake.not_a_l3sf_ticket" };
     }
     return { kind: "ready", case: "D" };
   }
@@ -110,15 +110,15 @@ export function classifyIntake(body: string): IntakeClassification {
     }
   });
   if (hasEvent) {
-    if (parseableDsfTicket) {
+    if (parseableL3sfTicket) {
       return { kind: "refusal", reason: "intake.already_in_flight" };
     }
-    return { kind: "refusal", reason: "intake.not_a_dsf_ticket" };
+    return { kind: "refusal", reason: "intake.not_a_l3sf_ticket" };
   }
   return { kind: "ready", case: "B" };
 }
 
-function isParseableDsfTicket(content: string): boolean {
+function isParseableL3sfTicket(content: string): boolean {
   try {
     parseTicketContent("<intake>", content);
     return true;
@@ -140,7 +140,7 @@ export function intakeAuditEvent(opts: {
     from_state: "",
     to_state: "",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "",
     reason: `intake normalized: ${opts.kind} (${opts.sourceIdentity})`,
     evidence_refs: [{ artifact_id: opts.sourceIdentity }],
@@ -162,7 +162,7 @@ export function intakeRefusalEvent(opts: {
     from_state: "",
     to_state: "",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "",
     reason: `intake refusal: ${opts.reason} (${opts.kind}, ${opts.sourceIdentity})`,
     evidence_refs: [{ artifact_id: opts.sourceIdentity }],

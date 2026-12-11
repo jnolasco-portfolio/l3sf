@@ -5,7 +5,7 @@
 // conservative: any parse failure, missing section, missing `iter`, or
 // `iter` mismatch returns `"absent"`. Only when every check passes does it
 // return `"durable"` with the on-disk spec metadata, so the dispatch can
-// fast-forward T06 with a `dsf-spec-probe` envelope.
+// fast-forward T06 with a `l3sf-spec-probe` envelope.
 //
 // The tests below write fixture spec.md files in a temp directory and assert
 // the probe's verdict for every path. The seam is pure I/O — no dispatch

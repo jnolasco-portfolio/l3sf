@@ -1,16 +1,16 @@
-// `dsf run --prompt=<string|->` — Machinist-style one-shot (ADR-0009, ticket 12).
+// `l3sf run --prompt=<string|->` — Machinist-style one-shot (ADR-0009, ticket 12).
 // Intakes a fresh prompt as a new ticket, drives the workflow through the
 // resume loop until the first human gate, and exits with a line-delimited
 // JSON summary. The verb uses the existing intake pipeline so the raw
 // prompt enters the canonical `needs-triage` state through the same path
-// `dsf intake` produces; the existing resume-driven dispatch loop drives
+// `l3sf intake` produces; the existing resume-driven dispatch loop drives
 // the workflow to the first gate. The verb exits when the workflow reaches
-// a gate; humans then use `dsf pending` and `dsf answer-gate`.
+// a gate; humans then use `l3sf pending` and `l3sf answer-gate`.
 //
-// Failure modes (mirrored from `dsf intake` + `dsf resume`):
+// Failure modes (mirrored from `l3sf intake` + `l3sf resume`):
 //   --prompt missing/empty  — typed refusal, exit 1
 //   --feature missing       — typed refusal, exit 1
-//   intake refusal          — typed refusal, exit 1 (intake-not-a-DSF-ticket,
+//   intake refusal          — typed refusal, exit 1 (intake-not-a-L3SF-ticket,
 //                             intake-already-in-flight, intake-audit-heading-missing)
 //   resume refusal          — typed refusal, exit 1
 //   no gate reached         — typed refusal, exit 1 (`RUN_NO_GATE`). Triage +
@@ -45,13 +45,13 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "RUN_FEATURE_REQUIRED",
-      message: "usage: dsf run --prompt=<string|-> --feature=<slug> [--repo=<path>]",
+      message: "usage: l3sf run --prompt=<string|-> --feature=<slug> [--repo=<path>]",
     });
     return 1;
   }
 
   // Resolve the prompt body. `--prompt=-` reads from stdin (so
-  // `echo "..." | dsf run --prompt=-` works); `--prompt=<literal>` uses the
+  // `echo "..." | l3sf run --prompt=-` works); `--prompt=<literal>` uses the
   // value verbatim; missing/empty prompt refuses.
   let promptBody: string | null = null;
   if (promptFlag === true || promptFlag === "true") {
@@ -59,7 +59,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "RUN_PROMPT_REQUIRED",
-      message: "usage: dsf run --prompt=<string|-> --feature=<slug> [--repo=<path>]",
+      message: "usage: l3sf run --prompt=<string|-> --feature=<slug> [--repo=<path>]",
     });
     return 1;
   }
@@ -83,16 +83,16 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
     writeRefusal(args.stderr, {
       kind: "refused",
       refusalCode: "RUN_PROMPT_REQUIRED",
-      message: "usage: dsf run --prompt=<string|-> --feature=<slug> [--repo=<path>]",
+      message: "usage: l3sf run --prompt=<string|-> --feature=<slug> [--repo=<path>]",
     });
     return 1;
   }
 
-  // Stage the prompt to a temp file so `dsf intake --identity=<path>` can
+  // Stage the prompt to a temp file so `l3sf intake --identity=<path>` can
   // consume it through the same path as a hand-written identity file. The
   // temp file lives in a fresh `mkdtempSync` directory; the verb cleans up
   // before exiting so the staging surface is hermetic.
-  const stageDir = mkdtempSync(join(tmpdir(), "dsf-run-prompt-"));
+  const stageDir = mkdtempSync(join(tmpdir(), "l3sf-run-prompt-"));
   const stagedPromptPath = join(stageDir, "prompt.md");
   await writeFile(stagedPromptPath, promptBody, "utf8");
 
@@ -120,7 +120,7 @@ export const handle: VerbHandler = async (args: VerbArgs): Promise<number> => {
           `ticket ${intake.nn} did not reach a human gate; it is in state '${state}'. ` +
           `A raw prompt carries no lift surface, so Refine returns T07 (needs-info) ` +
           `unless the ticket has a ## Spec block or a **Source:** field. ` +
-          `Run /dsf-to-spec then /dsf-to-tickets, or supply the lift surface, before ` +
+          `Run /l3sf-to-spec then /l3sf-to-tickets, or supply the lift surface, before ` +
           `refine can reach spec-awaiting-human.`,
       });
       return 1;

@@ -135,7 +135,7 @@ test("validateTriageAnalysis: accepts an analysis marked as a duplicate with can
   const analysis = makeAnalysis({
     duplicate_analysis: makeDuplicate({
       is_duplicate: true,
-      candidate_ticket_ids: [".scratch/dsf-v0/issues/03-foo.md"],
+      candidate_ticket_ids: [".scratch/l3sf-v0/issues/03-foo.md"],
       similarity_reason: "same root cause",
       recommended_action: "close_as_duplicate",
     }),
@@ -148,7 +148,7 @@ test("validateTriageAnalysis: accepts 'uncertain' duplicates", () => {
   const analysis = makeAnalysis({
     duplicate_analysis: makeDuplicate({
       is_duplicate: "uncertain",
-      candidate_ticket_ids: [".scratch/dsf-v0/issues/03-foo.md"],
+      candidate_ticket_ids: [".scratch/l3sf-v0/issues/03-foo.md"],
       similarity_reason: "overlap on one phrase",
       recommended_action: "link",
     }),

@@ -1,4 +1,4 @@
-// The `dsf route` verb (ticket `implementation-ground-truth/03`).
+// The `l3sf route` verb (ticket `implementation-ground-truth/03`).
 //
 // The route report is what a sweep pastes into its report, so a
 // sweep-to-sweep comparison names the route it ran against.
@@ -52,9 +52,9 @@ function makeArgs(flags: Record<string, string | boolean> = {}): {
   return { args, captured };
 }
 
-const ORIGINAL_MODEL = process.env["DSF_MODEL"];
-const ORIGINAL_BASE = process.env["DSF_OPENAI_BASE_URL"];
-const ORIGINAL_KEY = process.env["DSF_OPENAI_API_KEY"];
+const ORIGINAL_MODEL = process.env["L3SF_MODEL"];
+const ORIGINAL_BASE = process.env["L3SF_OPENAI_BASE_URL"];
+const ORIGINAL_KEY = process.env["L3SF_OPENAI_API_KEY"];
 
 function setEnv(name: string, value: string | undefined): void {
   if (value === undefined) delete process.env[name];
@@ -62,9 +62,9 @@ function setEnv(name: string, value: string | undefined): void {
 }
 
 test("route verb: prints the client-side route when the endpoint is unreachable", async () => {
-  setEnv("DSF_MODEL", "Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
-  setEnv("DSF_OPENAI_BASE_URL", "http://127.0.0.1:1/v1");
-  setEnv("DSF_OPENAI_API_KEY", "test-key");
+  setEnv("L3SF_MODEL", "Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
+  setEnv("L3SF_OPENAI_BASE_URL", "http://127.0.0.1:1/v1");
+  setEnv("L3SF_OPENAI_API_KEY", "test-key");
   const { args, captured } = makeArgs();
   const code = await handle(args);
   assert.equal(code, 0);
@@ -73,9 +73,9 @@ test("route verb: prints the client-side route when the endpoint is unreachable"
 });
 
 test("route verb: --format=json emits the route as JSON", async () => {
-  setEnv("DSF_MODEL", "Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
-  setEnv("DSF_OPENAI_BASE_URL", "http://127.0.0.1:1/v1");
-  setEnv("DSF_OPENAI_API_KEY", "test-key");
+  setEnv("L3SF_MODEL", "Ornith-1.5-35B-A3B-GGUF-Q4_K_M");
+  setEnv("L3SF_OPENAI_BASE_URL", "http://127.0.0.1:1/v1");
+  setEnv("L3SF_OPENAI_API_KEY", "test-key");
   const { args, captured } = makeArgs({ format: "json" });
   const code = await handle(args);
   assert.equal(code, 0);
@@ -88,9 +88,9 @@ test("route verb: --format=json emits the route as JSON", async () => {
 });
 
 test("route verb: an unconfigured endpoint is a refusal, not a crash", async () => {
-  setEnv("DSF_OPENAI_BASE_URL", undefined);
+  setEnv("L3SF_OPENAI_BASE_URL", undefined);
   setEnv("OPENAI_BASE_URL", undefined);
-  setEnv("DSF_OPENAI_API_KEY", undefined);
+  setEnv("L3SF_OPENAI_API_KEY", undefined);
   setEnv("OPENAI_API_KEY", undefined);
   const { args, captured } = makeArgs();
   const code = await handle(args);
@@ -99,7 +99,7 @@ test("route verb: an unconfigured endpoint is a refusal, not a crash", async () 
 });
 
 test.after(() => {
-  setEnv("DSF_MODEL", ORIGINAL_MODEL);
-  setEnv("DSF_OPENAI_BASE_URL", ORIGINAL_BASE);
-  setEnv("DSF_OPENAI_API_KEY", ORIGINAL_KEY);
+  setEnv("L3SF_MODEL", ORIGINAL_MODEL);
+  setEnv("L3SF_OPENAI_BASE_URL", ORIGINAL_BASE);
+  setEnv("L3SF_OPENAI_API_KEY", ORIGINAL_KEY);
 });

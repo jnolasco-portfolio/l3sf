@@ -1,7 +1,7 @@
 // Ticket 12 seam tests: `WorktreeWorkspace` (per-ticket git worktree
 // isolation) + the dispatch workspace factory. The acceptance requires a
 // WorktreeWorkspace to create a worktree under
-// `<DSF_HOME>/.worktrees/<feature>/<NN>/`, apply a patch, commit, and have the
+// `<L3SF_HOME>/.worktrees/<feature>/<NN>/`, apply a patch, commit, and have the
 // commit exist only on the worktree's branch — never on the base branch — plus
 // the policy gate applying inside the worktree unchanged.
 import { test } from "node:test";
@@ -22,10 +22,10 @@ import {
 import { isGitSha } from "../../../../lib/implement-analysis.ts";
 
 function makeTempRepo(): { repo: string; baseSha: string } {
-  const repo = mkdtempSync(join(tmpdir(), "dsf-worktree-test-"));
+  const repo = mkdtempSync(join(tmpdir(), "l3sf-worktree-test-"));
   execSync("git init -q", { cwd: repo });
-  execSync('git config user.name "DSF Test"', { cwd: repo });
-  execSync('git config user.email "dsf-test@example.com"', { cwd: repo });
+  execSync('git config user.name "L3SF Test"', { cwd: repo });
+  execSync('git config user.email "l3sf-test@example.com"', { cwd: repo });
   writeFileSync(join(repo, "README.md"), "hello\n", "utf8");
   execSync("git add -A && git commit -qm init", { cwd: repo });
   execSync("git branch -M main", { cwd: repo });
@@ -45,18 +45,18 @@ const README_PATCH = [
 
 test("WorktreeWorkspace: creates the worktree, applies a patch, commits only to its branch", async () => {
   const { repo, baseSha } = makeTempRepo();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-worktree-home-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-worktree-home-"));
   try {
     const ws = await WorktreeWorkspace.create({
       repoDir: repo,
-      dsfHome,
+      l3sfHome,
       feature: "todo-app",
       nn: "12",
       baseBranch: "main",
     });
-    // Rooted under <DSF_HOME>/.worktrees/<feature>/<NN> on a worktree branch.
-    assert.equal(ws.path, join(dsfHome, ".worktrees", "todo-app", "12"));
-    assert.match(ws.branch, /^dsf\/todo-app-12$/);
+    // Rooted under <L3SF_HOME>/.worktrees/<feature>/<NN> on a worktree branch.
+    assert.equal(ws.path, join(l3sfHome, ".worktrees", "todo-app", "12"));
+    assert.match(ws.branch, /^l3sf\/todo-app-12$/);
 
     await ws.applyPatch({ from: "README.md", to: "README.md", diff: README_PATCH });
     const commit = await ws.commit("worktree change for ticket 12");
@@ -77,17 +77,17 @@ test("WorktreeWorkspace: creates the worktree, applies a patch, commits only to 
     assert.equal(execSync("git show HEAD:README.md", { cwd: repo }).toString(), "hello\n");
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("WorktreeWorkspace: re-creating the same scope reuses the existing worktree", async () => {
   const { repo } = makeTempRepo();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-worktree-reuse-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-worktree-reuse-"));
   try {
     const first = await WorktreeWorkspace.create({
       repoDir: repo,
-      dsfHome,
+      l3sfHome,
       feature: "a",
       nn: "1",
       baseBranch: "main",
@@ -99,7 +99,7 @@ test("WorktreeWorkspace: re-creating the same scope reuses the existing worktree
     // reuse the checkout (`git worktree add` would refuse the existing dir).
     const second = await WorktreeWorkspace.create({
       repoDir: repo,
-      dsfHome,
+      l3sfHome,
       feature: "a",
       nn: "1",
       baseBranch: "main",
@@ -108,17 +108,17 @@ test("WorktreeWorkspace: re-creating the same scope reuses the existing worktree
     assert.ok((await second.readFile("README.md")).includes("world"));
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("WorktreeWorkspace: the policy gate applies inside the worktree", async () => {
   const { repo } = makeTempRepo();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-worktree-gate-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-worktree-gate-"));
   try {
     const ws = await WorktreeWorkspace.create({
       repoDir: repo,
-      dsfHome,
+      l3sfHome,
       feature: "todo-app",
       nn: "12",
       baseBranch: "main",
@@ -138,27 +138,27 @@ test("WorktreeWorkspace: the policy gate applies inside the worktree", async () 
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 test("buildDispatchWorkspace: worktree kind + ticket scope -> WorktreeWorkspace; otherwise LocalWorkspace", async () => {
   const { repo } = makeTempRepo();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-factory-home-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-factory-home-"));
   try {
     const worktree = await buildDispatchWorkspace({
       cwd: repo,
-      dsfHome,
+      l3sfHome,
       workspaceConfig: { kind: "worktree", baseBranch: "main" },
       policyGate: defaultPolicyGate(undefined),
       ticketScope: { feature: "todo-app", nn: "12" },
     });
     assert.ok(worktree instanceof WorktreeWorkspace);
-    assert.equal(worktree.path, join(dsfHome, ".worktrees", "todo-app", "12"));
+    assert.equal(worktree.path, join(l3sfHome, ".worktrees", "todo-app", "12"));
 
     const local = await buildDispatchWorkspace({
       cwd: repo,
-      dsfHome,
+      l3sfHome,
       workspaceConfig: { kind: "local" },
       policyGate: defaultPolicyGate(undefined),
     });
@@ -169,30 +169,30 @@ test("buildDispatchWorkspace: worktree kind + ticket scope -> WorktreeWorkspace;
     // local fallback (the dispatch cannot name the worktree without a ticket).
     const fallback = await buildDispatchWorkspace({
       cwd: repo,
-      dsfHome,
+      l3sfHome,
       workspaceConfig: { kind: "worktree" },
       policyGate: defaultPolicyGate(undefined),
     });
     assert.ok(fallback instanceof LocalWorkspace);
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });
 
 // Dispatch-level proof of the ticket's acceptance ("the dispatch primitive
-// reads `dsf.config.json` `workspace.kind` and instantiates `LocalWorkspace`
+// reads `l3sf.config.json` `workspace.kind` and instantiates `LocalWorkspace`
 // (default) or `WorktreeWorkspace` per ticket"): the workspace construction
 // that the retired subprocess carrier used to do per spawn now lives on the
 // subgraph path (`resolveDispatchWorkerCwd` in `lib/engine/dispatch.ts`) —
 // every workflow-role subgraph runs rooted at the workspace path. We drive
-// the triage subgraph with the DSF_REPLAY_ENVELOPE cassette (no LLM, no
+// the triage subgraph with the L3SF_REPLAY_ENVELOPE cassette (no LLM, no
 // network) and observe the isolation side effect: the per-ticket worktree
-// materializes under `<DSF_HOME>/.worktrees/<feature>/<NN>/` on disk.
+// materializes under `<L3SF_HOME>/.worktrees/<feature>/<NN>/` on disk.
 const TRIAGE_ENVELOPE_JSON = JSON.stringify({
   operation_id: "op-001",
-  ticket_id: ".scratch/dsf-v0/issues/01-triage.md",
-  agent: "dsf-triage",
+  ticket_id: ".scratch/l3sf-v0/issues/01-triage.md",
+  agent: "l3sf-triage",
   status: "succeeded",
   proposed_state: "ready-to-spec",
   current_state_observed: "needs-triage",
@@ -223,65 +223,65 @@ const TRIAGE_ENVELOPE_JSON = JSON.stringify({
 
 async function dispatchTriageWithCannedEnvelope(input: {
   cwd: string;
-  dsfHome: string;
+  l3sfHome: string;
   ticketScope?: { feature: string; nn: string };
 }): Promise<{ kind: "triage"; status: string }> {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-dispatch-cassette-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-dispatch-cassette-"));
   const envelopePath = join(dir, "canned-envelope.json");
   writeFileSync(envelopePath, TRIAGE_ENVELOPE_JSON);
-  const previous = process.env["DSF_REPLAY_ENVELOPE"];
-  process.env["DSF_REPLAY_ENVELOPE"] = envelopePath;
+  const previous = process.env["L3SF_REPLAY_ENVELOPE"];
+  process.env["L3SF_REPLAY_ENVELOPE"] = envelopePath;
   try {
     const envelope = await runAgent({
       role: "triage",
       prompt: "# ROLE override",
       cwd: input.cwd,
-      dsfHomeOverride: input.dsfHome,
+      l3sfHomeOverride: input.l3sfHome,
       ticketScope: input.ticketScope,
     });
     return envelope as { kind: "triage"; status: string };
   } finally {
-    if (previous === undefined) delete process.env["DSF_REPLAY_ENVELOPE"];
-    else process.env["DSF_REPLAY_ENVELOPE"] = previous;
+    if (previous === undefined) delete process.env["L3SF_REPLAY_ENVELOPE"];
+    else process.env["L3SF_REPLAY_ENVELOPE"] = previous;
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-test("dispatch: workspace.kind from dsf.config.json drives LocalWorkspace vs WorktreeWorkspace", async () => {
+test("dispatch: workspace.kind from l3sf.config.json drives LocalWorkspace vs WorktreeWorkspace", async () => {
   const { repo } = makeTempRepo();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-dispatch-worktree-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-dispatch-worktree-"));
   try {
-    // Default: no dsf.config.json -> LocalWorkspace rooted at the dispatch cwd
+    // Default: no l3sf.config.json -> LocalWorkspace rooted at the dispatch cwd
     // (the subgraph cwd is `repo`; no worktree is created anywhere).
     const localEnvelope = await dispatchTriageWithCannedEnvelope({
       cwd: repo,
-      dsfHome,
+      l3sfHome,
     });
     assert.equal(localEnvelope.status, "succeeded");
     assert.ok(
-      !existsSync(join(dsfHome, ".worktrees")),
-      "default dispatch must not create a worktree under DSF_HOME",
+      !existsSync(join(l3sfHome, ".worktrees")),
+      "default dispatch must not create a worktree under L3SF_HOME",
     );
 
     // Configured: workspace.kind=worktree + a per-ticket scope -> the subgraph
-    // runs rooted in <DSF_HOME>/.worktrees/<feature>/<NN>/ (the workspace path
+    // runs rooted in <L3SF_HOME>/.worktrees/<feature>/<NN>/ (the workspace path
     // becomes the subgraph's cwd), observable as the checked-out worktree on
     // disk.
     writeFileSync(
-      join(repo, "dsf.config.json"),
+      join(repo, "l3sf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree", baseBranch: "main" } }),
       "utf8",
     );
     const envelope = await dispatchTriageWithCannedEnvelope({
       cwd: repo,
-      dsfHome,
+      l3sfHome,
       ticketScope: { feature: "todo-app", nn: "12" },
     });
     assert.equal(envelope.status, "succeeded");
-    const worktreePath = join(dsfHome, ".worktrees", "todo-app", "12");
+    const worktreePath = join(l3sfHome, ".worktrees", "todo-app", "12");
     assert.ok(existsSync(worktreePath), "worktree checkout exists on disk");
   } finally {
     rmSync(repo, { recursive: true, force: true });
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
   }
 });

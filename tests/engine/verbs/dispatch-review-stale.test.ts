@@ -24,12 +24,12 @@ import { dispatchUnderLock } from "../../../lib/engine/verbs/dispatch.ts";
 import { WorktreeWorkspace } from "../../../lib/engine/seams/workspace/worktree.ts";
 import type { Envelope } from "../../../lib/engine/envelope.ts";
 
-const FEATURE = "dsf-review-stale";
+const FEATURE = "l3sf-review-stale";
 const AGENT_DOCS_DIR = "docs/agents";
 
 const tempDirs: string[] = [];
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-review-stale-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-review-stale-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -72,7 +72,7 @@ function seedRepo(dir: string): { ticketPath: string; head: string } {
     from_state: "ready-to-implement",
     to_state: "ready-for-ci",
     actor_type: "orchestrator",
-    actor_id: "dsf-orchestrator",
+    actor_id: "l3sf-orchestrator",
     operation_id: "op-t11",
     reason: `implemented FR-7 [commit: ${head.slice(0, 7)}; spec 1.0.0; acceptance criteria 1.0.0]`,
     evidence_refs: [],
@@ -105,7 +105,7 @@ function makeReviewEnvelope(reviewedSha: string): Envelope {
   return {
     operation_id: "op-review-stale",
     ticket_id: `.scratch/${FEATURE}/issues/01-fr-7.md`,
-    agent: "dsf-review",
+    agent: "l3sf-review",
     status: "succeeded",
     proposed_state: "ready-for-verify",
     current_state_observed: "ready-for-review",
@@ -311,23 +311,23 @@ test("ticket 12: a fresh binding under replay mode applies T18 and writes no gua
 
 test("ticket 13: worktree routing with a binding equal to the worktree HEAD applies T18", async () => {
   const dir = makeTempDir();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-stale-home-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-stale-home-"));
   try {
     const { ticketPath, head: binding } = seedRepo(dir);
     writeFileSync(
-      join(dir, "dsf.config.json"),
+      join(dir, "l3sf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree" } }),
       "utf8",
     );
     // No prior worktree: the verb opens one, splitting from main at the
     // binding commit — its HEAD equals the binding, so the review proceeds.
-    const worktreePath = join(dsfHome, ".worktrees", FEATURE, "01");
+    const worktreePath = join(l3sfHome, ".worktrees", FEATURE, "01");
     let agentCalled = 0;
     const outcome = await dispatchUnderLock({
       ticketPath,
       feature: FEATURE,
       cwd: dir,
-      dsfHomeOverride: dsfHome,
+      l3sfHomeOverride: l3sfHome,
       generateEventId: genEvents(),
       runAgentOverride: async () => {
         agentCalled += 1;
@@ -343,14 +343,14 @@ test("ticket 13: worktree routing with a binding equal to the worktree HEAD appl
     assert.doesNotMatch(onDisk, /t11-binding-staleness-guard skipped/);
     assert.ok(existsSync(worktreePath), "the verb opened the per-ticket worktree");
   } finally {
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
     cleanup();
   }
 });
 
 test("ticket 13: worktree routing with a stale binding refuses the review (no skip note)", async () => {
   const dir = makeTempDir();
-  const dsfHome = mkdtempSync(join(tmpdir(), "dsf-stale-home-"));
+  const l3sfHome = mkdtempSync(join(tmpdir(), "l3sf-stale-home-"));
   try {
     // The worktree already exists when the dispatch runs (resume case) and
     // sits at the binding commit; main then moves with a docs-only commit,
@@ -359,13 +359,13 @@ test("ticket 13: worktree routing with a stale binding refuses the review (no sk
     // routing — bug 07's refusal logic has to see the worker tree's HEAD.
     const { ticketPath, head: seedHead } = seedRepo(dir);
     writeFileSync(
-      join(dir, "dsf.config.json"),
+      join(dir, "l3sf.config.json"),
       JSON.stringify({ workspace: { kind: "worktree" } }),
       "utf8",
     );
     const worktree = await WorktreeWorkspace.create({
       repoDir: dir,
-      dsfHome,
+      l3sfHome,
       feature: FEATURE,
       nn: "01",
     });
@@ -391,7 +391,7 @@ test("ticket 13: worktree routing with a stale binding refuses the review (no sk
       ticketPath,
       feature: FEATURE,
       cwd: dir,
-      dsfHomeOverride: dsfHome,
+      l3sfHomeOverride: l3sfHome,
       generateEventId: genEvents(),
       runAgentOverride: async () => {
         agentCalled += 1;
@@ -409,7 +409,7 @@ test("ticket 13: worktree routing with a stale binding refuses the review (no sk
     const onDisk = readFileSync(ticketPath, "utf8");
     assert.doesNotMatch(onDisk, /t11-binding-staleness-guard skipped/);
   } finally {
-    rmSync(dsfHome, { recursive: true, force: true });
+    rmSync(l3sfHome, { recursive: true, force: true });
     cleanup();
   }
 });

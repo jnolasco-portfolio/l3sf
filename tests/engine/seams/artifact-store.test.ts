@@ -2,7 +2,7 @@
 // `ArtifactType` union already defined in `lib/engine/envelope_impl/schemas.ts`
 // (spec ID #16). These tests pin the type schema, the config schema, the
 // interface shape (via the hand-written fake), and the concrete
-// `LocalArtifactStore` the dispatch primitive roots at `<DSF_HOME>/.artifacts/`.
+// `LocalArtifactStore` the dispatch primitive roots at `<L3SF_HOME>/.artifacts/`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -77,7 +77,7 @@ test("artifact-store seam: a store implementation compiles and round-trips a rec
 });
 
 test("artifact-store: LocalArtifactStore put/get/list round-trips bytes, digest, and ticketId", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-artifacts-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-artifacts-"));
   try {
     const store = new LocalArtifactStore({ root });
     const bytes = new TextEncoder().encode("--- a/x\n+++ b/x\n");
@@ -109,7 +109,7 @@ test("artifact-store: LocalArtifactStore put/get/list round-trips bytes, digest,
 });
 
 test("artifact-store: LocalArtifactStore put is idempotent by default (overwrite: false)", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-artifacts-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-artifacts-"));
   try {
     const store = new LocalArtifactStore({ root });
     const first = await store.put({
@@ -139,7 +139,7 @@ test("artifact-store: LocalArtifactStore put is idempotent by default (overwrite
 });
 
 test("artifact-store: LocalArtifactStore.get throws ArtifactNotFoundError for a missing id", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dsf-artifacts-"));
+  const root = mkdtempSync(join(tmpdir(), "l3sf-artifacts-"));
   try {
     const store = new LocalArtifactStore(root);
     await assert.rejects(

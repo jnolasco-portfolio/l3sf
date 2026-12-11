@@ -1,6 +1,6 @@
 // LocalArtifactStore (spec ID #16; ticket 01 seam, wired by the remediation).
 // The default `ArtifactStore` implementation: a directory tree under a root
-// (the dispatch primitive roots it at `<DSF_HOME>/.artifacts/`) with one JSON
+// (the dispatch primitive roots it at `<L3SF_HOME>/.artifacts/`) with one JSON
 // file per artifact id. The `sha256` digest is computed at `put` time so the
 // audit log can pin exact bytes; `put` is idempotent by default (a crashed
 // resume never double-writes) unless the store is configured with

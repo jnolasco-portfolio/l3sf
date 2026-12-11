@@ -1,6 +1,6 @@
 // Role-parameterized HTTP probe runner for the eval-model tool.
 //
-// The probes mirror what the DSF runtime actually sends to an
+// The probes mirror what the L3SF runtime actually sends to an
 // OpenAI-compatible endpoint (llama.cpp via Lemonade, etc.), at the wire
 // level, so a route is judged on the exact payloads production will send it:
 //
@@ -618,7 +618,7 @@ async function probeEnvelope(
             response_format: {
               type: "json_schema",
               json_schema: {
-                name: `dsf_${ctx.meta.role}_envelope`,
+                name: `l3sf_${ctx.meta.role}_envelope`,
                 schema: jsonSchema,
               },
             },
@@ -862,7 +862,7 @@ export async function probePromptCache(
 }
 
 // P_size_fit — model file size (from the models endpoint) vs VRAM (env
-// DSF_EVAL_VRAM_GB). Informational: an oversized model still runs CPU-bound,
+// L3SF_EVAL_VRAM_GB). Informational: an oversized model still runs CPU-bound,
 // it is just slower (all the assessed routes were).
 //
 // Unit handling: Lemonade/llama.cpp report `size` in GiB (a 6.8 GiB model
@@ -905,7 +905,7 @@ export async function probeSizeFit(
     };
   }
 
-  const vramGb = Number.parseFloat(process.env["DSF_EVAL_VRAM_GB"] ?? "");
+  const vramGb = Number.parseFloat(process.env["L3SF_EVAL_VRAM_GB"] ?? "");
   const vramBytes = Number.isFinite(vramGb) && vramGb > 0 ? vramGb * 1024 ** 3 : null;
 
   if (modelSizeBytes === null || vramBytes === null) {
@@ -914,8 +914,8 @@ export async function probeSizeFit(
         "P_size_fit",
         "warn",
         modelSizeBytes === null
-          ? `${sizeNote}; set DSF_EVAL_VRAM_GB to compare against VRAM`
-          : `model ${(modelSizeBytes / 1024 ** 3).toFixed(2)} GiB; VRAM unknown (set DSF_EVAL_VRAM_GB)`,
+          ? `${sizeNote}; set L3SF_EVAL_VRAM_GB to compare against VRAM`
+          : `model ${(modelSizeBytes / 1024 ** 3).toFixed(2)} GiB; VRAM unknown (set L3SF_EVAL_VRAM_GB)`,
         t0,
       ),
       modelSizeBytes,

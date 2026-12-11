@@ -12,13 +12,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CLI_PATH = join(PROJECT_ROOT, "bin", "dsf.ts");
+const CLI_PATH = join(PROJECT_ROOT, "bin", "l3sf.ts");
 const TSX_BIN = join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "dsf-audit-"));
+  const dir = mkdtempSync(join(tmpdir(), "l3sf-audit-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -45,7 +45,7 @@ function makeEvent(overrides: Partial<{
     from_state: "needs-triage",
     to_state: "needs-info",
     actor_type: "agent",
-    actor_id: "dsf-triage",
+    actor_id: "l3sf-triage",
     operation_id: "op-1",
     reason: "stub",
     evidence_refs: [],
@@ -75,7 +75,7 @@ interface CliResult {
   stderr: string;
 }
 
-function runDsf(...args: string[]): CliResult {
+function runL3sf(...args: string[]): CliResult {
   const result = spawnSync(TSX_BIN, [CLI_PATH, ...args], {
     encoding: "utf8",
     cwd: PROJECT_ROOT,
@@ -102,7 +102,7 @@ test("audit: emits one JSON object per line for every audit event", () => {
       }),
     ]);
 
-    const result = runDsf("audit", "01", `--cwd=${dir}`);
+    const result = runL3sf("audit", "01", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const lines = result.stdout.trim().split("\n");
     assert.equal(lines.length, 2);
@@ -122,7 +122,7 @@ test("audit: empty audit section produces empty stdout (not error)", () => {
   try {
     writeTicket(dir, "alpha", "01", "first", "needs-triage", []);
 
-    const result = runDsf("audit", "01", `--cwd=${dir}`);
+    const result = runL3sf("audit", "01", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     assert.equal(result.stdout, "");
   } finally {
@@ -143,7 +143,7 @@ test("audit: --event-type=<type> filters by event_type", () => {
       }),
     ]);
 
-    const result = runDsf("audit", "01", "--event-type=rejection", `--cwd=${dir}`);
+    const result = runL3sf("audit", "01", "--event-type=rejection", `--cwd=${dir}`);
     assert.equal(result.status, 0);
     const lines = result.stdout.trim().split("\n");
     assert.equal(lines.length, 1);
@@ -156,7 +156,7 @@ test("audit: --event-type=<type> filters by event_type", () => {
 test("audit: missing NN exits 1 with TICKET_NOT_SPECIFIED", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf("audit", `--cwd=${dir}`);
+    const result = runL3sf("audit", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_SPECIFIED");
@@ -173,7 +173,7 @@ test("audit: missing NN exits 1 with TICKET_NOT_SPECIFIED", () => {
 test("audit: unknown ticket exits 1 with TICKET_NOT_FOUND", () => {
   const dir = makeTempDir();
   try {
-    const result = runDsf("audit", "99", `--cwd=${dir}`);
+    const result = runL3sf("audit", "99", `--cwd=${dir}`);
     assert.equal(result.status, 1);
     const parsed = JSON.parse(result.stderr.trim().split("\n")[0] ?? "{}");
     assert.equal(parsed.refusalCode, "TICKET_NOT_FOUND");
