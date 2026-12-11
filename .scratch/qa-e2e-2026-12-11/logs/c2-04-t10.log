@@ -1,0 +1,1 @@
+{"kind":"transition","transition_id":"T10","from_state":"spec-awaiting-human","to_state":"wontfix","reason":"human gate decision: reject [refine_approval: reject; spec v1; acceptance criteria v1]"}

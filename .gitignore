@@ -28,6 +28,10 @@
 /.scratch/**/*.lock
 /.scratch/**/*.tmp
 
+# Python bytecode from the QA sweep's demo renderer
+__pycache__/
+*.pyc
+
 # Run state (Sqlite checkpoints) - never committed
 /.runs/
 

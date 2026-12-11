@@ -1,0 +1,13 @@
+
+> l3sf@0.6.0 qa-sweep
+> tsx --test tests/qa-e2e/full-transition-matrix.test.ts
+
+✔ qa-e2e: every current-scope transition driven through the CLI seam (T01..T29) (21642.027685ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21727.466348

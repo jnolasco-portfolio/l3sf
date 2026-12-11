@@ -1,0 +1,1 @@
+{"kind":"transition","transition_id":"T20","from_state":"ready-for-verify","to_state":"awaiting-human-decision","event_id":"evt-dispatch-0006"}

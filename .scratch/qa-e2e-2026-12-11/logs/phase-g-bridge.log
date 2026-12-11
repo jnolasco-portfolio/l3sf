@@ -1,0 +1,12 @@
+[PASS] G1 tools/list partition: 10 tools: context7_query, git_status, l3sf_refine, l3sf_to_tickets, list_artifacts, read_artifact, read_file, search_content, search_files, web_search
+[PASS] G2 refine happy path: 2.5s, 3013 bytes, research=True
+[PASS] G2 refine monotonic re-run: 1.8s, ['spec_version: "1.0.0"'] -> ['spec_version: "1.0.1"'], ['iter: "2"']
+[PASS] G3 refine missing feature: {"jsonrpc": "2.0", "id": 5, "result": {"content": [{"type": "text", "text": "{\n  \"error\": \"InvalidParams\",\n  \"message\": \"tools/call: missing required string argument 'feature'\",\n  \"code\": -32602,\n  \"param\
+[PASS] G3 refine missing intent: {"jsonrpc": "2.0", "id": 6, "result": {"content": [{"type": "text", "text": "{\n  \"error\": \"MissingIntent\",\n  \"message\": \"intent.md not found at '.scratch/g-bridge/intent.md'. Write the intent first (hand-authored, or via /l3sf-to-spec in l3sf tui / l3
+[PASS] G3 refine missing sections: {"jsonrpc": "2.0", "id": 7, "result": {"content": [{"type": "text", "text": "{\n  \"error\": \"MissingSections\",\n  \"message\": \"intent.md is missing 17 required section heading(s): \\\"Proposed Solution\\\", \\\"Out of Scope\\\", \\\"User Stories\\\", \\\"
+[PASS] G4 to_tickets happy path: 3 tickets: 01-as-a-developer-i-want-the-bridge-to-write-a-spec-without-the.md, 02-fr-1-reads-intent-md.md, 03-fr-2-writes-spec-md.md
+[PASS] G4 to_tickets idempotent: 3 -> 3
+[PASS] G5 to_tickets missing feature: {"jsonrpc": "2.0", "id": 10, "result": {"content": [{"type": "text", "text": "{\n  \"error\": \"InvalidParams\",\n  \"message\": \"tools/call: missing required string argument 'feature'\",\n  \"code\": -32602,\n  \"param
+[PASS] G5 to_tickets missing spec: {"jsonrpc": "2.0", "id": 11, "result": {"content": [{"type": "text", "text": "{\n  \"error\": \"SpecNotFound\",\n  \"message\": \"spec.md not found at '.scratch/g-bridge/spec.md'. Run l3sf_refine first to produce the durable spec, then re-run l3sf_to_tickets.\
+[PASS] G7 state-mutating tool refused: {"jsonrpc": "2.0", "id": 12, "result": {"content": [{"type": "text", "text": "{\n  \"error\": \"ToolNotAvailable\",\n  \"message\": \"tool 'skill_run' is not available on the read-only MCP bridge; the bridge exposes only read_file, search_f
+[PASS] G3 refine brave unavailable: {"jsonrpc": "2.0", "id": 2, "result": {"content": [{"type": "text", "text": "{\n  \"error\": \"BraveSearchUnavailable\",\n  \"message\": \"web search unavailable \u2014 check BRAVE_SEARCH_API_KEY\"\n}"}], "isError": true}}
