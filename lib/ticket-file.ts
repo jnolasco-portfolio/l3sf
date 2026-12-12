@@ -5,7 +5,9 @@ import {
   unlink,
   writeFile,
   mkdir,
+  link,
 } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 
 import {
@@ -994,19 +996,40 @@ export async function withTicketLock<T>(
   const start = Date.now();
   let handle: import("node:fs/promises").FileHandle | null = null;
   while (true) {
+    // Write the holder header into a unique temp file, then hard-link it into
+    // place. `link` is atomic and exclusive (EEXIST if the lock is taken), and
+    // — unlike `open(lockPath, "wx")` followed by a separate header write —
+    // the lock file is non-empty from the instant it becomes visible. A
+    // contender can therefore never observe a live holder's lock as an empty
+    // (and thus "stale") file, which is what let two holders coexist and race
+    // on the shared `.tmp` write path.
+    const tmpPath = `${lockPath}.${process.pid}.${randomUUID()}.tmp`;
     try {
-      handle = await open(lockPath, "wx");
-      // Write the holder header after the O_EXCL create succeeds so a
-      // future contender can detect a crashed previous holder. The write
-      // itself is best-effort: if it fails the lock is still valid (the
-      // contending caller will fall back to PID-dead + mtime-stale).
+      handle = await open(tmpPath, "wx");
+      await handle.writeFile(JSON.stringify(currentLockHolder()), "utf8");
+      await link(tmpPath, lockPath);
       try {
-        await handle.writeFile(JSON.stringify(currentLockHolder()), "utf8");
+        await unlink(tmpPath);
       } catch {
-        // best-effort — the holder record is supplementary.
+        // best-effort — the temp name is redundant once the link is live.
       }
       break;
     } catch (err) {
+      // We lost the race (EEXIST) or hit a real error: drop the temp file and
+      // the handle before deciding how to proceed.
+      if (handle !== null) {
+        try {
+          await handle.close();
+        } catch {
+          // best-effort — the handle may already be closed.
+        }
+        handle = null;
+      }
+      try {
+        await unlink(tmpPath);
+      } catch {
+        // best-effort — the temp file may already be gone.
+      }
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== "EEXIST") {
         throw err;

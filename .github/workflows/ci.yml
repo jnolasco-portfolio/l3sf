@@ -11,6 +11,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        # Full history: tests/v1.3-glossary-cutover.test.ts verifies the
+        # GLOSSARY.md rename commit and its parent, which a shallow (depth-1)
+        # checkout does not contain.
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
