@@ -1288,6 +1288,10 @@ test("setup: --non-interactive auto-commits on a fresh git repo", async () => {
   const dir = makeTempDir();
   // git init only — no initial commit.
   spawnSync("git", ["init", "-q"], { cwd: dir });
+  // Repo-local identity so the auto-commit does not depend on the ambient
+  // global git config (CI runners have none).
+  spawnSync("git", ["-C", dir, "config", "user.email", "l3sf-test@example.com"], { stdio: "ignore" });
+  spawnSync("git", ["-C", dir, "config", "user.name", "L3SF Test"], { stdio: "ignore" });
   const previousHome = process.env["L3SF_HOME"];
   process.env["L3SF_HOME"] = PROJECT_ROOT;
   _resetL3sfHomeCacheForTests();

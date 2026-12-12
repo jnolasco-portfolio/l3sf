@@ -66,9 +66,9 @@ const RUNTIME_SKILLS = [
 // runtime/docs surface. (Test files are self-referential: this very file
 // mentions the deprecated filename in comments describing the invariant.)
 test("v1.3 cutover: zero CONTEXT-FORMAT.md references in runtime + docs surface", () => {
-  const out = exec(
-    'rg -n --hidden -g "!.scratch/" -g "!node_modules/" -g "!.git/" -g "!*.test.ts" -g "!*-test.ts" -g "!*test.ts" CONTEXT-FORMAT.md .',
-  );
+  // git grep searches the tracked tree only, so node_modules and .git are
+  // out of scope by construction and no external binary (rg) is needed.
+  const out = exec("git grep -n CONTEXT-FORMAT.md -- ':(exclude)*.test.ts'");
   assert.equal(out, "", `unexpected CONTEXT-FORMAT.md matches: ${out}`);
 });
 
@@ -100,18 +100,24 @@ test("v1.3 cutover: every runtime skill points at GLOSSARY.md", () => {
 // Ticket 11 criterion 3: the rename is recorded as a 100% git rename and
 // the post-rename content is byte-identical to the pre-rename content.
 test("v1.3 cutover: git records the rename and content matches byte-for-byte", () => {
-  // `--follow` is required for `git log --diff-filter=R` to surface the
-  // rename commit that introduced GLOSSARY.md (the path didn't exist
-  // before).
-  const log = exec("git log --diff-filter=R --summary --follow -- GLOSSARY.md");
-  assert.match(log, /rename CONTEXT\.md => GLOSSARY\.md \(100%\)/);
-
-  // Locate the rename commit and confirm the file's hash matches the
-  // pre-rename CONTEXT.md hash from the parent commit.
-  const renameSha = exec(
-    "git log --diff-filter=R --format=%H --follow -- GLOSSARY.md | head -1",
+  // The oldest commit touching the exact path GLOSSARY.md is the rename
+  // commit (the path did not exist before it). Locating it this way does
+  // not depend on rename-detection display, which varies across git
+  // versions (`--diff-filter=R --summary` is empty on some of them).
+  const renameSha = exec("git log --format=%H -- GLOSSARY.md | tail -1");
+  assert.match(
+    renameSha,
+    /^[0-9a-f]{40}$/,
+    `expected a commit sha for the GLOSSARY.md introduction, got: ${renameSha}`,
   );
   const parentSha = exec(`git rev-parse "${renameSha}^"`);
+  // The rename commit deletes CONTEXT.md and adds GLOSSARY.md (shown as
+  // `A` without rename detection, `R100` with it).
+  const deleted = exec(`git diff --name-status "${renameSha}^" "${renameSha}" -- CONTEXT.md`);
+  assert.match(deleted, /^D\tCONTEXT\.md$/m, "the rename commit must delete CONTEXT.md");
+  const added = exec(`git diff --name-status "${renameSha}^" "${renameSha}" -- GLOSSARY.md`);
+  assert.match(added, /^[AR]\d*\t.*GLOSSARY\.md$/m, "the rename commit must add GLOSSARY.md");
+  // The post-rename content is byte-identical to the pre-rename content.
   const beforeHash = exec(`git cat-file -p "${parentSha}:CONTEXT.md" | sha256sum | awk '{print $1}'`);
   const afterHash = exec(`git cat-file -p "${renameSha}:GLOSSARY.md" | sha256sum | awk '{print $1}'`);
   assert.equal(afterHash, beforeHash, "GLOSSARY.md content must match pre-rename CONTEXT.md");
